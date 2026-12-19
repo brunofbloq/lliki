@@ -226,6 +226,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         issues.append(_issue("warning", "legacy-lliki-directory", ".lliki"))
 
     _check_filesystem_state(root, issues)
+    _check_evidence(root, issues)
 
     wiki = root / "wiki"
     if wiki.exists():
@@ -309,6 +310,24 @@ _REPORTED_ARTIFACT_CODES = {
     "stale-lock",
     "invalid-backup-metadata",
 }
+
+
+def _check_evidence(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Warn about shared task evidence whose file no longer exists. Private
+    references live in local metadata and are only checked by
+    ``lliki task evidence list``."""
+    from . import evidence
+    from .tasks import load_tasks
+
+    try:
+        records = load_tasks(root)
+    except (OSError, UnicodeDecodeError):
+        return
+    for record in records:
+        if record.private:
+            continue
+        for path in evidence.shared_missing(root, record):
+            issues.append(_issue("warning", "task-evidence-missing", record.path.relative_to(root).as_posix(), path))
 
 
 def _check_filesystem_state(root: Path, issues: List[Dict[str, str]]) -> None:

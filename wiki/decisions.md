@@ -395,3 +395,14 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** Nothing here can reach a tracked file or a default export. The data is per clone (not shared between machines) and, in linked worktrees, shared through the common directory and keyed by task id. Removing the directory loses only local recovery context and private references.
 - **Evidence:** `src/lliki/core/localstate.py`, `wiki/docs/repository-rules.md`, `tests/test_wp05_lifecycle.py` (`NonGitFallbackTests`).
 - **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]]
+
+## DEC-032: Task Evidence - Private by Default, Shared Links in a Managed Section
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-073 Open Question 7 and the F15 privacy rules: where evidence references live, which visibility is the default, and how missing files are handled.
+- **Options considered:** Shared by default (leaks local or session paths into tracked files); visibility inferred from the path or Git status (surprising); private by default with an explicit `--shared`.
+- **Decision:** `lliki task evidence add TASK PATH` stores a **private** reference by default (local metadata, DEC-031); `--shared` writes it to a managed `Evidence` section of the task file (`<!-- lliki:managed:start id=task-evidence -->`) as a Markdown link relative to the task document plus `- type[: description]`. A private task can only hold private references. Only existing repository files and directories are accepted (no symlinks, nothing outside the repository, no `.git`); paths are stored as repository-relative `/` paths whatever the input form. A path is unique per task: repeating `add` is an idempotent success (the first type and description are kept), the same path in the other visibility is refused. `remove` drops the reference only, never touches the file, and works when the file is already gone. `list` marks missing files; `list --check` exits 1 when one is missing; `doctor` warns (`task-evidence-missing`) for shared references only. Evidence contents are never parsed or evaluated; the export lists shared references (private only with `--include-private`) and includes file text only with `--evidence-content`. Types: `validation`, `implementation`, `research`, `session`, `investigation`, `general` (default). Exit codes: 0 success, 1 refused or missing with `--check`, 2 error.
+- **Consequences:** Nothing private reaches tracked files or default exports; sharing is a deliberate act and warns when the file is not tracked by Git. Having evidence says nothing about validation.
+- **Evidence:** `src/lliki/core/evidence.py`, `tests/test_wp05_evidence.py`.
+- **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]]

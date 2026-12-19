@@ -481,6 +481,9 @@ def show_task(root: Path, ref: str) -> Dict[str, Any]:
     data["schema_version"] = SCHEMA_VERSION
     data["allowed"] = allowed_commands(data["status"])
     data["handover_available"] = handover_available(root, record)
+    from . import evidence
+
+    data["evidence"] = evidence.summary(root, record)
     return data
 
 

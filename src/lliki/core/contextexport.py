@@ -418,7 +418,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     reference_files: List[str] = []
     entry_refs: List[str] = []
     if record is not None and task_doc is not None:
-        link_text = task_doc.text
+        # The managed Evidence section is reported as evidence references, not as links.
+        link_text = re.sub(r"<!-- lliki:managed:start id=task-evidence -->.*?<!-- lliki:managed:end id=task-evidence -->",
+                           "", task_doc.text, flags=re.DOTALL)
         linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden)
         private_omitted += hidden_links
         for rel in linked:

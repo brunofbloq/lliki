@@ -93,12 +93,15 @@ def write(root: Path, kind: str, key: str, payload: Dict[str, Any], *, locked: b
     return path
 
 
-def delete(root: Path, kind: str, key: str) -> bool:
+def delete(root: Path, kind: str, key: str, *, locked: bool = False) -> bool:
     path = _path(root, kind, key)
     if not path.is_file():
         return False
-    with file_lock(path):
+    if locked:
         path.unlink()
+    else:
+        with file_lock(path):
+            path.unlink()
     return True
 
 

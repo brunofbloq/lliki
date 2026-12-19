@@ -26,6 +26,7 @@ from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes
 from .core import contextexport as context_export
+from .core import evidence as task_evidence
 from .core import lifecycle
 from .core.doctor import run_doctor
 from .core.inspection import find_legacy_locations, repository_signals
@@ -44,6 +45,7 @@ from .core import doctemplates as dtpl
 from .core import taskids
 from .core.creation import CreateOptions, create as create_markdown
 from .core.documents import create_document
+from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
 from .core import knowledge, revision as doc_revision, search as knowledge_search
@@ -650,6 +652,8 @@ def _lifecycle(args: argparse.Namespace) -> int:
             print(f"  scratchpad: {'this is the active task' if data['active'] else 'not the active task'}"
                   f"; saved handover: {'yes' if data['handover_available'] else 'no'}")
             print(f"  allowed commands: {', '.join(data['allowed']) or 'none'}")
+            ev = data["evidence"]
+            print(f"  evidence: {ev['shared']} shared, {ev['private']} private, {ev['missing']} missing")
         return 0
     try:
         result = lifecycle.transition(
@@ -668,7 +672,65 @@ def _lifecycle(args: argparse.Namespace) -> int:
     return 0
 
 
+def _evidence(args: argparse.Namespace) -> int:
+    """``lliki task evidence add|list|remove``. Exit codes: 0 success (also an
+    idempotent repeat), 1 refused or ``list --check`` found missing files,
+    2 usage or environment error. Referenced files are never modified."""
+    root = _root(args.root)
+    record = find_task(root, args.task)
+    action = args.evidence_command
+    try:
+        if action == "add":
+            result = task_evidence.add(
+                root, record, args.path, evidence_type=args.type, description=args.description,
+                shared=args.shared, dry_run=args.dry_run,
+            )
+        elif action == "remove":
+            result = task_evidence.remove(root, record, args.path, dry_run=args.dry_run)
+        else:
+            result = task_evidence.evidence_report(root, record)
+    except task_evidence.Refused as refused:
+        if args.json:
+            data = dict(refused.result)
+            data["error_message"] = str(refused)
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            print(f"REFUSED: {refused}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    elif action == "list":
+        for ref in result["references"]:
+            print(task_evidence.format_reference(ref))
+        counts = result["counts"]
+        print(f"{counts['total']} reference(s): {counts['shared']} shared, {counts['private']} private, {counts['missing']} missing")
+        print(result["note"])
+        for warning in result["warnings"]:
+            print(f"WARNING: {warning}", file=sys.stderr)
+        if counts["missing"]:
+            print(f"WARNING: {counts['missing']} referenced file(s) are missing", file=sys.stderr)
+    else:
+        ref = result["reference"]
+        verb = "Would " if result["dry_run"] else ""
+        if action == "add":
+            if result.get("duplicate"):
+                print(f"{ref['path']} is already linked to {result['task']['id']} ({ref['visibility']}): nothing to do.")
+            else:
+                print(f"{verb}{'Link' if verb else 'Linked'} {ref['path']} to {result['task']['id']} "
+                      f"as {ref['visibility']} {ref['type']} evidence.")
+        else:
+            print(f"{verb}{'Remove' if verb else 'Removed'} the {result['visibility']} reference to {ref['path']} "
+                  f"from {result['task']['id']}; the file itself was not touched.")
+        for warning in result["warnings"]:
+            print(f"WARNING: {warning}", file=sys.stderr)
+    if action == "list" and args.check and result["counts"]["missing"]:
+        return 1
+    return 0
+
+
 def command_tasks(args: argparse.Namespace) -> int:
+    if getattr(args, "tasks_command", None) == "evidence":
+        return _evidence(args)
     if getattr(args, "tasks_command", None) in {"list", "show", *LIFECYCLE_COMMANDS}:
         return _lifecycle(args)
     if getattr(args, "new", None) is not None:
@@ -1239,6 +1301,31 @@ def build_parser() -> argparse.ArgumentParser:
         lc.add_argument("--root", default=".")
         lc.add_argument("--json", action="store_true")
         lc.set_defaults(func=command_tasks)
+    task_evidence_p = task_sub.add_parser(
+        "evidence",
+        help="Link existing repository files to a task as evidence (add/list/remove); files are never modified",
+        description="Reference existing files as task evidence. References are portable repository-relative paths; "
+        "private references (default) stay in local ignored metadata, --shared ones are written to the task's managed "
+        "Evidence section. Removing a reference never deletes the file; availability is not validation. "
+        "Exit codes: 0 success, 1 refused (or list --check with missing files), 2 error.",
+    )
+    evidence_sub = task_evidence_p.add_subparsers(dest="evidence_command", required=True)
+    for name, text in (("add", "Link an existing file"), ("list", "List references and detect missing files"),
+                       ("remove", "Drop a reference (the file is kept)")):
+        ev = evidence_sub.add_parser(name, help=text)
+        ev.add_argument("task", help="Task id")
+        if name != "list":
+            ev.add_argument("path", help="Repository file, e.g. wiki/raw/tests/results.log")
+            ev.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
+        if name == "add":
+            ev.add_argument("--type", choices=task_evidence.TYPES, help="Evidence type (default general)")
+            ev.add_argument("--description", help="Short single-line description")
+            ev.add_argument("--shared", action="store_true", help="Record in the task file (default: private, local only)")
+        if name == "list":
+            ev.add_argument("--check", action="store_true", help="Exit 1 when a referenced file is missing")
+        ev.add_argument("--root", default=".")
+        ev.add_argument("--json", action="store_true")
+        ev.set_defaults(func=command_tasks)
     tasks.set_defaults(func=command_tasks)
     tasks.add_argument("--root", default=".")
     tasks.add_argument("--dry-run", action="store_true")
