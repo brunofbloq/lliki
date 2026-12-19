@@ -39,6 +39,7 @@ from .core.resources import (
 )
 from .core import config as cfg
 from .core import doctemplates as dtpl
+from .core import taskids
 from .core.creation import CreateOptions, create as create_markdown
 from .core.documents import create_document
 from .core.indexing import refresh_indexes
@@ -560,9 +561,36 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str) -> None:
         parser.add_argument("--prefix", help="With -n: task id prefix (default from config, TASK)")
 
 
+def _command_counter(args: argparse.Namespace) -> int:
+    root = _root(args.root)
+    if getattr(args, "counter_command", None) == "rebuild":
+        report = taskids.rebuild(root, dry_run=args.dry_run)
+    else:
+        report = taskids.status(root)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        rebuilt = getattr(args, "counter_command", None) == "rebuild"
+        if not report["persisted"]:
+            print("No persisted counter (not at a Git repository root): ids are derived from existing tasks on every creation.")
+        elif rebuilt:
+            print(f"Counter {'would be ' if report['dry_run'] else ''}set to {report['highest']} "
+                  f"(was {report['previous']}) from {report['tasks']} task(s): {report['path']}")
+        else:
+            print(f"Counter: {report['recorded_highest']} recorded, {report['scanned_highest']} in tasks; next id number {report['next']}")
+        print(f"Highest id number in tasks: {report['highest' if rebuilt else 'scanned_highest']}; tasks: {report['tasks']}")
+        for key, paths in report["duplicates"].items():
+            print(f"CONFLICT: id {key} is used by {', '.join(paths)}")
+        for line in report["mismatches"]:
+            print(f"WARNING: {line}")
+    return 2 if report["duplicates"] else 0
+
+
 def command_tasks(args: argparse.Namespace) -> int:
     if getattr(args, "new", None) is not None:
         return _create_from_args(args, "task")
+    if getattr(args, "tasks_command", None) == "counter":
+        return _command_counter(args)
     if getattr(args, "tasks_command", None) == "new":
         result = create_document(_root(args.root), "task", args.title, tags=args.tags)
         print(f"Created {result['path']} (id {result['id']}); wiki/tasks/tasks-index.md refreshed.")
@@ -976,6 +1004,17 @@ def build_parser() -> argparse.ArgumentParser:
     task_new.add_argument("--root", default=".")
     task_new.add_argument("--tag", dest="tags", action="append")
     task_new.set_defaults(func=command_tasks)
+    task_counter = task_sub.add_parser("counter", help="Show the task id counter, or 'counter rebuild' it from existing tasks")
+    task_counter.add_argument("--root", default=".")
+    task_counter.add_argument("--json", action="store_true")
+    task_counter.add_argument("--dry-run", action="store_true")
+    task_counter.set_defaults(func=command_tasks, counter_command="show")
+    counter_sub = task_counter.add_subparsers(dest="counter_sub")
+    counter_rebuild = counter_sub.add_parser("rebuild", help="Recompute the counter from existing tasks (may lower it)")
+    counter_rebuild.add_argument("--root", default=".")
+    counter_rebuild.add_argument("--json", action="store_true")
+    counter_rebuild.add_argument("--dry-run", action="store_true")
+    counter_rebuild.set_defaults(func=command_tasks, counter_command="rebuild")
     tasks.set_defaults(func=command_tasks)
     tasks.add_argument("--root", default=".")
     tasks.add_argument("--dry-run", action="store_true")
