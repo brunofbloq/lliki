@@ -232,7 +232,8 @@ def command_init(args: argparse.Namespace) -> int:
     root = _root(args.root)
     if args.template_dir:
         os.environ["LLIKI_TEMPLATE_DIR"] = str(_root(args.template_dir))
-    interactive = not args.yes and sys.stdin.isatty() and sys.stdout.isatty()
+    # --yes and --non-interactive both guarantee no prompt, no banner and no stdin read.
+    interactive = not (args.yes or args.non_interactive) and sys.stdin.isatty() and sys.stdout.isatty()
     if interactive and banner_enabled():
         print_welcome()
     agents = parse_agents(args.agent) if args.agent else None
@@ -690,7 +691,13 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--legacy-prompt", action="store_true")
     init.add_argument("--template-dir")
     init.add_argument("--dry-run", action="store_true")
-    init.add_argument("--yes", "-y", action="store_true")
+    init.add_argument("--yes", "-y", action="store_true", help="Accept all prompts (never prompts); same as --non-interactive")
+    init.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt or read stdin (for CI/scripts); applies the default answers. "
+        "Exit codes: 0 success, 2 invalid arguments or refused/unsafe operation",
+    )
     init.add_argument("--max-depth", type=int, default=6)
     init.set_defaults(func=command_init)
 

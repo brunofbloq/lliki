@@ -104,11 +104,24 @@ wiki/
 It also adds `/wiki/tasks/scratchpad.md` to `.gitignore`, then prints the LLM
 initialization prompt and its estimated token usage.
 
-Non-interactive equivalent:
+Non-interactive equivalents (never prompt, never read stdin; safe in CI):
 
 ```bash
 lliki init --default --yes
+lliki init --non-interactive
 ```
+
+`init --non-interactive` exits `0` on success and `2` for invalid arguments or
+an operation Lliki refuses as unsafe; repeating it changes nothing.
+
+## Examples and CI
+
+- [`examples/minimal-repo`](examples/minimal-repo): a tiny initialized
+  repository to try `lliki init --non-interactive`, `lliki doctor --strict`
+  and `lliki index --check`.
+- [`examples/github-actions/lliki-validate.yml`](examples/github-actions/lliki-validate.yml):
+  a copyable GitHub Actions workflow that validates a wiki read-only with
+  `lliki doctor --strict` and `lliki index --check`.
 
 ## Obsidian Workflow
 

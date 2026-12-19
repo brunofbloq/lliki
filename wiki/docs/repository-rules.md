@@ -41,6 +41,8 @@ This is the authoritative location for project-specific modification boundaries.
 - `src/lliki/integrations/`: repository-local integration installers.
 - `src/lliki/templates/`: built-in Markdown/template pack.
 - `tests/`: unittest coverage.
+- `examples/`: copyable user-facing examples (`minimal-repo`, `github-actions`);
+  validated by `tests/test_onboarding_examples.py`. Not CI for this repository.
 - `docs/`: human-maintained design and implementation notes.
 - `scripts/` and `packaging/`: installer and package-manager support.
 - `wiki/`: initialized project knowledge for this working repository.
