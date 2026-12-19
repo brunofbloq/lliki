@@ -5,6 +5,7 @@
 ## Active
 
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
+- [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
 ## Blocked
@@ -13,7 +14,10 @@
 
 ## Planned
 
+- [[tasks/LLIKI-092-clean-clone-scratchpad-link|LLIKI-092 - Keep generated task index valid in clean clones without local scratchpad]] — priority: high
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
+- [[tasks/LLIKI-090-session-last-for-all-agents|LLIKI-090 - Support or explicitly scope last-session import for every supported agent]]
+- [[tasks/LLIKI-091-note-filename-title-precedence|LLIKI-091 - Use an explicit note filename stem before the body first line for title]]
 
 ## Closed
 
@@ -47,6 +51,5 @@
 ## Current Task
 
 - None.
-- **Scratchpad:** [[tasks/scratchpad|Agent Scratchpad]]
 
 <!-- lliki:generated:end id=folder-index -->
