@@ -12,6 +12,10 @@ class TemplateFile:
     strategy: str
     section_id: Optional[str] = None
     needs_context: bool = False
+    # Agent entry-point contract files apply only when their agent is selected
+    # or established ("generic" -> AGENTS.md, "claude" -> CLAUDE.md,
+    # "hermes" -> .hermes.md). None = always applied.
+    agent: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -28,6 +32,11 @@ class SetupConfig:
     integrations: Tuple[str, ...] = field(default_factory=tuple)
     claude_hooks: bool = False
     legacy_prompt: bool = False
+    # None = neutral default (generic AGENTS.md plus any established agent);
+    # otherwise agent names, "auto" or "none" (see core.agents.resolve_agents).
+    agents: Optional[Tuple[str, ...]] = None
+    readme: bool = False
+    readme_path: Optional[str] = None  # explicit README (relative to root) when several candidates exist
 
 
 @dataclass

@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from .patching import atomic_write
+from .fsutil import atomic_write, file_lock, read_text_exact
 from .paths import SCRATCHPAD_RELATIVE_PATH
 
 SCRATCHPAD_IGNORE_ENTRY = f"/{SCRATCHPAD_RELATIVE_PATH}"
@@ -41,9 +41,18 @@ def _normalized_lines(text: str) -> list[str]:
 
 
 def ensure_scratchpad_ignored(root: Path, *, dry_run: bool = False) -> GitignoreResult:
+    """Idempotently ensure lliki-owned ignores; user rules are preserved and
+    nothing is untracked. Read-modify-write is locked; dry-run writes nothing."""
+    if dry_run:
+        return _ensure_scratchpad_ignored(root, dry_run=True)
+    with file_lock(root / ".gitignore"):
+        return _ensure_scratchpad_ignored(root, dry_run=False)
+
+
+def _ensure_scratchpad_ignored(root: Path, *, dry_run: bool = False) -> GitignoreResult:
     path = root / ".gitignore"
     if path.exists():
-        original = path.read_text(encoding="utf-8")
+        original = read_text_exact(path)
         stripped_lines = [line.strip() for line in original.splitlines()]
         if (
             stripped_lines.count(SCRATCHPAD_IGNORE_ENTRY) == 1
@@ -69,7 +78,8 @@ def ensure_scratchpad_ignored(root: Path, *, dry_run: bool = False) -> Gitignore
                 TASK_BACKUP_IGNORE_COMMENT,
                 TASK_BACKUP_IGNORE_ENTRY,
             ])
-        desired = "\n".join(lines) + "\n"
+        newline = "\r\n" if "\r\n" in original else "\n"
+        desired = newline.join(lines) + newline
         if desired == original:
             return GitignoreResult("preserved")
         if not dry_run:

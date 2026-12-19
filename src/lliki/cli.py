@@ -6,11 +6,23 @@ import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Optional, Sequence, Tuple
 
 from . import __version__
 from .branding import banner_enabled, print_welcome, render_commands_panel
+from .core.agents import (
+    CHOICES as AGENT_CHOICES,
+    CLAUDE_SKILL,
+    NATIVE_READERS,
+    agent_report,
+    file_state,
+    parse_agents,
+    section_file_state,
+    resolve_agents,
+)
 from .core.append import append_entry
+from .core.backups import DEFAULT_RETENTION_DAYS
+from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes
 from .core.doctor import run_doctor
@@ -18,6 +30,7 @@ from .core.inspection import find_legacy_locations, repository_signals
 from .core.models import SetupConfig
 from .core.patching import extract_section
 from .core.prompts import format_prompt, load_prompts
+from .core.readme import remove_readme_section, update_readme
 from .core.resources import (
     export_built_in_templates,
     load_template_pack,
@@ -30,6 +43,7 @@ from .core.notes import append_to_note, list_notes, new_note, search_notes, show
 from .core.update import run_update
 from .core.updatecheck import force_check, update_notice
 from .hooks import run_hook
+from .integrations.install import install_selected, remove_selected
 
 
 def _root(value: str) -> Path:
@@ -90,21 +104,27 @@ def _parse_integrations(raw: Iterable[str]) -> tuple[str, ...]:
             value = value.strip().lower()
             if value and value not in values:
                 values.append(value)
-    allowed = {"generic", "claude", "hermes"}
+    allowed = {"generic", "claude", "hermes", "gemini"} | set(NATIVE_READERS)
     unknown = [value for value in values if value not in allowed]
     if unknown:
         raise ValueError(f"Unknown integrations: {', '.join(unknown)}")
     return tuple(values)
 
 
-def _interactive_config(root: Path, force_mode: Optional[str], legacy_found: bool) -> SetupConfig:
+def _interactive_config(
+    root: Path,
+    force_mode: Optional[str],
+    legacy_found: bool,
+    ask_agents: bool = True,
+    ask_readme: bool = True,
+) -> SetupConfig:
     if force_mode:
         mode = force_mode
     else:
         choice = _ask_choice(
             "\nChoose setup mode:",
             [
-                "Default — create/repair wiki and update CLAUDE.md",
+                "Default — create/repair wiki and AGENTS.md (always created; CLAUDE.md/GEMINI.md only if selected)",
                 "Custom — repository-local agent integrations",
             ],
             default=1,
@@ -130,11 +150,25 @@ def _interactive_config(root: Path, force_mode: Optional[str], legacy_found: boo
         "Also print the optional LLM prompt for reviewing legacy context?",
         default=False,
     )
+    agents: Optional[Tuple[str, ...]] = None
+    if ask_agents:
+        print("\nAgent contract files. AGENTS.md is ALWAYS created and is read natively by Codex, Cursor,")
+        print("GitHub Copilot, OpenCode, Pi, JetBrains Junie and Hermes (no extra files for them).")
+        print("  claude  -> also CLAUDE.md")
+        print("  gemini  -> also GEMINI.md (imports AGENTS.md)")
+        raw_agents = input("Add agent files (comma-separated), or leave empty for AGENTS.md only: ").strip()
+        agents = parse_agents([raw_agents]) if raw_agents else None
+    readme = ask_readme and _ask_yes_no(
+        "Add a managed lliki section to README.md (opt-in; only that section is ever edited)?",
+        default=False,
+    )
     return SetupConfig(
         setup_mode="custom",
         integrations=integrations,
         claude_hooks=claude_hooks,
         legacy_prompt=legacy_prompt,
+        agents=agents,
+        readme=readme,
     )
 
 
@@ -186,6 +220,10 @@ def _show_init_result(data: dict) -> None:
         print("\nFiles requiring LLM or human context:")
         for value in result.needs_context:
             print(f"  - {value}")
+    if data.get("agent_proposals"):
+        print("\nDetected agent files left untouched (detection is never permission to modify):")
+        for line in data["agent_proposals"]:
+            print(f"  - {line}")
     for prompt in data["prompts"]:
         print(prompt)
 
@@ -197,10 +235,22 @@ def command_init(args: argparse.Namespace) -> int:
     interactive = not args.yes and sys.stdin.isatty() and sys.stdout.isatty()
     if interactive and banner_enabled():
         print_welcome()
+    agents = parse_agents(args.agent) if args.agent else None
+    if args.readme_path and not args.readme:
+        raise ValueError("--readme-path requires --readme")
+    integrate = _parse_integrations(args.integrate or [])
+    if agents == ("none",) and integrate:
+        raise ValueError("--agent none cannot be combined with --integrate")
     found = _print_inspection(root, args.max_depth)
     force_mode = "default" if args.default else "custom" if args.custom else None
     if interactive:
-        config = _interactive_config(root, force_mode, bool(found["legacy_dirs"]))
+        config = _interactive_config(
+            root,
+            force_mode,
+            bool(found["legacy_dirs"]),
+            ask_agents=agents is None,
+            ask_readme=not args.readme,
+        )
         #print("\nSelected configuration:")
         #print(f"  Setup: {config.setup_mode}")
         #print(f"  Integrations: {', '.join(config.integrations) if config.integrations else 'none'}")
@@ -209,6 +259,10 @@ def command_init(args: argparse.Namespace) -> int:
             return 1
     else:
         config = _noninteractive_config(args)
+    if agents is not None:
+        config.agents = agents
+    config.readme = config.readme or bool(args.readme)
+    config.readme_path = args.readme_path
 
     data = initialize_repository(
         root,
@@ -225,6 +279,10 @@ def command_init(args: argparse.Namespace) -> int:
 def command_doctor(args: argparse.Namespace) -> int:
     root = _root(args.root)
     report = run_doctor(root)
+    if args.strict:
+        report["strict"] = True
+        if report["summary"]["warnings"]:
+            report["ok"] = False
     inspection = find_legacy_locations(root, max_depth=args.max_depth)
     signals = repository_signals(root)
     if args.json:
@@ -260,7 +318,10 @@ def command_prompt(args: argparse.Namespace) -> int:
 def _template_diff(root: Path) -> list[dict]:
     pack = load_template_pack()
     diffs: list[dict] = []
+    agents = resolve_agents(root, ("auto",))
     for item in pack.files:
+        if item.agent and item.agent not in agents:
+            continue
         target = root / item.target
         if not target.exists():
             diffs.append({"path": item.target, "status": "missing"})
@@ -268,18 +329,22 @@ def _template_diff(root: Path) -> list[dict]:
         if item.strategy == "managed-section" and item.section_id:
             existing = target.read_text(encoding="utf-8")
             template = read_template(item.template)
-            old = extract_section(existing, item.section_id)
+            try:
+                old = extract_section(existing, item.section_id)
+            except ValueError:
+                diffs.append({"path": item.target, "status": "malformed-markers"})
+                continue
             new = extract_section(template, item.section_id)
             if old is None:
                 diffs.append({"path": item.target, "status": "unmanaged"})
-            elif old != new:
+            elif old.replace("\r\n", "\n") != new.replace("\r\n", "\n"):
                 diffs.append({"path": item.target, "status": "managed-update-available"})
     return diffs
 
 
 def command_templates(args: argparse.Namespace) -> int:
     if args.templates_command == "export":
-        export_built_in_templates(_root(args.destination), force=args.force)
+        export_built_in_templates(Path(args.destination), force=args.force)
         print(f"Exported editable templates to {_root(args.destination)}")
         return 0
     if args.templates_command == "validate":
@@ -335,6 +400,22 @@ def command_tasks(args: argparse.Namespace) -> int:
 
 def command_index(args: argparse.Namespace) -> int:
     folders = None if args.all else ([args.folder] if args.folder else None)
+    if args.check:  # read-only: report stale/missing indexes, write nothing
+        result = refresh_indexes(_root(args.root), folders, dry_run=True)
+        stale = result["created"] + result["refreshed"]
+        ok = not stale and not result["warnings"]
+        if args.json:
+            print(json.dumps({**result, "stale": stale, "ok": ok}, indent=2))
+        else:
+            for path in result["created"]:
+                print(f"missing: {path}")
+            for path in result["refreshed"]:
+                print(f"stale: {path}")
+            for warning in result["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
+            if ok:
+                print("Indexes are current.")
+        return 0 if ok else 1
     result = refresh_indexes(_root(args.root), folders)
     if args.json:
         print(json.dumps(result, indent=2))
@@ -394,21 +475,75 @@ def command_notes(args: argparse.Namespace) -> int:
 
 def command_integration(args: argparse.Namespace) -> int:
     root = _root(args.root)
-    markers = {
-        "generic": ("AGENTS.md", "generic-agent-contract"),
-        "claude": (".claude/skills/lliki/SKILL.md", "claude-lliki-skill"),
-        "hermes": (".hermes.md", "hermes-agent-contract"),
-    }
-    status = {}
-    for name, (target, section) in markers.items():
-        path = root / target
-        if not path.exists():
-            status[name] = "not installed"
-        elif section in path.read_text(encoding="utf-8"):
-            status[name] = "installed (managed section present)"
+    action = getattr(args, "integration_command", None)
+    if action in {"install", "remove"}:
+        names = _parse_integrations(args.names)
+        if action == "install":
+            if args.claude_hooks and "claude" not in names:
+                raise ValueError("--claude-hooks requires claude")
+            results = install_selected(root, names, args.claude_hooks)
         else:
-            status[name] = "installed (unmanaged file)"
-    print(json.dumps(status, indent=2) if args.json else "\n".join(f"{k}: {v}" for k, v in status.items()))
+            results = remove_selected(root, names)
+        if args.json:
+            print(json.dumps(results, indent=2))
+        else:
+            for item in results:
+                if item.get("message"):
+                    print(item["message"])
+                else:
+                    print(f"{item['integration']}: {item['status']} ({', '.join(item['files'])})")
+        return 0
+    state_text = {
+        "managed": "installed (managed section present)",
+        "unmanaged": "installed (unmanaged file)",
+        "malformed": "malformed managed markers (ambiguous; not modified)",
+        "absent": "not installed",
+    }
+    generic, claude, hermes = (file_state(root, a) for a in ("generic", "claude", "hermes"))
+    status = {"generic": state_text[generic]}
+    skill_state = section_file_state(root / CLAUDE_SKILL, "claude-lliki-skill")
+    if skill_state != "absent":
+        status["claude"] = state_text[skill_state]
+    elif claude == "malformed":
+        status["claude"] = state_text["malformed"]
+    elif claude == "managed":
+        status["claude"] = "installed (CLAUDE.md contract only)"
+    elif claude == "unmanaged":
+        status["claude"] = "not installed (unmanaged CLAUDE.md present, left untouched)"
+    else:
+        status["claude"] = "not installed"
+    status["hermes"] = state_text[hermes]
+    report = agent_report(root)
+    status["gemini"] = state_text[file_state(root, "gemini")]
+    for name, info in report.items():  # no adapter: they read AGENTS.md themselves
+        if info["kind"] == "native-agents-md":
+            status[name] = f"native (reads AGENTS.md; no adapter); AGENTS.md {generic}"
+    chat = report["jetbrains-ai-assistant"]
+    status["jetbrains-ai-assistant"] = f"not managed ({chat['state']}); separate from Junie, which reads AGENTS.md"
+    if args.json:
+        print(json.dumps({**status, "agents": report}, indent=2))
+    else:
+        print("\n".join(f"{k}: {v}" for k, v in status.items()))
+        proposals = [f"{n}: {i['proposal']}" for n, i in report.items() if i.get("proposal")]
+        if proposals:
+            print("\nProposals (nothing was changed):")
+            print("\n".join(f"  - {line}" for line in proposals))
+    return 0
+
+def command_readme(args: argparse.Namespace) -> int:
+    root = _root(args.root)
+    if args.readme_command == "remove":
+        data = remove_readme_section(root, dry_run=args.dry_run, readme_path=args.path)
+    else:
+        data = update_readme(root, dry_run=args.dry_run, readme_path=args.path)
+    if args.json:
+        print(json.dumps(data, indent=2))
+    else:
+        suffix = " (dry run)" if data["dry_run"] else ""
+        print(f"{data['action']}: {data['path']}{suffix}")
+    if data["action"] == "not-established":
+        print("README has no lliki section; run `lliki init --readme` to opt in.", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -495,6 +630,30 @@ def command_append(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_cleanup(args: argparse.Namespace) -> int:
+    both = not args.backups and not args.temporary
+    report = run_cleanup(
+        _root(args.root),
+        backups=args.backups or both,
+        temporary=args.temporary or both,
+        retention_days=args.retention_days,
+        dry_run=args.dry_run,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("Cleanup plan (dry run; nothing removed)" if args.dry_run else "Cleanup result")
+        for item in report["items"]:
+            print(f"  {item['status']:13} {item['kind']:9} {item['path']}  ({item['reason']})")
+        summary = report["summary"]
+        print(
+            f"Removed: {summary['removed']}  Would remove: {summary['would-remove']}  "
+            f"Skipped: {summary['skipped']}  Manual review: {summary['manual-review']}  Failed: {summary['failed']}"
+        )
+    # 0 = success (including nothing to do / items left for review), 1 = a removal failed.
+    return 0 if report["ok"] else 1
+
+
 def command_hook(args: argparse.Namespace) -> int:
     return run_hook(args.event, _root(args.root))
 
@@ -509,7 +668,24 @@ def build_parser() -> argparse.ArgumentParser:
     modes = init.add_mutually_exclusive_group()
     modes.add_argument("--default", action="store_true", help="Use simple default setup")
     modes.add_argument("--custom", action="store_true", help="Use custom setup")
-    init.add_argument("--integrate", action="append", help="generic, claude, or hermes; repeatable/comma-separated")
+    init.add_argument(
+        "--integrate",
+        action="append",
+        help="Install integrations: generic, claude, gemini, hermes (legacy .hermes.md) or a native AGENTS.md "
+        "reader (reported as native, no adapter); repeatable/comma-separated",
+    )
+    init.add_argument(
+        "--agent",
+        action="append",
+        help="Agent contract(s), repeatable/comma-separated: " + ", ".join(AGENT_CHOICES) + ". "
+        "AGENTS.md is ALWAYS created and managed (also by none/auto); claude adds CLAUDE.md, gemini adds "
+        "GEMINI.md (imports AGENTS.md). codex, cursor, copilot, opencode, hermes, pi, junie and jetbrains read "
+        "AGENTS.md natively, so no adapter file is generated (jetbrains means Junie; AI Assistant chat rules in "
+        ".aiassistant/rules are not managed). auto adds agents whose lliki-managed files already exist. "
+        "Unmanaged CLAUDE.md/GEMINI.md are never touched unless that agent is selected",
+    )
+    init.add_argument("--readme", action="store_true", help="Opt in: add a managed lliki section to README.md")
+    init.add_argument("--readme-path", help="README to manage, relative to --root (disambiguates several candidates)")
     init.add_argument("--claude-hooks", action="store_true")
     init.add_argument("--legacy-prompt", action="store_true")
     init.add_argument("--template-dir")
@@ -522,6 +698,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--root", default=".")
     doctor.add_argument("--max-depth", type=int, default=6)
     doctor.add_argument("--json", action="store_true")
+    doctor.add_argument("--strict", action="store_true", help="Treat warnings as failures (exit 2)")
     doctor.set_defaults(func=command_doctor)
 
     prompt = sub.add_parser("prompt", help="Print recommended LLM prompts and token estimates")
@@ -603,6 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument("--all", action="store_true")
     index.add_argument("--root", default=".")
     index.add_argument("--json", action="store_true")
+    index.add_argument("--check", action="store_true", help="Read-only: exit 1 if any index is missing or stale")
     index.set_defaults(func=command_index)
 
     integration = sub.add_parser("integration", help="Repository-local agent integration management")
@@ -613,11 +791,31 @@ def build_parser() -> argparse.ArgumentParser:
     integration_status.add_argument("--root", default=".")
     integration_status.add_argument("--json", action="store_true")
     integration_status.set_defaults(func=command_integration)
+    for name in ("install", "remove"):
+        sub_p = integration_sub.add_parser(name, help=f"{name.title()} repository-local agent integrations")
+        sub_p.add_argument(
+            "names", nargs="+", help="generic, claude, gemini, hermes, or a native AGENTS.md reader (no adapter)"
+        )
+        sub_p.add_argument("--root", default=".")
+        sub_p.add_argument("--json", action="store_true")
+        if name == "install":
+            sub_p.add_argument("--claude-hooks", action="store_true", help="Also merge lliki hooks (opt-in)")
+        sub_p.set_defaults(func=command_integration)
     integration_hook = integration_sub.add_parser("hook", help="Internal lifecycle hook invoked by agent settings")
     integration_hook.add_argument("event", choices=["claude-session-start", "claude-task-completed", "claude-stop"])
     integration_hook.add_argument("--root", default=".")
     integration_hook.set_defaults(func=command_hook)
     integration.set_defaults(func=command_integration)
+
+    readme = sub.add_parser("readme", help="Maintain the opt-in managed lliki section in README.md")
+    readme_sub = readme.add_subparsers(dest="readme_command", required=True)
+    for name, text in (("update", "Refresh an established README section"), ("remove", "Remove only the managed section")):
+        readme_p = readme_sub.add_parser(name, help=text)
+        readme_p.add_argument("--root", default=".")
+        readme_p.add_argument("--path", help="README to manage, relative to --root (disambiguates several candidates)")
+        readme_p.add_argument("--dry-run", action="store_true")
+        readme_p.add_argument("--json", action="store_true")
+        readme_p.set_defaults(func=command_readme)
 
     version = sub.add_parser("version", help="Print the installed version, or check PyPI")
     version.add_argument("--check", action="store_true")
@@ -636,6 +834,15 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--max-depth", type=int, default=6)
     update.set_defaults(func=command_update)
 
+
+    cleanup = sub.add_parser("cleanup", help="Remove expired lliki-owned backups and abandoned temporary files")
+    cleanup.add_argument("--root", default=".")
+    cleanup.add_argument("--dry-run", action="store_true", help="Report what would be removed; change nothing")
+    cleanup.add_argument("--backups", action="store_true", help="Only consider recovery backups")
+    cleanup.add_argument("--temporary", action="store_true", help="Only consider temporary files and stale locks")
+    cleanup.add_argument("--retention-days", type=float, default=DEFAULT_RETENTION_DAYS, help="Backup retention (default 7)")
+    cleanup.add_argument("--json", action="store_true")
+    cleanup.set_defaults(func=command_cleanup)
 
     append = sub.add_parser("append", help="Append a decision or lesson entry, preserving existing content")
     append.add_argument("kind", choices=["decision", "lesson"])
@@ -670,7 +877,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         argv = ["integration", "hook"] + argv[1:]
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command not in {"version", "init", "update", "doctor"} and sys.stdout.isatty():
+    if (
+        args.command not in {"version", "init", "update", "doctor"}
+        and not getattr(args, "dry_run", False)  # dry runs have no network side effects
+        and sys.stdout.isatty()
+    ):
         try:
             notice = update_notice(__version__)
             if notice:

@@ -16,11 +16,36 @@
       "needs_context": false
     },
     {
+      "template": "integrations/generic/AGENTS.md",
+      "target": "AGENTS.md",
+      "strategy": "managed-section",
+      "section_id": "generic-agent-contract",
+      "needs_context": false,
+      "agent": "generic"
+    },
+    {
       "template": "CLAUDE.md",
       "target": "CLAUDE.md",
       "strategy": "managed-section",
       "section_id": "lliki-contract",
-      "needs_context": false
+      "needs_context": false,
+      "agent": "claude"
+    },
+    {
+      "template": "integrations/gemini/GEMINI.md",
+      "target": "GEMINI.md",
+      "strategy": "managed-section",
+      "section_id": "gemini-agent-contract",
+      "needs_context": false,
+      "agent": "gemini"
+    },
+    {
+      "template": "integrations/hermes/HERMES.md",
+      "target": ".hermes.md",
+      "strategy": "managed-section",
+      "section_id": "hermes-agent-contract",
+      "needs_context": false,
+      "agent": "hermes"
     },
     {
       "template": "wiki/wiki-rules.md",

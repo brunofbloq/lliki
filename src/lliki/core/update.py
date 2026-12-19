@@ -11,6 +11,7 @@ from .inspection import find_legacy_locations, repository_signals
 from .migration import migrate_legacy_layout
 from .paths import LEGACY_SCRATCHPAD_RELATIVE_PATH, SCRATCHPAD_RELATIVE_PATH, legacy_scratchpad_path
 from .prompts import format_prompt, load_prompts
+from .readme import update_readme
 
 _LEGACY_INDEX_SECTIONS = (
     "## Project Snapshot",
@@ -51,6 +52,16 @@ def run_update(root: Path, *, dry_run: bool = False, max_depth: int = 6) -> Dict
         yes=True,
         dry_run=dry_run,
     )
+
+    try:  # only an already-established README section is maintained
+        readme = update_readme(root, dry_run=dry_run)
+    except (ValueError, OSError) as exc:  # optional integration: never fail the whole update
+        result.warnings.append(f"README section left untouched: {exc}")
+    else:
+        if readme["action"] == "updated":
+            result.updated.append(str(readme["path"]))
+            if readme.get("backup"):
+                result.backups.append(str(readme["backup"]))
 
     gitignore = ensure_scratchpad_ignored(root, dry_run=dry_run)
     if gitignore.status == "created":

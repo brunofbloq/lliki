@@ -10,7 +10,9 @@ import re
 from pathlib import Path
 from typing import Iterable, List, Optional
 
-from .patching import atomic_write, backup_file, extract_section, replace_section
+from .backups import safe_update
+from .fsutil import atomic_write, file_lock
+from .patching import extract_section, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
 
@@ -174,7 +176,11 @@ def region_is_current(root: Path, folder: Path) -> bool:
     if not target.exists():
         return False
     text = _read_text(target)
-    return extract_section(text, GENERATED_ID, kind="generated") == render_region(root, folder, text).strip()
+    try:
+        region = extract_section(text, GENERATED_ID, kind="generated")
+    except ValueError:
+        return False  # ambiguous markers: never "current"; refreshing refuses to write
+    return region is not None and region.replace("\r\n", "\n") == render_region(root, folder, text).strip()
 
 
 def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Optional[str]:
@@ -185,7 +191,10 @@ def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Option
     if not target.exists():
         if not dry_run:
             name = "Wiki" if folder == wiki else folder.name.replace("-", " ").title()
-            atomic_write(target, f"# {name} Index\n\n{region}")
+            try:
+                atomic_write(target, f"# {name} Index\n\n{region}", exclusive=True)
+            except FileExistsError:
+                pass  # created concurrently; the next refresh reconciles it
         return "created"
     existing = _read_text(target)
     if extract_section(existing, GENERATED_ID, kind="generated") is None:
@@ -194,17 +203,21 @@ def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Option
         if changed and not dry_run:
             # First-time build of the generated region: nothing was replaced,
             # so no backup is warranted.
-            atomic_write(target, updated)
+            with file_lock(target):
+                current = _read_text(target)
+                if extract_section(current, GENERATED_ID, kind="generated") is None:
+                    atomic_write(target, f"{current.rstrip()}\n\n{region}")
         return "refreshed" if changed else None
     updated, changed = replace_section(existing, region, GENERATED_ID, kind="generated")
     if changed:
         if not dry_run:
             backup_dir = target.parent / ".backup" if target.parent.name == "tasks" else None
-            backup_file(target, backup_dir)
-            atomic_write(target, updated)
+            with file_lock(target):
+                current = _read_text(target)
+                latest, _ = replace_section(current, region, GENERATED_ID, kind="generated")
+                safe_update(root, target, latest, backup_dir=backup_dir, operation="index-refresh")
         return "refreshed"
     return None
-
 
 def refresh_indexes(root: Path, folders: Optional[Iterable[str]] = None, *, dry_run: bool = False) -> dict:
     """Refresh named indexes for every wiki folder, or the named folders

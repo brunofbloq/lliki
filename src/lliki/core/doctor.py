@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
+from .backups import state_dir
+from .cleanup import scan_artifacts, tracked_operation_files
+from .fsutil import display_path
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .indexing import index_path, iter_wiki_dirs, region_is_current, render_region
 from .paths import (
@@ -16,6 +21,8 @@ from .paths import (
     legacy_scratchpad_path,
     scratchpad_path,
 )
+from .agents import CLAUDE_SETTINGS, CONTRACTS, resolve_agents
+from .patching import locate_section
 from .resources import load_template_pack
 from .tasks import (
     IGNORED_TASK_FILENAMES,
@@ -142,22 +149,57 @@ def _linked_targets(text: str) -> set[str]:
     return {match.group(1).split("#", 1)[0] for match in _WIKI_LINK.finditer(_visible_text(text))}
 
 
+def _check_agent_contracts(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Read-only consistency checks for managed agent contract files."""
+    for agent, (target, section_id) in CONTRACTS.items():
+        path = root / target
+        if not path.is_file():
+            continue
+        text = _read_safe(path)
+        try:
+            span = locate_section(text, section_id)
+        except ValueError:
+            issues.append(_issue("warning", "agent-markers-malformed", target, "duplicated, unbalanced or reversed managed markers"))
+            continue
+        if span is not None and agent != "claude" and "CLAUDE.md" in text and not (root / "CLAUDE.md").exists():
+            issues.append(
+                _issue("warning", "agent-contract-stale-reference", target, "references CLAUDE.md, which does not exist")
+            )
+    settings = root / CLAUDE_SETTINGS
+    if settings.is_file():
+        raw = _read_safe(settings)
+        try:
+            json.loads(raw)
+        except ValueError:
+            if "lliki integration hook" in raw:
+                issues.append(_issue("warning", "claude-settings-invalid", CLAUDE_SETTINGS, "invalid JSON; hooks not parsed"))
+
+
 def run_doctor(root: Path) -> Dict[str, Any]:
     pack = load_template_pack()
     issues: List[Dict[str, str]] = []
     for directory in pack.directories:
         if not (root / directory).is_dir():
             issues.append(_issue("error", "missing-directory", directory))
+    agents = resolve_agents(root, ("auto",))
     for item in pack.files:
+        if item.agent and item.agent not in agents:
+            continue  # only established (or default generic) agent contracts are expected
         path = root / item.target
         if not path.exists():
             severity = "warning" if item.target == SCRATCHPAD_RELATIVE_PATH else "error"
-            issues.append(_issue(severity, "missing-file", item.target))
+            detail = None
+            if item.agent == "generic" and (agents - {"generic"}):
+                # Claude-centric repository awaiting the shared neutral contract:
+                # not broken, `lliki update` adds AGENTS.md without touching the rest.
+                severity, detail = "warning", "run `lliki update` to add the neutral agent contract"
+            issues.append(_issue(severity, "missing-file", item.target, detail))
             continue
         if item.needs_context:
             text = path.read_text(encoding="utf-8")
             if "NEEDS_CONTEXT: LLM_OR_HUMAN" in text or "Needs validation" in text:
                 issues.append(_issue("warning", "needs-context", item.target))
+    _check_agent_contracts(root, issues)
 
     scratchpad = scratchpad_path(root)
     if not scratchpad.exists():
@@ -207,6 +249,8 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
     if (root / ".lliki").exists():
         issues.append(_issue("warning", "legacy-lliki-directory", ".lliki"))
+
+    _check_filesystem_state(root, issues)
 
     wiki = root / "wiki"
     if wiki.exists():
@@ -280,6 +324,40 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             "warnings": sum(1 for issue in issues if issue["severity"] == "warning"),
         },
     }
+
+
+_REPORTED_ARTIFACT_CODES = {
+    "recoverable-operation",
+    "legacy-backup",
+    "abandoned-temp",
+    "stale-lock",
+    "invalid-backup-metadata",
+}
+
+
+def _check_filesystem_state(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Read-only filesystem diagnostics (WP01): reports, never repairs."""
+    for relative in ("wiki", "wiki/tasks", "wiki/notes", "wiki/docs", "wiki/exploratory"):
+        location = root / relative
+        if location.is_symlink():
+            issues.append(_issue("warning", "symlinked-location", relative, "managed location is a symlink; lliki will refuse to write through it"))
+        elif location.exists() and not location.is_dir():
+            issues.append(_issue("warning", "invalid-location", relative, "expected a directory"))
+        elif location.is_dir() and not os.access(location, os.R_OK | os.W_OK | os.X_OK):
+            issues.append(_issue("warning", "inaccessible-location", relative, "directory is not readable/writable"))
+    state = state_dir(root)
+    if state.exists() and (state.is_symlink() or not state.is_dir()):
+        issues.append(_issue("warning", "invalid-state-directory", display_path(root, state), "local lliki state must be a real directory"))
+    try:
+        artifacts = scan_artifacts(root)
+    except OSError as exc:
+        issues.append(_issue("warning", "inaccessible-location", ".", str(exc)))
+        artifacts = []
+    for artifact in artifacts:
+        if artifact["code"] in _REPORTED_ARTIFACT_CODES:
+            issues.append(_issue("warning", artifact["code"], artifact["path"], artifact["reason"]))
+    for tracked in tracked_operation_files(root):
+        issues.append(_issue("warning", "tracked-operation-file", tracked, "lliki operational file is tracked by Git; lliki will not untrack it"))
 
 
 def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:

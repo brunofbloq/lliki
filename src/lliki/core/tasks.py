@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .fsutil import PathSafetyError, move_no_clobber
+
 SUPPORTED_STATUSES = {
     "active",
     "in-progress",
@@ -107,11 +109,13 @@ def migrate_task_backups(task_dir: Path, *, dry_run: bool = False) -> list[str]:
         moved.append(destination.as_posix())
         if dry_run:
             continue
+        if path.is_symlink():
+            raise PathSafetyError(f"Refusing to migrate symlink: {path}")
         backup_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             if destination.read_bytes() == path.read_bytes():
                 path.unlink()
                 continue
             raise FileExistsError(f"Refusing to overwrite existing backup: {destination}")
-        path.replace(destination)
+        move_no_clobber(path, destination)
     return moved

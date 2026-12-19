@@ -44,7 +44,9 @@ class LlikiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             data = initialize_repository(root, SetupConfig(), interactive=False, yes=True)
-            self.assertTrue((root / "CLAUDE.md").exists())
+            self.assertTrue((root / "AGENTS.md").exists())
+            self.assertIn("generic-agent-contract", (root / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertFalse((root / "CLAUDE.md").exists())
             self.assertTrue((root / "wiki/wiki-index.md").exists())
             self.assertFalse((root / "wiki/index.md").exists())
             self.assertTrue((root / "wiki/tasks/scratchpad.md").exists())
@@ -56,18 +58,19 @@ class LlikiTests(unittest.TestCase):
             self.assertIn("/wiki/tasks/.backup/", (root / ".gitignore").read_text(encoding="utf-8"))
             self.assertFalse((root / ".lliki").exists())
             self.assertNotIn("embedded-systems-architect", data["prompts"][0])
-            self.assertNotIn("embedded-systems-architect", (root / "CLAUDE.md").read_text())
+            self.assertNotIn("embedded-systems-architect", (root / "AGENTS.md").read_text())
 
     def test_existing_claude_is_preserved_and_managed_contract_appended_once(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             original = "# Existing rules\n\nKeep this line.\n"
             (root / "CLAUDE.md").write_text(original, encoding="utf-8")
-            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            claude = SetupConfig(agents=("claude",))
+            initialize_repository(root, claude, interactive=False, yes=True)
             text = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertIn("Keep this line.", text)
             self.assertEqual(text.count("lliki:managed:start id=lliki-contract"), 1)
-            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            initialize_repository(root, claude, interactive=False, yes=True)
             text2 = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertEqual(text2.count("lliki:managed:start id=lliki-contract"), 1)
 
@@ -222,7 +225,7 @@ class LlikiTests(unittest.TestCase):
             templates = base / "templates"
             root.mkdir()
             export_built_in_templates(templates)
-            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            initialize_repository(root, SetupConfig(agents=("claude",)), interactive=False, yes=True)
             claude_template = templates / "CLAUDE.md"
             claude_template.write_text(
                 claude_template.read_text().replace(
@@ -234,7 +237,7 @@ class LlikiTests(unittest.TestCase):
             old = os.environ.get("LLIKI_TEMPLATE_DIR")
             os.environ["LLIKI_TEMPLATE_DIR"] = str(templates)
             try:
-                initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+                initialize_repository(root, SetupConfig(agents=("claude",)), interactive=False, yes=True)
             finally:
                 if old is None:
                     os.environ.pop("LLIKI_TEMPLATE_DIR", None)
