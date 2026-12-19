@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Packaging: the source distribution now includes `EXTENSIONS.md` and the
+  `examples/` tree (including `examples/extension-integration/`), which
+  `README.md` and the extension contract reference.
+
 - Fixed clean-clone validation: the generated tasks index no longer links the
   gitignored `wiki/tasks/scratchpad.md`, and `doctor` no longer reports an
   absent, ignored scratchpad, so a fresh `git clone` passes `doctor --strict`
