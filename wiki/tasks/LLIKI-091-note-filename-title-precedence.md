@@ -2,7 +2,7 @@
 id: LLIKI-091
 type: task
 title: Use an explicit note filename stem before the body first line for title
-status: planned
+status: completed
 priority: normal
 created: 2026-12-19
 updated: 2026-12-19
@@ -35,3 +35,20 @@ chosen-name.md` created `chosen-name.md` with title `This body differs`.
 - Fixtures for explicit title, H1, first-line and fallback cases remain correct.
 - Scratch-repo checks cover date metadata, Git exclusion and `--index`; focused
   and full unit suites pass.
+
+## Result
+
+Completed 2026-12-19. `create()` now passes the explicit `--filename` stem (then
+the `--file` name) to `resolve_title`, so `note -n 'This body differs'
+--filename chosen-name.md` yields title `Chosen name` in front matter and the
+generated H1 while the body is preserved once. Order: `--title`, first H1,
+front-matter title, filename stem, first line, generated. Amends DEC-017 via
+[[decisions#DEC-037: An Explicit `--filename` Stem Is a Title Source (Amends DEC-017)|DEC-037]].
+
+## Validation
+
+New `FilenameTitlePrecedenceTests` in `tests/test_wp03_note_creation.py` cover
+each precedence case, no duplicated H1, creation date, private Git exclusion
+and `--index` through the CLI in a scratch Git repo. Full-suite results are recorded in
+[[tasks/LLIKI-076-final-functional-test]] follow-up notes at the end of the
+follow-up series (see commit history).

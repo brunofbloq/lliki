@@ -340,8 +340,9 @@ def create(
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))
     forced_name = validate_filename(options.filename) if options.filename else None
-    # Only a supplied file's name can name the document; --filename never changes the title.
-    title = resolve_title(body, options.title, source_stem, front.get("title"), kind, now)
+    # Explicit --filename stem outranks a --file name as the "filename stem" title source (DEC-037).
+    forced_stem = forced_name.rpartition(".")[0] if forced_name else None
+    title = resolve_title(body, options.title, forced_stem or source_stem, front.get("title"), kind, now)
 
     template = dtpl.resolve(root, kind, options.template, config)
     problems, _ = dtpl.validate_template_text(kind, template.text)

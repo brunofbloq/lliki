@@ -237,7 +237,7 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Status:** Accepted
 - **Context:** Open Questions 3 and 5 of LLIKI-070: behavior of a bare `-n` without a terminal and the creation metadata fields.
 - **Options considered:** Reading stdin implicitly when piped; new metadata fields; using `--filename` as a title source.
-- **Decision:** A bare `-n` without an interactive terminal is refused; piped input requires `--stdin` (no hang risk in CI). Metadata stays the existing front matter (`type`, `title`, `created`, `updated`, `tags`; tasks add `id`, `status`, `priority`) plus `private: true` where applicable. Front matter inside supplied content is not kept (only its `title` is used, after the first H1) and a warning names the dropped keys. The title fallback "file name stem" uses the supplied `--file` name only; `--filename` never changes the title. Input is UTF-8 (BOM dropped, CRLF normalized, 2 MiB limit); stdin is read as bytes.
+- **Decision:** A bare `-n` without an interactive terminal is refused; piped input requires `--stdin` (no hang risk in CI). Metadata stays the existing front matter (`type`, `title`, `created`, `updated`, `tags`; tasks add `id`, `status`, `priority`) plus `private: true` where applicable. Front matter inside supplied content is not kept (only its `title` is used, after the first H1) and a warning names the dropped keys. The title fallback "file name stem" uses the supplied `--file` name only (amended by DEC-037: an explicit `--filename` stem also counts, ahead of the `--file` name). Input is UTF-8 (BOM dropped, CRLF normalized, 2 MiB limit); stdin is read as bytes.
 - **Consequences:** Predictable non-interactive behavior; user metadata in imported files is not silently merged.
 - **Evidence:** `src/lliki/core/creation.py`, `tests/test_wp03_note_creation.py`.
 - **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
@@ -450,3 +450,14 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** Local state formats stay free to change under DEC-011/DEC-031; the pilot is not implied to be supported.
 - **Evidence:** `EXTENSIONS.md` sections 3.2 and 12, `tests/test_wp07_contract.py` (`test_cocoindex_is_optional_and_external`).
 - **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]], [[tasks/LLIKI-051-cocoindex-pilot]]
+
+## DEC-037: An Explicit `--filename` Stem Is a Title Source (Amends DEC-017)
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The final functional test (LLIKI-076) showed `note -n 'This body differs' --filename chosen-name.md` titled the note from the body first line, while the roadmap order is `--title`, first H1, explicit filename stem, first non-empty line, generated fallback. DEC-017 had limited "filename stem" to the `--file` name and said `--filename` never changes the title, which left the roadmap term ambiguous.
+- **Options considered:** Keep DEC-017 (only a `--file` name counts); treat the explicit `--filename` stem as the roadmap's "explicit filename stem", with a `--file` name as the next stem source.
+- **Decision:** The "filename stem" step uses the `--filename` stem first and the `--file` source name second. Resolved order: `--title`, first H1 outside fenced code, front-matter title of supplied content (unchanged from DEC-017), filename stem, first non-empty text line, generated fallback. The stem is humanized (`chosen-name.md` -> `Chosen name`), the body stays intact (no H1 removed or duplicated), and the file name still comes from `--filename`. This supersedes only the DEC-017 sentence about `--filename`.
+- **Consequences:** A user who names the file gets the matching title in front matter and the generated H1; `title_source` is `filename`. Creation date, private-by-default exclusion and `--index` behave as before.
+- **Evidence:** `src/lliki/core/creation.py`, `tests/test_wp03_note_creation.py` (`FilenameTitlePrecedenceTests`).
+- **Related tasks:** [[tasks/LLIKI-091-note-filename-title-precedence]], [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]

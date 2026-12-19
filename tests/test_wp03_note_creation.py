@@ -362,5 +362,83 @@ class GitPrivacyTests(IsolatedHome):
         self.assertEqual(git(self.root, "check-ignore", "wiki/notes/odd[1]#.md").returncode, 0)
 
 
+class FilenameTitlePrecedenceTests(IsolatedHome):
+    """LLIKI-091 / DEC-037: --title > first H1 > --filename stem > first line > generated."""
+
+    use_git = True
+
+    def create(self, text=None, **kw):
+        return create(self.root, CreateOptions(kind="note", text=text, **kw), now=NOW)
+
+    def test_filename_stem_beats_body_first_line(self):
+        result = self.create("This body differs", filename="chosen-name.md")
+        self.assertEqual(result["title_source"], "filename")
+        self.assertEqual(result["title"], "Chosen name")
+        self.assertTrue(result["path"].endswith("/chosen-name.md"))
+        text = self.read(result["path"])
+        self.assertIn('title: "Chosen name"', text)
+        self.assertIn("# Chosen name\n\nThis body differs", text)
+        self.assertEqual(text.count("This body differs"), 1)  # body preserved, not duplicated
+        self.assertRegex(text, r'created: "2026-12-19"')
+
+    def test_filename_without_extension_is_a_stem_too(self):
+        result = self.create("body line", filename="my_notes")
+        self.assertEqual((result["title_source"], result["title"]), ("filename", "My notes"))
+        self.assertTrue(result["path"].endswith("/my_notes.md"))
+
+    def test_explicit_title_beats_filename_stem(self):
+        result = self.create("body line", title="Explicit", filename="chosen-name.md")
+        self.assertEqual((result["title_source"], result["title"]), ("explicit", "Explicit"))
+        self.assertTrue(result["path"].endswith("/chosen-name.md"))
+
+    def test_h1_beats_filename_stem_without_duplicating_it(self):
+        result = self.create("# Real heading\n\nBody", filename="chosen-name.md")
+        self.assertEqual((result["title_source"], result["title"]), ("heading", "Real heading"))
+        text = self.read(result["path"])
+        self.assertEqual(text.count("# Real heading"), 1)
+        self.assertNotIn("Chosen name", text)
+
+    def test_heading_inside_code_fence_does_not_beat_filename_stem(self):
+        result = self.create("```\n# not a title\n```\ntext", filename="chosen-name.md")
+        self.assertEqual(result["title"], "Chosen name")
+        self.assertIn("```\n# not a title\n```", self.read(result["path"]))
+
+    def test_first_line_is_used_without_filename(self):
+        result = self.create("\n\nFirst real line\nsecond")
+        self.assertEqual((result["title_source"], result["title"]), ("first-line", "First real line"))
+
+    def test_generated_fallback_without_text_or_filename(self):
+        result = self.create("   \n", title=None)
+        self.assertEqual(result["title_source"], "generated")
+
+    def test_filename_stem_beats_file_input_name(self):
+        source = self.root / "Source Name.md"
+        source.write_text("plain line\n", encoding="utf-8")
+        result = create(self.root, CreateOptions(kind="note", file=str(source), filename="chosen-name.md"), now=NOW)
+        self.assertEqual((result["title_source"], result["title"]), ("filename", "Chosen name"))
+
+    def test_cli_filename_title_keeps_privacy_exclusion_and_index_flag(self):
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "init")
+        code, out, _ = self.make("note", "-n", "This body differs", "--filename", "private-name.md")
+        self.assertEqual(code, 0, out)
+        text = self.read("wiki/notes/private-name.md")
+        self.assertIn('title: "Private name"', text)
+        self.assertIn("private: true", text)
+        self.assertEqual(git(self.root, "check-ignore", "wiki/notes/private-name.md").returncode, 0)
+        code, out, _ = self.make("note", "-n", "Shared body", "--filename", "shared-name.md", "--index")
+        self.assertEqual(code, 0, out)
+        shared = self.read("wiki/notes/shared-name.md")
+        self.assertIn('title: "Shared name"', shared)
+        self.assertNotIn("private:", shared)
+        self.assertNotEqual(git(self.root, "check-ignore", "wiki/notes/shared-name.md").returncode, 0)
+        self.assertIn("shared-name", self.read("wiki/notes/notes-index.md"))
+        self.assertNotIn("private-name", self.read("wiki/notes/notes-index.md"))
+
+    def test_task_filename_stem_also_names_the_task_title(self):
+        result = create(self.root, CreateOptions(kind="task", text="Body line", filename="custom-task.md"), now=NOW)
+        self.assertEqual((result["title_source"], result["title"]), ("filename", "Custom task"))
+
+
 if __name__ == "__main__":
     unittest.main()

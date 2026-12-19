@@ -578,7 +578,7 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str) -> None:
     )
     parser.add_argument("--file", help="With -n: read the content from this UTF-8 file")
     parser.add_argument("--stdin", action="store_true", help="With -n: read the content from standard input")
-    parser.add_argument("--title", help="With -n: explicit title (otherwise first H1, file name, first line)")
+    parser.add_argument("--title", help="With -n: explicit title (otherwise first H1, --filename stem or --file name, first line)")
     parser.add_argument("--template", help="With -n: named template (repository > user > built-in)")
     parser.add_argument("--tag", dest="tags", action="append", help="Tag to add (repeatable)")
     parser.add_argument("--filename", help="With -n: override the generated file name (must end in .md)")

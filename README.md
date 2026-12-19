@@ -236,8 +236,8 @@ lliki exploratory -n "# Investigate semantic search"
 - Content comes from inline text, `--file`, `--stdin`, or multiline terminal
   input for a bare `-n` (a bare `-n` without a terminal is refused). It is
   stored as UTF-8 with its Markdown intact.
-- Title: `--title`, else the first `# H1` outside fenced code, else the source
-  file name, else the first text line, else a generated name. An H1 that
+- Title: `--title`, else the first `# H1` outside fenced code, else the `--filename`
+  stem (or the `--file` name), else the first text line, else a generated name. An H1 that
   became the title is not repeated when the template prints `# {title}`.
 - File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
   for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory) or

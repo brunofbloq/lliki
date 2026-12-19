@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed note/task title precedence: an explicit `--filename` stem now titles the
+  document before the first body line (`--title` > first H1 > `--filename` stem
+  > `--file` name > first line > generated). Body Markdown, creation date,
+  privacy and `--index` are unchanged.
+
 - Added `EXTENSIONS.md`, the versioned open extension contract (contract
   version 0.9): directory layout, metadata schemas, lifecycles, stable `--json`
   outputs and exit codes, safe write interfaces, privacy and failure-isolation
