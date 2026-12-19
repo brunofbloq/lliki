@@ -41,8 +41,8 @@ still owns semantic engineering decisions.
 - `wiki/tasks/` is the local folder where the tasks and related helper files will live.
   - `wiki/tasks/scratchpad.md` is ignored local resume memory for the active task.
   - `wiki/tasks/tasks-index.md` is the generated catalog for every task plus a
-    generated `Current Task` route (scratchpad-selected task and scratchpad
-    link); closed tasks stay reachable by compact ID-only links.
+    generated `Current Task` route (the task selected by the local scratchpad;
+    the index never links the ignored scratchpad file); closed tasks stay reachable by compact ID-only links.
 - `wiki/notes/` holds lightweight notes that are not yet tasks, decisions, or
   maintained documentation.
 

@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -45,13 +44,6 @@ def workflow_commands():
         if match:
             commands.append(match.group(1).split()[1:])
     return commands
-
-
-def workflow_scratchpad() -> str:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    match = re.search(r"<<'EOF2'\n(.*?)\n\s*EOF2\n", text, re.DOTALL)
-    assert match, "scratchpad placeholder step not found"
-    return textwrap.dedent(match.group(1)) + "\n"
 
 
 class NonInteractiveInitTests(unittest.TestCase):
@@ -150,21 +142,19 @@ class GitHubActionsExampleTests(unittest.TestCase):
     def test_workflow_validates_a_fresh_checkout_without_modifying_it(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "checkout"
-            shutil.copytree(EXAMPLE, root)  # a clone has no local scratchpad
-            scratchpad = root / "wiki/tasks/scratchpad.md"
-            self.assertEqual(cli("doctor", "--strict", cwd=root).returncode, 2)  # why the step exists
-            scratchpad.write_text(workflow_scratchpad(), encoding="utf-8")
+            shutil.copytree(EXAMPLE, root)  # a clone has no local scratchpad, and needs none (DEC-038)
+            self.assertFalse((root / "wiki/tasks/scratchpad.md").exists())
             before = snapshot(root)
             for argv in workflow_commands():
                 result = cli(*argv, cwd=root)
                 self.assertEqual(result.returncode, 0, f"{argv}: {result.stdout}{result.stderr}")
             self.assertEqual(snapshot(root), before)
+        self.assertNotIn("scratchpad <<", WORKFLOW.read_text(encoding="utf-8"))  # no placeholder step
 
     def test_workflow_detects_stale_index(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "checkout"
             shutil.copytree(EXAMPLE, root)
-            (root / "wiki/tasks/scratchpad.md").write_text(workflow_scratchpad(), encoding="utf-8")
             (root / "wiki/notes").joinpath("extra.md").write_text(
                 "---\ntitle: Extra\n---\n# Extra\n", encoding="utf-8"
             )

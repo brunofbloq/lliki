@@ -461,3 +461,15 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** A user who names the file gets the matching title in front matter and the generated H1; `title_source` is `filename`. Creation date, private-by-default exclusion and `--index` behave as before.
 - **Evidence:** `src/lliki/core/creation.py`, `tests/test_wp03_note_creation.py` (`FilenameTitlePrecedenceTests`).
 - **Related tasks:** [[tasks/LLIKI-091-note-filename-title-precedence]], [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-038: The Tracked Tasks Index Never Links the Ignored Scratchpad; An Absent Ignored Scratchpad Is Not a Doctor Finding
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-076 found that a `git clone --no-local` has no `wiki/tasks/scratchpad.md` (gitignored, local handover state), yet the generated tasks index linked `[[tasks/scratchpad|Agent Scratchpad]]` whenever the file existed locally. In a clean clone `doctor --strict` exited 2 (missing-file, missing-scratchpad, stale-index, broken-link) and `index --check` exited 1.
+- **Options considered:** Link only when the file exists (still differs per clone); link only when tracked (never true by design); drop the link; add an `info` doctor severity (breaks the documented `error`/`warning` contract, DEC-035).
+- **Decision:** Index generation never emits a link to the scratchpad, so its bytes do not depend on the ignored file's presence. The `Current Task` route is unchanged and still read from the local scratchpad (`context`, `task` routing, scratchpad creation by `init`/`update` are untouched). `doctor` reports `missing-file`/`missing-scratchpad` for the scratchpad only when it is absent **and** not covered by the `.gitignore` entry; an absent, ignored scratchpad is normal local state and not a finding. Present-scratchpad checks and `scratchpad-not-ignored`/`scratchpad-tracked` are unchanged. The example CI workflow no longer needs its placeholder-scratchpad step.
+- **Consequences:** A clean clone of a repository whose committed tasks index has no active `Current Task` passes `doctor --strict` and `index --check`. Residual: the `Current Task` region is still derived from the local scratchpad, so committing a refreshed index while a task is active makes a clean clone report that index as stale; completing the task resets the scratchpad and the index.
+- **Evidence:** `src/lliki/core/indexing.py`, `src/lliki/core/doctor.py`, `tests/test_clean_clone_scratchpad.py` (including a real `git clone --no-local` fixture), `tests/test_onboarding_examples.py`.
+- **Related tasks:** [[tasks/LLIKI-092-clean-clone-scratchpad-link]], [[tasks/LLIKI-076-final-functional-test]]
+

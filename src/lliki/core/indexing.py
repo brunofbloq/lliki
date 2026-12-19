@@ -198,8 +198,9 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         lines.append("")
         task = active_task_record(root)
         lines.append(f"- **Task:** {task.link}" if task else "- None.")
-        if (folder / "scratchpad.md").exists():
-            lines.append("- **Scratchpad:** [[tasks/scratchpad|Agent Scratchpad]]")
+        # No link to the gitignored scratchpad (DEC-038): its presence differs per
+        # clone, so linking it would make the tracked index non-deterministic and
+        # break links in clean clones. Routing still reads the local scratchpad.
         lines.append("")
     else:
         documents = sorted(

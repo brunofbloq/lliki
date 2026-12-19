@@ -131,7 +131,7 @@ class LlikiTests(unittest.TestCase):
             dashboard = (root / "wiki/tasks/tasks-index.md").read_text()
             current = dashboard.split("## Current Task", 1)[1]
             self.assertIn("HWRD-115", current)
-            self.assertIn("scratchpad", current)
+            self.assertNotIn("tasks/scratchpad", dashboard)  # never link the ignored local file (DEC-038)
 
     def test_tasks_index_links_closed_tasks_without_routing_them_as_current(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -326,8 +326,12 @@ class LlikiTests(unittest.TestCase):
             (root / ".lliki").mkdir()
             report = run_doctor(root)
             codes = {issue["code"] for issue in report["issues"]}
-            self.assertIn("missing-scratchpad", codes)
+            self.assertNotIn("missing-scratchpad", codes)  # ignored + absent is normal (DEC-038)
+            self.assertNotIn("missing-file", codes)
             self.assertIn("legacy-lliki-directory", codes)
+            (root / ".gitignore").write_text("", encoding="utf-8")  # not ignored: absence is reported again
+            codes = {issue["code"] for issue in run_doctor(root)["issues"]}
+            self.assertIn("missing-scratchpad", codes)
             self.assertTrue(report["ok"])
 
     def test_doctor_accepts_compact_scratchpad_checkpoint(self):

@@ -20,28 +20,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install lliki
-      # The scratchpad is local and gitignored, so a fresh checkout lacks it and
-      # doctor warns. Create the inactive placeholder on this runner only.
-      - name: Create local scratchpad placeholder
-        run: |
-          test -f wiki/tasks/scratchpad.md || cat > wiki/tasks/scratchpad.md <<'EOF2'
-          # Active Task Scratchpad
-
-          ## Task
-
-          No active task.
-
-          ## Current State
-
-          None.
-
-          ## Next Action
-
-          None.
-
-          ## Blocker
-
-          - None.
-          EOF2
+      # The scratchpad is local and gitignored; its absence in a fresh checkout is
+      # expected and neither command reports it.
       - run: lliki doctor --strict
       - run: lliki index --check

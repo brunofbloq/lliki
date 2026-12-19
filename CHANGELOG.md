@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed clean-clone validation: the generated tasks index no longer links the
+  gitignored `wiki/tasks/scratchpad.md`, and `doctor` no longer reports an
+  absent, ignored scratchpad, so a fresh `git clone` passes `doctor --strict`
+  and `index --check`. The example CI workflow no longer creates a placeholder
+  scratchpad (needs a Lliki release with this fix). Routing and scratchpad
+  creation are unchanged.
+
 - Fixed note/task title precedence: an explicit `--filename` stem now titles the
   document before the first body line (`--title` > first H1 > `--filename` stem
   > `--file` name > first line > generated). Body Markdown, creation date,

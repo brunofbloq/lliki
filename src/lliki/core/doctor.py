@@ -162,6 +162,8 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             continue  # only established (or default generic) agent contracts are expected
         path = root / item.target
         if not path.exists():
+            if item.target == SCRATCHPAD_RELATIVE_PATH and has_scratchpad_ignore(root):
+                continue  # ignored local state: absent in a clean clone is expected (DEC-038)
             severity = "warning" if item.target == SCRATCHPAD_RELATIVE_PATH else "error"
             detail = None
             if item.agent == "generic" and (agents - {"generic"}):
@@ -178,7 +180,8 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
     scratchpad = scratchpad_path(root)
     if not scratchpad.exists():
-        issues.append(_issue("warning", "missing-scratchpad", SCRATCHPAD_RELATIVE_PATH))
+        if not has_scratchpad_ignore(root):  # an ignored, absent scratchpad is normal (DEC-038)
+            issues.append(_issue("warning", "missing-scratchpad", SCRATCHPAD_RELATIVE_PATH))
     else:
         try:
             scratchpad_text = scratchpad.read_text(encoding="utf-8")

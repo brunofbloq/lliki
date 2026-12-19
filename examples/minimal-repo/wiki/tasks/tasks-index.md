@@ -21,6 +21,5 @@
 ## Current Task
 
 - None.
-- **Scratchpad:** [[tasks/scratchpad|Agent Scratchpad]]
 
 <!-- lliki:generated:end id=folder-index -->
