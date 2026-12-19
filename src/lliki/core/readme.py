@@ -10,9 +10,11 @@ candidates, several established sections, duplicated / unbalanced / reversed
 markers, symlinks, unsafe explicit paths) is refused instead of guessed; an
 explicit ``readme_path`` (relative to the repository root) disambiguates.
 
-The section only links public wiki entry points that exist (the wiki index and
-docs index), with links relative to the README's own location. Scratchpad,
-tasks, notes and exploratory pages are never linked.
+The section (heading "Project Knowledge Base", roadmap F08) only links public
+wiki entry points that exist: knowledge base (wiki index), knowledge index,
+documentation, technical decisions, lessons learned and development tasks. Links
+are relative to the README's own location. Scratchpad, notes and exploratory
+pages are never linked.
 """
 from __future__ import annotations
 
@@ -30,9 +32,14 @@ README_NAMES = {"readme.md", "readme.markdown"}
 README_SUFFIXES = {".md", ".markdown"}
 # (label, root-relative path): public entry points only, linked when they exist.
 PUBLIC_ENTRY_POINTS = (
-    ("Wiki index", "wiki/wiki-index.md"),
-    ("Documentation index", "wiki/docs/docs-index.md"),
+    ("Knowledge base", "wiki/wiki-index.md"),
+    ("Knowledge index", "wiki/knowledge/knowledge-index.md"),  # F11 folder; linked only once it exists
+    ("Documentation", "wiki/docs/docs-index.md"),
+    ("Technical decisions", "wiki/decisions.md"),
+    ("Lessons learned", "wiki/lessons_learned.md"),
+    ("Development tasks", "wiki/tasks/tasks-index.md"),
 )
+SECTION_HEADING = "## Project Knowledge Base"
 # Established-section discovery bounds (no config file: the marker is the record).
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_cache", ".backup"}
 DISCOVERY_MAX_DEPTH = 4
@@ -53,7 +60,7 @@ def _links(root: Path, readme_dir: Path) -> List[str]:
 def _section(links: List[str]) -> str:
     """The managed block with LF newlines (callers normalise to the file's)."""
     start, end = marker_pair(SECTION_ID)
-    lines = [start, "## Project knowledge", "", "Working knowledge for this repository lives in a local wiki."]
+    lines = [start, SECTION_HEADING, "", "Working knowledge for this repository lives in a local wiki."]
     if links:
         lines += [""] + links
     lines.append(end)

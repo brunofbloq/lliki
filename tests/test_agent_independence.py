@@ -346,6 +346,76 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn("Above.", fixed)
             self.assertTrue(fixed.rstrip().endswith("Below."))
 
+    def _readme_links(self, text):
+        import re
+        return re.findall(r"^- \[([^\]]+)\]\(([^)]+)\)$", text, re.MULTILINE)
+
+    def test_section_has_f08_heading_and_all_links_at_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            init(root)
+            (root / "wiki/knowledge").mkdir()
+            (root / "wiki/knowledge/knowledge-index.md").write_text("# Knowledge Index\n", encoding="utf-8")
+            (root / "README.md").write_text("# P\n\nIntro.\n", encoding="utf-8")
+            self.assertEqual(init(root, "--readme")[0], 0)
+            text = (root / "README.md").read_text(encoding="utf-8")
+            self.assertEqual(text.count("## Project Knowledge Base"), 1)
+            self.assertNotIn("## Project knowledge\n", text)
+            self.assertEqual(
+                self._readme_links(text),
+                [
+                    ("Knowledge base", "wiki/wiki-index.md"),
+                    ("Knowledge index", "wiki/knowledge/knowledge-index.md"),
+                    ("Documentation", "wiki/docs/docs-index.md"),
+                    ("Technical decisions", "wiki/decisions.md"),
+                    ("Lessons learned", "wiki/lessons_learned.md"),
+                    ("Development tasks", "wiki/tasks/tasks-index.md"),
+                ],
+            )
+            for _, href in self._readme_links(text):
+                self.assertTrue((root / href).is_file(), href)
+            self.assertTrue(text.startswith("# P\n\nIntro.\n"))
+
+    def test_section_links_only_existing_resources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            init(root, "--readme")  # no knowledge folder in a default wiki
+            (root / "wiki/lessons_learned.md").unlink()
+            self.assertEqual(run("readme", "update", "--root", str(root))[0], 0)
+            labels = [label for label, _ in self._readme_links((root / "README.md").read_text(encoding="utf-8"))]
+            self.assertEqual(
+                labels, ["Knowledge base", "Documentation", "Technical decisions", "Development tasks"]
+            )
+
+    def test_nested_readme_links_are_relative_and_valid(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            init(root)
+            self.assertEqual(init(root, "--readme", "--readme-path", "packages/app/README.md")[0], 0)
+            readme = root / "packages/app/README.md"
+            links = self._readme_links(readme.read_text(encoding="utf-8"))
+            self.assertEqual(len(links), 5)  # default wiki has no knowledge index
+            for _, href in links:
+                self.assertTrue(href.startswith("../../wiki/"), href)
+                self.assertTrue((readme.parent / href).resolve().is_file(), href)
+
+    def test_repeated_update_is_idempotent_and_remove_preserves_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            original = "# P\n\nBefore.\n\n## Usage\n\nKeep me.\n"
+            (root / "README.md").write_text(original, encoding="utf-8")
+            init(root, "--readme")
+            first = (root / "README.md").read_bytes()
+            for _ in range(2):
+                self.assertEqual(run("readme", "update", "--root", str(root))[0], 0)
+                self.assertEqual((root / "README.md").read_bytes(), first)
+            text = first.decode("utf-8").replace("\r\n", "\n")  # write_text uses CRLF on Windows
+            self.assertEqual(text.count(README_START), 1)
+            self.assertEqual(text.count("## Project Knowledge Base"), 1)
+            self.assertTrue(text.startswith(original.rstrip()))
+            self.assertEqual(run("readme", "remove", "--root", str(root))[0], 0)
+            self.assertEqual((root / "README.md").read_text(encoding="utf-8"), original)
+
     def test_lliki_update_maintains_established_readme_only(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -677,7 +747,8 @@ class ReadmeSafetyTests(unittest.TestCase):
             text = (root / "README.md").read_text(encoding="utf-8")
             self.assertIn("(wiki/wiki-index.md)", text)
             self.assertIn("(wiki/docs/docs-index.md)", text)
-            for private in ("scratchpad", "tasks", "notes", "exploratory"):
+            self.assertIn("(wiki/tasks/tasks-index.md)", text)  # F08: development tasks index is linked
+            for private in ("scratchpad", "notes", "exploratory"):
                 self.assertNotIn(private, text)
             (root / "docs sub").mkdir()
             (root / "docs sub/README.md").write_text("# Sub\n", encoding="utf-8")

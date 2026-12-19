@@ -2,7 +2,7 @@
 id: LLIKI-066
 type: task
 title: WP02 - Match README integration content to roadmap
-status: planned
+status: completed
 priority: normal
 created: 2026-12-19
 updated: 2026-12-19
@@ -50,3 +50,29 @@ required resources.
 - Generated README content from root and nested README paths.
 - Tests covering required links, idempotency, preservation, and removal.
 - Full unittest, compileall, and template validation results.
+
+## Result
+
+`src/lliki/core/readme.py` now emits the heading `## Project Knowledge Base` and
+links, in order, Knowledge base (`wiki/wiki-index.md`), Knowledge index
+(`wiki/knowledge/knowledge-index.md`), Documentation, Technical decisions,
+Lessons learned and Development tasks (`tasks-index.md`). Each link is emitted
+only when its target is a regular file, relative to the README's directory.
+Marker convention, idempotency, and preservation/removal behavior are unchanged.
+
+Assumption (Needs validation): the roadmap text available here does not give a
+path for the "knowledge index"; `wiki/knowledge/knowledge-index.md` is assumed
+(F11 folder, WP04). Until that folder exists the link is simply omitted. The
+legacy labels "Wiki index"/"Documentation index" were replaced.
+
+## Validation
+
+- New tests in `tests/test_agent_independence.py`: heading + all six links at
+  root (targets exist), only-existing-resources, nested README (`../../wiki/...`
+  resolves), repeated update byte-identical + removal restores original text.
+  Existing safety test updated: tasks index is now an expected link.
+- `python -m unittest discover -s tests`: 233 tests OK (1 skipped).
+- `python -m compileall -q src` OK; `lliki templates validate`: pack valid.
+- Scratch repo: generated section from root README and `pkg/app/README.md`
+  inspected (nested links use `../../wiki/...`).
+- Not run: other OS/Python versions.
