@@ -44,6 +44,12 @@ This is the authoritative location for project-specific modification boundaries.
 - `examples/`: copyable user-facing examples (`minimal-repo`, `github-actions`);
   validated by `tests/test_onboarding_examples.py`. Not CI for this repository.
 - `docs/`: human-maintained design and implementation notes.
+- `EXTENSIONS.md` (repository root): public, versioned extension contract
+  (LLIKI-074). Keep it consistent with `tests/test_wp07_contract.py` and the
+  contract documents under `wiki/docs/`; documented JSON shapes, exit codes and
+  the contract version change only through a deliberate contract revision
+  (DEC-034). `examples/extension-integration/` is a standalone example that
+  Lliki never runs.
 - `scripts/` and `packaging/`: installer and package-manager support.
 - `wiki/`: initialized project knowledge for this working repository.
   `wiki/templates/{notes,tasks,exploratory}/` holds repository document

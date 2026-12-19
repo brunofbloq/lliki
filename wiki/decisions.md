@@ -406,3 +406,47 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** Nothing private reaches tracked files or default exports; sharing is a deliberate act and warns when the file is not tracked by Git. Having evidence says nothing about validation.
 - **Evidence:** `src/lliki/core/evidence.py`, `tests/test_wp05_evidence.py`.
 - **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]]
+
+## DEC-033: EXTENSIONS.md Lives at the Repository Root; Packaging Left Unchanged
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Question 1: root versus `wiki/docs/`, and the MANIFEST.in implication.
+- **Options considered:** `wiki/docs/EXTENSIONS.md` (project knowledge, but hidden from outside developers); root file (visible next to README, as the roadmap lists it); root file plus a `MANIFEST.in` change.
+- **Decision:** `EXTENSIONS.md` is at the repository root. It links to, and does not duplicate, the per-feature contract documents in `wiki/docs/`. `MANIFEST.in` and `pyproject.toml` are not changed in WP07 (protected packaging paths); the sdist therefore does not include the file until a release owner adds `include EXTENSIONS.md`. The file is for people building integrations from the repository, and `lliki version --contract` exposes the version for installed copies.
+- **Consequences:** One visible entry point; no packaging risk before v0.9. Follow-up for the release: add `EXTENSIONS.md` to `MANIFEST.in` if the sdist should carry it.
+- **Evidence:** `EXTENSIONS.md`, `tests/test_wp07_contract.py` (`SpecDocumentTests`).
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-034: Extension Contract Versioning - MAJOR.MINOR Plus Per-Output schema_version
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Question 2: the versioning scheme and compatibility window were Unknown.
+- **Options considered:** Reuse the package version (couples integrations to release cadence); one global integer (too coarse for filesystem and metadata rules); a contract `MAJOR.MINOR` plus the integer `schema_version` already carried by each JSON output.
+- **Decision:** The contract has its own `MAJOR.MINOR` version, independent of the package version, starting at `0.9` (a release candidate; it becomes `1.0` with the stabilization release). Each stable JSON output keeps an integer `schema_version` (currently `1` for all of them). Additive changes (new keys, commands, options, enum values, doctor codes) change no version; consumers must ignore unknown keys and tolerate unknown codes. Breaking changes bump the affected `schema_version` (or the contract MAJOR for filesystem and metadata rules) and are listed in the changelog; while the contract is `0.x` that may happen in a minor contract release, from `1.0` only with a new MAJOR. `lliki update` is the only migration path.
+- **Consequences:** Integrations gate on `lliki version --contract --json` and each document's `schema_version`. The constants live in `lliki/__init__.py` (`EXTENSION_CONTRACT_VERSION`, `JSON_SCHEMA_VERSION`) and a test compares them with the document.
+- **Evidence:** `src/lliki/__init__.py`, `EXTENSIONS.md` section 1, `tests/test_wp07_contract.py`.
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-035: Stable and Provisional Surfaces; Additive schema_version and `version --contract`
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Questions 3 and 4: which commands are stable at v0.9 and whether the contract version is exposed by a command. `doctor --json`, the `context --json` routing view, `sessions import --json` and `config show --json` carried no top-level `schema_version`; DEC-029 (and a WP05 test) require the routing view to stay unchanged.
+- **Options considered:** Declare only the already versioned outputs stable; add `schema_version` everywhere including creation outputs; change `version --json` to print JSON (breaks a script that passes `--json` without `--check` and parses text).
+- **Decision:** Stable (documented, `schema_version`, locked by tests): `version --contract`, `search`, `index --check`, `doctor`, `context` export, plus the `context` routing view (stable key set, deliberately unversioned per DEC-029), `task list|show` and every lifecycle transition, `task evidence`, `doc`, `sessions import`, `config show`. Provisional (documented, no `schema_version`, shape may change in a minor contract release): creation `-n --json` results, `integration status`, `update`, `readme`, `templates`, `tasks counter`, `version --check`, `index --json` refresh output. Added `schema_version` (value 1, as the first key) to `doctor --json`, `sessions import --json` and `config show --json` (not to the routing view); the non-JSON `config show` output is unchanged. The contract version is printed only by the new, purely additive `lliki version --contract [--json]`; plain `lliki version`, `--version` and `version --json` behave as before.
+- **Consequences:** No existing consumer breaks (a new key and a new flag only). Provisional outputs can be promoted later by adding `schema_version`.
+- **Evidence:** `src/lliki/cli.py`, `tests/test_wp07_contract.py`.
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-036: Local State Is Not an Integration Interface; CocoIndex/ccc Stays Documentation-Only
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Questions 5 and 6: how to treat `.git/lliki/` and `.lliki-state/`, and how much of the LLIKI-051 pilot to turn into an example.
+- **Options considered:** Document the JSON file formats of the local state as a contract; document the locations as internal and expose their effect through commands; ship a `ccc` example script or helper.
+- **Decision:** The locations of local state (task counter, handover snapshots, private evidence references, locks, temporary files, recovery backups, user config) are listed for transparency but are **Internal**: integrations use `tasks counter`, `task show`, `task evidence list` and `config show --json`, never the files. CocoIndex/`ccc` is described in `EXTENSIONS.md` as an optional external reference integration at the filesystem extension point, with no dependency, no core code path, no example script and no support promise; setup remains in `wiki/docs/development-workflow.md`. A test asserts that core source never mentions it. The worked example is a generic, dependency-free script over the CLI/JSON surfaces.
+- **Consequences:** Local state formats stay free to change under DEC-011/DEC-031; the pilot is not implied to be supported.
+- **Evidence:** `EXTENSIONS.md` sections 3.2 and 12, `tests/test_wp07_contract.py` (`test_cocoindex_is_optional_and_external`).
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]], [[tasks/LLIKI-051-cocoindex-pilot]]
