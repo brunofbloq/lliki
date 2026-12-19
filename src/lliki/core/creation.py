@@ -237,7 +237,8 @@ def compose(template: str, values: Mapping[str, str], body: str, title: Title) -
     rest_lines = rest.split("\n")
     first = next((i for i, line in enumerate(rest_lines) if line.strip()), None)
     title_line = ""
-    if first is not None and _H1.match(rest_lines[first]):
+    first_h1 = _H1.match(rest_lines[first]) if first is not None else None
+    if first_h1 and first_h1.group(1).strip().lower() == values["title"].strip().lower():
         title_line = rest_lines[first] + "\n\n"
         rest_lines = rest_lines[first + 1:]
     tail = "\n".join(rest_lines).strip("\n")
@@ -339,8 +340,8 @@ def create(
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))
     forced_name = validate_filename(options.filename) if options.filename else None
-    stem = Path(forced_name).stem if forced_name else source_stem
-    title = resolve_title(body, options.title, stem, front.get("title"), kind, now)
+    # Only a supplied file's name can name the document; --filename never changes the title.
+    title = resolve_title(body, options.title, source_stem, front.get("title"), kind, now)
 
     template = dtpl.resolve(root, kind, options.template, config)
     problems, _ = dtpl.validate_template_text(kind, template.text)
@@ -349,11 +350,13 @@ def create(
 
     private = settings["private"] if options.private is None else options.private
     index = settings["auto_index"] if options.index is None else options.index
-    if index and private:
+    if private and options.index:
         if options.private:
             raise ValueError("A private document cannot be indexed (indexes are tracked); drop --private or --index")
-        private = False
+        private = False  # an explicit --index beats the configured privacy default
         warnings.append("indexed documents are shared, so this one is not private")
+    elif private:
+        index = False  # private documents never appear in tracked indexes
 
     today = now.strftime("%Y-%m-%d")
     slug = make_slug(title.text)

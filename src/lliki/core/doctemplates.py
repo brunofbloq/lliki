@@ -43,13 +43,13 @@ _BUILTIN_NAMED: Dict[str, Dict[str, str]] = {
         "bug": (
             "---\nid: \"{id}\"\ntype: task\ntitle: \"{title}\"\nstatus: planned\npriority: normal\ncreated: \"{created}\"\n"
             "updated: \"{updated}\"\ntags: [{tags}]\n---\n\n"
-            "# Summary\n\n{body}\n\n# Steps to Reproduce\n\n# Expected Behavior\n\n# Actual Behavior\n\n"
-            "# Acceptance Criteria\n\n# Validation\n\n# Result\n"
+            "# {title}\n\n## Summary\n\n{body}\n\n## Steps to Reproduce\n\n## Expected Behavior\n\n## Actual Behavior\n\n"
+            "## Acceptance Criteria\n\n## Validation\n\n## Result\n"
         ),
         "feature": (
             "---\nid: \"{id}\"\ntype: task\ntitle: \"{title}\"\nstatus: planned\npriority: normal\ncreated: \"{created}\"\n"
             "updated: \"{updated}\"\ntags: [{tags}]\n---\n\n"
-            "# Goal\n\n{body}\n\n# Context\n\n# Acceptance Criteria\n\n# Implementation\n\n# Validation\n\n# Result\n"
+            "# {title}\n\n## Goal\n\n{body}\n\n## Context\n\n## Acceptance Criteria\n\n## Implementation\n\n## Validation\n\n## Result\n"
         ),
     },
     "exploratory": {},
