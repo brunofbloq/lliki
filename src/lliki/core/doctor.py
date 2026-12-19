@@ -12,6 +12,10 @@ from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import tracked_files
+from .links import WIKI_LINK as _WIKI_LINK
+from .links import linked_targets as _linked_targets
+from .links import resolve_wiki_link as _resolve_wiki_link
+from .links import visible_text as _visible_text
 from .indexing import index_path, is_private_document, is_raw_path, iter_wiki_dirs, region_is_current, render_region
 from .paths import (
     LEGACY_PATHS,
@@ -39,9 +43,6 @@ WIKI005 = "WIKI005-stale-generated-index"
 WIKI006 = "WIKI006-incorrect-index-filename"
 WIKI007 = "WIKI007-index-missing-child-link"
 
-_WIKI_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
-_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-_FENCED_CODE = re.compile(r"^(`{3,}|~{3,}).*?\n.*?\n\1[ \t]*$\n?", re.DOTALL | re.MULTILINE)
 _FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _MANAGED_MARKER = re.compile(r"<!--\s*lliki:(?:managed|generated):(?:start|end)\s+id=([^ ]+)\s*-->")
 _LEGACY_SCRATCHPAD_HEADINGS = (
@@ -96,22 +97,6 @@ def _issue(severity: str, code: str, path: str, detail: str | None = None) -> Di
     return item
 
 
-def _resolve_wiki_link(root: Path, source: Path, target: str) -> bool:
-    target = target.strip()
-    if not target:
-        return True
-    candidates: list[Path] = []
-    if target.startswith("wiki/"):
-        candidates.append(root / f"{target}.md")
-        candidates.append(root / target)
-    else:
-        candidates.append(source.parent / f"{target}.md")
-        candidates.append(source.parent / target)
-        candidates.append(root / "wiki" / f"{target}.md")
-        candidates.append(root / "wiki" / target)
-    return any(candidate.exists() for candidate in candidates)
-
-
 def _is_tracked(root: Path, relative_path: str) -> bool:
     try:
         result = subprocess.run(
@@ -137,17 +122,6 @@ def _frontmatter_data(path: Path) -> dict[str, str] | None:
         if sep:
             data[key.strip()] = value.strip().strip('"').strip("'")
     return data
-
-
-def _visible_text(text: str) -> str:
-    """Text with HTML comments, fenced code blocks, and inline code spans
-    removed; example links in comments or code are not real references."""
-    stripped = _FENCED_CODE.sub("", _HTML_COMMENT.sub("", text))
-    return re.sub(r"`[^`\n]*`", "", stripped)
-
-
-def _linked_targets(text: str) -> set[str]:
-    return {match.group(1).split("#", 1)[0] for match in _WIKI_LINK.finditer(_visible_text(text))}
 
 
 def _check_agent_contracts(root: Path, issues: List[Dict[str, str]]) -> None:
