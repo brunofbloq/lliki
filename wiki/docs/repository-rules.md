@@ -57,9 +57,12 @@ This is the authoritative location for project-specific modification boundaries.
 - Do not introduce mandatory LLM/API/network dependencies into default CLI
   mechanics.
 - Do not create `.lliki/`, `state.json`, or runtime logs in new behavior.
-  The only allowed exception is the task counter (DEC-011):
-  `.git/lliki/task-counter.json` and `.git/lliki/locks/`, resolved through Git.
-  No other runtime state is permitted.
+  The only allowed exceptions are the task counter (DEC-011):
+  `.git/lliki/task-counter.json` and `.git/lliki/locks/`, resolved through Git,
+  and local task metadata (DEC-031): handover snapshots in
+  `<git-common-dir>/lliki/handover/` and private evidence references in
+  `<git-common-dir>/lliki/evidence/`, with the self-ignoring `.lliki-state/`
+  directory as the non-Git fallback. No other runtime state is permitted.
 - Do not store project-specific changing facts in `CLAUDE.md`.
 - Do not treat `.lliki/` as authoritative durable knowledge.
 - Do not claim validation, packaging, publish, or release results unless they

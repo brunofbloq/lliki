@@ -17,7 +17,8 @@ from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
 
 GENERATED_ID = "folder-index"
-TASK_GROUPS = ("Active", "Blocked", "Planned", "Closed")
+# "Standby" is listed only when a task is suspended, so existing indexes stay unchanged.
+TASK_GROUPS = ("Active", "Standby", "Blocked", "Planned", "Closed")
 # Closed tasks remain discoverable by ID, without cluttering the current-work route.
 TERMINAL_STATUSES = {"completed", "done", "cancelled", "canceled"}
 
@@ -131,6 +132,8 @@ def link_line(target: str, label: Optional[str] = None) -> str:
 def _group_of(status: str) -> str:
     if status in {"active", "in-progress", "in_progress"}:
         return "Active"
+    if status == "standby":
+        return "Standby"
     if status == "blocked":
         return "Blocked"
     if status in TERMINAL_STATUSES:
@@ -178,6 +181,8 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
     if folder == wiki / "tasks":
         tasks = load_tasks(root)
         for group in TASK_GROUPS:
+            if group == "Standby" and not any(_group_of(t.status) == group and not t.private for t in tasks):
+                continue
             lines.append(f"## {group}")
             lines.append("")
             grouped = [t for t in tasks if _group_of(t.status) == group and not t.private]

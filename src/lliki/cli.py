@@ -26,6 +26,7 @@ from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes
 from .core import contextexport as context_export
+from .core import lifecycle
 from .core.doctor import run_doctor
 from .core.inspection import find_legacy_locations, repository_signals
 from .core.models import SetupConfig
@@ -612,7 +613,64 @@ def _command_counter(args: argparse.Namespace) -> int:
     return 2 if report["duplicates"] else 0
 
 
+LIFECYCLE_COMMANDS = ("start", "standby", "block", "resume", "complete", "reopen", "cancel")
+
+
+def _lifecycle(args: argparse.Namespace) -> int:
+    """``lliki task list|show|start|standby|block|resume|complete|reopen|cancel``.
+
+    Exit codes: 0 success (also an idempotent repeat), 1 transition refused
+    (nothing changed), 2 usage or environment error.
+    """
+    root = _root(args.root)
+    command = args.tasks_command
+    if command == "list":
+        data = lifecycle.list_tasks(root, args.status)
+        if args.json:
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            for task in data["tasks"]:
+                flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
+                raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
+                reason = f" - {task['reason']}" if task["reason"] else ""
+                print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
+            print(f"{data['count']} task(s)")
+        return 0
+    if command == "show":
+        data = lifecycle.show_task(root, args.task)
+        if args.json:
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            print(f"{data['id']}  {data['title']}")
+            print(f"  status: {data['status']}" + (f" (stored as {data['status_raw']})" if data["status_raw"] else ""))
+            print(f"  priority: {data['priority']}; updated: {data['updated'] or 'n/a'}; private: {'yes' if data['private'] else 'no'}")
+            print(f"  file: {data['path']}")
+            if data["reason"]:
+                print(f"  reason: {data['reason']}")
+            print(f"  scratchpad: {'this is the active task' if data['active'] else 'not the active task'}"
+                  f"; saved handover: {'yes' if data['handover_available'] else 'no'}")
+            print(f"  allowed commands: {', '.join(data['allowed']) or 'none'}")
+        return 0
+    try:
+        result = lifecycle.transition(
+            root, command, args.task, reason=args.reason,
+            standby_current=getattr(args, "standby_current", False), dry_run=args.dry_run,
+        )
+    except lifecycle.Refused as refused:
+        if args.json:
+            data = dict(refused.result)
+            data["error_message"] = str(refused)
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            print(f"REFUSED: {refused}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else lifecycle.format_result(result))
+    return 0
+
+
 def command_tasks(args: argparse.Namespace) -> int:
+    if getattr(args, "tasks_command", None) in {"list", "show", *LIFECYCLE_COMMANDS}:
+        return _lifecycle(args)
     if getattr(args, "new", None) is not None:
         return _create_from_args(args, "task")
     if getattr(args, "tasks_command", None) == "counter":
@@ -1135,7 +1193,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("value", help="JSON value (true, 3, null, \"x\") or a plain string")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Refresh tasks-index; 'tasks new' creates a task")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), index refresh, new/counter")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document from the task template")
     task_new.add_argument("title")
@@ -1153,6 +1211,34 @@ def build_parser() -> argparse.ArgumentParser:
     counter_rebuild.add_argument("--json", action="store_true")
     counter_rebuild.add_argument("--dry-run", action="store_true")
     counter_rebuild.set_defaults(func=command_tasks, counter_command="rebuild")
+    task_list = task_sub.add_parser("list", help="List tasks, optionally filtered by status")
+    task_list.add_argument("--status", help="planned, active, standby, blocked, completed or cancelled (aliases accepted)")
+    task_show = task_sub.add_parser("show", help="Show one task: status, reason, allowed commands, handover")
+    task_show.add_argument("task", help="Task id, e.g. TASK-042")
+    for parser_ in (task_list, task_show):
+        parser_.add_argument("--root", default=".")
+        parser_.add_argument("--json", action="store_true")
+        parser_.set_defaults(func=command_tasks)
+    lifecycle_help = {
+        "start": "Make a planned task the active task (scratchpad route)",
+        "standby": "Suspend a task, keeping its recovery context (id optional when one task is active)",
+        "block": "Mark a task blocked, keeping its recovery context",
+        "resume": "Reactivate a standby or blocked task and restore its saved handover",
+        "complete": "Mark a task completed (id optional when one task is active); does NOT verify acceptance criteria",
+        "reopen": "Reopen a completed (-> active) or cancelled (-> planned) task",
+        "cancel": "Mark a task cancelled",
+    }
+    for name in LIFECYCLE_COMMANDS:
+        lc = task_sub.add_parser(name, help=lifecycle_help[name])
+        lc.add_argument("task", nargs="?" if name in {"standby", "complete"} else None, help="Task id" + (" (optional: the active task)" if name in {"standby", "complete"} else ""))
+        if name in {"standby", "block", "cancel", "start", "resume", "reopen", "complete"}:
+            lc.add_argument("--reason", help="Why (single line, recorded as status_reason for standby/block/cancel)")
+        if name in {"start", "resume", "reopen"}:
+            lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
+        lc.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
+        lc.add_argument("--root", default=".")
+        lc.add_argument("--json", action="store_true")
+        lc.set_defaults(func=command_tasks)
     tasks.set_defaults(func=command_tasks)
     tasks.add_argument("--root", default=".")
     tasks.add_argument("--dry-run", action="store_true")
