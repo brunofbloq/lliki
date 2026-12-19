@@ -14,10 +14,7 @@
 
 ## Planned
 
-- [[tasks/LLIKI-092-clean-clone-scratchpad-link|LLIKI-092 - Keep generated task index valid in clean clones without local scratchpad]] — priority: high
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
-- [[tasks/LLIKI-090-session-last-for-all-agents|LLIKI-090 - Support or explicitly scope last-session import for every supported agent]]
-- [[tasks/LLIKI-091-note-filename-title-precedence|LLIKI-091 - Use an explicit note filename stem before the body first line for title]]
 
 ## Closed
 
@@ -40,6 +37,7 @@
 - [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070]]
 - [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072]]
 - [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073]]
+- [[tasks/LLIKI-092-clean-clone-scratchpad-link|LLIKI-092]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
@@ -47,6 +45,8 @@
 - [[tasks/LLIKI-067-wp02-agent-compatibility-evidence|LLIKI-067]]
 - [[tasks/LLIKI-071-wp06-local-session-import|LLIKI-071]]
 - [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074]]
+- [[tasks/LLIKI-090-session-last-for-all-agents|LLIKI-090]]
+- [[tasks/LLIKI-091-note-filename-title-precedence|LLIKI-091]]
 
 ## Current Task
 
