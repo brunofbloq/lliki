@@ -18,5 +18,6 @@ than duplicating their content.
 - [[docs/DESIGN|Lliki Design]]
 - [[docs/IMPLEMENTATION_CHECKPOINTS|Implementation Checkpoints]]
 - [[docs/RELEASE_PROCESS|Release Process]]
+- [[docs/SESSION_IMPORT|Local Agent Session Import]]
 
 <!-- lliki:generated:end id=folder-index -->

@@ -2,7 +2,7 @@
 id: LLIKI-071
 type: task
 title: WP06 - Local agent session import (F02)
-status: planned
+status: completed
 priority: normal
 created: 2026-12-19
 updated: 2026-12-19
@@ -167,4 +167,38 @@ Do not resolve silently.
 
 ## Result
 
-Not started.
+Implemented on branch `wp06/session-import` (base `c802438`):
+
+- `lliki sessions import --agent <claude|codex|opencode|pi|hermes> --last |
+  --source <path> [--dry-run] [--json]` (`src/lliki/core/sessions.py`,
+  `src/lliki/cli.py`, `fsutil.copy_file_exclusive`). Streaming byte-for-byte
+  copy with hash verification, identical-skip, per-file conflict report (exit
+  1, never overwritten), no symlink traversal, shared SQLite databases refused,
+  dry-run without side effects, destination `wiki/raw/sessions/<agent>/` or
+  `manual/`.
+- Private by default: local `.git/info/exclude` entry written before the first
+  file; `wiki/raw/` skipped by index generation and doctor (`indexing.is_raw_path`).
+- Verification of the five agents' storage and repository matching, with
+  confidence and sources: [[docs/SESSION_IMPORT]]. `--last` is enabled for
+  Claude Code only; Codex, OpenCode, Pi and Hermes refuse `--last` and require
+  `--source` or `sessions.source_overrides` (Pi, Codex and Hermes remain
+  **Needs validation**).
+- Decisions: DEC-019 to DEC-023 in [[decisions]] (Open Questions 1-6 resolved:
+  verified-agents-only `--last`; mtime recency, per-file conflicts; override
+  semantics and `manual/`; local exclude plus secrets warning; database refusal).
+- README and CHANGELOG (Unreleased) updated; no version bump.
+
+## Validation
+
+- `python -m unittest discover -s tests` with the PYTHONPATH recipe: see final
+  count in the report (new file `tests/test_wp06_session_import.py`, 30 tests
+  with synthetic fixtures: byte identity by hash, identical-skip, conflicts,
+  directory sources, symlink refusal, dry-run snapshot equality, overrides,
+  unreliable-match refusal, privacy/index/doctor, legacy-repository migration).
+- `python -m compileall -q src`, `python -m lliki templates validate`,
+  `python -m lliki doctor`: no new errors.
+- Scratch-repo CLI exercise (Windows 11, Python 3.13 only): dry-run, real
+  import, repeat, conflict, backslash `--source` path, Git status clean.
+- Not run: CI matrix on Linux/macOS and real Python 3.9; any check against real
+  user sessions (content deliberately never read); Claude Code name rule on
+  Linux/macOS (Needs validation).

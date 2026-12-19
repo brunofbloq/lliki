@@ -322,7 +322,7 @@ def import_sessions(
         elif _same_content(entry.source, destination):
             classified.append((entry, destination, "identical", ""))
         else:
-            classified.append((entry, destination, "conflict", "destination differs from the source; not overwritten (rename or remove it to import again)"))
+            classified.append((entry, destination, "conflict", "destination differs from the source; not overwritten"))
 
     needs_write = any(status == "copied" for _, _, status, _ in classified)
     if dry_run:

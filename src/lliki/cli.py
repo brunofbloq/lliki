@@ -701,7 +701,7 @@ def command_sessions(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
         return 1 if report.conflicts else 0
-    verb = "Would import" if report.dry_run else "Imported"
+    verb = "Would import" if report.dry_run else ("Imported" if report.count("copied") else "Checked")
     print(f"{verb} {origin}")
     print(f"Destination: {report.destination}")
     for item in report.files:
@@ -719,6 +719,8 @@ def command_sessions(args: argparse.Namespace) -> int:
         print("Private: wiki/raw/sessions is excluded locally (.git/info/exclude).")
     elif report.exclude == "would-enable":
         print("Private: would exclude wiki/raw/sessions locally (.git/info/exclude).")
+    if report.conflicts:
+        print("Conflicts are never overwritten: rename or remove the destination file to import it again.")
     for warning in report.warnings:
         print(f"WARNING: {warning}")
     return 1 if report.conflicts else 0

@@ -17,6 +17,14 @@
   counter under `.git/lliki/` and `lliki tasks counter [rebuild]` with
   duplicate-id detection. Existing ids are preserved.
 
+- Added `lliki sessions import` (`--agent ... --last`, `--source`, `--dry-run`,
+  `--json`): byte-for-byte, private copy of a local agent session into
+  `wiki/raw/sessions/<agent>/` (`manual/` without an agent). `--last` is enabled
+  for Claude Code only; other agents require `--source` or a configured
+  override. Identical files are skipped, conflicts are reported, symlinks and
+  shared SQLite databases are refused. `wiki/raw/` is skipped by index
+  generation and doctor.
+
 ## 0.4.1 - 2026-09-30
 
 - Fixed `print_welcome` binding its output stream at import time; it now

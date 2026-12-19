@@ -382,7 +382,7 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
         links = _linked_targets(expected.read_text(encoding="utf-8"))
         prefix = directory.relative_to(wiki).as_posix()
         prefix = "" if prefix == "." else prefix + "/"
-        for child in sorted(p for p in directory.iterdir() if p.is_dir() and ".backup" not in p.parts and not p.name.startswith(".")):
+        for child in sorted(p for p in directory.iterdir() if p.is_dir() and ".backup" not in p.parts and not p.name.startswith(".") and not is_raw_path(wiki, p)):
             child_target = f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"
             if child_target not in links and f"{child.name}/{Path(index_name_for(child)).stem}" not in links:
                 issues.append(_issue("warning", WIKI007, expected.relative_to(root).as_posix(), child_target))

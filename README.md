@@ -313,6 +313,27 @@ built-in templates (`meeting` for notes, `bug` and `feature` for tasks). A
 template without `{body}` receives the supplied content after its front matter
 and `# {title}` line; sections that are only empty headings are then omitted.
 
+### Import a Local Agent Session
+
+Copy an existing agent session into `wiki/raw/sessions/<agent>/` as private
+evidence. Copy only: bytes are preserved, nothing is parsed, summarized or
+indexed, and the original is never touched.
+
+```bash
+lliki sessions import --agent claude --last          # newest Claude Code session for this repo
+lliki sessions import --agent codex --source ./rollout.jsonl
+lliki sessions import --source ./session.jsonl [--dry-run] [--json]   # -> wiki/raw/sessions/manual/
+```
+
+`--last` works only for Claude Code (the one agent whose repository match is
+verified); Codex, OpenCode, Pi and Hermes need `--source` (or
+`sessions.source_overrides.<agent>` in the config). Identical files are skipped,
+conflicting ones are reported and never overwritten, symlinks are not followed,
+shared SQLite databases are refused, and `--dry-run` writes nothing. The folder
+is added to `.git/info/exclude` and skipped by indexes; sessions can contain
+secrets, so review before sharing. Details and verification:
+`wiki/docs/SESSION_IMPORT.md`.
+
 Use `--json` with `doctor`, `context`, `index`,
 `tasks`, or `update` when an agent or script needs machine-readable
 output. `lliki version --check` queries PyPI explicitly; background update

@@ -366,6 +366,7 @@ class PrivacyTests(SessionBase):
         issues = json.loads(out)
         flat = json.dumps(issues)
         self.assertNotIn("wiki/raw", flat)
+        self.assertNotIn("raw-index", flat)
         self.assertNotIn("secret-name-session", flat)
 
     def test_tracked_destination_is_reported_not_untracked(self):
