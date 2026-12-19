@@ -5,7 +5,6 @@
 ## Active
 
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
-- [[tasks/LLIKI-054-core-filesystem-reliability|LLIKI-054 - WP01 - Core Filesystem Reliability]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
 ## Blocked
@@ -32,6 +31,7 @@
 - [[tasks/LLIKI-047-docs-assets-migration|LLIKI-047]]
 - [[tasks/LLIKI-049-version-update-check|LLIKI-049]]
 - [[tasks/LLIKI-050-retire-resume|LLIKI-050]]
+- [[tasks/LLIKI-054-core-filesystem-reliability|LLIKI-054]]
 - [[tasks/LLIKI-060-cleanup-uppercase-backup-candidates|LLIKI-060]]
 - [[tasks/LLIKI-065-wp02-onboarding-gaps|LLIKI-065]]
 - [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070]]

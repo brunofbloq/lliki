@@ -2,7 +2,7 @@
 id: LLIKI-054
 type: task
 title: WP01 - Core Filesystem Reliability
-status: active
+status: completed
 priority: high
 created: 2026-12-18
 updated: 2026-12-18
@@ -94,10 +94,15 @@ Pending / not verified:
   3.11–3.13; Python 3.9 and POSIX (Linux/macOS) were not tested locally.
 - Audit coverage: read-only audit confirmed the risks above; not claimed
   comprehensive.
+- Independent verification: WP01 was verified by a separate verifier: the
+  snapshot was hash-identical, 228 tests passed at the time, and the cleanup,
+  doctor, atomic-write, containment, interrupted-write and Windows exercises
+  passed. One gap (uppercase `.BAK` reporting) was fixed by LLIKI-060
+  (commit `daedbdb`). Not run: real Python 3.9, Linux and macOS.
 
 ## Result
 
-WP01 remains active pending CI acceptance. New `core/fsutil.py` provides
+WP01 is closed on the independent local verification below; the CI matrix result is still outstanding. New `core/fsutil.py` provides
 unique same-directory atomic writes, exclusive creation, bounded owner-aware
 locks and path/symlink guards. Task and document allocation no longer overwrite
 existing files; task ID handling, migration collision preservation, dry-run
