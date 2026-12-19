@@ -34,7 +34,7 @@ present in the planning worktree.
   not blocked by them. Preferred sequence: after LLIKI-070.
 - Consumed later by LLIKI-073 (evidence type `session`; sessions under
   `wiki/raw/sessions/` are linkable evidence).
-- Target release: v0.6. Planning tag: `plan/v0.6` (local marker only).
+- Target release: v0.6. Planning tag: `v0.6.0` (local marker only).
 
 ## Scope
 

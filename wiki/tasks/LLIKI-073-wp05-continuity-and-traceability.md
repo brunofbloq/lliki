@@ -37,7 +37,7 @@ present at baseline).
 - **Sequential** with WP03 and WP04 (heavy overlap in `tasks.py`,
   `documents.py`, `indexing.py`, `context.py`, `cli.py`).
 - Uses LLIKI-071 session files as `session`-type evidence (soft dependency).
-- Target release: v0.8. Planning tag: `plan/v0.8` (local marker only).
+- Target release: v0.8. Planning tag: `v0.8.0` (local marker only).
 
 ## Scope
 

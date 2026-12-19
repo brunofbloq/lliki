@@ -35,7 +35,7 @@ health checks requiring F11 can be completed in WP04."
   `doctor.py`, `cli.py`).
 - LLIKI-071 (WP06) is independent; raw-session exclusion from indexing is
   implemented here.
-- Target release: v0.7. Planning tag: `plan/v0.7` (local marker only).
+- Target release: v0.7. Planning tag: `v0.7.0` (local marker only).
 
 ## Scope
 

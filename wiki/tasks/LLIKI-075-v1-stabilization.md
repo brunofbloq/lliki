@@ -34,7 +34,7 @@ read-only attachment, not stored in the repository. Baseline v0.4.1 (HEAD
   (LLIKI-074).
 - Related: RELEASE-001 (public release publishing) is an independent existing
   task and is not modified here.
-- Planning tag: `plan/v1.0` (local marker only).
+- Planning tag: `v1.0.0` (local marker only).
 
 ## Scope
 

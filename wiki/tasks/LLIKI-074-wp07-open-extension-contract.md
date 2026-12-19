@@ -36,7 +36,7 @@ external.
 - Do not start until those interfaces are implemented and their JSON schemas
   and exit codes are settled; the contract documents behavior, it does not
   invent it.
-- Target release: v0.9. Planning tag: `plan/v0.9` (local marker only).
+- Target release: v0.9. Planning tag: `v0.9.0` (local marker only).
 
 ## Scope
 

@@ -41,7 +41,7 @@ Needs validation when implementation starts).
   LLIKI-073 (WP05).
 - WP03, WP04 and WP05 must be implemented **sequentially** (heavy overlap in
   `documents.py`, `tasks.py`, `indexing.py`, `cli.py`).
-- Target release: v0.6. Planning tag: `plan/v0.6` (local marker only).
+- Target release: v0.6. Planning tag: `v0.6.0` (local marker only).
 
 ## Scope
 
