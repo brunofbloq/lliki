@@ -11,7 +11,7 @@ Ownership rules (nothing is ever deleted by file-name suffix alone):
   owner marker and that are older than the stale-lock window.
 
 Everything else that merely *looks* like a lliki artifact (legacy
-``*.bak.*`` files without metadata, legacy fixed-name ``.lliki.tmp`` files,
+``*.bak.*`` / ``*.BAK`` files without metadata, matched case-insensitively, legacy fixed-name ``.lliki.tmp`` files,
 files with invalid metadata, symlinks) is reported for manual review and never
 touched. Symlinks are never followed. Original destinations missing, pending
 operations and active locks keep their backups ("needed recovery").
@@ -49,7 +49,9 @@ from .fsutil import (
 )
 
 TEMP_MIN_AGE_SECONDS = 3600.0
-_LEGACY_BACKUP = re.compile(r"\.bak\.")
+# Case-insensitive: ``name.bak.<stamp>``, ``name.BAK`` and ``name.BAK.<x>`` are
+# all candidates for manual review (never deletion without ownership metadata).
+_LEGACY_BACKUP = re.compile(r"\.bak(?:\.|$)", re.IGNORECASE)
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 _DAY = 86400.0
 
@@ -198,7 +200,8 @@ def scan_artifacts(
             elif _LEGACY_BACKUP.search(name) and not name.endswith(SIDECAR_SUFFIX):
                 if backups and not os.path.lexists(sidecar_for(path)):
                     items.append(_item(root, "backup", "legacy-backup", path, "manual-review",
-                                       "legacy backup without lliki ownership metadata; review manually"))
+                                       "legacy backup candidate without lliki ownership metadata; "
+                                       "ownership cannot be proven, review manually"))
             elif name.startswith(".") and (TEMP_NAME.match(name) or LEGACY_TEMP_NAME.match(name)):
                 if temporary:
                     items.append(_evaluate_temp(root, path, now))

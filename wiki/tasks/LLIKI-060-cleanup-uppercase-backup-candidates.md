@@ -2,7 +2,7 @@
 id: LLIKI-060
 type: task
 title: WP01 cleanup identifies uppercase legacy backup candidates
-status: planned
+status: completed
 priority: high
 created: 2026-12-19
 updated: 2026-12-19
@@ -56,3 +56,24 @@ unknown files.
 `src/lliki/core/cleanup.py` uses case-sensitive `_LEGACY_BACKUP = re.compile(r"\.bak\.")` and only scans names matching that pattern. Consequently `notes.BAK` in
 `tests/test_filesystem_reliability.py` is preserved but omitted from cleanup's
 manual-review report, although F09 specifically names `.BAK` leftovers.
+
+## Result
+
+`_LEGACY_BACKUP` in `src/lliki/core/cleanup.py` is now case-insensitive and
+matches `.bak` followed by `.` or end of name, so `notes.BAK`, `a.md.BAK.1` and
+`b.Bak` are reported as `legacy-backup` / `manual-review` ("ownership cannot be
+proven"). Nothing without a valid ownership sidecar is ever removed. Lowercase
+`x.bak` is now reported for review as well (same class of leftover). Unrelated
+names such as `bakery.md`, `*.orig`, `fake.tmp` are not reported.
+
+## Validation
+
+- New `test_uppercase_bak_candidates_are_reported_and_preserved` (dry-run twice
+  deterministic, real run past retention removes nothing, bytes unchanged, CLI
+  `--dry-run --json` lists the candidate); existing legacy-file test adjusted.
+- `python -m unittest discover -s tests`: 229 tests OK (1 skipped).
+- `python -m compileall -q src` OK; `lliki templates validate`: pack valid.
+- Scratch git repo: `lliki cleanup --dry-run --json` reported `notes.BAK` as
+  manual-review, output identical across two runs, file content unchanged.
+- Not run: other OS/Python versions (only local Python 3.13 on Windows).
+

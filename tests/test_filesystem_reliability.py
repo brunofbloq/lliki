@@ -27,6 +27,7 @@ from lliki.core.cleanup import run_cleanup
 from lliki.core.doctor import run_doctor
 from lliki.core.documents import create_document
 from lliki.core.fsutil import (
+    display_path,
     LockTimeout,
     PathSafetyError,
     atomic_write,
@@ -643,7 +644,7 @@ class CleanupTests(unittest.TestCase):
             root = make_repo(Path(temp))
             legacy = root / "CLAUDE.md.bak.20200101-000000-000000"
             legacy.write_text("legacy", encoding="utf-8")
-            unrelated = [root / "notes.BAK", root / "x.bak", root / "wiki/docs/readme.md.orig", root / "wiki/docs/fake.tmp"]
+            unrelated = [root / "wiki/docs/readme.md.orig", root / "wiki/docs/fake.tmp", root / "wiki/docs/bakery.md"]
             for path in unrelated:
                 path.write_text("keep", encoding="utf-8")
             fake_sidecar_backup = root / "wiki/docs/a.md.bak.1-2-3"
@@ -657,6 +658,42 @@ class CleanupTests(unittest.TestCase):
             codes = {i["code"] for i in report["items"] if i["status"] == "manual-review"}
             self.assertIn("legacy-backup", codes)
             self.assertIn("invalid-backup-metadata", codes)
+
+    def test_uppercase_bak_candidates_are_reported_and_preserved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = make_repo(Path(temp))
+            candidates = {
+                root / "notes.BAK": b"upper\r\n\x00bytes",
+                root / "wiki/docs/a.md.BAK.1": b"upper with suffix",
+                root / "wiki/docs/b.Bak": b"mixed case",
+            }
+            unrelated = {
+                root / "wiki/docs/bakery.md": b"not a backup",
+                root / "wiki/docs/fake.tmp": b"tmp",
+                root / "wiki/docs/readme.md.orig": b"orig",
+            }
+            for path, data in {**candidates, **unrelated}.items():
+                path.write_bytes(data)
+            far_future = time.time() + 365 * 86400
+            first = run_cleanup(root, dry_run=True, now=far_future)
+            second = run_cleanup(root, dry_run=True, now=far_future)
+            self.assertEqual(first["items"], second["items"])
+            reported = {i["path"]: i for i in first["items"]}
+            for path in candidates:
+                item = reported[display_path(root, path)]
+                self.assertEqual(item["code"], "legacy-backup")
+                self.assertEqual(item["status"], "manual-review")
+                self.assertIn("ownership cannot be proven", item["reason"])
+            for path in unrelated:
+                self.assertNotIn(display_path(root, path), reported)
+            # a real (non-dry) run past retention still never deletes them
+            real = run_cleanup(root, now=far_future)
+            self.assertEqual(real["summary"]["removed"], 0)
+            for path, data in {**candidates, **unrelated}.items():
+                self.assertEqual(path.read_bytes(), data, path.name)
+            code, out, _ = run_cli("cleanup", "--root", str(root), "--dry-run", "--json")
+            self.assertEqual(code, 0)
+            self.assertTrue(any(i["path"].endswith("notes.BAK") for i in json.loads(out)["items"]))
 
     def test_temporary_files_only_strict_owned_old_ones_are_removed(self):
         with tempfile.TemporaryDirectory() as temp:
