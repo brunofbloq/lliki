@@ -153,3 +153,47 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** 14 visible top-level commands with consistent verb-first ergonomics; agent installers emit the canonical hook path; old settings files keep working via the alias.
 - **Evidence:** `src/lliki/cli.py`, `tests/test_lliki.py`, `tests/test_cli_subprocess.py` (51/51 pass).
 - **Related tasks:** [[tasks/LLIKI-053-command-surface]]
+
+## DEC-010: CLAUDE.md Stays a Protected Managed Contract; New Init Stops Creating It Unconditionally
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Roadmap F01 (agent-neutral setup) makes `AGENTS.md` the primary agent contract, which conflicts with the repository rule that protects `CLAUDE.md`.
+- **Options considered:** Remove `CLAUDE.md` handling entirely; keep creating `CLAUDE.md` unconditionally; keep `CLAUDE.md` protected and managed but stop creating it unconditionally.
+- **Decision:** `CLAUDE.md` remains a protected managed contract. The only F01 change is that new `lliki init` no longer creates `CLAUDE.md` unconditionally; `AGENTS.md` is the primary contract. Existing managed `CLAUDE.md` sections are never removed or overwritten wholesale.
+- **Consequences:** Existing repositories keep working unchanged; new repositories are agent-neutral by default; migration code must preserve managed sections.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Open Question 7.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-011: Task Counter Is the Only Allowed Runtime State
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** F07 needs a repository-local, lock-protected task counter, while `wiki/docs/repository-rules.md` prohibits `.lliki/`, `state.json`, and runtime logs in new behavior.
+- **Options considered:** Counter inside the wiki tree; scan all task files on every creation; local state under Git's private directory.
+- **Decision:** A single exception to the no-runtime-state rule is allowed for the task counter only: `.git/lliki/task-counter.json` and `.git/lliki/locks/`, resolved through Git. No `.lliki/` directory, no logs, and no other runtime state are permitted.
+- **Consequences:** Allocation is fast and race-safe locally; clones keep independent counters, so collisions are detected rather than prevented globally; the non-Git fallback location is still to be decided in LLIKI-070.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Open Question 1.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-012: New Tasks Default to the TASK-001 Prefix; Existing LLIKI-xxx IDs Stay Valid
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** F07 introduces configurable task identifiers with default prefix `TASK`, while this repository already uses `LLIKI-nnn` identifiers.
+- **Options considered:** Rename existing tasks; set this repository's prefix to `LLIKI`; default to `TASK` and keep existing IDs untouched.
+- **Decision:** New tasks default to `TASK-001`-style identifiers. Existing `LLIKI-xxx` identifiers remain valid and are never renamed. The counter is shared across prefixes and reconciles against both.
+- **Consequences:** No link breakage; mixed prefixes coexist; counter reconciliation must read numeric suffixes of all prefixes.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Open Question 2.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-013: WP01/WP02 Implementation Is the v0.5 Baseline on feat/optimus-plan
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The WP01 safe filesystem layer and WP02 agent-neutral setup work existed only as uncommitted changes, so later work packages had no stable baseline.
+- **Options considered:** Keep it uncommitted until all WP02 follow-ups finish; commit it now as the baseline; split it per feature.
+- **Decision:** The WP01/WP02 implementation is committed on `feat/optimus-plan` as the v0.5 baseline. Follow-up tasks (LLIKI-060, LLIKI-065, LLIKI-066, LLIKI-067) build on that commit; later packages (LLIKI-070 onward) are sequenced after it.
+- **Consequences:** WP03 and later tasks can record the commit as `baseline_commit`; the planning tags created earlier remain local markers on the v0.4.1 commit.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Dependencies.
+- **Related tasks:** [[tasks/LLIKI-054-core-filesystem-reliability]], [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
