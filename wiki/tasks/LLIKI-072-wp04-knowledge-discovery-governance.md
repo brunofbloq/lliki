@@ -2,7 +2,7 @@
 id: LLIKI-072
 type: task
 title: WP04 - Knowledge discovery and governance (F11, F14)
-status: active
+status: completed
 priority: high
 created: 2026-12-19
 updated: 2026-12-19
@@ -203,11 +203,16 @@ no version bump.
   [[docs/KNOWLEDGE_SEARCH]]. Incremental indexing and any cache: not
   implemented (benchmark, DEC-025).
 
-**Gap (why the task stays active):** the acceptance criterion "subsequent
-searches **and context exports** reflect its revision state" is met for
-searches, indexes and the exposed `selection_policy`, but context export
-itself belongs to LLIKI-073 and does not exist yet, so that half cannot be
-demonstrated here. Everything else is met with the evidence below.
+**Gap closed by LLIKI-073:** the criterion "subsequent searches **and context
+exports** reflect its revision state" is now met for context exports too.
+`lliki context --task ID` (core/contextexport.py, [[tasks/LLIKI-073-wp05-continuity-and-traceability]],
+DEC-029) applies `knowledge.selection_policy` to every selected document: stale
+documents are excluded from automatic selection and listed under `omitted`
+(reason `stale`), included with a warning when named with `--include` or
+`--include-stale`; revision-needed documents are included with a warning;
+current and unspecified documents are eligible. Proven by
+`tests/test_wp05_context.py` (`test_revision_state_policy`,
+`test_explicit_stale_request_included_with_warning`). All criteria are met.
 
 ## Validation
 
@@ -236,3 +241,7 @@ Run on Windows 11, Python 3.13.0rc2, `PYTHONPATH=<worktree>\src PYTHONUTF8=1`.
 
 **Not run:** real Python 3.9, Linux and macOS (CI matrix); `ccc` semantic
 tooling; Windows-specific behaviour verified only on the development machine.
+- Context-export revision handling (closing the gap above):
+  `python -m unittest tests.test_wp05_context` (revision-state policy, explicit
+  stale request in four path forms, dedupe, private exclusion, budget); full
+  suite after the change: 456 tests OK (1 skipped), Windows 11, Python 3.13.

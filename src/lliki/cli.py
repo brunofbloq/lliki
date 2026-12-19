@@ -25,6 +25,7 @@ from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes
+from .core import contextexport as context_export
 from .core.doctor import run_doctor
 from .core.inspection import find_legacy_locations, repository_signals
 from .core.models import SetupConfig
@@ -897,8 +898,28 @@ def _mapping_text(data: dict) -> str:
 
 
 def command_context(args: argparse.Namespace) -> int:
-    data = context_routes(_root(args.root))
-    print(json.dumps(data, indent=2) if args.json else _mapping_text(data))
+    export = (
+        args.task is not None or args.format is not None or args.max_tokens is not None
+        or args.include or args.include_stale or args.include_private or args.evidence_content
+    )
+    if not export:  # routing view, unchanged
+        data = context_routes(_root(args.root))
+        print(json.dumps(data, indent=2) if args.json else _mapping_text(data))
+        return 0
+    fmt = args.format or ("json" if args.json else "markdown")
+    options = context_export.ContextOptions(
+        task=args.task,
+        max_tokens=context_export.DEFAULT_MAX_TOKENS if args.max_tokens is None else args.max_tokens,
+        include=args.include or (),
+        include_stale=args.include_stale,
+        include_private=args.include_private,
+        evidence_content=args.evidence_content,
+    )
+    data = context_export.build(_root(args.root), options)
+    if fmt == "json":
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        sys.stdout.write(context_export.render_markdown(data))
     return 0
 
 
@@ -1285,9 +1306,22 @@ def build_parser() -> argparse.ArgumentParser:
     version.add_argument("--json", action="store_true")
     version.set_defaults(func=command_version)
 
-    context = sub.add_parser("context", help="Show agent routing state: entry, active task, folder indexes")
+    context = sub.add_parser(
+        "context",
+        help="Show agent routing state, or export portable task context (--task/--format/--max-tokens)",
+        description="Without export options: show routing state (entry, active task, folder indexes). "
+        "With --task, --format, --max-tokens or --include*: print a deterministic, agent-independent context export "
+        "for a task on stdout (Markdown or JSON). Private content is excluded by default. Exit codes: 0 success, 2 error.",
+    )
     context.add_argument("--root", default=".")
-    context.add_argument("--json", action="store_true")
+    context.add_argument("--json", action="store_true", help="Routing view as JSON (or the JSON export when an export option is given)")
+    context.add_argument("--task", help="Task id (or file name); default: the scratchpad's active task")
+    context.add_argument("--format", choices=["markdown", "json"], help="Export format (default markdown)")
+    context.add_argument("--max-tokens", type=int, help="Estimated token budget (default 6000; 0 = unlimited; chars/4 estimate)")
+    context.add_argument("--include", action="append", help="Also include this document (repeatable); a stale document is included with a warning")
+    context.add_argument("--include-stale", action="store_true", help="Include stale documents that automatic selection finds, with a warning")
+    context.add_argument("--include-private", action="store_true", help="Include private documents and evidence (local use only; never share the result)")
+    context.add_argument("--evidence-content", action="store_true", help="Include the text of available text evidence files (default: references only)")
     context.set_defaults(func=command_context)
 
     update = sub.add_parser("update", help="Safely update an existing wiki to the installed Lliki model")
