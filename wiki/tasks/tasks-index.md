@@ -13,7 +13,6 @@
 
 ## Planned
 
-- [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074 - WP07 - Open extension contract (F06)]]
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
 
 ## Closed
@@ -43,6 +42,7 @@
 - [[tasks/LLIKI-066-wp02-readme-contract|LLIKI-066]]
 - [[tasks/LLIKI-067-wp02-agent-compatibility-evidence|LLIKI-067]]
 - [[tasks/LLIKI-071-wp06-local-session-import|LLIKI-071]]
+- [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074]]
 
 ## Current Task
 

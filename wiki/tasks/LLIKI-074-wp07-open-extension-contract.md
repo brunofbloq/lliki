@@ -2,10 +2,11 @@
 id: LLIKI-074
 type: task
 title: WP07 - Open extension contract (F06)
-status: planned
+status: completed
 priority: normal
 created: 2026-12-19
 updated: 2026-12-19
+completed: 2026-12-19
 baseline_commit: e08244b30a2f2a9c1183946975d6ed95c326fd1f
 tags: ["roadmap", "wp07", "v0.9", "extensions", "documentation"]
 ---
@@ -136,4 +137,44 @@ Do not resolve silently.
 
 ## Result
 
-Not started.
+Completed on branch `wp07/extension-contract`. Delivered: `EXTENSIONS.md` at
+the repository root (contract version 0.9; compatibility and migration policy;
+directory layout and ownership; metadata schemas; task and document
+lifecycles; stable `--json` shapes and exit codes consolidated from the
+KNOWLEDGE_SEARCH, TASK_CONTINUITY and SESSION_IMPORT contracts; safe write
+interfaces and atomic-write guidance; indexing and retrieval; privacy,
+security and failure isolation; CocoIndex/`ccc` as an optional external
+reference) linking, not duplicating, the earlier contract documents. Additive
+code changes: `schema_version` in `doctor --json`, `sessions import --json`
+and `config show --json`; `lliki version --contract [--json]` exposes the
+contract version. Example integration:
+`examples/extension-integration/wiki_health_report.py` (standard library,
+never run by lliki). README section and CHANGELOG entry added. Decisions:
+DEC-033 (root location, packaging untouched), DEC-034 (versioning), DEC-035
+(stable/provisional tiers, additive keys), DEC-036 (local state internal,
+ccc documentation-only). The `context` routing view stays unversioned because
+DEC-029 requires it unchanged.
+
+Open questions resolved by DEC-033 to DEC-036 (1 to 6). Follow-ups: add
+`include EXTENSIONS.md` to `MANIFEST.in` if the sdist should carry the spec
+(packaging file left untouched); promote provisional outputs (creation
+`-n --json`, `integration status`, `update`) to stable with `schema_version`
+in a later release.
+
+## Validation
+
+- `python -m unittest discover -s tests` (PYTHONPATH=src, PYTHONUTF8=1):
+  523 tests OK, 1 skipped (pre-existing), including 22 new tests in
+  `tests/test_wp07_contract.py` (documented keys, `schema_version`, exit codes,
+  read-only guarantees, spec/CLI version agreement, relative-link check of
+  `EXTENSIONS.md`, example integration incl. failure isolation).
+- An earlier full run failed once (WP05 routing view must stay unversioned);
+  fixed by keeping the routing view unchanged, then the full suite passed.
+- `python -m compileall -q src`: OK. `python -m lliki templates validate`:
+  valid. `python -m lliki doctor`: 0 errors. `python -m lliki index --check`:
+  clean after the tasks index refresh.
+- Example run: `wiki_health_report.py` executed against a scratch Git
+  repository (report, `--write-note` private note, `--mark-stale`), exit codes
+  0/1/3 and missing/unsupported-lliki isolation verified by tests.
+- Not run: real Python 3.9, Linux and macOS (left to the CI matrix); only
+  Windows with the local Python 3.13 interpreter was used.
