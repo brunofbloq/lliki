@@ -153,7 +153,8 @@ def _interactive_config(
     agents: Optional[Tuple[str, ...]] = None
     if ask_agents:
         print("\nAgent contract files. AGENTS.md is ALWAYS created and is read natively by Codex, Cursor,")
-        print("GitHub Copilot, OpenCode, Pi, JetBrains Junie and Hermes (no extra files for them).")
+        print("OpenCode, Pi, JetBrains Junie and Hermes (no extra files for them), and by GitHub Copilot on")
+        print("cloud agent, CLI and VS Code chat only (other Copilot chat surfaces use .github/copilot-instructions.md).")
         print("  claude  -> also CLAUDE.md")
         print("  gemini  -> also GEMINI.md (imports AGENTS.md)")
         raw_agents = input("Add agent files (comma-separated), or leave empty for AGENTS.md only: ").strip()
@@ -518,7 +519,8 @@ def command_integration(args: argparse.Namespace) -> int:
     status["gemini"] = state_text[file_state(root, "gemini")]
     for name, info in report.items():  # no adapter: they read AGENTS.md themselves
         if info["kind"] == "native-agents-md":
-            status[name] = f"native (reads AGENTS.md; no adapter); AGENTS.md {generic}"
+            partial = " [partial: not read on every surface; see integration status --json]" if info.get("support") == "partial" else ""
+            status[name] = f"native (reads AGENTS.md; no adapter); AGENTS.md {generic}{partial}"
     chat = report["jetbrains-ai-assistant"]
     status["jetbrains-ai-assistant"] = f"not managed ({chat['state']}); separate from Junie, which reads AGENTS.md"
     if args.json:
@@ -680,9 +682,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         help="Agent contract(s), repeatable/comma-separated: " + ", ".join(AGENT_CHOICES) + ". "
         "AGENTS.md is ALWAYS created and managed (also by none/auto); claude adds CLAUDE.md, gemini adds "
-        "GEMINI.md (imports AGENTS.md). codex, cursor, copilot, opencode, hermes, pi, junie and jetbrains read "
+        "GEMINI.md (imports AGENTS.md). codex, cursor, opencode, hermes, pi, junie and jetbrains read "
         "AGENTS.md natively, so no adapter file is generated (jetbrains means Junie; AI Assistant chat rules in "
-        ".aiassistant/rules are not managed). auto adds agents whose lliki-managed files already exist. "
+        ".aiassistant/rules are not managed). copilot reads AGENTS.md on cloud agent, CLI and VS Code chat only; "
+        "other Copilot chat surfaces use .github/copilot-instructions.md, which lliki does not generate. auto adds agents whose lliki-managed files already exist. "
         "Unmanaged CLAUDE.md/GEMINI.md are never touched unless that agent is selected",
     )
     init.add_argument("--readme", action="store_true", help="Opt in: add a managed lliki section to README.md")

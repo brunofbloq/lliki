@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from lliki.core.agents import CLAUDE_HOOK_COMMANDS, CLAUDE_HOOK_EVENTS, NATIVE_READERS
+from lliki.core.agents import CLAUDE_HOOK_COMMANDS, CLAUDE_HOOK_EVENTS, NATIVE_READERS, PARTIAL_NATIVE
 from lliki.core.backups import create_backup, finish_backup, safe_update
 from lliki.core.fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
 from lliki.core.patching import append_section, locate_section, remove_section, replace_section
@@ -171,13 +171,18 @@ def install_native(root: Path, name: str) -> dict:
     """Native AGENTS.md readers need no adapter: ensure the shared contract and say so."""
     shared = install_generic(root)
     label = NATIVE_READERS[name]
+    claim = (
+        f"{label} {PARTIAL_NATIVE[name]}"
+        if name in PARTIAL_NATIVE
+        else f"{label} reads AGENTS.md per its documentation"
+    )
     return {
         "integration": name,
         "status": "native",
         "backups": [shared["backup"]] if shared.get("backup") else [],
         "files": ["AGENTS.md"],
         "message": (
-            f"{name}: native, no adapter - {label} reads AGENTS.md per its documentation; "
+            f"{name}: native, no adapter - {claim}; "
             f"no extra file is generated (AGENTS.md {shared['status']})."
         ),
     }

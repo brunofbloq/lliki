@@ -17,7 +17,6 @@
 - [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070 - WP03 - Markdown creation, configuration and templates (F03, F04, F05, F07)]] — priority: high
 - [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072 - WP04 - Knowledge discovery and governance (F11, F14)]] — priority: high
 - [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073 - WP05 - Development continuity and traceability (F10, F12, F15)]] — priority: high
-- [[tasks/LLIKI-067-wp02-agent-compatibility-evidence|LLIKI-067 - WP02 - Validate agent compatibility claims]]
 - [[tasks/LLIKI-071-wp06-local-session-import|LLIKI-071 - WP06 - Local agent session import (F02)]]
 - [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074 - WP07 - Open extension contract (F06)]]
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
@@ -43,6 +42,7 @@
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
 - [[tasks/LLIKI-066-wp02-readme-contract|LLIKI-066]]
+- [[tasks/LLIKI-067-wp02-agent-compatibility-evidence|LLIKI-067]]
 
 ## Current Task
 

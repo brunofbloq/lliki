@@ -363,7 +363,9 @@ same wiki entry point and use the CLI internally when efficient.
 
 ### Generic agents
 
-Custom setup can create `AGENTS.md` for compatible coding agents.
+`AGENTS.md` is always created for compatible coding agents. Which agents read it
+natively, which need an adapter, and the documentation behind each claim are in
+[wiki/docs/AGENT_INTEGRATIONS.md](wiki/docs/AGENT_INTEGRATIONS.md).
 
 ## Development and Release
 

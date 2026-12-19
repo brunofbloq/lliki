@@ -11,9 +11,13 @@ agent is chosen explicitly or its lliki-managed file already exists:
 
 An unmanaged ``CLAUDE.md`` / ``GEMINI.md`` on its own never selects that agent.
 
-Codex, Cursor, GitHub Copilot, OpenCode, Pi, JetBrains Junie and Hermes read
-``AGENTS.md`` per their documentation, so they select the generic contract and
-lliki generates no adapter for them. JetBrains *AI Assistant chat* rules
+Codex, Cursor, OpenCode, Pi, JetBrains Junie and Hermes read ``AGENTS.md`` per
+their documentation, so they select the generic contract and lliki generates no
+adapter for them. GitHub Copilot reads ``AGENTS.md`` only on some surfaces (see
+``PARTIAL_NATIVE``): it also selects the generic contract, but lliki reports it
+as partial and does not generate ``.github/copilot-instructions.md``. Evidence,
+sources and review dates: ``wiki/docs/AGENT_INTEGRATIONS.md``. JetBrains *AI
+Assistant chat* rules
 (``.aiassistant/rules``) are a different mechanism from Junie: lliki neither
 generates nor modifies them. ``.hermes.md`` is only a legacy adapter, written by
 ``--integrate hermes`` / ``integration install hermes`` and maintained when it is
@@ -52,6 +56,16 @@ NATIVE_READERS = {
     "pi": "Pi",
     "junie": "JetBrains Junie",
     "jetbrains": "JetBrains Junie",  # alias; AI Assistant *chat* rules are not managed (see below)
+}
+# Documented AGENTS.md readers on only some surfaces (GitHub Docs, "Support for
+# different types of custom instructions", reviewed 2026-12-19). Reported as
+# ``support: partial``; lliki neither generates nor modifies their other files.
+PARTIAL_NATIVE = {
+    "copilot": (
+        "reads AGENTS.md in Copilot cloud agent, Copilot CLI and VS Code chat only; Copilot chat on "
+        "github.com, Visual Studio, JetBrains, Eclipse and Xcode uses .github/copilot-instructions.md, "
+        "which lliki does not generate"
+    ),
 }
 JETBRAINS_CHAT_RULES = ".aiassistant/rules"
 ALIASES = {name: "generic" for name in NATIVE_READERS}
@@ -216,9 +230,12 @@ def agent_report(root: Path) -> Dict[str, Dict[str, Any]]:
         }
     }
     for agent, adapter, note in (
-        ("claude", "CLAUDE.md", "Claude Code reads CLAUDE.md natively; managed only when claude is selected or already lliki-managed"),
+        ("claude", "CLAUDE.md", "Claude Code reads CLAUDE.md natively; v2.1.277+ reads AGENTS.md only when no CLAUDE.md exists (a "
+                   "CLAUDE.md hides it), so the adapter carries the full contract; managed only when claude is selected "
+                   "or already lliki-managed"),
         ("gemini", "GEMINI.md", "project-local GEMINI.md that imports ./AGENTS.md; the global context.fileName setting is never changed"),
-        ("hermes", ".hermes.md", "legacy .hermes.md adapter (optional); Hermes reads AGENTS.md natively"),
+        ("hermes", ".hermes.md", "legacy .hermes.md adapter (optional); Hermes reads AGENTS.md natively but loads only the "
+                         "first match of .hermes.md, AGENTS.override.md, AGENTS.md, CLAUDE.md, so .hermes.md hides AGENTS.md"),
     ):
         state = file_state(root, agent)
         report[agent] = {
@@ -246,7 +263,12 @@ def agent_report(root: Path) -> Dict[str, Dict[str, Any]]:
             "selected": True,
             "adapter": None,
             "adapter_required": False,
-            "note": f"{label} reads AGENTS.md per its documentation; no adapter is generated",
+            "support": "partial" if name in PARTIAL_NATIVE else "full",
+            "note": (
+                f"{label} {PARTIAL_NATIVE[name]}"
+                if name in PARTIAL_NATIVE
+                else f"{label} reads AGENTS.md per its documentation; no adapter is generated"
+            ),
         }
     chat = signals.get("jetbrains-ai-assistant", [])
     report["jetbrains-ai-assistant"] = {
@@ -274,15 +296,25 @@ def _proposal(name: str, info: Dict[str, Any]) -> Optional[str]:
             return "AGENTS.md exists without a lliki section; `lliki init` appends one and keeps your content"
         return None
     if name in ("claude", "gemini") and info["detected"] and not info["selected"]:
+        reason = {
+            "claude": "Claude Code reads CLAUDE.md instead of AGENTS.md when a CLAUDE.md exists",
+            "gemini": "Gemini CLI reads GEMINI.md, not AGENTS.md, unless context.fileName is configured",
+        }[name]
         return (
             f"detected ({', '.join(info['evidence'])}) but not lliki-managed, so it is left untouched; "
+            f"{reason}, so it will not see the lliki contract; "
             f"to adopt it (existing content preserved) run `lliki init --agent {name}`"
         )
     if name == "hermes" and info["detected"] and not info["selected"]:
         return (
             f"detected ({', '.join(info['evidence'])}) but not lliki-managed, so it is left untouched; "
-            "Hermes reads AGENTS.md, so no action is needed unless you want the legacy adapter: "
+            "Hermes reads AGENTS.md (but loads .hermes.md first and only one of them), so no action is needed unless you want the legacy adapter: "
             "`lliki integration install hermes`"
+        )
+    if name in PARTIAL_NATIVE and info["detected"]:
+        return (
+            f"{', '.join(info['evidence'])} is not managed by lliki (read by the Copilot surfaces that do not read "
+            "AGENTS.md); copy guidance from AGENTS.md manually if those surfaces matter"
         )
     if name == "jetbrains-ai-assistant" and info["detected"]:
         return (
