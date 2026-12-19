@@ -25,6 +25,15 @@
   shared SQLite databases are refused. `wiki/raw/` is skipped by index
   generation and doctor.
 
+- Added `lliki search` (deterministic lexical search over docs, notes, tasks,
+  decisions, lessons and exploratory documents; `--scope`, `--tag`, `--status`,
+  `--revision-status`, `--json`; private documents hidden unless
+  `--include-private`), `lliki doc stale|revision-needed|reviewed` (explicit
+  validity metadata in front matter, content preserved, indexes refreshed),
+  `lliki doctor --stale`, and a stricter read-only `lliki index --check`
+  (also reports broken knowledge links; `--json`). See
+  `wiki/docs/KNOWLEDGE_SEARCH.md`.
+
 ## 0.4.1 - 2026-09-30
 
 - Fixed `print_welcome` binding its output stream at import time; it now

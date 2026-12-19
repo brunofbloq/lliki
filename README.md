@@ -334,6 +334,26 @@ is added to `.git/info/exclude` and skipped by indexes; sessions can contain
 secrets, so review before sharing. Details and verification:
 `wiki/docs/SESSION_IMPORT.md`.
 
+### Search Knowledge and Mark It Stale
+
+```bash
+lliki search "authentication" [--scope tasks] [--tag firmware] [--status active] [--json]
+lliki search --revision-status stale
+lliki doc stale wiki/docs/architecture.md --reason "Architecture changed"
+lliki doc revision-needed wiki/docs/api.md
+lliki doc reviewed wiki/docs/architecture.md
+lliki index --check [--json]     # read-only: exit 1 if an index is stale or a link is broken
+lliki doctor --stale
+```
+
+Search is deterministic and lexical (no AI, no index files): title, id and tag
+matches outrank body matches, and every result shows its snippet and revision
+state. Private documents are hidden unless `--include-private`. `lliki doc`
+records `revision_status`, `revision_reason` and `last_reviewed` in front
+matter without touching content or other metadata; documents without those
+fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
+`wiki/docs/KNOWLEDGE_SEARCH.md`.
+
 Use `--json` with `doctor`, `context`, `index`,
 `tasks`, or `update` when an agent or script needs machine-readable
 output. `lliki version --check` queries PyPI explicitly; background update

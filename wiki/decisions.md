@@ -307,3 +307,58 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** Users import an exported session file instead; no agent CLI is invoked (offline, no execution of external tools).
 - **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py` (`DatabaseTests`).
 - **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-024: Search Ranking Weights, Tokenization and Scope Names
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Questions 1 and 7: weights, tokenization and scope names were Unknown.
+- **Options considered:** BM25-style statistical ranking; fuzzy matching; fixed integer weights over literal fields.
+- **Decision:** Search is deterministic lexical and stdlib-only. Queries are split into `\w+` tokens, case- and accent-folded (NFKD); every token must occur somewhere in the document (AND) as a substring. A token scores once per field: title 10, id 10, tags 6, path 5, headings 4, other metadata (type, status, priority, revision fields) 3, plus 1 per body occurrence up to 5; a multi-word phrase adds 10 (title) or 3 (body). Results sort by score descending, then path. Scopes are `docs, notes, tasks, exploratory, decisions, lessons`, plus `wiki` (other wiki pages) and `index` (generated indexes, searched only on request). Singular and plural spellings are accepted. `search` returns 20 results by default (`--limit 0` for all).
+- **Consequences:** Same repository and query always give the same order; weights are documented in [[docs/KNOWLEDGE_SEARCH]] and can be tuned in a later release without a format change.
+- **Evidence:** `src/lliki/core/search.py`, `tests/test_wp04_search_revision.py` (`SearchTests`).
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-025: No Persisted Search Index; Incremental Indexing Skipped
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Question 2 and the rule that incremental indexing needs benchmark justification.
+- **Options considered:** Persisted search cache under `.git/lliki/`; incremental folder indexes keyed on modification times; read the Markdown on every run.
+- **Decision:** No cache and no persisted search index: every run reads the files. Incremental indexing is not implemented. Measured on Windows, Python 3.13 (`tests/bench_wp04.py`, synthetic wiki of about 3.7 KB per document): 1000 documents / 3.7 MB give search about 0.3 s, `index --check` about 0.4 s and a full index refresh about 0.15 s; 100 documents take 30-80 ms.
+- **Consequences:** No new runtime state (DEC-011 stays the only exception); revisit only if a real wiki exceeds several thousand documents.
+- **Evidence:** `tests/bench_wp04.py` output recorded in [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]].
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-026: `index --check` Contract - Exit Codes, Link Scope, JSON
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Question 3 (WP02 established 0 success, 2 error/unsafe, and `--strict` mapped to 2; `index --check` already exited 1 for stale indexes before this work).
+- **Options considered:** Exit 2 for stale indexes (aligns with `doctor --strict`); keep the existing 1.
+- **Decision:** `index --check` exits 0 when every index is current and no knowledge link is broken, 1 when an index is missing or stale or a link is broken (the existing behaviour, kept so scripts do not break), and 2 for errors such as unsafe paths. It never creates, modifies or locks a file and makes no network call. Broken links are `[[...]]` targets that resolve to no wiki file in non-private documents; `wiki/raw`, templates, backups and the scratchpad are not scanned and links in code or comments are ignored. `--json` (schema_version 1) keeps the earlier keys (`created`, `refreshed`, `unchanged`, `stale`, `warnings`, `ok`) and adds `broken_links` (`source`, `target`) and `skipped`.
+- **Consequences:** CI can gate on exit code 1; the JSON shape is documented in [[docs/KNOWLEDGE_SEARCH]] for WP07.
+- **Evidence:** `src/lliki/core/indexcheck.py`, `tests/test_wp04_search_revision.py` (`IndexCheckTests`, read-only hash comparisons).
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-027: Revision Management Semantics
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Questions 4 and 5, plus how stale documents appear in search and indexes.
+- **Options considered:** `reviewed` bumps `updated`; a YAML library; hiding stale documents from search.
+- **Decision:** `lliki doc` writes `revision_status` (`stale`, `revision-needed`, `current`), `revision_reason` and `last_reviewed`; it never changes `updated` (content edits only). `reviewed` sets `current`, records `last_reviewed` (today, or `--date`) and removes `revision_reason`; `--reason` applies only to `stale` and `revision-needed` and is kept when not given again. Writes are idempotent (identical result: no write, no backup). Front matter is edited line by line with no YAML library: unrelated keys, comments, order, line endings and BOM are preserved; front matter this editor cannot round-trip (unrecognised lines, duplicate keys) is refused with the file untouched. A document without front matter gets a minimal block and its content is untouched. An unrecognised `revision_status` value counts as `unspecified` and is flagged by `doctor --stale`. Search returns documents in every revision state, labelled with their revision data and a warning; the context-selection policy (stale excluded unless requested) is exposed as `knowledge.selection_policy` for LLIKI-073. Folder indexes append ` — stale` or ` — revision needed` to flagged entries.
+- **Consequences:** Round trips are byte-preserving; no semantic inference; flagged documents are visible in indexes without opening them.
+- **Evidence:** `src/lliki/core/frontmatter.py`, `src/lliki/core/revision.py`, `src/lliki/core/knowledge.py`, `tests/test_wp04_search_revision.py`.
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-028: Private Documents Are Hidden from Search Unless Explicitly Included
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Question 6: whether private documents (DEC-014) are searchable locally.
+- **Options considered:** Always searchable locally; never searchable; hidden by default with an explicit local opt-in.
+- **Decision:** `search` omits documents with `private: true` unless `--include-private` is given; such hits carry `"private": true`. `doctor --stale` and the index link check never list private documents, and generated indexes keep skipping them. `wiki/raw/` (DEC-022), templates, backups and the scratchpad are never searched.
+- **Consequences:** Default output is safe to paste or export; owners still reach their private notes locally; `lliki doc` can manage private documents because it takes an explicit path.
+- **Evidence:** `src/lliki/core/knowledge.py`, `tests/test_wp04_search_revision.py` (`test_excluded_locations_and_private`).
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]

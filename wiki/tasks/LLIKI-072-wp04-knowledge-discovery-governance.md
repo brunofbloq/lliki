@@ -2,7 +2,7 @@
 id: LLIKI-072
 type: task
 title: WP04 - Knowledge discovery and governance (F11, F14)
-status: planned
+status: active
 priority: high
 created: 2026-12-19
 updated: 2026-12-19
@@ -186,4 +186,53 @@ Do not resolve silently.
 
 ## Result
 
-Not started.
+Implemented on branch `wp04/search-and-revision` (base `497f177`); not released,
+no version bump.
+
+- **F11:** `lliki search` (scopes, `--tag`, `--status`, `--revision-status`,
+  `--json`, `--limit`, `--include-private`), deterministic weighted lexical
+  ranking with snippets (`core/search.py`, `core/knowledge.py`); read-only
+  `lliki index --check` with broken-link detection and JSON
+  (`core/indexcheck.py`, `core/links.py`).
+- **F14:** `lliki doc stale|revision-needed|reviewed` (`core/revision.py`,
+  line-based round-trip-safe `core/frontmatter.py`), `doctor --stale`, revision
+  info in search results and in folder indexes, `knowledge.selection_policy`
+  for the context engine.
+- Decisions DEC-024 to DEC-028 answer Open Questions 1-7 (see
+  [[decisions]]); contract, exit codes and JSON shapes in
+  [[docs/KNOWLEDGE_SEARCH]]. Incremental indexing and any cache: not
+  implemented (benchmark, DEC-025).
+
+**Gap (why the task stays active):** the acceptance criterion "subsequent
+searches **and context exports** reflect its revision state" is met for
+searches, indexes and the exposed `selection_policy`, but context export
+itself belongs to LLIKI-073 and does not exist yet, so that half cannot be
+demonstrated here. Everything else is met with the evidence below.
+
+## Validation
+
+Run on Windows 11, Python 3.13.0rc2, `PYTHONPATH=<worktree>\src PYTHONUTF8=1`.
+
+- Full suite `python -m unittest discover -s tests`: baseline 396 tests OK
+  (1 skipped); after the work 439 tests OK (1 skipped), run twice (before and after the index read-once optimisation and docs).
+- New `tests/test_wp04_search_revision.py` (43 tests): ranking determinism,
+  filters, snippets, JSON keys, accent folding, limits, usage errors, raw /
+  templates / backup / scratchpad / private exclusion, non-UTF-8 skip, search
+  read-only (tree snapshot), `index --check` exit codes and byte-identical tree
+  (stale, missing, broken link, private/raw links ignored), `doc` on files with
+  and without front matter, CRLF and BOM, unsupported front matter refused,
+  idempotence (no write, no new backup), `reviewed` semantics, path forms
+  (`\`, absolute, wiki-relative), dry run, index suffixes, `doctor --stale`,
+  v0.4.1-style documents stay unmodified and `unspecified`.
+- `python -m compileall -q src` OK; `python -m lliki templates validate` OK;
+  `python -m lliki doctor`: 0 errors, 0 warnings; `python -m lliki index
+  --check` exit 0 on this repository.
+- Syntax checked against the Python 3.9 grammar with `ast.parse(feature_version=(3, 9))`.
+- Benchmark `python tests/bench_wp04.py` (synthetic documents of about 3.7 KB,
+  median of 5 runs, machine under no other load): 100 docs: search 32 ms,
+  `index --check` 75 ms; 300 docs: 90 / 193 ms; 1000 docs (3.7 MB): search
+  ~270 ms, `index --check` ~385 ms (after a read-once optimisation of index
+  generation), index refresh ~150 ms. Basis for DEC-025.
+
+**Not run:** real Python 3.9, Linux and macOS (CI matrix); `ccc` semantic
+tooling; Windows-specific behaviour verified only on the development machine.
