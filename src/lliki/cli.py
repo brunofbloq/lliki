@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Iterable, Optional, Sequence, Tuple
 
-from . import __version__
+from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION, __version__
 from .branding import banner_enabled, print_welcome, render_commands_panel
 from .core.agents import (
     CHOICES as AGENT_CHOICES,
@@ -322,7 +322,7 @@ def command_doctor(args: argparse.Namespace) -> int:
     signals = repository_signals(root)
     if args.json:
         report["inspection"] = {"locations": inspection, "signals": signals}
-        print(json.dumps(report, indent=2))
+        print(json.dumps({"schema_version": JSON_SCHEMA_VERSION, **report}, indent=2))
     else:
         summary = report["summary"]
         print(f"Errors: {summary['errors']}  Warnings: {summary['warnings']}")
@@ -519,7 +519,12 @@ def command_config(args: argparse.Namespace) -> int:
         print(f"Configuration is valid: {path}")
         return 0
     effective = cfg.load_config()
-    payload = {"path": str(cfg.config_path()), "exists": cfg.config_path().is_file(), "config": effective}
+    payload = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "path": str(cfg.config_path()),
+        "exists": cfg.config_path().is_file(),
+        "config": effective,
+    }
     print(json.dumps(payload if args.json else effective, indent=2, ensure_ascii=False))
     return 0
 
@@ -893,7 +898,7 @@ def command_sessions(args: argparse.Namespace) -> int:
         entries, skipped, origin = session_import.resolve_source(args.source)
     report = session_import.import_sessions(root, args.agent, entries, skipped, dry_run=args.dry_run)
     if args.json:
-        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+        print(json.dumps({"schema_version": JSON_SCHEMA_VERSION, **report.to_dict()}, indent=2, ensure_ascii=False))
         return 1 if report.conflicts else 0
     verb = "Would import" if report.dry_run else ("Imported" if report.count("copied") else "Checked")
     print(f"{verb} {origin}")
@@ -996,6 +1001,12 @@ def command_readme(args: argparse.Namespace) -> int:
 
 
 def command_version(args: argparse.Namespace) -> int:
+    if args.contract:
+        if args.json:
+            print(json.dumps({"schema_version": JSON_SCHEMA_VERSION, "version": __version__, "extension_contract": EXTENSION_CONTRACT_VERSION}, indent=2))
+        else:
+            print(f"extension contract {EXTENSION_CONTRACT_VERSION} (lliki {__version__})")
+        return 0
     if args.check:
         payload = force_check(__version__)
         if args.json:
@@ -1476,6 +1487,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     version = sub.add_parser("version", help="Print the installed version, or check PyPI")
     version.add_argument("--check", action="store_true")
+    version.add_argument("--contract", action="store_true", help="Print the extension contract version (see EXTENSIONS.md)")
     version.add_argument("--json", action="store_true")
     version.set_defaults(func=command_version)
 
