@@ -55,5 +55,5 @@ repository match, synthetic fixtures).
 
 `tests/test_wp06_session_import.py` asserts the refusal text, exit code 2 and an
 unchanged destination for all four agents. Synthetic fixtures only; no real
-agent session was read. Full-suite results: see final validation in the
-follow-up commit history.
+agent session was read. Full suite at completion: 540 tests, OK, 1
+skipped.

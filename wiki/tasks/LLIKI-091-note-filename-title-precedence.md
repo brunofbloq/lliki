@@ -49,6 +49,6 @@ front-matter title, filename stem, first line, generated. Amends DEC-017 via
 
 New `FilenameTitlePrecedenceTests` in `tests/test_wp03_note_creation.py` cover
 each precedence case, no duplicated H1, creation date, private Git exclusion
-and `--index` through the CLI in a scratch Git repo. Full-suite results are recorded in
-[[tasks/LLIKI-076-final-functional-test]] follow-up notes at the end of the
-follow-up series (see commit history).
+and `--index` through the CLI in a scratch Git repo. Full suite at completion: 540 tests, OK, 1
+skipped (baseline 523); compileall, Python 3.9 AST parse, `templates validate`,
+`doctor`/`doctor --strict` and `index --check` all exit 0.

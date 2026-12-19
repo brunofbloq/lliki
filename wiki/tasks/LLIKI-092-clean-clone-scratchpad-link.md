@@ -56,4 +56,6 @@ a clean clone; resetting the scratchpad at task completion keeps it consistent.
 `tests/test_clean_clone_scratchpad.py` covers scratchpad present, absent,
 active-task routing, `update` recreation, doctor with/without ignore entry and a
 real `git clone --no-local` fixture (`doctor --strict` and `index --check` both
-exit 0). Clean clone of the follow-up branch: see LLIKI-076 follow-up results.
+exit 0). A `git clone --no-local` of the follow-up branch (no
+`scratchpad.md`) gave `doctor --strict` exit 0 and `index --check` exit 0. Full
+suite: 540 tests, OK, 1 skipped.

@@ -70,6 +70,15 @@ extra checks, and identify any behavior gaps without changing source code.
 - Clean-clone task index links to an ignored scratchpad; see
   [[tasks/LLIKI-092-clean-clone-scratchpad-link]].
 
+## Follow-up Resolution
+
+All three follow-ups and the packaging gap are resolved on branch
+`fix/functional-followups`: LLIKI-091 (filename-stem title, DEC-037), LLIKI-092
+(clean-clone scratchpad link, DEC-038), LLIKI-090 (documented source-only,
+DEC-039) and `MANIFEST.in` now includes `EXTENSIONS.md` and `examples/` (sdist
+verified). No `TASK-077` text exists in DEC-015 or elsewhere in `wiki/`, so no
+DEC-015 change was made.
+
 ## Validation
 
 Validated on Windows with Python 3.13 at commit `1d435f8`. No source code was
