@@ -4,10 +4,27 @@
 `wiki/raw/sessions/` as private evidence (LLIKI-071, roadmap feature F02). It
 copies bytes only: nothing is parsed, normalized, summarized or indexed.
 
+## Support Matrix
+
+| Agent | `--source` (file or directory) | `--last` | Note |
+| --- | --- | --- | --- |
+| Claude Code | yes | **yes** | repository matched by project folder name |
+| Codex | yes | no, source-only | no repository marker in the stored path |
+| OpenCode | yes (exported file) | no, source-only | shared SQLite database is refused, never copied |
+| Pi | yes | no, source-only | repository match not machine-verified |
+| Hermes | yes (exported file) | no, source-only | shared SQLite database is refused, never copied |
+
+Source-only is a deliberate decision (DEC-039, LLIKI-090): `--last` is
+supported for Claude Code only. For Codex, OpenCode, Pi and Hermes pass
+`--source <file-or-dir>` or set `sessions.source_overrides.<agent>` to a
+directory you vouch for. `--agent <codex|opencode|pi|hermes> --last` without an
+override is refused with exit code 2 and changes nothing. Enabling `--last` for
+another agent later needs per-agent validation first (see below).
+
 ## Command
 
 ```text
-lliki sessions import --agent claude --last [--dry-run] [--json]
+lliki sessions import --agent claude --last [--dry-run] [--json]     # Claude Code only
 lliki sessions import --agent <claude|codex|opencode|pi|hermes> --source <file-or-dir>
 lliki sessions import --source <file-or-dir>           # destination: manual/
 ```
@@ -59,6 +76,11 @@ verified; every other agent requires `--source` or a configured override.
 | Hermes | `$HERMES_HOME/state.db` (default `~/.hermes/state.db`), SQLite WAL | Shared database | **refused**: unsupported individual copy | location high (docs); not present on this machine (`~/.hermes` holds only `kanban.db` and `cache`) | https://hermes-agent.nousresearch.com/docs/developer-guide/session-storage |
 
 ### Needs Validation
+
+Prerequisite for enabling `--last` for any further agent (not planned; see
+DEC-039): a verified storage location, a repository match that needs no content
+parsing, and synthetic-fixture tests for selection, byte identity, conflict,
+dry-run, privacy and symlink refusal.
 
 - Claude Code name rule on Linux/macOS and for non-ASCII or very long paths
   (such a path may be hashed or truncated, which lliki treats as no match and

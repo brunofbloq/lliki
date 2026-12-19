@@ -1379,7 +1379,7 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_sub = sessions_p.add_subparsers(dest="sessions_command")
     sessions_import = sessions_sub.add_parser("import", help="Import the last session of an agent, or an explicit source file/directory")
     sessions_import.add_argument("--agent", choices=session_import.AGENTS, help="Agent whose sessions to import (destination wiki/raw/sessions/<agent>/)")
-    sessions_import.add_argument("--last", action="store_true", help="Most recent session for this repository (verified agents only)")
+    sessions_import.add_argument("--last", action="store_true", help="Most recent session for this repository (Claude Code only; other agents need --source)")
     sessions_import.add_argument("--source", help="Explicit session file or directory (destination manual/ without --agent)")
     sessions_import.add_argument("--dry-run", action="store_true", help="Report only; create no files, folders or ignore entries")
     sessions_import.add_argument("--json", action="store_true")

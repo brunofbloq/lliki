@@ -305,6 +305,7 @@ class LastTests(SessionBase):
                 self.assertEqual(code, 2)
                 self.assertIn(f"--last is not available for {agent}", err)
                 self.assertIn("--source", err)
+                self.assertIn(f"{agent} is source-only (only Claude Code supports --last)", err)
                 self.assertEqual(snapshot(self.root), before)
 
     def test_override_directory_for_unverified_agent_uses_newest_file(self):

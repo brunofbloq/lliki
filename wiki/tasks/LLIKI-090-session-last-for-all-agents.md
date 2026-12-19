@@ -2,7 +2,7 @@
 id: LLIKI-090
 type: task
 title: Support or explicitly scope last-session import for every supported agent
-status: planned
+status: completed
 priority: normal
 created: 2026-12-19
 updated: 2026-12-19
@@ -38,3 +38,22 @@ limitation.
   identical skip, conflict, dry-run, privacy and unsupported fallback.
 - Exact CLI output and exit codes for all five `--last` invocations.
 - Updated session integration documentation and passing focused/full suite.
+
+## Result
+
+Completed by documentation 2026-12-19 (user decision: "document source-only for
+now", [[decisions#DEC-039: Session `--last` Stays Claude-Only; Other Agents Are Documented as Source-Only|DEC-039]]).
+Claude `--last` is supported; Codex, OpenCode, Pi and Hermes require `--source`
+or `sessions.source_overrides.<agent>`; OpenCode and Hermes SQLite databases are
+refused. No `--last` was implemented for the other agents. The CLI refusal now
+says "`<agent>` is source-only (only Claude Code supports --last)", and
+`wiki/docs/SESSION_IMPORT.md` and the README carry the support matrix. Enabling
+`--last` later needs per-agent validation (verified storage, content-free
+repository match, synthetic fixtures).
+
+## Validation
+
+`tests/test_wp06_session_import.py` asserts the refusal text, exit code 2 and an
+unchanged destination for all four agents. Synthetic fixtures only; no real
+agent session was read. Full-suite results: see final validation in the
+follow-up commit history.

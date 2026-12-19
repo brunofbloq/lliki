@@ -326,8 +326,9 @@ lliki sessions import --source ./session.jsonl [--dry-run] [--json]   # -> wiki/
 ```
 
 `--last` works only for Claude Code (the one agent whose repository match is
-verified); Codex, OpenCode, Pi and Hermes need `--source` (or
-`sessions.source_overrides.<agent>` in the config). Identical files are skipped,
+verified). Codex, OpenCode, Pi and Hermes are **source-only**: pass `--source`
+(or set `sessions.source_overrides.<agent>` in the config); OpenCode and Hermes
+shared SQLite databases are refused. Identical files are skipped,
 conflicting ones are reported and never overwritten, symlinks are not followed,
 shared SQLite databases are refused, and `--dry-run` writes nothing. The folder
 is added to `.git/info/exclude` and skipped by indexes; sessions can contain

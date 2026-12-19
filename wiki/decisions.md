@@ -473,3 +473,14 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Evidence:** `src/lliki/core/indexing.py`, `src/lliki/core/doctor.py`, `tests/test_clean_clone_scratchpad.py` (including a real `git clone --no-local` fixture), `tests/test_onboarding_examples.py`.
 - **Related tasks:** [[tasks/LLIKI-092-clean-clone-scratchpad-link]], [[tasks/LLIKI-076-final-functional-test]]
 
+## DEC-039: Session `--last` Stays Claude-Only; Other Agents Are Documented as Source-Only
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The roadmap asks for local session copy for Claude, Codex, OpenCode, Pi and Hermes. LLIKI-076 confirmed that synthetic `--source` imports work for all five agents but `--last` is enabled for Claude Code only (LLIKI-090). Codex has no repository marker in the stored path, Pi's folder rule is not machine-verified, and OpenCode and Hermes keep sessions in shared SQLite databases that lliki refuses to copy individually (DEC-020 to DEC-023).
+- **Options considered:** Implement `--last` per agent without a verified repository match; implement it only for agents with a verified match (none beyond Claude today); document source-only behavior.
+- **Decision (user decision):** "Document source-only for now." `--last` is supported for Claude Code only. Codex, OpenCode, Pi and Hermes require `--source` or `sessions.source_overrides.<agent>`; OpenCode and Hermes SQLite databases stay refused. The CLI refusal text states this plainly and the session import docs and README carry a support matrix.
+- **Consequences:** No unverified repository matching can select another repository's session. Enabling `--last` for any further agent later requires per-agent validation first: verified storage location, a repository match that needs no content parsing, and synthetic fixtures for selection, SHA-256 identity, conflict, dry-run, privacy and symlink refusal.
+- **Evidence:** `src/lliki/core/sessions.py` (`resolve_last`), `tests/test_wp06_session_import.py` (`test_unverified_agents_refuse_last_and_require_source`), `wiki/docs/SESSION_IMPORT.md`.
+- **Related tasks:** [[tasks/LLIKI-090-session-last-for-all-agents]], [[tasks/LLIKI-071-wp06-local-session-import]], [[tasks/LLIKI-076-final-functional-test]]
+

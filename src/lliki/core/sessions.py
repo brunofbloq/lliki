@@ -212,6 +212,7 @@ def resolve_last(
     if not override:
         raise SessionError(
             f"--last is not available for {agent}: {LAST_UNSUPPORTED[agent]}. "
+            f"{agent} is source-only (only Claude Code supports --last). "
             f"Use --source <path>, or set sessions.source_overrides.{agent} in the lliki config to a "
             "directory that holds sessions of this repository."
         )
