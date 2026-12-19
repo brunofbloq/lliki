@@ -43,7 +43,10 @@ def iter_wiki_dirs(wiki: Path) -> List[Path]:
     sub = [
         path
         for path in wiki.rglob("*")
-        if path.is_dir() and ".backup" not in path.parts and not path.name.startswith(".")
+        if path.is_dir()
+        and ".backup" not in path.parts
+        and not path.name.startswith(".")
+        and "templates" not in path.relative_to(wiki).parts[:1]  # wiki/templates holds document templates, not wiki pages
     ]
     return [wiki] + sorted(sub)
 
@@ -81,6 +84,12 @@ def document_label(path: Path) -> Optional[str]:
         return _safe_label(title)
     match = _HEADING.search(text)
     return _safe_label(match.group(1) if match else None)
+
+
+def is_private_document(path: Path) -> bool:
+    """True when the document's front matter says ``private: true``."""
+    value = frontmatter_value(_read_text(path), "private")
+    return value is not None and value.lower() in {"true", "yes", "1"}
 
 
 def link_line(target: str, label: Optional[str] = None) -> str:
@@ -126,7 +135,10 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
     children = sorted(
         path
         for path in folder.iterdir()
-        if path.is_dir() and ".backup" not in path.parts and not path.name.startswith(".")
+        if path.is_dir()
+        and ".backup" not in path.parts
+        and not path.name.startswith(".")
+        and not (folder == wiki and path.name == "templates")
     )
     for child in children:
         lines.append(link_line(f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"))
@@ -138,7 +150,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         for group in TASK_GROUPS:
             lines.append(f"## {group}")
             lines.append("")
-            grouped = [t for t in tasks if _group_of(t.status) == group]
+            grouped = [t for t in tasks if _group_of(t.status) == group and not t.private]
             if grouped:
                 for task in grouped:
                     label = task.task_id if group == "Closed" else f"{task.task_id} - {task.title}"
@@ -163,6 +175,8 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
             target_rel = f"{prefix}{path.stem}"
             if target_rel in already or path.stem in already:
                 continue  # manually linked already; index stays references-only, no duplicates
+            if is_private_document(path):
+                continue  # private documents never appear in tracked indexes
             lines.append(link_line(target_rel, document_label(path)))
         if documents:
             lines.append("")

@@ -35,6 +35,7 @@ class TaskRecord:
     status: str
     priority: str
     updated: str
+    private: bool = False
 
     @property
     def link(self) -> str:
@@ -61,6 +62,7 @@ def parse_frontmatter(path: Path) -> Optional[TaskRecord]:
         status=status,
         priority=data.get("priority", "normal").lower(),
         updated=data.get("updated", ""),
+        private=data.get("private", "").lower() in {"true", "yes", "1"},
     )
 
 

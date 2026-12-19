@@ -37,6 +37,8 @@ from .core.resources import (
     read_template,
     validate_template_pack,
 )
+from .core import config as cfg
+from .core import doctemplates as dtpl
 from .core.documents import create_document
 from .core.indexing import refresh_indexes
 from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
@@ -351,12 +353,15 @@ def command_templates(args: argparse.Namespace) -> int:
         return 0
     if args.templates_command == "validate":
         errors = validate_template_pack(_root(args.template_dir) if args.template_dir else None)
+        errors.extend(dtpl.validate_all(_root(args.root)))
         if errors:
             for error in errors:
                 print(f"ERROR: {error}")
             return 2
         print("Template pack is valid.")
         return 0
+    if args.templates_command in {"path", "list", "new", "import", "set-default"}:
+        return _document_templates(args)
     if args.template_dir:
         os.environ["LLIKI_TEMPLATE_DIR"] = str(_root(args.template_dir))
     root = _root(args.root)
@@ -380,6 +385,112 @@ def command_templates(args: argparse.Namespace) -> int:
         print(json.dumps(asdict(result), indent=2) if args.json else _result_text(result))
         return 0
     return 2
+
+
+def _read_supplied(file: Optional[str], use_stdin: bool, *, what: str) -> Optional[str]:
+    """Text from ``--file``/``--stdin``; ``None`` when neither was given."""
+    from .core.creation import read_file_text, read_stdin_text
+
+    if file and use_stdin:
+        raise ValueError(f"Use either --file or --stdin for {what}, not both")
+    if file:
+        return read_file_text(file)
+    if use_stdin:
+        return read_stdin_text()
+    return None
+
+
+def _document_templates(args: argparse.Namespace) -> int:
+    root = _root(args.root)
+    command = args.templates_command
+    if command == "path":
+        kind = cfg.normalize_kind(args.type) if args.type else None
+        if args.repo:
+            print(dtpl.repo_dir(root, kind) if kind else root / dtpl.REPO_TEMPLATES)
+        else:
+            print(dtpl.user_dir_for(kind) if kind else cfg.user_templates_dir())
+        return 0
+    if command == "list":
+        kind = cfg.normalize_kind(args.type) if args.type else None
+        config = cfg.load_config()
+        rows = []
+        for item in dtpl.list_templates(root, kind):
+            configured = cfg.document_options(config, item.kind).get("default_template")
+            rows.append({
+                "type": item.kind,
+                "name": item.name,
+                "level": item.level,
+                "path": str(item.path) if item.path else None,
+                "configured_default": item.name == configured,
+            })
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            for row in rows:
+                mark = " (default)" if row["configured_default"] else ""
+                print(f"{row['type']:12} {row['name']:20} {row['level']:11}{mark} {row['path'] or ''}".rstrip())
+        return 0
+    kind = cfg.normalize_kind(args.type)
+    if command == "set-default":
+        if dtpl.find_template(root, kind, args.name) is None:
+            raise ValueError(f"Unknown {kind} template {args.name!r}; run `lliki templates list {kind}`")
+        cfg.set_value(f"documents.{dtpl.FOLDER_FOR_KIND[kind]}.default_template", args.name)
+        print(f"Default {kind} template set to {args.name} in {cfg.config_path()}")
+        return 0
+    if command == "new":
+        content = _read_supplied(args.file, args.stdin, what="the template body")
+        if content is None:
+            if sys.stdin.isatty() and sys.stdout.isatty() and args.paste:
+                from .core.creation import read_tty_text
+
+                content = read_tty_text(f"Paste template content, then end input ({'Ctrl-Z' if os.name == 'nt' else 'Ctrl-D'}):")
+            else:
+                content = dtpl.scaffold(kind)
+        path = dtpl.create_template(root, kind, args.name, content, repo=args.repo)
+        print(f"Created template {path}")
+        return 0
+    if command == "import":
+        source = Path(args.path).expanduser()
+        if not source.is_file():
+            raise FileNotFoundError(f"Template file not found: {source}")
+        path = dtpl.create_template(root, kind, args.name, dtpl.read_template_file(source), repo=args.repo)
+        print(f"Imported template {path}")
+        return 0
+    return 2
+
+
+def command_config(args: argparse.Namespace) -> int:
+    command = args.config_command
+    if command == "path":
+        print(cfg.config_path())
+        return 0
+    if command == "init":
+        created = cfg.init_config()
+        print(("Created " if created else "Already exists: ") + str(cfg.config_path()))
+        return 0
+    if command == "set":
+        cfg.set_value(args.key, cfg.parse_value(args.value))
+        print(f"Set {args.key} in {cfg.config_path()}")
+        return 0
+    if command == "validate":
+        path = cfg.config_path()
+        raw = cfg.read_raw(path)
+        if raw is None:
+            print(f"No config file at {path}; built-in defaults apply.")
+            return 0
+        errors, warnings = cfg.validate_config(raw)
+        for warning in warnings:
+            print(f"WARNING: {warning}")
+        for error in errors:
+            print(f"ERROR: {error}")
+        if errors:
+            return 2
+        print(f"Configuration is valid: {path}")
+        return 0
+    effective = cfg.load_config()
+    payload = {"path": str(cfg.config_path()), "exists": cfg.config_path().is_file(), "config": effective}
+    print(json.dumps(payload if args.json else effective, indent=2, ensure_ascii=False))
+    return 0
 
 
 def _result_text(result) -> str:
@@ -633,13 +744,22 @@ def command_append(args: argparse.Namespace) -> int:
     return 0
 
 
+def _retention_days(explicit: Optional[float]) -> float:
+    if explicit is not None:
+        return explicit
+    try:
+        return float(cfg.load_config()["backups"]["retention_days"])
+    except cfg.ConfigError as exc:
+        raise ValueError(str(exc)) from exc
+
+
 def command_cleanup(args: argparse.Namespace) -> int:
     both = not args.backups and not args.temporary
     report = run_cleanup(
         _root(args.root),
         backups=args.backups or both,
         temporary=args.temporary or both,
-        retention_days=args.retention_days,
+        retention_days=_retention_days(args.retention_days),
         dry_run=args.dry_run,
     )
     if args.json:
@@ -725,9 +845,38 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("destination")
     export.add_argument("--force", action="store_true")
     export.set_defaults(func=command_templates)
-    validate = template_sub.add_parser("validate")
+    validate = template_sub.add_parser("validate", help="Validate the template pack, user/repository templates and config")
     validate.add_argument("--template-dir")
+    validate.add_argument("--root", default=".")
     validate.set_defaults(func=command_templates)
+    tpl_path = template_sub.add_parser("path", help="Print the user (or --repo) templates directory")
+    tpl_path.add_argument("type", nargs="?", help="note, task or exploratory")
+    tpl_path.add_argument("--repo", action="store_true", help="Repository templates (wiki/templates) instead of user templates")
+    tpl_path.add_argument("--root", default=".")
+    tpl_path.set_defaults(func=command_templates)
+    tpl_list = template_sub.add_parser("list", help="List repository, user and built-in document templates")
+    tpl_list.add_argument("type", nargs="?", help="note, task or exploratory")
+    tpl_list.add_argument("--root", default=".")
+    tpl_list.add_argument("--json", action="store_true")
+    tpl_list.set_defaults(func=command_templates)
+    for name, text in (("new", "Create a document template (scaffold, --file or --stdin)"), ("import", "Import a Markdown file as a document template")):
+        tpl_p = template_sub.add_parser(name, help=text)
+        tpl_p.add_argument("type", help="note, task or exploratory")
+        tpl_p.add_argument("name")
+        if name == "import":
+            tpl_p.add_argument("path")
+        else:
+            tpl_p.add_argument("--file")
+            tpl_p.add_argument("--stdin", action="store_true")
+            tpl_p.add_argument("--paste", action="store_true", help="Read the content from the terminal until end of input")
+        tpl_p.add_argument("--repo", action="store_true", help="Store as a repository template (wiki/templates)")
+        tpl_p.add_argument("--root", default=".")
+        tpl_p.set_defaults(func=command_templates)
+    tpl_default = template_sub.add_parser("set-default", help="Set the user default template for a document type")
+    tpl_default.add_argument("type", help="note, task or exploratory")
+    tpl_default.add_argument("name")
+    tpl_default.add_argument("--root", default=".")
+    tpl_default.set_defaults(func=command_templates)
     for name in ("diff", "sync"):
         p = template_sub.add_parser(name)
         p.add_argument("--root", default=".")
@@ -737,6 +886,19 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--dry-run", action="store_true")
             p.add_argument("--yes", "-y", action="store_true")
         p.set_defaults(func=command_templates)
+
+    config_p = sub.add_parser("config", help="Show, validate or edit the user configuration (config.json)")
+    config_sub = config_p.add_subparsers(dest="config_command", required=True)
+    config_sub.add_parser("path", help="Print the config file location").set_defaults(func=command_config)
+    config_sub.add_parser("init", help="Create a default config file (never overwrites)").set_defaults(func=command_config)
+    config_show = config_sub.add_parser("show", help="Print the effective configuration")
+    config_show.add_argument("--json", action="store_true", help="Include path metadata")
+    config_show.set_defaults(func=command_config)
+    config_sub.add_parser("validate", help="Validate config.json").set_defaults(func=command_config)
+    config_set = config_sub.add_parser("set", help="Set one key, e.g. tasks.prefix BUG")
+    config_set.add_argument("key")
+    config_set.add_argument("value", help="JSON value (true, 3, null, \"x\") or a plain string")
+    config_set.set_defaults(func=command_config)
 
     tasks = sub.add_parser("tasks", aliases=["task"], help="Refresh tasks-index; 'tasks new' creates a task")
     task_sub = tasks.add_subparsers(dest="tasks_command")
@@ -850,7 +1012,7 @@ def build_parser() -> argparse.ArgumentParser:
     cleanup.add_argument("--dry-run", action="store_true", help="Report what would be removed; change nothing")
     cleanup.add_argument("--backups", action="store_true", help="Only consider recovery backups")
     cleanup.add_argument("--temporary", action="store_true", help="Only consider temporary files and stale locks")
-    cleanup.add_argument("--retention-days", type=float, default=DEFAULT_RETENTION_DAYS, help="Backup retention (default 7)")
+    cleanup.add_argument("--retention-days", type=float, default=None, help="Backup retention (default: config backups.retention_days, else 7)")
     cleanup.add_argument("--json", action="store_true")
     cleanup.set_defaults(func=command_cleanup)
 
