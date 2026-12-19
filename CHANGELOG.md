@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added `EXTENSIONS.md`, the versioned open extension contract (contract
+  version 0.9): directory layout, metadata schemas, lifecycles, stable `--json`
+  outputs and exit codes, safe write interfaces, privacy and failure-isolation
+  rules, a standalone example integration under
+  `examples/extension-integration/` and CocoIndex/`ccc` as an optional external
+  reference. Additive: `schema_version` is now also present in
+  `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract [--json]` prints the
+  contract version. `tests/test_wp07_contract.py` locks the documented shapes.
+
 - Added `lliki note -n`, `task -n` and `exploratory -n`: one-command Markdown
   capture from inline text, `--file`, `--stdin` or terminal input, with
   automatic title/file-name resolution, `--template`, `--priority`,

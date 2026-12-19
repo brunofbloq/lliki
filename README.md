@@ -390,6 +390,25 @@ output. `lliki version --check` queries PyPI explicitly; background update
 notices fire at most once per 24 h after the first two launches and never
 transmit repository data (`LLIKI_NO_UPDATE_CHECK=1` disables them).
 
+## Build Integrations Around Lliki
+
+[EXTENSIONS.md](EXTENSIONS.md) is the versioned extension contract: the
+knowledge directory layout, Markdown/front matter schemas, task and document
+lifecycles, stable `--json` outputs and exit codes, safe write interfaces,
+privacy boundaries and failure-isolation rules. An independent tool can
+integrate using only those documented interfaces, without touching Lliki's
+source; there is no plugin loader and Lliki never runs or downloads third-party
+code. Integrations are opt-in and repository-local.
+
+```bash
+lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "0.9"}
+python examples/extension-integration/wiki_health_report.py --root .
+```
+
+[`examples/extension-integration`](examples/extension-integration) is a
+standalone, standard-library example (never run by Lliki). CocoIndex/`ccc`
+semantic search stays an optional external reference integration.
+
 ## Updating an Existing Wiki
 
 After upgrading Lliki, run:
