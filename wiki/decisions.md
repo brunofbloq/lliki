@@ -252,3 +252,58 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** Same behavior as before without a config file; one extra optional key.
 - **Evidence:** `src/lliki/core/config.py`, `src/lliki/cli.py`, `tests/test_wp03_config_templates.py`.
 - **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-019: `sessions import --last` Is Enabled Only Where Location and Repository Match Are Verified
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-071 Open Question 1: the five agents' storage and repository association were Unknown. Verification (vendor docs plus read-only name/size/mtime inspection, no content read) is recorded in [[docs/SESSION_IMPORT]].
+- **Options considered:** Enable all five agents from third-party descriptions; enable only agents with a path-based match verified on a real machine; parse session headers to match repositories.
+- **Decision:** `--last` works for Claude Code only (per-session files, repository encoded in the folder name, observed on the development machine). Codex (no repository marker in the path, `.zst` rollouts), OpenCode and Hermes (shared SQLite databases) and Pi (documented rule, not installed, not machine-verified) refuse `--last` with a message naming `--source` and the configured override. Parsing session content to match a repository is rejected (copy only, no parsing; privacy).
+- **Consequences:** Enabling Pi or Codex later is a small change once verified; every agent already accepts `--source`.
+- **Evidence:** `src/lliki/core/sessions.py` (`LAST_UNSUPPORTED`), `tests/test_wp06_session_import.py`, [[docs/SESSION_IMPORT]].
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-020: Session Unit, "Most Recent" and Conflict Granularity
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Questions 2 and 3: how recency is decided and whether a session spans several files.
+- **Options considered:** Session start time or per-agent metadata (needs parsing); modification time; per-session conflict.
+- **Decision:** "Most recent" is the newest file modification time of the session file (ties: file name). A Claude Code session is `<id>.jsonl` plus its sibling `<id>/` directory (subagent transcripts, tool results) when present; folders such as `memory/` and `.orphaned`/`.superseded` variants are never candidates. Conflicts are reported per file; non-conflicting files of the same import are still copied, and the exit code is 1 when any conflict exists. A conflicting destination is never overwritten (rename or remove it to import again), so re-importing a session that kept growing reports a conflict.
+- **Consequences:** No parsing; an active session may be copied mid-write and later conflict by design.
+- **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py`.
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-021: Source Override Semantics, `--agent` with `--source`, and the `manual/` Destination
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** `sessions.source_overrides` (DEC-014 era config) had no defined meaning; Open Question 5 on `manual/` and `--agent --source`.
+- **Options considered:** Override as per-repository path; override as storage root only; uniform "vouched directory".
+- **Decision:** `sessions.source_overrides.<agent>`: for Claude Code it replaces the `~/.claude/projects` root (the repository match still applies; `CLAUDE_CONFIG_DIR` is honoured otherwise); for agents without a verified match it names a directory the user vouches for as holding sessions of the current repository, and `--last` copies its newest regular file. `--source` without `--agent` goes to `wiki/raw/sessions/manual/`; with `--agent` it goes to that agent's folder. A source file keeps its name; a source directory keeps its name and structure below the destination folder.
+- **Consequences:** The override is global per user, so it is only a safe "vouch" for one repository at a time; documented in [[docs/SESSION_IMPORT]].
+- **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py`.
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-022: Privacy of Imported Sessions - Local Exclude, `wiki/raw/` Skipped by Indexing and Doctor
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Questions 4 and 6. Without a guard, `lliki index` would create `wiki/raw/**/<folder>-index.md` and link imported file names from the tracked wiki index; WP04 (LLIKI-072) owns the full raw-evidence model.
+- **Options considered:** Tracked `.gitignore` rule (discloses the path, DEC-014 rejects it); do nothing until WP04; local exclude plus a minimal skip of `wiki/raw/`.
+- **Decision:** Before the first file is written, `/wiki/raw/sessions` is added to `.git/info/exclude` (outside Git: a warning, no ignore entry). Index generation and doctor link/orphan checks skip `wiki/raw/` (`indexing.is_raw_path`); WP04 may extend this. Files already tracked are reported, never untracked. A real import prints a warning that sessions can contain secrets. "Explicitly shared" opt-in is deferred to the LLIKI-073 privacy model.
+- **Consequences:** Raw sessions never appear in tracked indexes or doctor output; exclusion is per clone.
+- **Evidence:** `src/lliki/core/sessions.py`, `src/lliki/core/indexing.py`, `src/lliki/core/doctor.py`, `tests/test_wp06_session_import.py`.
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]], [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-023: Shared Session Databases Are Refused, Not Copied
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** OpenCode (`opencode.db`) and Hermes (`state.db`) keep sessions in live WAL-mode SQLite databases; a file copy of one is inconsistent and exposes every session of every project.
+- **Options considered:** Copy the database; export through the agent CLI; refuse and require an exported file.
+- **Decision:** A source file is treated as a shared database when its name ends in `.db`, `.sqlite`, `.sqlite3`, `.db3`, `-wal`, `-shm` or `-journal`, or when it starts with the SQLite header; a file source is refused with a message, and such files inside a directory source are skipped and reported. The 16-byte header check is the only content inspected.
+- **Consequences:** Users import an exported session file instead; no agent CLI is invoked (offline, no execution of external tools).
+- **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py` (`DatabaseTests`).
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
