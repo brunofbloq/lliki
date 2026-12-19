@@ -42,7 +42,9 @@ from .core import doctemplates as dtpl
 from .core import taskids
 from .core.creation import CreateOptions, create as create_markdown
 from .core.documents import create_document
+from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
+from .core import knowledge, revision as doc_revision, search as knowledge_search
 from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
 from .core import sessions as session_import
 from .core.update import run_update
@@ -283,9 +285,31 @@ def command_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_stale_report(report: dict, root: Path) -> None:
+    """``doctor --stale``: documents explicitly flagged stale or needing revision
+    (explicit metadata only; private documents are not listed)."""
+    documents, skipped = knowledge.discover(root)
+    flagged = []
+    for doc in documents:
+        status = doc.revision.status
+        if doc.revision.invalid:
+            report["issues"].append({"severity": "warning", "code": "revision-status-invalid", "path": doc.rel,
+                                     "detail": f"unrecognised revision_status {doc.revision.invalid!r}; treated as unspecified"})
+        if status in {"stale", "revision-needed"}:
+            flagged.append({"path": doc.rel, "scope": doc.scope, "title": doc.title, "revision": doc.revision.as_dict()})
+            detail = doc.revision.reason or "no reason recorded"
+            report["issues"].append({"severity": "warning", "code": f"document-{status}", "path": doc.rel, "detail": detail})
+    for warning in skipped:
+        report["issues"].append({"severity": "warning", "code": "document-unreadable", "path": warning.split(":")[0].replace("skipped ", ""), "detail": warning})
+    report["summary"]["warnings"] = sum(1 for issue in report["issues"] if issue["severity"] == "warning")
+    report["stale"] = {"count": len(flagged), "documents": flagged}
+
+
 def command_doctor(args: argparse.Namespace) -> int:
     root = _root(args.root)
     report = run_doctor(root)
+    if args.stale:
+        _add_stale_report(report, root)
     if args.strict:
         report["strict"] = True
         if report["summary"]["warnings"]:
@@ -603,22 +627,24 @@ def command_tasks(args: argparse.Namespace) -> int:
 
 def command_index(args: argparse.Namespace) -> int:
     folders = None if args.all else ([args.folder] if args.folder else None)
-    if args.check:  # read-only: report stale/missing indexes, write nothing
-        result = refresh_indexes(_root(args.root), folders, dry_run=True)
-        stale = result["created"] + result["refreshed"]
-        ok = not stale and not result["warnings"]
+    if args.check:  # strictly read-only: nothing is created, modified or locked
+        result = check_indexes(_root(args.root), folders)
         if args.json:
-            print(json.dumps({**result, "stale": stale, "ok": ok}, indent=2))
+            print(json.dumps(result, indent=2))
         else:
             for path in result["created"]:
                 print(f"missing: {path}")
             for path in result["refreshed"]:
                 print(f"stale: {path}")
+            for item in result["broken_links"]:
+                print(f"broken-link: {item['source']} -> [[{item['target']}]]")
+            for path in result["skipped"]:
+                print(f"skipped (not readable as UTF-8): {path}", file=sys.stderr)
             for warning in result["warnings"]:
                 print(f"WARNING: {warning}", file=sys.stderr)
-            if ok:
-                print("Indexes are current.")
-        return 0 if ok else 1
+            if result["ok"]:
+                print("Indexes are current; no broken knowledge links.")
+        return 0 if result["ok"] else 1
     result = refresh_indexes(_root(args.root), folders)
     if args.json:
         print(json.dumps(result, indent=2))
@@ -629,6 +655,53 @@ def command_index(args: argparse.Namespace) -> int:
         for warning in result["warnings"]:
             print(f"WARNING: {warning}", file=sys.stderr)
     return 1 if result["warnings"] else 0
+
+
+def command_search(args: argparse.Namespace) -> int:
+    result = knowledge_search.search(
+        _root(args.root),
+        knowledge_search.SearchOptions(
+            query=args.query or "",
+            scopes=args.scope,
+            tags=args.tag or (),
+            statuses=args.status or (),
+            revision_statuses=args.revision_status or (),
+            include_private=args.include_private,
+            limit=args.limit,
+        ),
+    )
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print(knowledge_search.format_text(result))
+        for warning in result["warnings"]:
+            print(f"WARNING: {warning}", file=sys.stderr)
+    return 0
+
+
+def command_doc(args: argparse.Namespace) -> int:
+    if not getattr(args, "doc_command", None):
+        raise ValueError("Use: lliki doc stale|revision-needed|reviewed PATH [--reason TEXT]")
+    result = doc_revision.set_revision(
+        _root(args.root),
+        args.path,
+        args.doc_command,
+        reason=getattr(args, "reason", None),
+        reviewed_on=getattr(args, "date", None),
+        dry_run=args.dry_run,
+    )
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    revision = result["revision"]
+    verb = "Would mark" if result["dry_run"] else "Marked"
+    if not result["changed"]:
+        print(f"{result['path']}: already {revision['status']}; nothing changed.")
+    else:
+        extra = f" ({revision['reason']})" if revision["reason"] and revision["status"] != "current" else ""
+        extra = f" (reviewed {revision['last_reviewed']})" if revision["status"] == "current" else extra
+        print(f"{verb} {result['path']} {revision['status']}{extra}." + ("" if result["dry_run"] else " Index refreshed." if result["index"] == "refreshed" else ""))
+    return 0
 
 
 def command_explore(args: argparse.Namespace) -> int:
@@ -969,6 +1042,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--max-depth", type=int, default=6)
     doctor.add_argument("--json", action="store_true")
     doctor.add_argument("--strict", action="store_true", help="Treat warnings as failures (exit 2)")
+    doctor.add_argument("--stale", action="store_true", help="Also report documents flagged stale or revision-needed (explicit metadata only)")
     doctor.set_defaults(func=command_doctor)
 
     prompt = sub.add_parser("prompt", help="Print recommended LLM prompts and token estimates")
@@ -1121,12 +1195,55 @@ def build_parser() -> argparse.ArgumentParser:
     explore_new.add_argument("--tag", dest="tags", action="append")
     explore_new.set_defaults(func=command_explore)
 
+    search = sub.add_parser(
+        "search",
+        help="Deterministic lexical search over wiki knowledge (no AI, no index files)",
+        description="Search wiki docs, notes, tasks, decisions, lessons and exploratory documents. "
+        "Terms are matched case- and accent-insensitively (all terms must occur); title, id, tags and path matches "
+        "outrank body matches. Exit codes: 0 success (also with no matches), 2 invalid usage or error.",
+    )
+    search.add_argument("query", nargs="?", default="", help="Terms; optional when a filter is given")
+    search.add_argument("--scope", action="append", help="docs, notes, tasks, exploratory, decisions, lessons, wiki, index (repeatable or comma-separated; default: all but index)")
+    search.add_argument("--tag", action="append", help="Require a tag (repeatable: all must match)")
+    search.add_argument("--status", action="append", help="Front-matter status (e.g. active, planned; repeatable = any)")
+    search.add_argument("--revision-status", action="append", help="current, stale, revision-needed or unspecified (repeatable = any)")
+    search.add_argument("--include-private", action="store_true", help="Also search private documents (local use only; never in tracked output)")
+    search.add_argument("--limit", type=int, default=knowledge_search.DEFAULT_LIMIT, help="Maximum results (default 20; 0 = all)")
+    search.add_argument("--json", action="store_true", help="Stable machine-readable output (schema_version 1)")
+    search.add_argument("--root", default=".")
+    search.set_defaults(func=command_search)
+
+    doc = sub.add_parser(
+        "doc",
+        help="Mark existing documents stale, revision-needed or reviewed",
+        description="Record the validity of an EXISTING wiki document in front matter (revision_status, "
+        "revision_reason, last_reviewed). Content and other metadata are preserved; files without front matter "
+        "get a minimal block. Exit codes: 0 success (also when nothing changed), 2 error.",
+    )
+    doc_sub = doc.add_subparsers(dest="doc_command")
+    for name, text in (
+        ("stale", "Mark outdated: excluded from automatic context selection"),
+        ("revision-needed", "Mark as needing review: still eligible, with a warning"),
+        ("reviewed", "Restore to current and record the review date"),
+    ):
+        doc_p = doc_sub.add_parser(name, help=text)
+        doc_p.add_argument("path", help="Existing Markdown document, e.g. wiki/docs/architecture.md")
+        if name == "reviewed":
+            doc_p.add_argument("--date", help="Review date YYYY-MM-DD (default: today)")
+        else:
+            doc_p.add_argument("--reason", help="Why the document is outdated (single line)")
+        doc_p.add_argument("--root", default=".")
+        doc_p.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
+        doc_p.add_argument("--json", action="store_true")
+        doc_p.set_defaults(func=command_doc)
+    doc.set_defaults(func=command_doc, dry_run=False, json=False, root=".")
+
     index = sub.add_parser("index", help="Refresh named folder indexes")
     index.add_argument("folder", nargs="?", help="wiki subfolder name; omit for all")
     index.add_argument("--all", action="store_true")
     index.add_argument("--root", default=".")
     index.add_argument("--json", action="store_true")
-    index.add_argument("--check", action="store_true", help="Read-only: exit 1 if any index is missing or stale")
+    index.add_argument("--check", action="store_true", help="Read-only (writes nothing): exit 1 if an index is missing or stale or a knowledge link is broken; add --json for a machine-readable report")
     index.set_defaults(func=command_index)
 
     integration = sub.add_parser("integration", help="Repository-local agent integration management")
@@ -1224,8 +1341,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if (
-        args.command not in {"version", "init", "update", "doctor"}
+        args.command not in {"version", "init", "update", "doctor", "search"}
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
+        and not getattr(args, "check", False)  # read-only checks stay offline
         and sys.stdout.isatty()
     ):
         try:

@@ -90,7 +90,10 @@ def _safe_label(text: Optional[str]) -> Optional[str]:
 
 
 def document_label(path: Path) -> Optional[str]:
-    text = _read_text(path)
+    return _label_from_text(_read_text(path))
+
+
+def _label_from_text(text: str) -> Optional[str]:
     title = frontmatter_value(text, "title")
     if title:
         return _safe_label(title)
@@ -98,10 +101,25 @@ def document_label(path: Path) -> Optional[str]:
     return _safe_label(match.group(1) if match else None)
 
 
+def _is_private_text(text: str) -> bool:
+    value = frontmatter_value(text, "private")
+    return value is not None and value.lower() in {"true", "yes", "1"}
+
+
 def is_private_document(path: Path) -> bool:
     """True when the document's front matter says ``private: true``."""
-    value = frontmatter_value(_read_text(path), "private")
-    return value is not None and value.lower() in {"true", "yes", "1"}
+    return _is_private_text(_read_text(path))
+
+
+def revision_suffix(path: Path) -> str:
+    return _revision_suffix_text(_read_text(path))
+
+
+def _revision_suffix_text(text: str) -> str:
+    """`` - stale`` / `` - revision needed`` for documents explicitly flagged
+    through ``revision_status`` front matter (LLIKI-072); empty otherwise."""
+    status = (frontmatter_value(text, "revision_status") or "").strip().lower().replace("_", "-")
+    return {"stale": " — stale", "revision-needed": " — revision needed"}.get(status, "")
 
 
 def link_line(target: str, label: Optional[str] = None) -> str:
@@ -167,7 +185,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
                 for task in grouped:
                     label = task.task_id if group == "Closed" else f"{task.task_id} - {task.title}"
                     suffix = f" — priority: {task.priority}" if group != "Closed" and task.priority not in {"", "normal"} else ""
-                    lines.append(f"{link_line(f'tasks/{task.path.stem}', label)}{suffix}")
+                    lines.append(f"{link_line(f'tasks/{task.path.stem}', label)}{suffix}{revision_suffix(task.path)}")
             else:
                 lines.append("- None.")
             lines.append("")
@@ -187,9 +205,10 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
             target_rel = f"{prefix}{path.stem}"
             if target_rel in already or path.stem in already:
                 continue  # manually linked already; index stays references-only, no duplicates
-            if is_private_document(path):
+            text = _read_text(path)
+            if _is_private_text(text):
                 continue  # private documents never appear in tracked indexes
-            lines.append(link_line(target_rel, document_label(path)))
+            lines.append(link_line(target_rel, _label_from_text(text)) + _revision_suffix_text(text))
         if documents:
             lines.append("")
 
