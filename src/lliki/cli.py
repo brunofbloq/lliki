@@ -44,6 +44,7 @@ from .core.creation import CreateOptions, create as create_markdown
 from .core.documents import create_document
 from .core.indexing import refresh_indexes
 from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
+from .core import sessions as session_import
 from .core.update import run_update
 from .core.updatecheck import force_check, update_notice
 from .hooks import run_hook
@@ -683,6 +684,46 @@ def command_notes(args: argparse.Namespace) -> int:
     return 2
 
 
+def command_sessions(args: argparse.Namespace) -> int:
+    if args.sessions_command != "import":
+        raise ValueError("Use: lliki sessions import (--agent AGENT --last | --source PATH) [--dry-run]")
+    if args.last == bool(args.source):
+        raise ValueError("Choose exactly one of --last (needs --agent) or --source PATH")
+    if args.last and not args.agent:
+        raise ValueError("--last needs --agent (claude, codex, opencode, pi or hermes)")
+    root = _root(args.root)
+    if args.last:
+        overrides = cfg.load_config()["sessions"]["source_overrides"]
+        entries, skipped, origin = session_import.resolve_last(args.agent, root, overrides)
+    else:
+        entries, skipped, origin = session_import.resolve_source(args.source)
+    report = session_import.import_sessions(root, args.agent, entries, skipped, dry_run=args.dry_run)
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+        return 1 if report.conflicts else 0
+    verb = "Would import" if report.dry_run else "Imported"
+    print(f"{verb} {origin}")
+    print(f"Destination: {report.destination}")
+    for item in report.files:
+        note = f" ({item.detail})" if item.detail else ""
+        print(f"  {item.status}: {item.path}{note}")
+    for item in report.skipped:
+        print(f"  skipped: {item['path']} ({item['reason']})")
+    if report.dry_run:
+        print("Dry run: nothing was written.")
+    summary = ", ".join(
+        f"{report.count(name)} {name}" for name in ("copied", "would-copy", "identical", "conflict") if report.count(name)
+    )
+    print(f"Summary: {summary or 'nothing to do'}; {len(report.skipped)} skipped.")
+    if report.exclude == "enabled":
+        print("Private: wiki/raw/sessions is excluded locally (.git/info/exclude).")
+    elif report.exclude == "would-enable":
+        print("Private: would exclude wiki/raw/sessions locally (.git/info/exclude).")
+    for warning in report.warnings:
+        print(f"WARNING: {warning}")
+    return 1 if report.conflicts else 0
+
+
 def command_integration(args: argparse.Namespace) -> int:
     root = _root(args.root)
     action = getattr(args, "integration_command", None)
@@ -1052,6 +1093,18 @@ def build_parser() -> argparse.ArgumentParser:
     notes_search.add_argument("--root", default=".")
     notes_search.add_argument("--json", action="store_true")
     notes_search.set_defaults(func=command_notes)
+
+    sessions_p = sub.add_parser("sessions", help="Copy a local agent session into wiki/raw/sessions (private, copy only)")
+    sessions_sub = sessions_p.add_subparsers(dest="sessions_command")
+    sessions_import = sessions_sub.add_parser("import", help="Import the last session of an agent, or an explicit source file/directory")
+    sessions_import.add_argument("--agent", choices=session_import.AGENTS, help="Agent whose sessions to import (destination wiki/raw/sessions/<agent>/)")
+    sessions_import.add_argument("--last", action="store_true", help="Most recent session for this repository (verified agents only)")
+    sessions_import.add_argument("--source", help="Explicit session file or directory (destination manual/ without --agent)")
+    sessions_import.add_argument("--dry-run", action="store_true", help="Report only; create no files, folders or ignore entries")
+    sessions_import.add_argument("--json", action="store_true")
+    sessions_import.add_argument("--root", default=".")
+    sessions_import.set_defaults(func=command_sessions)
+    sessions_p.set_defaults(func=command_sessions)
 
     explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (exploratory -n)")
     explore.add_argument("--root", default=".")

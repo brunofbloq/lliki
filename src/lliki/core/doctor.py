@@ -12,7 +12,7 @@ from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import tracked_files
-from .indexing import index_path, is_private_document, iter_wiki_dirs, region_is_current, render_region
+from .indexing import index_path, is_private_document, is_raw_path, iter_wiki_dirs, region_is_current, render_region
 from .paths import (
     LEGACY_PATHS,
     LEGACY_SCRATCHPAD_RELATIVE_PATH,
@@ -258,7 +258,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         _check_index_contract(root, wiki, issues)
 
         for path in wiki.rglob("*.md"):
-            if ".backup" in path.parts:
+            if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
             try:
                 text = path.read_text(encoding="utf-8")
@@ -405,7 +405,7 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
     if top.exists():
         all_index_links.update(_linked_targets(_read_safe(top)))
     for path in sorted(wiki.rglob("*.md")):
-        if ".backup" in path.parts or ".bak." in path.name:
+        if ".backup" in path.parts or ".bak." in path.name or is_raw_path(wiki, path):
             continue
         if path.name.endswith("-index.md") or path.name == "index.md":
             continue

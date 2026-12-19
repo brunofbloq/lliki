@@ -12,6 +12,7 @@ advisory and only coordinate cooperating lliki processes.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -222,6 +223,39 @@ def _publish_exclusive(tmp: Path, path: Path) -> None:
                 os.unlink(path)
             raise
     os.unlink(tmp)
+
+
+def copy_file_exclusive(source: Path, destination: Path) -> str:
+    """Copy ``source`` to a new ``destination`` byte for byte, streaming, and
+    return the SHA-256 of the bytes read. Never overwrites (``FileExistsError``),
+    never writes through a symlink, and publishes the file atomically: a failure
+    leaves no partial destination. The source is only opened for reading; its
+    modification time is carried over to the copy (best effort)."""
+    if os.path.lexists(destination):
+        raise FileExistsError(f"Refusing to overwrite existing file: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    tmp = _temp_path(destination)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    try:
+        with os.fdopen(fd, "wb") as out, open(source, "rb") as src:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                digest.update(chunk)
+                out.write(chunk)
+            out.flush()
+            try:
+                os.fsync(out.fileno())
+            except OSError:
+                pass
+        with contextlib.suppress(OSError):
+            info = os.stat(source)
+            os.utime(tmp, ns=(info.st_atime_ns, info.st_mtime_ns))
+        _publish_exclusive(tmp, destination)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    return digest.hexdigest()
 
 
 def move_no_clobber(source: Path, destination: Path) -> None:

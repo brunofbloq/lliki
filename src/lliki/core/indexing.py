@@ -37,6 +37,17 @@ def is_index_file(path: Path) -> bool:
     return path.name.endswith("-index.md")
 
 
+RAW_FOLDER = "raw"  # wiki/raw/ holds private imported evidence (LLIKI-071); never indexed
+
+
+def is_raw_path(wiki: Path, path: Path) -> bool:
+    """True for ``wiki/raw`` and anything below it (never indexed or linted)."""
+    try:
+        return path.relative_to(wiki).parts[:1] == (RAW_FOLDER,)
+    except ValueError:
+        return False
+
+
 def iter_wiki_dirs(wiki: Path) -> List[Path]:
     if not wiki.is_dir():
         return []
@@ -47,6 +58,7 @@ def iter_wiki_dirs(wiki: Path) -> List[Path]:
         and ".backup" not in path.parts
         and not path.name.startswith(".")
         and "templates" not in path.relative_to(wiki).parts[:1]  # wiki/templates holds document templates, not wiki pages
+        and not is_raw_path(wiki, path)
     ]
     return [wiki] + sorted(sub)
 
@@ -138,7 +150,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         if path.is_dir()
         and ".backup" not in path.parts
         and not path.name.startswith(".")
-        and not (folder == wiki and path.name == "templates")
+        and not (folder == wiki and path.name in {"templates", RAW_FOLDER})
     )
     for child in children:
         lines.append(link_line(f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"))
