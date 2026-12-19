@@ -39,6 +39,7 @@ from .core.resources import (
 )
 from .core import config as cfg
 from .core import doctemplates as dtpl
+from .core.creation import CreateOptions, create as create_markdown
 from .core.documents import create_document
 from .core.indexing import refresh_indexes
 from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
@@ -501,7 +502,67 @@ def _result_text(result) -> str:
     return "\n".join(lines) or "No changes."
 
 
+def _create_from_args(args: argparse.Namespace, kind: str) -> int:
+    """Shared ``-n`` handler for note, task and exploratory creation."""
+    options = CreateOptions(
+        kind=kind,
+        text=args.new or None,
+        file=args.file,
+        use_stdin=args.stdin,
+        title=args.title,
+        template=args.template,
+        tags=getattr(args, "tags", None),
+        priority=getattr(args, "priority", None),
+        prefix=getattr(args, "prefix", None),
+        filename=args.filename,
+        index=args.index,
+        private=args.private,
+        dry_run=bool(getattr(args, "dry_run", False)),
+    )
+    result = create_markdown(_root(args.root), options)
+    if getattr(args, "json", False):
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        verb = "Would create" if result["dry_run"] else "Created"
+        details = []
+        if kind == "task":
+            details.append(f"id {result['id']}")
+        details.append("private" if result["private"] else "shared")
+        details.append("indexed" if result["indexed"] else "not indexed")
+        details.append(f"template {result['template']} ({result['template_level']})")
+        print(f"{verb} {result['path']} ({', '.join(details)}); title from {result['title_source']}.")
+        for warning in result["warnings"]:
+            print(f"WARNING: {warning}", file=sys.stderr)
+    return 0
+
+
+def _add_creation_args(parser: argparse.ArgumentParser, kind: str) -> None:
+    parser.add_argument(
+        "-n", "--new", nargs="?", const="", default=None, metavar="TEXT",
+        help=f"Create a {kind} from TEXT (Markdown ok), --file, --stdin, or multiline terminal input when TEXT is omitted",
+    )
+    parser.add_argument("--file", help="With -n: read the content from this UTF-8 file")
+    parser.add_argument("--stdin", action="store_true", help="With -n: read the content from standard input")
+    parser.add_argument("--title", help="With -n: explicit title (otherwise first H1, file name, first line)")
+    parser.add_argument("--template", help="With -n: named template (repository > user > built-in)")
+    parser.add_argument("--tag", dest="tags", action="append", help="Tag to add (repeatable)")
+    parser.add_argument("--filename", help="With -n: override the generated file name (must end in .md)")
+    parser.add_argument("--index", dest="index", action="store_const", const=True, default=None,
+                        help="With -n: list the document in its folder index")
+    parser.add_argument("--no-index", dest="index", action="store_const", const=False,
+                        help="With -n: do not refresh the folder index")
+    parser.add_argument("--private", dest="private", action="store_const", const=True, default=None,
+                        help="With -n: keep the document out of tracked indexes and the Git index")
+    parser.add_argument("--public", dest="private", action="store_const", const=False,
+                        help="With -n: share the document (not private)")
+    if kind == "task":
+        parser.add_argument("--priority", help="With -n: critical, high, normal or low")
+        parser.add_argument("--prefix", help="With -n: task id prefix (default from config, TASK)")
+
+
 def command_tasks(args: argparse.Namespace) -> int:
+    if getattr(args, "new", None) is not None:
+        return _create_from_args(args, "task")
     if getattr(args, "tasks_command", None) == "new":
         result = create_document(_root(args.root), "task", args.title, tags=args.tags)
         print(f"Created {result['path']} (id {result['id']}); wiki/tasks/tasks-index.md refreshed.")
@@ -542,13 +603,21 @@ def command_index(args: argparse.Namespace) -> int:
 
 
 def command_explore(args: argparse.Namespace) -> int:
+    if getattr(args, "new", None) is not None:
+        return _create_from_args(args, "exploratory")
+    if getattr(args, "explore_command", None) != "new":
+        raise ValueError("Use 'exploratory -n TEXT' or 'explore new TITLE'")
     result = create_document(_root(args.root), "exploratory", args.title, tags=args.tags)
     print(f"Created {result['path']}; wiki/exploratory/exploratory-index.md refreshed.")
     return 0
 
 
 def command_notes(args: argparse.Namespace) -> int:
+    if getattr(args, "new", None) is not None:
+        return _create_from_args(args, "note")
     root = _root(args.root)
+    if args.notes_command is None:
+        raise ValueError("Use 'note -n TEXT' to capture a note, or a subcommand: new, list, show, append, search")
     if args.notes_command == "new":
         result = new_note(root, args.title, tags=args.tags)
         print(f"Created {result['path']}; {result['index_refreshed']} index refreshed.")
@@ -911,9 +980,15 @@ def build_parser() -> argparse.ArgumentParser:
     tasks.add_argument("--root", default=".")
     tasks.add_argument("--dry-run", action="store_true")
     tasks.add_argument("--json", action="store_true")
+    _add_creation_args(tasks, "task")
 
-    notes = sub.add_parser("notes", help="Notes workflow over wiki/notes")
-    notes_sub = notes.add_subparsers(dest="notes_command", required=True)
+    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (note -n) and work with wiki/notes")
+    notes.add_argument("--root", default=".")
+    notes.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
+    notes.add_argument("--json", action="store_true", help="With -n: machine-readable result")
+    _add_creation_args(notes, "note")
+    notes.set_defaults(func=command_notes)
+    notes_sub = notes.add_subparsers(dest="notes_command")
     notes_new = notes_sub.add_parser("new")
     notes_new.add_argument("title")
     notes_new.add_argument("--root", default=".")
@@ -939,8 +1014,13 @@ def build_parser() -> argparse.ArgumentParser:
     notes_search.add_argument("--json", action="store_true")
     notes_search.set_defaults(func=command_notes)
 
-    explore = sub.add_parser("explore", help="Exploratory work documents")
-    explore_sub = explore.add_subparsers(dest="explore_command", required=True)
+    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (exploratory -n)")
+    explore.add_argument("--root", default=".")
+    explore.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
+    explore.add_argument("--json", action="store_true", help="With -n: machine-readable result")
+    _add_creation_args(explore, "exploratory")
+    explore.set_defaults(func=command_explore)
+    explore_sub = explore.add_subparsers(dest="explore_command")
     explore_new = explore_sub.add_parser("new")
     explore_new.add_argument("title")
     explore_new.add_argument("--root", default=".")

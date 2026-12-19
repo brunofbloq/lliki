@@ -1,44 +1,20 @@
 """LLIKI-070 / F05: user configuration, template library and precedence."""
 from __future__ import annotations
 
-import io
 import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from lliki.cli import main
 from lliki.core import config as cfg
 from lliki.core import doctemplates as dtpl
-from lliki.core.bootstrap import initialize_repository
-from lliki.core.models import SetupConfig
 
-
-def run(*argv, stdin=None):
-    out, err = io.StringIO(), io.StringIO()
-    with redirect_stdout(out), redirect_stderr(err):
-        code = main(list(argv))
-    return code, out.getvalue(), err.getvalue()
-
-
-class IsolatedHome(unittest.TestCase):
-    """Each test gets its own LLIKI_HOME and an initialized repository."""
-
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        base = Path(self._tmp.name)
-        self.home = base / "home"
-        self.root = base / "repo"
-        self.root.mkdir()
-        patcher = mock.patch.dict(os.environ, {"LLIKI_HOME": str(self.home)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        os.environ.pop("LLIKI_TEMPLATE_DIR", None)
-        initialize_repository(self.root, SetupConfig(), interactive=False, yes=True)
+try:
+    from wp03_support import IsolatedHome, run
+except ImportError:  # run as tests.test_wp03_config_templates
+    from tests.wp03_support import IsolatedHome, run
 
 
 class ConfigLocationTests(unittest.TestCase):

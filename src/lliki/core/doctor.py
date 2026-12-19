@@ -11,7 +11,8 @@ from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
-from .indexing import index_path, iter_wiki_dirs, region_is_current, render_region
+from .gitinfo import tracked_files
+from .indexing import index_path, is_private_document, iter_wiki_dirs, region_is_current, render_region
 from .paths import (
     LEGACY_PATHS,
     LEGACY_SCRATCHPAD_RELATIVE_PATH,
@@ -315,6 +316,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                     issues.append(_issue("warning", "task-invalid-status", relative, status))
 
         _check_orphans(root, wiki, issues)
+        _check_tracked_private(root, issues)
     return {
         "root": str(root),
         "ok": not any(issue["severity"] == "error" for issue in issues),
@@ -409,6 +411,10 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
             continue
         if path.name in IGNORED_TASK_FILENAMES:
             continue
+        if path.relative_to(wiki).parts[:1] == ("templates",):
+            continue  # document templates are not wiki pages
+        if is_private_document(path):
+            continue  # private documents are deliberately absent from tracked indexes
         if path == wiki / "wiki-rules.md" or path.name in {"decisions.md", "lessons_learned.md"}:
             continue
         stem = path.relative_to(wiki).as_posix().removesuffix(".md")
@@ -416,6 +422,14 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
             continue
         # also reachable when linked from any wiki document
         issues.append(_issue("warning", WIKI003, path.relative_to(root).as_posix()))
+
+
+def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Private documents that Git already tracks are reported, never untracked."""
+    for relative in tracked_files(root, "wiki"):
+        if relative.endswith(".md") and is_private_document(root / relative):
+            issues.append(_issue("warning", "private-document-tracked", relative,
+                                 "private document is tracked by Git; lliki will not untrack it (git rm --cached to stop sharing)"))
 
 
 def _read_safe(path: Path) -> str:
