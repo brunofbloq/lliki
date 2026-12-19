@@ -349,6 +349,72 @@ class IndexAndShowTests(LifecycleBase):
         self.assertEqual(self.make("tasks", "new", "Third")[0], 0)
 
 
+LEGACY_SCRATCHPAD = """# Active Task Scratchpad
+
+## Task
+
+- **File:** `wiki/tasks/LLIKI-054-old-task.md`
+
+## Current State
+
+LEGACY-STATE verified the parser.
+
+## Confirmed Outcomes
+
+- one finding
+
+## Focus
+
+- `src/lliki/core/tasks.py`
+
+## Next Action
+
+Run the tests.
+
+## Active Blockers
+
+- None.
+"""
+
+
+class LegacyRepositoryTests(IsolatedHome):
+    """v0.4.1-style repository: aliases and a legacy scratchpad survive the lifecycle."""
+
+    use_git = True
+
+    def test_legacy_aliases_and_scratchpad_are_preserved(self):
+        tasks = self.root / "wiki" / "tasks"
+        old = tasks / "LLIKI-054-old-task.md"
+        old.write_text('---\nid: LLIKI-054\ntype: task\ntitle: "Old task"\nstatus: in-progress\npriority: high\n'
+                       'created: 2026-08-01\nupdated: 2026-08-01\n---\n# Old\n\n## Validation\n\nran v0.4.1 tests\n', encoding="utf-8")
+        done = tasks / "LLIKI-053-done-task.md"
+        done.write_text('---\nid: LLIKI-053\ntype: task\ntitle: "Done task"\nstatus: done\n---\n# Done\n', encoding="utf-8")
+        todo = tasks / "LLIKI-052-todo-task.md"
+        todo.write_text('---\nid: LLIKI-052\ntitle: "Todo task"\nstatus: todo\n---\n# Todo\n', encoding="utf-8")
+        (tasks / "scratchpad.md").write_text(LEGACY_SCRATCHPAD, encoding="utf-8")
+        done_before, todo_before = done.read_bytes(), todo.read_bytes()
+        self.assertEqual(self.make("context", "--json")[1].count("LLIKI-054"), 1)
+        statuses = {t["id"]: t["status"] for t in json.loads(self.make("task", "list", "--json")[1])["tasks"]}
+        self.assertEqual(statuses["LLIKI-054"], "active")
+        self.assertEqual(statuses["LLIKI-053"], "completed")
+        self.assertEqual(statuses["LLIKI-052"], "planned")
+        code, out, err = self.make("task", "standby", "--reason", "crash")
+        self.assertEqual(code, 0, err)
+        text = old.read_text(encoding="utf-8")
+        self.assertIn("status: standby", text)
+        self.assertIn("created: 2026-08-01", text)
+        self.assertIn("updated: ", text)
+        self.assertIn("ran v0.4.1 tests", text)
+        self.assertEqual(self.make("task", "resume", "LLIKI-054")[0], 0)
+        restored = (tasks / "scratchpad.md").read_text(encoding="utf-8")
+        self.assertEqual(restored.replace("\r\n", "\n"), LEGACY_SCRATCHPAD)  # nothing lost, byte for byte
+        self.assertEqual(self.make("task", "complete")[0], 0)
+        self.assertEqual(done.read_bytes(), done_before)  # untouched tasks stay byte-identical
+        self.assertEqual(todo.read_bytes(), todo_before)
+        self.assertEqual(self.make("task", "reopen", "LLIKI-053")[1].count("->"), 1)
+        self.assertEqual(self.make("doctor")[0], 0)
+
+
 class NonGitFallbackTests(IsolatedHome):
     use_git = False
 

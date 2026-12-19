@@ -6,7 +6,6 @@
 
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-054-core-filesystem-reliability|LLIKI-054 - WP01 - Core Filesystem Reliability]] — priority: high
-- [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072 - WP04 - Knowledge discovery and governance (F11, F14)]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
 ## Blocked
@@ -15,7 +14,6 @@
 
 ## Planned
 
-- [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073 - WP05 - Development continuity and traceability (F10, F12, F15)]] — priority: high
 - [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074 - WP07 - Open extension contract (F06)]]
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
 
@@ -37,6 +35,8 @@
 - [[tasks/LLIKI-060-cleanup-uppercase-backup-candidates|LLIKI-060]]
 - [[tasks/LLIKI-065-wp02-onboarding-gaps|LLIKI-065]]
 - [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070]]
+- [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072]]
+- [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]

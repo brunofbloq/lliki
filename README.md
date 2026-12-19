@@ -354,6 +354,36 @@ matter without touching content or other metadata; documents without those
 fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
 `wiki/docs/KNOWLEDGE_SEARCH.md`.
 
+### Continue Interrupted Work: Context, Lifecycle and Evidence
+
+```bash
+lliki context --task TASK-042 --format markdown > context.md   # portable, deterministic export
+lliki context --task TASK-042 --max-tokens 4000 --format json
+lliki task list --status active
+lliki task start TASK-042
+lliki task standby --reason "Agent stopped unexpectedly"        # id optional: the active task
+lliki task resume TASK-042                                      # restores the saved handover
+lliki task complete                                             # records the decision only
+lliki task evidence add TASK-042 wiki/raw/tests/results.log --type validation --shared
+lliki task evidence list TASK-042
+```
+
+`lliki context --task` prints the task, the documents it links to, ranked
+decisions, lessons and docs, evidence references and provenance paths in
+Markdown or JSON, within an estimated token budget (`chars / 4`). Stale
+documents are left out unless requested, revision-needed ones carry a warning,
+and private content is excluded by default. The export is deterministic, so
+any coding agent gets the same selection from the same repository.
+
+`lliki task` changes a task's status and keeps the single active scratchpad in
+step: `standby` and `block` save the handover locally and clear the active
+task, `resume` restores it, and starting another task is refused unless you
+pass `--standby-current`. Completing a task does not mean its acceptance
+criteria passed; record validation in the task. Evidence references never copy,
+parse or delete the file and are private unless `--shared`. Local handover and
+private references live under `.git/lliki/` (never tracked). Contract, JSON
+shapes and exit codes: `wiki/docs/TASK_CONTINUITY.md`.
+
 Use `--json` with `doctor`, `context`, `index`,
 `tasks`, or `update` when an agent or script needs machine-readable
 output. `lliki version --check` queries PyPI explicitly; background update

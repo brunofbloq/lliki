@@ -34,6 +34,23 @@
   (also reports broken knowledge links; `--json`). See
   `wiki/docs/KNOWLEDGE_SEARCH.md`.
 
+- Added `lliki context --task ID [--format markdown|json] [--max-tokens N]`: a
+  deterministic, agent-independent context export (task, linked and ranked
+  decisions/lessons/docs, evidence references, provenance, dedupe, estimated
+  token budget with truncation and omission reporting, stale and
+  revision-needed handling, private content excluded by default). Plain
+  `lliki context` is unchanged.
+- Added the task lifecycle `lliki task list|show|start|standby|block|resume|
+  complete|reopen|cancel` with a new `standby` status, validated and idempotent
+  transitions, scratchpad synchronisation and local, task-scoped handover
+  snapshots so an interrupted task can be suspended, recovered or completed
+  without editing Markdown. Completing a task never implies validation.
+- Added `lliki task evidence add|list|remove`: portable references to existing
+  repository files (private by default, `--shared` in a managed `Evidence`
+  section), duplicate prevention, missing-file detection; files are never
+  modified or deleted. Local task metadata lives under Git's private directory
+  (DEC-031). See `wiki/docs/TASK_CONTINUITY.md`.
+
 ## 0.4.1 - 2026-09-30
 
 - Fixed `print_welcome` binding its output stream at import time; it now

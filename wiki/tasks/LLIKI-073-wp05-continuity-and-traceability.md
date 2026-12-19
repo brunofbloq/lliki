@@ -2,12 +2,13 @@
 id: LLIKI-073
 type: task
 title: WP05 - Development continuity and traceability (F10, F12, F15)
-status: planned
+status: completed
 priority: high
 created: 2026-12-19
 updated: 2026-12-19
 baseline_commit: e08244b30a2f2a9c1183946975d6ed95c326fd1f
 tags: ["roadmap", "wp05", "v0.8", "context", "lifecycle", "evidence"]
+completed: "2026-12-19"
 ---
 # LLIKI-073: WP05 - Development continuity and traceability
 
@@ -224,4 +225,66 @@ Do not resolve silently.
 
 ## Result
 
-Not started.
+Implemented on branch `wp05/context-lifecycle-evidence` (base `1911b66`); not
+released, no version bump. Contract, JSON shapes and exit codes:
+[[docs/TASK_CONTINUITY]].
+
+- **F10:** `lliki context --task ID [--format markdown|json] [--max-tokens N]
+  [--include PATH] [--include-stale] [--include-private] [--evidence-content]`
+  (`core/contextexport.py`): fixed, deterministic selection (task, explicit and
+  linked documents, evidence references, instructions, ranked decisions,
+  lessons and docs), provenance paths, dedupe, `ceil(characters / 4)` token
+  estimate with truncation and omission reporting, revision state through
+  `knowledge.selection_policy`, private content excluded and only counted.
+  Plain `lliki context` is unchanged. This also closes the context-export half
+  of the LLIKI-072 revision criterion (LLIKI-072 is now completed).
+- **F12:** `lliki task list|show|start|standby|block|resume|complete|reopen|cancel`
+  (`core/lifecycle.py`; `task` stays an alias of `tasks`): new `standby`
+  status, validated and idempotent transitions, alias compatibility, one
+  active scratchpad task, local task-scoped handover snapshots
+  (`core/localstate.py`), orphan-content protection, `--standby-current`, a
+  `Standby` index group. Completing never implies validation.
+- **F15:** `lliki task evidence add|list|remove` (`core/evidence.py`): portable
+  repository-relative references, private by default (local metadata) or
+  `--shared` in a managed `Evidence` section, duplicate prevention, missing
+  detection (`list --check`, `doctor` warning), files never modified or deleted,
+  evidence listed in the context export.
+- Decisions DEC-029 to DEC-032 resolve the open questions: 1 -> DEC-031
+  (git common dir, `.lliki-state/` fallback, extends DEC-011); 2 and 3 and 5 ->
+  DEC-030; 4 and 6 -> DEC-029; 7 -> DEC-032.
+
+All acceptance criteria are met. Runs on real Python 3.9, Linux and macOS and the CI
+matrix were not executed (see Validation).
+
+## Validation
+
+Run on Windows 11, Python 3.13, `PYTHONPATH=<worktree>\src PYTHONUTF8=1`.
+
+- Full suite `python -m unittest discover -s tests`: baseline 439 tests;
+  after the work 501 tests OK (1 skipped). New: `tests/test_wp05_context.py`
+  (17: determinism, JSON shape, revision-state policy, explicit stale in four
+  path forms, dedupe, private exclusion without names, private task opt-in,
+  budget truncation/omission, token-estimate stability, routing view
+  unchanged, wiki read-only), `tests/test_wp05_lifecycle.py` (25: crash,
+  standby, resume, complete flow without Markdown edits, full transition matrix
+  over every status alias and command, refused transitions leave bytes
+  untouched, idempotent repeats write nothing, second `start` refused and
+  handover kept, `--standby-current`, orphan scratchpad saved, omitted-id rules,
+  index Standby group, CRLF/body/front-matter preservation, v0.4.1-style legacy
+  repository, non-Git fallback, dry run), `tests/test_wp05_evidence.py` (20:
+  multiple references, private vs shared separation, relative links, special
+  characters, duplicates, remove keeps file hash, missing detection and
+  `--check`, invalid paths, directories and binary files, private tasks,
+  CRLF, evidence in the export, determinism).
+- `python -m compileall -q src` OK; `python -m lliki templates validate` OK
+  (no template was changed); `python -m lliki doctor`: 0 errors.
+- Scratch-repository run with `python -m lliki`: start, evidence add (Windows
+  `\` path), refused visibility change, two context exports byte-identical
+  (`cmp`), private document and evidence names absent, standby, resume,
+  complete, evidence remove with the file kept, `index --check`.
+- Syntax checked against the Python 3.9 grammar with
+  `ast.parse(feature_version=(3, 9))` for every new or changed module and test.
+
+**Not run:** real Python 3.9, Linux and macOS (CI matrix); concurrent use of
+two agents on one repository beyond the file locks; Windows-specific behaviour
+verified only on the development machine.

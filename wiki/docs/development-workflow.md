@@ -50,7 +50,10 @@ Useful Lliki structural checks while working in this repository:
 ```bash
 lliki doctor
 lliki context
+lliki context --task TASK-042 --format markdown
 lliki tasks
+lliki task list
+lliki task standby --reason "..."   # lifecycle, see docs/TASK_CONTINUITY.md
 lliki update
 lliki templates diff
 ```
