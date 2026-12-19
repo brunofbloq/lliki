@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Added `lliki note -n`, `task -n` and `exploratory -n`: one-command Markdown
+  capture from inline text, `--file`, `--stdin` or terminal input, with
+  automatic title/file-name resolution, `--template`, `--priority`,
+  `--filename`, `--index`/`--no-index`, `--private`/`--public`, `--dry-run` and
+  `--json`. Existing `notes new`, `tasks new` and `explore new` are unchanged.
+- Added a user `config.json` (`lliki config path|show|validate|init|set`) and
+  repository/user document templates (`lliki templates path|list|new|import|
+  set-default`; `templates validate` also checks them).
+- Notes are private by default (front matter `private: true`, local Git
+  exclude, never listed in generated indexes); `doctor` reports tracked private
+  documents.
+- Configurable task ids (`TASK-001` default, `--prefix`, width), a shared
+  counter under `.git/lliki/` and `lliki tasks counter [rebuild]` with
+  duplicate-id detection. Existing ids are preserved.
+
 ## 0.4.1 - 2026-09-30
 
 - Fixed `print_welcome` binding its output stream at import time; it now

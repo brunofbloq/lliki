@@ -218,6 +218,101 @@ lliki notes list
 lliki notes search modem
 ```
 
+### Capture Notes, Tasks and Explorations
+
+`-n` creates a complete Markdown document in one command, with no title or
+file name needed:
+
+```bash
+lliki note -n "Investigate memory allocation"
+lliki note -n "# Battery Research ... multiline Markdown"
+lliki note -n --file research.md          # or: cat research.md | lliki note -n --stdin
+lliki note -n "# Meeting" --template meeting
+lliki task -n "# Fix parser" --template bug --priority high
+lliki task -n "# Implement API" --prefix FEAT --filename custom-task.md
+lliki exploratory -n "# Investigate semantic search"
+```
+
+- Content comes from inline text, `--file`, `--stdin`, or multiline terminal
+  input for a bare `-n` (a bare `-n` without a terminal is refused). It is
+  stored as UTF-8 with its Markdown intact.
+- Title: `--title`, else the first `# H1` outside fenced code, else the source
+  file name, else the first text line, else a generated name. An H1 that
+  became the title is not repeated when the template prints `# {title}`.
+- File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
+  for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory) or
+  `--filename`. An existing file is never overwritten; the conflict is
+  reported. `--dry-run` shows the result and writes nothing; `--json` is
+  machine-readable.
+- Notes are private by default: front matter `private: true`, a local
+  `.git/info/exclude` entry (no tracked file is touched), and they never appear
+  in generated indexes. `--index` shares and lists the note (not private).
+  Tasks and exploratory documents are shared and indexed automatically
+  (`--no-index` skips the refresh, `--private` keeps one out of the indexes).
+  `lliki doctor` warns about private documents Git already tracks; it never
+  untracks them.
+- Task ids are `PREFIX-NNN` (default `TASK-001`). One counter is shared by all
+  prefixes, allocated under a lock from `.git/lliki/task-counter.json`; outside
+  a Git repository root the next number is derived from existing tasks.
+  Existing ids such as `LLIKI-054` stay valid and are never renamed (the next
+  new task is `TASK-055`). `lliki tasks counter` shows the counter and reports
+  duplicate ids; `lliki tasks counter rebuild` recomputes it (it may lower it).
+
+### Configuration and Templates
+
+One user-level `config.json` holds personal defaults. It lives outside the
+installed package, so it survives `lliki update` and upgrades:
+`~/.config/lliki/` (Linux, honours `XDG_CONFIG_HOME`),
+`~/Library/Application Support/lliki/` (macOS), `%APPDATA%\lliki\` (Windows);
+`LLIKI_HOME` overrides the directory. Command-line options override the file,
+which overrides built-in defaults.
+
+```bash
+lliki config path | show | validate | init
+lliki config set tasks.prefix BUG
+lliki config set documents.notes.private false
+```
+
+```json
+{
+  "schema_version": 1,
+  "documents": {
+    "notes":       {"filename_pattern": "{date}-{slug}.md", "default_template": null, "private": true,  "auto_index": false},
+    "tasks":       {"filename_pattern": "{id}-{slug}.md",   "default_template": null, "private": false, "auto_index": true},
+    "exploratory": {"filename_pattern": "{slug}.md",        "default_template": null, "private": false, "auto_index": true}
+  },
+  "tasks": {"prefix": "TASK", "index_width": 3},
+  "sessions": {"source_overrides": {}},
+  "backups": {"retention_days": 7}
+}
+```
+
+Filename placeholders: `{date} {time} {slug} {id} {prefix} {number}`.
+`backups.retention_days` is the default for `lliki cleanup`;
+`sessions.source_overrides` is reserved for session import.
+
+Document templates are Markdown files with `{placeholder}` fields
+(`{id} {kind} {title} {slug} {created} {updated} {date} {tags} {priority}
+{status} {private} {body}`); nothing in them is executed. Repository
+templates live in `wiki/templates/{notes,tasks,exploratory}/` (shared through
+Git, never indexed), user templates in `<user dir>/templates/...`.
+
+```bash
+lliki templates list [note|task|exploratory]
+lliki templates new note meeting [--file F | --stdin | --paste] [--repo]
+lliki templates import task bug ./bug.md [--repo]
+lliki templates set-default note meeting
+lliki templates path [type] [--repo]
+lliki templates validate        # pack, user/repository templates and config
+```
+
+Template choice: `--template NAME` (repository > user > built-in) beats
+`wiki/templates/<type>/default.md`, which beats the configured
+`default_template`, which beats the `LLIKI_TEMPLATE_DIR` pack, which beats the
+built-in templates (`meeting` for notes, `bug` and `feature` for tasks). A
+template without `{body}` receives the supplied content after its front matter
+and `# {title}` line; sections that are only empty headings are then omitted.
+
 Use `--json` with `doctor`, `context`, `index`,
 `tasks`, or `update` when an agent or script needs machine-readable
 output. `lliki version --check` queries PyPI explicitly; background update

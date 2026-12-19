@@ -197,3 +197,58 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** WP03 and later tasks can record the commit as `baseline_commit`; the planning tags created earlier remain local markers on the v0.4.1 commit.
 - **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Dependencies.
 - **Related tasks:** [[tasks/LLIKI-054-core-filesystem-reliability]], [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-014: Private Documents Use Front Matter plus the Local Git Exclude File
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Notes created with `note -n` are private by default and must not leak into tracked indexes; a per-file entry in the tracked `.gitignore` would disclose the file name and cause merge churn.
+- **Options considered:** Per-file `.gitignore` entries; a hidden private subfolder; front matter flag plus `.git/info/exclude`.
+- **Decision:** A private document carries `private: true` in its front matter. Generated indexes (`lliki index`, creation refresh, task groups) skip such documents, and the file is added to `.git/info/exclude` (resolved via Git, local only). `--index` explicitly shares a note (it stops being private); `--private` together with `--index` is refused; private documents are never indexed. Private files already tracked by Git are reported by `lliki doctor` (`private-document-tracked`) and never untracked. Outside Git no ignore entry is written and a warning is shown.
+- **Consequences:** No tracked file changes when a private note is created; exclusion is per clone; legacy notes without the flag keep being indexed.
+- **Evidence:** `src/lliki/core/creation.py`, `src/lliki/core/gitinfo.py`, `src/lliki/core/indexing.py`, `tests/test_wp03_note_creation.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-015: Task Counter Details - Git Common Directory, Scan Fallback, Initial Value
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** DEC-011 allows the counter under `.git/lliki/` and left the non-Git fallback and DEC-012 the initial value open.
+- **Options considered:** Counter per worktree; a counter file inside the wiki; scan-only allocation.
+- **Decision:** The counter (`task-counter.json`: `schema_version`, `highest`, `count`) and its lock live in `<git-common-dir>/lliki/`, so linked worktrees share it. It is used only when the wiki root is the repository top level; otherwise (no Git, or a wiki in a subdirectory) nothing is persisted and the next number is derived from existing tasks under the tasks folder lock. The normal path compares the counter with a directory listing (file count, highest file-name suffix); any mismatch triggers one reconciling metadata scan. The effective highest is the maximum numeric suffix over front-matter ids and file names of every prefix, so the first new task in a repository with `LLIKI-054` is `TASK-055`. A recorded counter is never lowered implicitly (deleted ids are not reused when persisted); `tasks counter rebuild` recomputes it and may lower it. Duplicate ids are reported by `tasks counter`, at reconciliation and by doctor.
+- **Consequences:** Without Git, ids of deleted trailing tasks can be reissued; independent clones can still collide and are detected, not prevented.
+- **Evidence:** `src/lliki/core/taskids.py`, `tests/test_wp03_task_ids.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-016: Document Template Resolution and Placement Rules
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The roadmap fixes template precedence but leaves the repository-default location, the built-in named set and body placement open (Open Question 4).
+- **Options considered:** Adding named templates to the protected template pack; embedding them in code; a config key for the repository default.
+- **Decision:** Repository templates live in `wiki/templates/<notes|tasks|exploratory>/<name>.md`; `default.md` there is the repository default. Built-in named templates `meeting` (note) and `bug`, `feature` (task) are embedded in `core/doctemplates.py`, so `src/lliki/templates/` is untouched; `default` maps to the pack file `content/<kind>.md` (honouring `LLIKI_TEMPLATE_DIR`). Placeholders are a fixed whitelist replaced in one pass (unknown ones are refused; other braces stay literal; nothing is evaluated). `{body}` marks where supplied content goes; without it the content follows the front matter and a `# {title}` line, and sections that are only empty headings are omitted. `wiki/templates/` is excluded from indexes and doctor orphan checks.
+- **Consequences:** No protected-path change; template authors control placement; task templates must define `id`.
+- **Evidence:** `src/lliki/core/doctemplates.py`, `tests/test_wp03_config_templates.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-017: Input Capture and Metadata Conventions for Creation Commands
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Questions 3 and 5 of LLIKI-070: behavior of a bare `-n` without a terminal and the creation metadata fields.
+- **Options considered:** Reading stdin implicitly when piped; new metadata fields; using `--filename` as a title source.
+- **Decision:** A bare `-n` without an interactive terminal is refused; piped input requires `--stdin` (no hang risk in CI). Metadata stays the existing front matter (`type`, `title`, `created`, `updated`, `tags`; tasks add `id`, `status`, `priority`) plus `private: true` where applicable. Front matter inside supplied content is not kept (only its `title` is used, after the first H1) and a warning names the dropped keys. The title fallback "file name stem" uses the supplied `--file` name only; `--filename` never changes the title. Input is UTF-8 (BOM dropped, CRLF normalized, 2 MiB limit); stdin is read as bytes.
+- **Consequences:** Predictable non-interactive behavior; user metadata in imported files is not silently merged.
+- **Evidence:** `src/lliki/core/creation.py`, `tests/test_wp03_note_creation.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-018: backups.retention_days Belongs to the User Config
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Question 6: whether the proposed 7-day backup retention is part of WP03 configuration.
+- **Options considered:** Omit it; accept and validate only; make it the default for `lliki cleanup`.
+- **Decision:** `backups.retention_days` (default 7, non-negative number) is part of the schema and is the default for `lliki cleanup` when `--retention-days` is not given; the flag still overrides it.
+- **Consequences:** Same behavior as before without a config file; one extra optional key.
+- **Evidence:** `src/lliki/core/config.py`, `src/lliki/cli.py`, `tests/test_wp03_config_templates.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]

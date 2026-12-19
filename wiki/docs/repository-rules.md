@@ -46,6 +46,11 @@ This is the authoritative location for project-specific modification boundaries.
 - `docs/`: human-maintained design and implementation notes.
 - `scripts/` and `packaging/`: installer and package-manager support.
 - `wiki/`: initialized project knowledge for this working repository.
+  `wiki/templates/{notes,tasks,exploratory}/` holds repository document
+  templates (LLIKI-070); it is excluded from generated indexes and doctor
+  orphan checks. Private documents (`private: true` front matter) are excluded
+  from tracked indexes and from Git through `.git/info/exclude`, never through
+  the tracked `.gitignore`.
 
 ## Prohibited Changes
 

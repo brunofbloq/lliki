@@ -2,7 +2,7 @@
 id: LLIKI-070
 type: task
 title: WP03 - Markdown creation, configuration and templates (F03, F04, F05, F07)
-status: planned
+status: completed
 priority: high
 created: 2026-12-19
 updated: 2026-12-19
@@ -256,7 +256,7 @@ Do not resolve silently; confirm with the owner before implementation.
 1. **RESOLVED (2026-12-19, [[decisions#DEC-011]]): exception allowed for the
    task counter only (`.git/lliki/task-counter.json`, `.git/lliki/locks/`,
    resolved via Git; no `.lliki/`, no logs, no other state).
-   `repository-rules.md` updated. Still open: non-Git fallback location.**
+   `repository-rules.md` updated. Non-Git fallback and counter details: [[decisions#DEC-015]].**
    Original question: **Counter state location vs repository rule.** The spec proposes
    `.git/lliki/task-counter.json` and `.git/lliki/locks/` (resolved through
    Git, not assuming `.git` is a directory) and an "explicitly excluded local
@@ -268,22 +268,22 @@ Do not resolve silently; confirm with the owner before implementation.
    update.
 2. **RESOLVED (2026-12-19, [[decisions#DEC-012]]): default prefix `TASK`
    (`TASK-001` style); existing `LLIKI-xxx` IDs stay valid and are never
-   renamed; the counter reconciles across both. Still open: exact initial
-   counter value rule and migration validation.**
+   renamed; the counter reconciles across both. Initial counter value and migration
+   validated: [[decisions#DEC-015]].**
    Original question: **Existing `LLIKI-xxx` IDs vs new `TASK-001` default.** This repository's
    tasks use `LLIKI-nnn` and the counter is shared across prefixes. Needs
    decision: initial counter value for existing repos (max of all numeric
    suffixes?), whether this repository sets `prefix` to `LLIKI`, and how
    `TASK-001` coexists with `LLIKI-054`. Migration behavior Needs validation.
-3. Behavior of bare `lliki note -n` outside an interactive terminal (no TTY).
-4. Exact set of built-in named templates (`meeting`, `bug` appear only as
-   examples in the spec).
-5. Exact "creation metadata" front-matter fields for notes (spec says
-   auto-include; existing front matter uses `type`, `title`, `created`,
-   `updated`, `tags`).
-6. 7-day backup retention in the sample `config.json` is a **proposal**, not
-   an established requirement (WP01 implemented a seven-day default per the
-   user's instruction); confirm it belongs in WP03 config.
+3. **RESOLVED ([[decisions#DEC-017]]):** a bare `-n` without an interactive
+   terminal is refused; piped input needs `--stdin`.
+4. **RESOLVED ([[decisions#DEC-016]]):** built-in named templates are `meeting`
+   (note) and `bug`, `feature` (task), embedded in code; `default` is the pack
+   file.
+5. **RESOLVED ([[decisions#DEC-017]]):** existing front matter fields plus
+   `private: true`; no new metadata fields.
+6. **RESOLVED ([[decisions#DEC-018]]):** `backups.retention_days` is part of the
+   config and is the `cleanup` default.
 7. **RESOLVED (2026-12-19, [[decisions#DEC-010]]): `CLAUDE.md` stays a
    protected managed contract; F01 only stops new init from creating it
    unconditionally (`AGENTS.md` primary); existing managed sections are never
@@ -294,4 +294,45 @@ Do not resolve silently; confirm with the owner before implementation.
 
 ## Result
 
-Not started.
+Completed on branch `wp03/markdown-creation` (baseline `feat/optimus-plan`
+`af65edb`), one commit per feature:
+
+- F05: `core/config.py`, `core/doctemplates.py`; `config path|show|validate|init|set`;
+  `templates path|list|new|import|set-default`; `templates validate` covers
+  user/repository templates and config; `wiki/templates/` excluded from indexes.
+- F03: `core/creation.py` shared engine, `core/gitinfo.py`; `note -n` with
+  inline/file/stdin/terminal input, title and filename resolution, templates,
+  private-by-default notes, opt-in `--index`, doctor tracked-private warning.
+- F04: `task -n`, `exploratory -n` (`--priority`, `--template`, skeleton-free
+  content placement, automatic indexing, private tasks excluded from the index).
+- F07: `core/taskids.py`; `TASK-001` ids, `--prefix`, width, `--filename`,
+  counter in `<git-common-dir>/lliki/`, scan fallback, `tasks counter [rebuild]`,
+  duplicate/mismatch detection.
+- Docs: README (capture, config schema, templates, metadata), CHANGELOG
+  (Unreleased), repository-rules note. Decisions DEC-014..DEC-018.
+
+Acceptance criteria F03, F04, F05, F07 and the global criteria are met with the
+evidence below. Not done here: CI on Windows/Linux/macOS and real Python 3.9
+runs; the version bump and release are out of scope.
+
+## Validation
+
+- `python -m unittest discover -s tests`: 366 tests OK, 1 skipped (257 before WP03,
+  derived as 285 after F05 minus its 28 new tests); WP03 adds `tests/test_wp03_*.py` (config location
+  per OS incl. `LLIKI_HOME`/XDG/APPDATA, config precedence and validation,
+  template precedence across five levels, placeholder validation, title order
+  incl. fenced code, filename patterns and collision refusal, inline/file/stdin
+  (cp1252 pipe)/terminal input, privacy and no-leak, tracked private reporting,
+  counter allocation, 8-process concurrency (Git and non-Git), reconciliation,
+  conflict detection, worktrees, interrupted writes, dry-run side effects,
+  v0.4.1-style migration, Windows-style path rejection, spaced/non-ASCII roots).
+- `python -m compileall -q src` OK; `ast.parse(feature_version=(3, 9))` over
+  `src/` and `tests/` OK (syntax only).
+- `lliki templates validate` OK; `templates diff` reports only the existing
+  `unmanaged AGENTS.md`; `lliki doctor`: 0 errors (only the tasks index stale
+  warning before refresh).
+- Scratch repository exercise (temp Git repo, `LLIKI_HOME` isolated): `note -n`,
+  `task -n` (with `--prefix`, `--template bug`, `--filename`), `exploratory -n`,
+  `config set/show/validate`, `templates new/list/set-default`, `tasks counter`.
+- Omitted: real Python 3.9, Linux and macOS runs (local host is Windows,
+  Python 3.13); CI matrix must confirm. No network used.

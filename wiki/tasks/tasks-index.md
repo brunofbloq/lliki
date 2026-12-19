@@ -14,7 +14,6 @@
 
 ## Planned
 
-- [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070 - WP03 - Markdown creation, configuration and templates (F03, F04, F05, F07)]] — priority: high
 - [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072 - WP04 - Knowledge discovery and governance (F11, F14)]] — priority: high
 - [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073 - WP05 - Development continuity and traceability (F10, F12, F15)]] — priority: high
 - [[tasks/LLIKI-071-wp06-local-session-import|LLIKI-071 - WP06 - Local agent session import (F02)]]
@@ -38,6 +37,7 @@
 - [[tasks/LLIKI-050-retire-resume|LLIKI-050]]
 - [[tasks/LLIKI-060-cleanup-uppercase-backup-candidates|LLIKI-060]]
 - [[tasks/LLIKI-065-wp02-onboarding-gaps|LLIKI-065]]
+- [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
@@ -46,7 +46,7 @@
 
 ## Current Task
 
-- **Task:** [[tasks/LLIKI-054-core-filesystem-reliability|LLIKI-054 - WP01 - Core Filesystem Reliability]]
+- None.
 - **Scratchpad:** [[tasks/scratchpad|Agent Scratchpad]]
 
 <!-- lliki:generated:end id=folder-index -->
