@@ -39,13 +39,15 @@ Knowledge:
   notes        Capture and list notes (alias: note)
   sessions     Import agent sessions into wiki/raw/sessions/
   explore      Manage exploratory documents (alias: exploratory)
-  append       Append decisions or lessons
+  decisions    Record and list architecture decisions (alias: decision)
+  lessons      Record and list lessons learned (alias: lesson)
 
 Maintain:
   search       Search repository knowledge
   doc          Mark documents stale, revision-needed or reviewed
   index        Refresh named folder indexes
   context      Show routing state or export task context
+  append       Append text to a wiki document
 
 Config:
   config       Manage and validate config.json
@@ -90,10 +92,20 @@ class GroupedHelpTests(unittest.TestCase):
         grouped = [name for _, members in COMMAND_GROUPS for name, _ in members]
         self.assertEqual(sorted(grouped), sorted(primary))  # the group table cannot drift from the parser
 
+    def test_append_is_listed_under_maintain_and_not_under_knowledge(self):
+        groups = {header: [name for name, _ in members] for header, members in COMMAND_GROUPS}
+        self.assertIn("append", groups["Maintain"])
+        self.assertNotIn("append", groups["Knowledge"])
+        self.assertTrue({"decisions", "lessons"} <= set(groups["Knowledge"]))
+        text = build_parser().format_help()
+        knowledge, maintain = text.split("Knowledge:")[1].split("Maintain:")
+        self.assertNotRegex(knowledge, r"(?m)^  append\s")
+        self.assertRegex(maintain.split("Config:")[0], r"(?m)^  append\s+Append text to a wiki document$")
+
     def test_aliases_are_shown_inline_and_not_as_separate_entries(self):
         subparsers = self.subparsers(build_parser())
         aliases = {name for name in subparsers.choices if name not in {a.dest for a in subparsers._choices_actions}}
-        self.assertEqual(aliases, {"task", "note", "exploratory"})
+        self.assertEqual(aliases, {"task", "note", "exploratory", "decision", "lesson"})
         text = build_parser().format_help()
         for alias in aliases:
             self.assertEqual(len(re.findall(rf"^  {alias}\s", text, re.MULTILINE)), 0)

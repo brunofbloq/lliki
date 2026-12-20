@@ -160,6 +160,9 @@ def _score(doc: KnowledgeDocument, tokens: List[str], phrase: str) -> Optional[T
     return score, [name for name in order if name in matched], snippet
 
 
+score_document = _score  # the scoring is reused as is by ``core.records`` (decision/lesson search)
+
+
 def _result(doc: KnowledgeDocument, score: int, matched: List[str], snippet: Optional[Dict[str, object]]) -> Dict[str, object]:
     policy = selection_policy(doc.revision.status, explicit=True)
     warnings = [policy["warning"]] if policy["warning"] else []

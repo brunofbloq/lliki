@@ -51,7 +51,7 @@ from .core.documents import create_document
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import knowledge, revision as doc_revision, search as knowledge_search
+from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core.exploratory import list_exploratory
 from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
 from .core import sessions as session_import
@@ -954,6 +954,98 @@ def command_notes(args: argparse.Namespace) -> int:
     return 2
 
 
+def _print_records(kind: records.RecordKind, data: dict) -> None:
+    """Same conventions as the other lists: one line per entry (id, date, status for decisions, title) and a count footer."""
+    entries = data["entries"]
+    if entries:
+        id_width = max(len(entry["id"]) for entry in entries)
+        status_width = max(len(entry.get("status") or "-") for entry in entries) if kind.has_status else 0
+        for entry in entries:
+            cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
+            if kind.has_status:
+                cells.append(f"{entry.get('status') or '-':<{status_width}}")
+            cells.append(entry["title"])
+            print("  ".join(cells))
+    else:
+        print(f"No {kind.plural}.")
+    suffix = f" (showing {data['returned']}; use --limit 0 for all)" if data["truncated"] else ""
+    print(f"{data['count']} {kind.name}(s) in {data['location']}{suffix}")
+    for warning in data["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+
+
+def _print_record_search(kind: records.RecordKind, data: dict) -> None:
+    for hit in data["results"]:
+        print(f"{hit['id']}  score {hit['score']}  {hit['title']}")
+        print(f"  matched: {', '.join(hit['matched'])}")
+        snippet = hit["snippet"]
+        if snippet:
+            where = f"L{snippet['line']}" + (f" under '{snippet['heading']}'" if snippet["heading"] else "")
+            print(f"  {where}: {snippet['text']}")
+    if not data["results"]:
+        print("No matches.")
+    else:
+        suffix = f" (showing {data['returned']}; use --limit 0 for all)" if data["truncated"] else ""
+        print(f"{data['total']} result(s) in {data['location']}{suffix}")
+    for warning in data["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+
+
+def _record_values(kind: records.RecordKind, args: argparse.Namespace) -> dict:
+    values = {}
+    for label, dest in kind.flags:
+        value = getattr(args, dest, None)
+        if isinstance(value, list):
+            value = "; ".join(item.strip() for item in value if item and item.strip())
+        if value:
+            values[label] = value
+    return values
+
+
+def command_records(args: argparse.Namespace) -> int:
+    """``lliki decisions|lessons`` (aliases decision, lesson): bare/list, search, show, new.
+    Exit codes: 0 success (also no matches), 2 usage or environment error."""
+    kind = records.KINDS[args.record_kind]
+    root = _root(args.root)
+    command = getattr(args, "records_command", None)
+    if command is None:  # a bare command shows its help and the list
+        return _bare_help_and_list(args, records.list_records(root, kind), lambda data: _print_records(kind, data))
+    if command == "list":
+        data = records.list_records(root, kind, status=args.status or (), limit=args.limit)
+        if args.json:
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            _print_records(kind, data)
+        return 0
+    if command == "search":
+        data = records.search_records(root, kind, " ".join(args.terms), limit=args.limit)
+        if args.json:
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            _print_record_search(kind, data)
+        return 0
+    if command == "show":
+        data = records.show_record(root, kind, args.ref)
+        print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else data["text"])
+        return 0
+    body = _read_supplied(args.file, args.stdin, what="the entry body")
+    result = records.create_record(
+        root, kind, title=args.title, values=_record_values(kind, args), body=body,
+        tasks=args.tasks or (), date=args.date, dry_run=args.dry_run,
+    )
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    if args.dry_run:
+        print(f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n")
+        print(result["entry"], end="")
+    else:
+        print(f"Recorded {result['id']} in {result['path']}")
+    if result["tbd"]:
+        print(f"WARNING: left as TBD (not supplied): {', '.join(result['tbd'])}", file=sys.stderr)
+    return 0
+
+
 def command_sessions(args: argparse.Namespace) -> int:
     if args.sessions_command != "import":
         raise ValueError("Use: lliki sessions import (--agent AGENT --last | --source PATH) [--dry-run]")
@@ -1232,13 +1324,15 @@ COMMAND_GROUPS = (
         ("notes", "Capture and list notes"),
         ("sessions", "Import agent sessions into wiki/raw/sessions/"),
         ("explore", "Manage exploratory documents"),
-        ("append", "Append decisions or lessons"),
+        ("decisions", "Record and list architecture decisions"),
+        ("lessons", "Record and list lessons learned"),
     )),
     ("Maintain", (
         ("search", "Search repository knowledge"),
         ("doc", "Mark documents stale, revision-needed or reviewed"),
         ("index", "Refresh named folder indexes"),
         ("context", "Show routing state or export task context"),
+        ("append", "Append text to a wiki document"),
     )),
     ("Config", (
         ("config", "Manage and validate config.json"),
@@ -1291,6 +1385,78 @@ class _GroupedHelpParser(argparse.ArgumentParser):
         lines.append("options:")
         lines.extend(f"  {flags:<{width}}{text}" for flags, text in options)
         return "\n".join(lines) + "\n"
+
+
+def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKind) -> None:
+    """``lliki decisions`` / ``lliki lessons`` (aliases ``decision`` / ``lesson``)."""
+    noun, file_label = kind.name, kind.path
+    parser = sub.add_parser(
+        kind.plural,
+        aliases=[kind.name],
+        help=f"Record and list {'architecture decisions' if kind is records.DECISION else 'lessons learned'} ({file_label})",
+        description=f"Record and read {file_label}. A bare `{kind.plural}` shows this help and the list of existing entries "
+        f"(id, date, {'status, ' if kind.has_status else ''}title). `new` appends an entry with the next "
+        f"{kind.prefix}-nnn id under the file lock and never rewrites existing entries; fields that are not supplied are "
+        "written as TBD. list, search and show are read-only. Exit codes: 0 success (also with no matches), 2 error.",
+    )
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--json", action="store_true", help=f"Without a subcommand: the {noun} list as JSON")
+    parser.set_defaults(func=command_records, record_kind=kind.name, command_parser=parser)
+    commands = parser.add_subparsers(dest="records_command")
+
+    listing = commands.add_parser("list", help=f"List the {noun} entries (also what the bare command does)",
+                                  description=f"List every entry of {file_label}, ascending by numeric id. Read-only.")
+    listing.add_argument("--root", default=".")
+    listing.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    listing.add_argument("--limit", type=int, default=0, help="Maximum entries (default: all)")
+    if kind.has_status:
+        listing.add_argument("--status", action="append", help="Only entries whose status starts with this word, e.g. accepted or superseded (repeatable = any)")
+    else:
+        listing.set_defaults(status=None)
+    listing.set_defaults(func=command_records, record_kind=kind.name)
+
+    search = commands.add_parser("search", help=f"Search the {noun} entries",
+                                 description=f"Deterministic lexical search limited to the entries of {file_label}, with the "
+                                 "scoring and normalization of `lliki search` (all terms must occur). Read-only. "
+                                 "Exit codes: 0 success (also with no matches), 2 invalid usage or error.")
+    search.add_argument("terms", nargs="+", help="Search terms")
+    search.add_argument("--root", default=".")
+    search.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    search.add_argument("--limit", type=int, default=knowledge_search.DEFAULT_LIMIT, help="Maximum results (default 20; 0 = all)")
+    search.set_defaults(func=command_records, record_kind=kind.name)
+
+    show = commands.add_parser("show", help=f"Print one {noun} entry", description=f"Print one entry of {file_label}. Read-only.")
+    show.add_argument("ref", help=f"Entry id, e.g. {kind.format_id(12)} (or just 12)")
+    show.add_argument("--root", default=".")
+    show.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    show.set_defaults(func=command_records, record_kind=kind.name)
+
+    new = commands.add_parser(
+        "new",
+        help=f"Append a new {noun} with the next id",
+        description=f"Append a new entry to {file_label} with the next {kind.prefix}-nnn id (highest existing number + 1, "
+        "three digits minimum; ids are never reused). Allocation and write happen under the file lock, existing entries "
+        "are never rewritten and no index is refreshed. Fields that are not supplied are written as TBD. --file/--stdin "
+        "supply the field bullets ('- **Label:** text') as Markdown; the one-flag-per-field options override them. "
+        "Exit codes: 0 success, 2 error (including a missing --title).",
+    )
+    new.add_argument("--title", required=True, help="Entry title (single line)")
+    new.add_argument("--date", help="Entry date YYYY-MM-DD (default: today)")
+    for label, dest in kind.flags:
+        flag = "--" + dest.replace("_", "-")
+        if dest == "options":
+            new.add_argument(flag, dest=dest, action="append", help=f"{label} (repeatable; joined with '; ')")
+        elif dest == "status":
+            new.add_argument(flag, dest=dest, help=f"{label} (default {records.DEFAULT_STATUS})")
+        else:
+            new.add_argument(flag, dest=dest, help=f"{label} (text; may span lines)")
+    new.add_argument("--task", dest="tasks", action="append", metavar="TASK", help="Related task id or file name (repeatable); written as a [[tasks/...]] link when the task exists")
+    new.add_argument("--file", help="Read the field bullets from this UTF-8 Markdown file")
+    new.add_argument("--stdin", action="store_true", help="Read the field bullets from standard input")
+    new.add_argument("--dry-run", action="store_true", help="Show the exact entry and the id that would be assigned; write nothing")
+    new.add_argument("--json", action="store_true", help="Machine-readable result")
+    new.add_argument("--root", default=".")
+    new.set_defaults(func=command_records, record_kind=kind.name)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1578,6 +1744,9 @@ def build_parser() -> argparse.ArgumentParser:
     explore_visibility.add_argument("--private", action="store_true", help="Only private documents")
     explore_visibility.add_argument("--public", action="store_true", help="Only documents that are not private")
     explore_list.set_defaults(func=command_explore)
+
+    for record_kind in (records.DECISION, records.LESSON):
+        _add_records_parser(sub, record_kind)
 
     search = sub.add_parser(
         "search",
