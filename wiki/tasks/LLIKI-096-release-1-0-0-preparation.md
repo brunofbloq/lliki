@@ -50,7 +50,8 @@ published (DEC-047).
 
 - Version `1.0.0` in `pyproject.toml`; `lliki.__version__`, `lliki version`,
   `lliki --version`, `lliki version --contract` and the init banner follow it
-  (DEC-041). The extension contract version stays `0.9`.
+  (DEC-041). The extension contract version was still `0.9` at this point (see
+  the Addendum).
 - `CHANGELOG.md` carries the `1.0.0 - 2026-12-20` entry with "Upgrade notes /
   behavior changes": a bare `tasks` no longer refreshes the index, `notes list
   --json` is an object, `init`/`update` create the git-ignored `wiki/raw/`,
@@ -106,18 +107,69 @@ environments under the system temp directory.
   parsed), the GitHub Actions workflows, an upload to PyPI or TestPyPI, a remote
   install. No tag, push or pull request was created.
 
+## Addendum: notes-index fix and extension contract 1.0 (2026-12-20)
+
+Both items left open above were resolved on the local branch
+`fix/notes-index-and-contract` (on top of `e1ef90f`; no push, tag or pull
+request). Scope stayed out of `pyproject.toml`, packaging, `.github/` and
+`scripts/`.
+
+- Bug fixed: a private `lliki notes -n --private` in a fresh repository left
+  `wiki/notes/notes-index.md` one blank line off, so `index --check` exited 1.
+  `render_region` appended a blank line whenever a folder held any document,
+  but creating a private document refreshes no index. Private documents no
+  longer shape the generated region (`src/lliki/core/indexing.py`); a full
+  `lliki index` and the refresh after creation now give identical bytes.
+  Public documents linked by hand still count, because the root
+  `wiki/wiki-index.md` (decisions, lessons, rules) depends on it: a first
+  attempt that ignored them made every existing wiki index stale for
+  `index --check` until `lliki update`, and was replaced. The tasks folder never
+  had the bug and is covered by the tests anyway.
+- Regression tests `tests/test_index_consistency.py` (24): notes, exploratory
+  and tasks with no, only private, private+public, public+private and only
+  public documents; `index --check` exits 0 right after creation, a full
+  `index` run changes no byte of the tree (hash), a rebuilt index file carries
+  the same region, and the historical root index form is pinned. 7 of them fail
+  on the previous code.
+- Contract `1.0` (DEC-048): `EXTENSION_CONTRACT_VERSION = "1.0"`; the
+  `EXTENSIONS.md` header, `version --contract` examples, compatibility bullet
+  (stable `1.x`: a breaking change needs a new MAJOR, as the document already
+  said) and change history; the README example. The example integration gates
+  on contract major `1` and refuses `0.9` and `2.x`; `tests/test_wp07_contract.py`
+  locks `1.0`. JSON shapes, `schema_version`, key sets and exit codes are
+  unchanged; no package/contract version coupling exists in code.
+- `CHANGELOG.md`: one line each in the `1.0.0` entry.
+- Validation (Windows, Python 3.13, `python -m lliki`, scratch repositories and
+  virtual environments under the system temp directory): full suite on
+  `676891e`: 740 tests in 643 s, OK (skipped=1; baseline 715 plus the 24 index
+  tests and 1 contract test); `compileall -q src tests` 0; `ast.parse`
+  with `feature_version=(3, 9)` over 85 files in `src`, `tests` and `examples`
+  OK. Clean `git clone --no-local` of `676891e`: `templates validate` 0,
+  `doctor` 0 (0 errors, 0 warnings), `doctor --strict` 0, `index --check` 0,
+  `decisions list` shows DEC-048. Fresh scratch repository: private note,
+  exploratory document and task, then `index --check` 0 (it was 1 before), and
+  a full `index` changed nothing.
+- Build from a clean clone of `676891e` with `build` 1.6.1: `lliki-1.0.0-py3-none-any.whl`
+  (205 KB) and `lliki-1.0.0.tar.gz` (318 KB); `twine check` PASSED on both. Wheel:
+  80 files, 22 templates, `lliki = lliki.cli:main`, `Version: 1.0.0`; sdist has
+  `EXTENSIONS.md`, `examples/extension-integration/*`, `LICENSE`, `README.md`,
+  `CHANGELOG.md`, `pyproject.toml`, `MANIFEST.in`. Installed into a fresh
+  virtual environment: `lliki version` and `--version` print `1.0.0`,
+  `version --contract` prints `extension contract 1.0 (lliki 1.0.0)`, the JSON
+  form reports `"extension_contract": "1.0"`; with that wheel a private
+  `notes -n` leaves `index --check` at 0 and the example integration exits 0
+  reporting `Extension contract: 1.0`.
+- Not run: Linux, macOS and Python 3.9 execution, the GitHub Actions workflows,
+  PyPI or TestPyPI. The worktree itself fails `doctor --strict` only for the
+  git-ignored `wiki/raw`, which a worktree does not contain.
+
 ## Open Items (not part of this task)
 
 - Linux, macOS and Python 3.9 CI evidence for the release commit: not run here
   (local runs are Windows, Python 3.13).
 - PyPI publication by the user and creation of tag `v1.0.0` by the orchestrator.
-- `EXTENSIONS.md` says the contract becomes `1.0` with the stabilization
-  release; the contract version is still `0.9`. Needs an owner decision.
-- Pre-existing, found by the wheel smoke test and not changed here: in a fresh
-  repository a private `lliki notes -n` leaves `wiki/notes/notes-index.md` stale
-  by one blank line (`render_region` in `src/lliki/core/indexing.py` appends a
-  blank line when a folder has documents even if all are private), so
-  `lliki index --check` exits 1 and `doctor --strict` warns until `lliki index`.
+- The contract-version decision and the private-note index bug found by the
+  wheel smoke test were resolved after this task; see the Addendum.
 
 Related: [[decisions]] (DEC-047), [[tasks/LLIKI-075-v1-stabilization]],
 [[tasks/RELEASE-001-public-release]], [[tasks/LLIKI-093-ux-feedback-1]].
