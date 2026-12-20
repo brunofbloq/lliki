@@ -2,7 +2,7 @@
 id: LLIKI-094
 type: task
 title: lliki cleanup resolves lliki's own legacy backups instead of leaving them for manual review
-status: active
+status: completed
 priority: high
 created: 2026-12-20
 updated: 2026-12-20
@@ -72,3 +72,50 @@ file with that name prefix are cleaned up, not left for manual review.
 Related: [[decisions#DEC-043: Strict-Name Legacy Backups in a Lliki Backup Folder or Next to Their Base File Are Lliki-Owned|DEC-043]],
 [[tasks/LLIKI-054-core-filesystem-reliability]], [[tasks/LLIKI-060-cleanup-uppercase-backup-candidates]],
 [[tasks/LLIKI-076-final-functional-test]].
+
+## Result
+
+Completed 2026-12-20 ([[decisions#DEC-043: Strict-Name Legacy Backups in a Lliki Backup Folder or Next to Their Base File Are Lliki-Owned|DEC-043]]).
+`src/lliki/core/cleanup.py` treats a sidecar-less backup as lliki-owned when its
+name matches `<base>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits|6 hex>` (`bak` any case, real
+calendar date) and it lies in `wiki/tasks/.backup` or the Git-private
+`lliki/backups` directory, or `<base>` exists as a regular file beside it. Such
+files use the name timestamp (mtime as fallback), the normal retention, and
+report `skipped (within retention period)` or are removed with the reason
+`legacy lliki backup (name pattern + base file present)` / `(... + lliki backup
+folder)` under the existing `expired-backup` / `retained-backup` codes. `x.BAK`,
+`x.bak.1`, `x.bak.old`, near-miss names, strict names without a base file outside
+a backup folder, symlinks and directories stay `manual-review` and are never
+deleted. The scan now also refuses Windows junctions (Python 3.12+) and the
+removal step refuses a parent that became a link. Result lines, exit codes, JSON
+shape and `--dry-run` purity are unchanged. `doctor` no longer warns about proven
+legacy backups; it still warns (`legacy-backup`) about unproven ones. Residual: a
+user file named exactly like a lliki backup next to its base file is removed after
+retention (accepted in DEC-043; review with `--dry-run`).
+
+## Validation
+
+- New `tests/test_cleanup_legacy_backups.py` (19 tests, synthetic fixtures, fake
+  clock, ages from names far from the real clock): all reported shapes, current
+  format within/after retention, upper-case `.BAK`, non-matching names kept, base
+  absent outside backup folders kept, symlink/junction/directory/symlinked-base
+  cases, dry-run tree hash identical, second run idempotent, retention override,
+  mtime fallback, unlink failure reported as `failed` (CLI exit 1), swapped-file
+  refusal, JSON/CLI lines, doctor read-only. Against the previous `cleanup.py` 11
+  of the 19 fail, so the fixture is sensitive. Two existing tests now use the
+  non-strict name `CLAUDE.md.bak.old`.
+- `python -m unittest discover -s tests`: 634 tests OK (1 skipped; baseline 615 + 19).
+- `python -m compileall -q src tests` exit 0; `ast.parse` with
+  `feature_version=(3,9)` over 76 files OK. Real Python 3.9, Linux and macOS were
+  not run (local Python 3.13 on Windows).
+- Worktree: `templates validate`, `doctor` (0 errors), `doctor --strict` and
+  `index --check` exit 0 (`doctor --strict` needed the local ignored `wiki/raw`
+  directory that this worktree lacked).
+- `git clone --no-local` of the branch (no scratchpad): `templates validate`,
+  `doctor`, `doctor --strict`, `index --check` all exit 0.
+- Scripted end-to-end in a temporary repository reproducing the reported list
+  (23 legacy backups in place and in `wiki/tasks/.backup/`, 3 current-format
+  backups with sidecars, `x.BAK`, `x.bak.1`, a strict name without base file):
+  `--dry-run` exit 0, `Removed: 0  Would remove: 23  Skipped: 3  Manual review: 3
+  Failed: 0`, tree hash identical; real run exit 0, `Removed: 23  Skipped: 3
+  Manual review: 3  Failed: 0`; second run `Removed: 0  Skipped: 3  Manual review: 3`.
