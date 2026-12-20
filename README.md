@@ -1,5 +1,14 @@
 # Lliki
 
+[![PyPI version](https://img.shields.io/pypi/v/lliki.svg?style=flat-square)](https://pypi.org/project/lliki/)
+[![Python versions](https://img.shields.io/pypi/pyversions/lliki.svg?style=flat-square)](https://pypi.org/project/lliki/)
+[![CI](https://github.com/brunofbloq/lliki/actions/workflows/ci.yml/badge.svg)](https://github.com/brunofbloq/lliki/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
+[![PyPI downloads](https://img.shields.io/pypi/dm/lliki.svg?style=flat-square)](https://pypi.org/project/lliki/)
+[![GitHub stars](https://img.shields.io/github/stars/brunofbloq/lliki.svg?style=flat-square)](https://github.com/brunofbloq/lliki/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/brunofbloq/lliki.svg?style=flat-square)](https://github.com/brunofbloq/lliki/forks)
+[![GitHub last commit](https://img.shields.io/github/last-commit/brunofbloq/lliki.svg?style=flat-square)](https://github.com/brunofbloq/lliki/commits/main)
+
 `lliki` is local continuity infrastructure for LLM-assisted software
 development. It helps coding agents recover after context loss, load only the
 context they need, avoid repeated investigation, and preserve engineering
@@ -22,6 +31,13 @@ still owns semantic engineering decisions.
   \/_____/   \/_____/   \/_/   \/_/\/_/   \/_/ 
 
 ```
+
+## Works With
+
+| Tool | Integration |
+| --- | --- |
+| <a href="https://obsidian.md/"><img src="assets/logos/obsidian.svg" alt="Obsidian logo" height="36"></a> **Obsidian** | Open `wiki/` as an Obsidian vault for graph navigation and backlinks; no community plugins are required. |
+| <a href="https://cocoindex.io/"><img src="assets/logos/cocoindex.svg" alt="CocoIndex logo" height="36"></a> **CocoIndex** | Optional external semantic search through CocoIndex / `ccc` (Lliki core never depends on it). |
 
 ## What Lliki Solves
 
@@ -58,6 +74,42 @@ Resume known work:
 Complete work:
   task result -> decisions/lessons/docs -> index refresh -> scratchpad reset
 ```
+
+## Wiki Graph View
+
+The repository wiki can be explored with the companion `lliki-graph` terminal
+graph viewer (interactive 2D/text-mode 3D TUI, plus a static `--print` frame).
+This is this repository's `wiki/` rendered with `lliki-graph --print`:
+
+![Lliki wiki graph rendered in the terminal with lliki-graph](assets/wiki-graph.png)
+
+## What's New in 1.0.0
+
+Lliki 1.0.0 is the first stable release and defines extension contract 1.0
+(`EXTENSIONS.md`). Highlights:
+
+- **Safe filesystem and backups** — atomic writes, owner-aware locks,
+  path/symlink guards, metadata-backed backups, and `lliki cleanup`.
+- **Agent setup** — `AGENTS.md` is always created and managed; Claude Code,
+  Gemini CLI, and Hermes get adapters; native `AGENTS.md` readers and partial
+  GitHub Copilot support are documented; `lliki integration` manages
+  repository-local integrations.
+- **One-command capture** — `lliki note -n`, `task -n`, and `exploratory -n`;
+  user `config.json`; repository/user document templates; configurable task ids;
+  private-by-default notes.
+- **Session import** — `lliki sessions import` copies local agent sessions into
+  private `wiki/raw/sessions/`.
+- **Search and revisions** — deterministic lexical `lliki search`,
+  `lliki doc stale|revision-needed|reviewed`, `doctor --stale`, and stricter
+  read-only `index --check` with broken-link detection.
+- **Continuity and evidence** — `lliki context --task`, task lifecycle
+  (`start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`), and
+  `lliki task evidence add|list|remove`.
+- **Bare commands are read-only** — bare `notes`, `tasks`, `explore`,
+  `decisions`, and `lessons` show help plus the list; refresh indexes explicitly
+  with `lliki index` or `lliki index <folder>`.
+- **Managed README** — opt-in managed section via `lliki init --readme` and
+  `lliki readme update|remove`.
 
 ## Default Setup
 
@@ -453,6 +505,13 @@ built-in templates (`meeting` for notes, `bug` and `feature` for tasks). A
 template without `{body}` receives the supplied content after its front matter
 and `# {title}` line; sections that are only empty headings are then omitted.
 
+### Managed README Section
+
+`lliki init --readme` opts in to a managed section in `README.md` (use
+`--readme-path` to choose among several candidate READMEs). `lliki readme
+update` refreshes that section and `lliki readme remove` removes only the
+managed section; both support `--path`, `--dry-run`, and `--json`.
+
 ### Import a Local Agent Session
 
 Copy an existing agent session into `wiki/raw/sessions/<agent>/` as private
@@ -702,6 +761,69 @@ same wiki entry point and use the CLI internally when efficient.
 natively, which need an adapter, and the documentation behind each claim are in
 [wiki/docs/AGENT_INTEGRATIONS.md](wiki/docs/AGENT_INTEGRATIONS.md).
 
+### Managing Integrations
+
+```bash
+lliki integration status
+lliki integration install claude --claude-hooks
+lliki integration remove claude
+```
+
+`lliki integration` manages repository-local agent integrations
+(`status`, `install`, `remove`; `hook` is an internal lifecycle hook invoked by
+agent settings). `--claude-hooks` is opt-in, and `--json` is supported.
+
+## All Commands
+
+Run `lliki` for a read-only overview, `lliki --help` for the grouped command
+list, and `lliki <command> --help` for options. Many commands accept
+`--root ROOT` and support `--json`.
+
+### Setup
+
+| Command | Description |
+| --- | --- |
+| `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`) |
+| `lliki update` | Safely update an existing wiki to the installed Lliki model |
+| `lliki doctor` | Structural wiki health checks (`--strict`, `--stale`, `--json`) |
+| `lliki cleanup` | Remove expired lliki-owned backups and abandoned temporary files (`--dry-run`, `--backups`, `--temporary`, `--retention-days`, `--json`) |
+
+### Knowledge
+
+| Command | Subcommands / forms | Description |
+| --- | --- | --- |
+| `lliki tasks` (`task`) | `new`, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove`; `-n` capture | Task lifecycle and index management |
+| `lliki notes` (`note`) | `new`, `list`, `show`, `append`, `search`; `-n` capture | Capture and list notes in `wiki/notes/` |
+| `lliki explore` (`exploratory`) | `new`, `list`; `-n` capture | Manage exploratory documents |
+| `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
+| `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
+| `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
+
+### Maintain
+
+| Command | Subcommands / forms | Description |
+| --- | --- | --- |
+| `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
+| `lliki doc` | `stale`, `revision-needed`, `reviewed` | Mark an existing wiki document's validity in front matter |
+| `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
+| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content` | Show routing state or export task context |
+| `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
+
+### Config
+
+| Command | Subcommands / forms | Description |
+| --- | --- | --- |
+| `lliki config` | `path`, `init`, `show`, `validate`, `set` | Manage and validate user `config.json` |
+| `lliki templates` | `export`, `validate`, `path`, `list`, `new`, `import`, `set-default`, `diff`, `sync` | Manage user and repository templates |
+| `lliki integration` | `status`, `install`, `remove`, `hook` (internal) | Manage repository-local agent integrations |
+| `lliki readme` | `update`, `remove` | Maintain the opt-in managed lliki section in `README.md` |
+| `lliki prompt` | `list`, `show` | Show recommended LLM prompts and token estimates |
+| `lliki version` | `--check`, `--contract`, `--json` | Show installed version, check PyPI, or print the extension contract version |
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=brunofbloq/lliki&type=Date)](https://star-history.com/#brunofbloq/lliki&Date)
+
 ## Development and Release
 
 ```bash
@@ -720,3 +842,20 @@ Running `lliki` or `lliki init` in an interactive terminal displays the Lliki
 ASCII welcome; bare `lliki` additionally shows the common-command overview
 panel. The banner is intentionally omitted from non-interactive runs, JSON
 output, hooks, and CI. Set `LLIKI_NO_BANNER=1` to suppress it locally.
+
+## Credits
+
+Lliki was built as an optimization and production-oriented take on ideas from
+these projects:
+
+<p>
+  <a href="https://llm-wiki.net/"><img src="assets/logos/llm-wiki.svg" alt="LLM Wiki logo" height="40"></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/othmanadi/planning-with-files"><img src="assets/logos/planning-with-files.png" alt="Planning with Files logo" height="40"></a>
+</p>
+
+- **[LLM Wiki](https://llm-wiki.net/)** — LLM-compiled, Markdown-native knowledge
+  bases with provenance, agent workflows, and Obsidian compatibility.
+- **[Planning with Files](https://github.com/othmanadi/planning-with-files)** —
+  Markdown planning files that let AI coding agents resume work after context
+  resets.
