@@ -83,8 +83,8 @@ documented in `EXTENSIONS.md` (contract version 1.0).
   or not) with `--tag`, `--private`/`--public`, a count footer and `--json`.
 - A fresh `git clone` passes `doctor --strict` and `index --check`: the
   generated tasks index no longer links the git-ignored scratchpad.
-- Fix: creating a private note, task or exploratory document no longer leaves
-  its folder index one blank line off, so `index --check` passes right away.
+- Fix: creating a private note or exploratory document no longer leaves its
+  folder index one blank line off, so `index --check` passes right away.
 
 ### Session import
 
