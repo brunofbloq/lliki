@@ -35,7 +35,7 @@ lliki init
 Then capture work and hand it to an agent:
 
 ```bash
-lliki tasks new "Implement API"
+lliki task -n "Implement API"
 lliki context --task TASK-001
 ```
 
