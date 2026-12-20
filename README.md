@@ -1,22 +1,19 @@
 <div align="center">
 
-<!-- TODO: replace with a real SVG logo (assets/logo-light.svg / assets/logo-dark.svg) -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/lliki-ascii.png">
-  <img src="https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/lliki-ascii.png" alt="lliki logo" width="360">
-</picture>
+<img src="https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/lliki-3d.gif" alt="lliki, rotating 3D ASCII logo" width="520">
 
 # Your coding agent forgets. Your repository shouldn't.
 
 A local, human-readable wiki plus CLI that lets coding agents pick up where they left off, without reloading the whole repository. No LLM calls, no API keys, nothing leaves your machine.
 
-[![PyPI](https://img.shields.io/pypi/v/lliki?style=flat-square&color=111111&labelColor=111111)](https://pypi.org/project/lliki/)
-[![Python](https://img.shields.io/pypi/pyversions/lliki?style=flat-square&color=111111&labelColor=111111)](https://pypi.org/project/lliki/)
-[![CI](https://img.shields.io/github/actions/workflow/status/brunofbloq/lliki/ci.yml?style=flat-square&label=CI&color=111111&labelColor=111111)](https://github.com/brunofbloq/lliki/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/brunofbloq/lliki?style=flat-square&color=111111&labelColor=111111)](https://github.com/brunofbloq/lliki/blob/main/LICENSE)
-[![Works with 9 coding agents](https://img.shields.io/badge/works%20with-9%20coding%20agents-111111?style=flat-square&labelColor=111111)](#coding-agents)
+[![PyPI](https://img.shields.io/pypi/v/lliki?style=flat-square&color=ee006c&labelColor=0c0613)](https://pypi.org/project/lliki/)
+[![Python](https://img.shields.io/pypi/pyversions/lliki?style=flat-square&color=ee006c&labelColor=0c0613)](https://pypi.org/project/lliki/)
+[![CI](https://img.shields.io/github/actions/workflow/status/brunofbloq/lliki/ci.yml?style=flat-square&label=CI&color=ee006c&labelColor=0c0613)](https://github.com/brunofbloq/lliki/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/brunofbloq/lliki?style=flat-square&color=ee006c&labelColor=0c0613)](https://github.com/brunofbloq/lliki/blob/main/LICENSE)
+[![Website](https://img.shields.io/badge/website-lliki--website-05cdf9?style=flat-square&labelColor=0c0613)](https://brunofbloq.github.io/lliki-website/)
+[![Works with 9 coding agents](https://img.shields.io/badge/works%20with-9%20coding%20agents-05cdf9?style=flat-square&labelColor=0c0613)](#coding-agents)
 
-[Get started](#get-started) · [How it works](#how-it-works) · [Docs](#docs) · [Extensions](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md)
+[**Website**](https://brunofbloq.github.io/lliki-website/) · [Get started](#get-started) · [How it works](#how-it-works) · [Docs](#docs) · [Extensions](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md)
 
 </div>
 
@@ -41,6 +38,9 @@ lliki context --task TASK-001
 
 > [!NOTE]
 > lliki never calls an LLM, needs no API credentials, and transmits no repository content by default. It performs local file mechanics; you or your coding agent still own the engineering decisions.
+
+> [!TIP]
+> **v1.0.0 is the first stable release**: safe filesystem writes and backups, task lifecycle with `lliki context --task`, lexical search, session import and a versioned [extension contract](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md). See the [changelog](https://github.com/brunofbloq/lliki/blob/main/CHANGELOG.md).
 
 **Who is this for?** Developers using coding agents on non-trivial repositories.
 
