@@ -52,6 +52,7 @@ from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
 from .core import knowledge, revision as doc_revision, search as knowledge_search
+from .core.exploratory import list_exploratory
 from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
 from .core import sessions as session_import
 from .core.update import run_update
@@ -583,11 +584,11 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str) -> None:
         "-n", "--new", nargs="?", const="", default=None, metavar="TEXT",
         help=f"Create a {kind} from TEXT (Markdown ok), --file, --stdin, or multiline terminal input when TEXT is omitted",
     )
-    parser.add_argument("--file", help="With -n: read the content from this UTF-8 file")
-    parser.add_argument("--stdin", action="store_true", help="With -n: read the content from standard input")
+    parser.add_argument("--file", help="Read the content from this UTF-8 file (implies -n)")
+    parser.add_argument("--stdin", action="store_true", help="Read the content from standard input (implies -n)")
     parser.add_argument("--title", help="With -n: explicit title (otherwise first H1, --filename stem or --file name, first line)")
     parser.add_argument("--template", help="With -n: named template (repository > user > built-in)")
-    parser.add_argument("--tag", dest="tags", action="append", help="Tag to add (repeatable)")
+    parser.add_argument("--tag", dest="tags", action="append", help="Tag to add with -n (repeatable); without -n, only list items with this tag")
     parser.add_argument("--filename", help="With -n: override the generated file name (must end in .md)")
     parser.add_argument("--index", dest="index", action="store_const", const=True, default=None,
                         help="With -n: list the document in its folder index")
@@ -630,6 +631,15 @@ def _command_counter(args: argparse.Namespace) -> int:
 LIFECYCLE_COMMANDS = ("start", "standby", "block", "resume", "complete", "reopen", "cancel")
 
 
+def _print_task_list(data: dict) -> None:
+    for task in data["tasks"]:
+        flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
+        raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
+        reason = f" - {task['reason']}" if task["reason"] else ""
+        print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
+    print(f"{data['count']} task(s)")
+
+
 def _lifecycle(args: argparse.Namespace) -> int:
     """``lliki task list|show|start|standby|block|resume|complete|reopen|cancel``.
 
@@ -643,12 +653,7 @@ def _lifecycle(args: argparse.Namespace) -> int:
         if args.json:
             print(json.dumps(data, indent=2, ensure_ascii=False))
         else:
-            for task in data["tasks"]:
-                flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
-                raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
-                reason = f" - {task['reason']}" if task["reason"] else ""
-                print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
-            print(f"{data['count']} task(s)")
+            _print_task_list(data)
         return 0
     if command == "show":
         data = lifecycle.show_task(root, args.task)
@@ -740,12 +745,36 @@ def _evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def _wants_creation(args: argparse.Namespace, subcommand: str) -> bool:
+    """A bare category command creates a document when ``-n`` was given, or when
+    ``--file``/``--stdin`` supplies the content (they imply ``-n``). A subcommand
+    owns its own ``--file``."""
+    if getattr(args, "new", None) is not None:
+        return True
+    return getattr(args, subcommand, None) is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
+
+
+def _bare_help_and_list(args: argparse.Namespace, data: dict, render) -> int:
+    """A bare category command (no subcommand, no ``-n``/``--file``/``--stdin``):
+    the command's own help text, a blank line, then the category's list. Strictly
+    read-only (no index refresh, no counter). ``--json`` prints only the list.
+    ``data`` is loaded by the caller first, so a missing wiki folder is an error
+    with nothing printed on stdout."""
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return 0
+    sys.stdout.write(args.command_parser.format_help())
+    print()
+    render(data)
+    return 0
+
+
 def command_tasks(args: argparse.Namespace) -> int:
     if getattr(args, "tasks_command", None) == "evidence":
         return _evidence(args)
     if getattr(args, "tasks_command", None) in {"list", "show", *LIFECYCLE_COMMANDS}:
         return _lifecycle(args)
-    if getattr(args, "new", None) is not None:
+    if _wants_creation(args, "tasks_command"):
         return _create_from_args(args, "task")
     if getattr(args, "tasks_command", None) == "counter":
         return _command_counter(args)
@@ -753,9 +782,12 @@ def command_tasks(args: argparse.Namespace) -> int:
         result = create_document(_root(args.root), "task", args.title, tags=args.tags)
         print(f"Created {result['path']} (id {result['id']}); wiki/tasks/tasks-index.md refreshed.")
         return 0
-    result = refresh_indexes(_root(args.root), ["tasks"], dry_run=args.dry_run)
-    print(json.dumps(result, indent=2) if args.json else _mapping_text(result))
-    return 0
+    # A bare `tasks` shows its help and the task list; it never refreshes the
+    # index (use `lliki index tasks` for that).
+    root = _root(args.root)
+    if not (root / "wiki" / "tasks").is_dir():
+        raise FileNotFoundError("Missing wiki/tasks (run lliki init/update first)")
+    return _bare_help_and_list(args, lifecycle.list_tasks(root, None), _print_task_list)
 
 
 def command_index(args: argparse.Namespace) -> int:
@@ -837,44 +869,63 @@ def command_doc(args: argparse.Namespace) -> int:
     return 0
 
 
+def _visibility(args: argparse.Namespace) -> str:
+    return "private" if getattr(args, "private", False) else "public" if getattr(args, "public", False) else "all"
+
+
+def _print_documents(data: dict, key: str, *, none: str, noun: str) -> None:
+    """Same conventions as ``tasks list``: one line per item, flags in brackets, a count footer."""
+    documents = data[key]
+    if documents:
+        name_width = max(len(item["filename"]) for item in documents)
+        for item in documents:
+            flags = " [private]" if item["private"] else ""
+            print(f"{item['filename']:<{name_width}}  {item['created'] or '-':<10}  {item['title']}{flags}")
+    else:
+        print(none)
+    print(f"{data['count']} {noun}(s) in {data['location']}")
+    for warning in data["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+
+
+def _print_notes(data: dict) -> None:
+    _print_documents(data, "notes", none="No notes.", noun="note")
+
+
+def _print_exploratory(data: dict) -> None:
+    _print_documents(data, "exploratory", none="No exploratory documents.", noun="exploratory document")
+
+
 def command_explore(args: argparse.Namespace) -> int:
-    if getattr(args, "new", None) is not None:
+    if _wants_creation(args, "explore_command"):
         return _create_from_args(args, "exploratory")
-    if getattr(args, "explore_command", None) != "new":
-        raise ValueError("Use 'exploratory -n TEXT' or 'explore new TITLE'")
-    result = create_document(_root(args.root), "exploratory", args.title, tags=args.tags)
-    print(f"Created {result['path']}; wiki/exploratory/exploratory-index.md refreshed.")
+    command = getattr(args, "explore_command", None)
+    if command == "new":
+        result = create_document(_root(args.root), "exploratory", args.title, tags=args.tags)
+        print(f"Created {result['path']}; wiki/exploratory/exploratory-index.md refreshed.")
+        return 0
+    data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
+    if command is None:  # a bare `explore` shows its help and the list
+        return _bare_help_and_list(args, data, _print_exploratory)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        _print_exploratory(data)
     return 0
 
 
-def _print_notes(data: dict, *, hint: bool = False) -> None:
-    """Same conventions as ``tasks list``: one line per item, flags in brackets, a count footer."""
-    notes = data["notes"]
-    if notes:
-        name_width = max(len(note["filename"]) for note in notes)
-        for note in notes:
-            flags = " [private]" if note["private"] else ""
-            print(f"{note['filename']:<{name_width}}  {note['created'] or '-':<10}  {note['title']}{flags}")
-    else:
-        print("No notes.")
-    print(f"{data['count']} note(s) in {data['location']}")
-    for warning in data["warnings"]:
-        print(f"WARNING: {warning}", file=sys.stderr)
-    if hint:
-        print("Capture: lliki note -n TEXT; filter: lliki notes list --tag TAG [--private|--public]; open: lliki notes show NAME")
-
-
 def command_notes(args: argparse.Namespace) -> int:
-    if getattr(args, "new", None) is not None:
+    if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
     root = _root(args.root)
-    if args.notes_command in {None, "list"}:  # a bare `notes` shows the list
-        visibility = "private" if getattr(args, "private", False) else "public" if getattr(args, "public", False) else "all"
-        data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=visibility)
+    if args.notes_command in {None, "list"}:
+        data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
+        if args.notes_command is None:  # a bare `notes` shows its help and the list
+            return _bare_help_and_list(args, data, _print_notes)
         if args.json:
             print(json.dumps(data, indent=2, ensure_ascii=False))
         else:
-            _print_notes(data, hint=args.notes_command is None)
+            _print_notes(data)
         return 0
     if args.notes_command == "new":
         result = new_note(root, args.title, tags=args.tags)
@@ -1369,7 +1420,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("value", help="JSON value (true, 3, null, \"x\") or a plain string")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), index refresh, new/counter")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows this help and the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document from the task template")
     task_new.add_argument("title")
@@ -1440,18 +1491,18 @@ def build_parser() -> argparse.ArgumentParser:
         ev.add_argument("--root", default=".")
         ev.add_argument("--json", action="store_true")
         ev.set_defaults(func=command_tasks)
-    tasks.set_defaults(func=command_tasks)
+    tasks.set_defaults(func=command_tasks, command_parser=tasks)
     tasks.add_argument("--root", default=".")
-    tasks.add_argument("--dry-run", action="store_true")
-    tasks.add_argument("--json", action="store_true")
+    tasks.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
+    tasks.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the task list as JSON")
     _add_creation_args(tasks, "task")
 
-    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (note -n) and work with wiki/notes")
+    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (note -n) and work with wiki/notes; a bare `notes` shows this help and the note list")
     notes.add_argument("--root", default=".")
     notes.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     notes.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the note list as JSON")
     _add_creation_args(notes, "note")
-    notes.set_defaults(func=command_notes)
+    notes.set_defaults(func=command_notes, command_parser=notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
     notes_new = notes_sub.add_parser("new")
     notes_new.add_argument("title")
@@ -1500,18 +1551,33 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_import.set_defaults(func=command_sessions)
     sessions_p.set_defaults(func=command_sessions)
 
-    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (exploratory -n)")
+    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (exploratory -n); a bare `explore` shows this help and the document list")
     explore.add_argument("--root", default=".")
     explore.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
-    explore.add_argument("--json", action="store_true", help="With -n: machine-readable result")
+    explore.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the exploratory list as JSON")
     _add_creation_args(explore, "exploratory")
-    explore.set_defaults(func=command_explore)
+    explore.set_defaults(func=command_explore, command_parser=explore)
     explore_sub = explore.add_subparsers(dest="explore_command")
     explore_new = explore_sub.add_parser("new")
     explore_new.add_argument("title")
     explore_new.add_argument("--root", default=".")
     explore_new.add_argument("--tag", dest="tags", action="append")
     explore_new.set_defaults(func=command_explore)
+    explore_list = explore_sub.add_parser(
+        "list",
+        help="List all exploratory documents in wiki/exploratory (also what bare `explore` does)",
+        description="List every exploratory document in wiki/exploratory, indexed or not, including private "
+        "(Git-excluded) documents, which are marked [private]. Generated indexes, temporary files and backups are "
+        "skipped. Read-only; the order is deterministic (creation date, then file name). Exit codes: 0 success "
+        "(also with no documents), 2 error.",
+    )
+    explore_list.add_argument("--root", default=".")
+    explore_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    explore_list.add_argument("--tag", dest="tags", action="append", help="Only documents with this tag (repeatable: all must match)")
+    explore_visibility = explore_list.add_mutually_exclusive_group()
+    explore_visibility.add_argument("--private", action="store_true", help="Only private documents")
+    explore_visibility.add_argument("--public", action="store_true", help="Only documents that are not private")
+    explore_list.set_defaults(func=command_explore)
 
     search = sub.add_parser(
         "search",

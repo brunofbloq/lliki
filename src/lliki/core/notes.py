@@ -77,20 +77,25 @@ def _describe_note(root: Path, path: Path) -> dict:
     }
 
 
-def list_notes(root: Path, *, tags: Sequence[str] = (), visibility: str = "all") -> dict:
-    """Every user note in ``wiki/notes`` (indexed or not, private or not), read
-    from the folder itself and never from ``notes-index.md``. Read-only.
+def list_folder_documents(root: Path, folder_rel: str, *, tags: Sequence[str] = (), visibility: str = "all") -> dict:
+    """Every user document directly in ``folder_rel`` (a ``wiki/<folder>``): indexed
+    or not, private or not, read from the folder itself and never from its
+    generated index. Read-only. Shared by ``notes list`` and ``explore list``.
 
     ``tags``: each must be present (case-insensitive). ``visibility``: ``all``,
     ``private`` or ``public``. Order is deterministic: creation date (undated
-    first), then file name.
+    first), then file name. Returns ``{"filter", "location", "count",
+    "documents", "warnings"}``.
     """
     if visibility not in {"all", "private", "public"}:
         raise ValueError(f"Unknown visibility {visibility!r}; choose all, private or public")
+    directory = safe_join(root, folder_rel, label="wiki folder")
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Missing {folder_rel} (run lliki init/update first)")
     wanted = [tag.strip().lower() for tag in tags if tag and tag.strip()]
     entries: List[dict] = []
     warnings: List[str] = []
-    for path in sorted(notes_dir(root).glob("*")):
+    for path in sorted(directory.glob("*")):
         if not is_note_file(path):
             continue
         try:
@@ -108,12 +113,24 @@ def list_notes(root: Path, *, tags: Sequence[str] = (), visibility: str = "all")
         entries.append(entry)
     entries.sort(key=lambda e: (e["created"] or "", e["filename"].lower(), e["filename"]))
     return {
-        "schema_version": JSON_SCHEMA_VERSION,
         "filter": {"tags": wanted, "visibility": visibility},
-        "location": NOTES_DIR + "/",
+        "location": folder_rel + "/",
         "count": len(entries),
-        "notes": entries,
+        "documents": entries,
         "warnings": warnings,
+    }
+
+
+def list_notes(root: Path, *, tags: Sequence[str] = (), visibility: str = "all") -> dict:
+    """Every user note in ``wiki/notes`` (see :func:`list_folder_documents`)."""
+    data = list_folder_documents(root, NOTES_DIR, tags=tags, visibility=visibility)
+    return {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "filter": data["filter"],
+        "location": data["location"],
+        "count": data["count"],
+        "notes": data["documents"],
+        "warnings": data["warnings"],
     }
 
 

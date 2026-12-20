@@ -194,8 +194,8 @@ class NotesListTests(NotesBase):
         for bare in (("notes",), ("note",)):
             code, out, _ = cli(*bare, "--root", str(self.root))
             self.assertEqual(code, 0)
-            self.assertTrue(out.startswith(listing.rstrip()))  # the list, then a usage hint
-            self.assertIn("lliki note -n TEXT", out)
+            self.assertTrue(out.startswith("usage: lliki notes"))  # the command help first (details: test_bare_lists)
+            self.assertTrue(out.endswith("\n\n" + listing))  # then a blank line and the `notes list` output
         self.assertEqual(json.loads(cli("notes", "--json", "--root", str(self.root))[1])["count"], 2)
         self.assertEqual(json.loads(cli("note", "list", "--json", "--root", str(self.root))[1])["count"], 2)
 

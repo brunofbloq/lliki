@@ -437,11 +437,18 @@ class LlikiTests(unittest.TestCase):
             initialize_repository(root, SetupConfig(), interactive=False, yes=True)
             (root / "wiki/tasks/HWRD-001-x.md").write_text(
                 "---\nid: HWRD-001\ntitle: X\nstatus: planned\n---\n# T\n", encoding="utf-8")
+            index_file = root / "wiki/tasks/tasks-index.md"
+            before = index_file.read_text(encoding="utf-8")
             out = io.StringIO()
-            with redirect_stdout(out):
+            with redirect_stdout(out):  # a bare `tasks` lists the tasks and no longer refreshes the index
                 self.assertEqual(main(["tasks", "--root", str(root), "--json"]), 0)
+            self.assertEqual([t["id"] for t in json.loads(out.getvalue())["tasks"]], ["HWRD-001"])
+            self.assertEqual(index_file.read_text(encoding="utf-8"), before)
+            out = io.StringIO()
+            with redirect_stdout(out):  # the explicit refresh
+                self.assertEqual(main(["index", "tasks", "--root", str(root), "--json"]), 0)
             self.assertIn("wiki/tasks/tasks-index.md", json.dumps(json.loads(out.getvalue())))
-            self.assertIn("HWRD-001", (root / "wiki/tasks/tasks-index.md").read_text(encoding="utf-8"))
+            self.assertIn("HWRD-001", index_file.read_text(encoding="utf-8"))
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(main(["index", "--root", str(root), "--json"]), 0)

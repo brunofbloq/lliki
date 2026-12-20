@@ -55,7 +55,7 @@ class TaskCreationTests(IsolatedHome):
         )
         routes = context_routes(self.root)
         self.assertEqual((routes["mode"], routes["active_task"]), ("resume", result["path"]))
-        run("tasks", "--root", str(self.root))
+        run("index", "tasks", "--root", str(self.root))
         self.assertIn("**Task:** [[tasks/" + result["path"].split("/")[-1][:-3], self.read("wiki/tasks/tasks-index.md"))
         self.assertEqual(run("doctor", "--root", str(self.root))[0], 0)
 
@@ -97,14 +97,14 @@ class TaskCreationTests(IsolatedHome):
     def test_no_index_defers_listing_until_refresh(self):
         result = self.task("# Quiet task", index=False)
         self.assertNotIn("quiet-task", self.read("wiki/tasks/tasks-index.md"))
-        run("tasks", "--root", str(self.root))
+        run("index", "tasks", "--root", str(self.root))
         self.assertIn("quiet-task", self.read("wiki/tasks/tasks-index.md"))
         self.assertFalse(result["indexed"])
 
     def test_private_task_never_appears_in_tracked_index(self):
         self.task("# Visible one")
         result = self.task("# Hidden one", private=True)
-        run("tasks", "--root", str(self.root))
+        run("index", "tasks", "--root", str(self.root))
         index = self.read("wiki/tasks/tasks-index.md")
         self.assertIn("visible-one", index)
         self.assertNotIn("hidden", index.lower())
@@ -131,9 +131,10 @@ class TaskCreationTests(IsolatedHome):
     def test_existing_task_commands_are_unchanged(self):
         self.assertEqual(self.make("tasks", "new", "Legacy way")[0], 0)
         self.assertTrue((self.root / "wiki/tasks/LLIKI-001-legacy-way.md").exists())
-        code, out, _ = self.make("tasks")
+        code, out, _ = self.make("tasks")  # item 1 of LLIKI-095: help + the task list, no index refresh
         self.assertEqual(code, 0)
-        self.assertIn("tasks-index.md", out)
+        self.assertTrue(out.startswith("usage: lliki tasks"))
+        self.assertIn("LLIKI-001  planned  normal  Legacy way\n1 task(s)\n", out)
         self.assertEqual(self.make("task", "--json")[0], 0)
 
     def test_existing_llikis_ids_are_preserved_and_numbering_continues_after_them(self):
@@ -169,15 +170,18 @@ class ExploratoryCreationTests(IsolatedHome):
     def test_legacy_explore_new_still_works_and_bare_command_explains(self):
         self.assertEqual(self.make("explore", "new", "Legacy exploration")[0], 0)
         self.assertTrue((self.root / "wiki/exploratory/legacy-exploration.md").exists())
-        code, _, err = self.make("explore")
-        self.assertEqual(code, 2)
-        self.assertIn("exploratory -n", err)
+        code, out, _ = self.make("explore")  # item 1 of LLIKI-095: help + the exploratory list
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("usage: lliki explore"))
+        self.assertIn("-n, --new [TEXT]", out)  # the help explains capture
+        self.assertIn("legacy-exploration.md", out)
+        self.assertIn("exploratory document(s) in wiki/exploratory/", out)
 
     def test_notes_bare_command_lists_notes_and_explains_capture(self):
-        code, out, _ = self.make("note")  # LLIKI-093: a bare `note` shows the list plus a usage hint
+        code, out, _ = self.make("note")  # a bare `note` shows its help (which explains capture) and the list
         self.assertEqual(code, 0)
         self.assertIn("note(s) in wiki/notes/", out)
-        self.assertIn("note -n", out)
+        self.assertIn("-n, --new [TEXT]", out)
 
     def test_stdin_via_cli(self):
         stream = io.TextIOWrapper(io.BytesIO("# Piped exploration\n".encode()), encoding="utf-8")
