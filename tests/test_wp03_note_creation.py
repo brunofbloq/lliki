@@ -168,7 +168,9 @@ class NoteCreationTests(IsolatedHome):
             self.create("# Same title\nsecond")
         self.assertIn(first["path"], str(caught.exception))
         self.assertEqual(self.read(first["path"]), before)
-        code, _, err = self.make("note", "-n", "# Same title\nthird", "--title", "Same title")
+        with mock.patch("lliki.core.creation.datetime") as clock:  # the CLI must see the fixture's day, not today's
+            clock.now.return_value = NOW
+            code, _, err = self.make("note", "-n", "# Same title\nthird", "--title", "Same title")
         self.assertEqual(code, 2)
         self.assertEqual(self.read(first["path"]), before)
 
