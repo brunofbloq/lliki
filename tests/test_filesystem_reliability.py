@@ -642,7 +642,7 @@ class CleanupTests(unittest.TestCase):
     def test_legacy_unrelated_and_invalid_files_are_never_deleted(self):
         with tempfile.TemporaryDirectory() as temp:
             root = make_repo(Path(temp))
-            legacy = root / "CLAUDE.md.bak.20200101-000000-000000"
+            legacy = root / "CLAUDE.md.bak.old"  # not lliki's strict name (DEC-043): never removed
             legacy.write_text("legacy", encoding="utf-8")
             unrelated = [root / "wiki/docs/readme.md.orig", root / "wiki/docs/fake.tmp", root / "wiki/docs/bakery.md"]
             for path in unrelated:
@@ -840,7 +840,7 @@ class MigrationAndDoctorTests(unittest.TestCase):
     def test_doctor_reports_artifacts_read_only(self):
         with tempfile.TemporaryDirectory() as temp:
             root = make_repo(Path(temp))
-            (root / "CLAUDE.md.bak.20200101-000000-000000").write_text("legacy", encoding="utf-8")
+            (root / "CLAUDE.md.bak.old").write_text("legacy", encoding="utf-8")
             old_ts = int(time.time()) - 86400
             temp_file = root / "wiki/docs" / f".a.md.lliki-1-{old_ts}-{'1' * 16}.tmp"
             temp_file.write_text("t", encoding="utf-8")

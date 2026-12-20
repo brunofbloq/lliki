@@ -2,19 +2,28 @@
 
 Ownership rules (nothing is ever deleted by file-name suffix alone):
 
-* backups: only files with a valid ``<backup>.lliki.json`` ownership sidecar
-  whose recorded hash still matches the backup;
+* backups: files with a valid ``<backup>.lliki.json`` ownership sidecar whose
+  recorded hash still matches the backup, and (DEC-043) *legacy* backups that
+  have no sidecar but carry lliki's exact historical name
+  ``<base>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits|6 hex>`` (``bak`` in any case) AND
+  either sit in a lliki backup folder (``wiki/tasks/.backup``, the Git-private
+  ``lliki/backups`` directory) or have their base file ``<base>`` as a regular
+  file next to them. Their age comes from the timestamp in the name and the
+  same retention period as sidecar-backed backups applies;
 * temporary files: only names in lliki's strict
   ``.<orig>.lliki-<pid>-<epoch>-<16hex>.tmp`` format that are regular files and
   older than the active-operation window;
 * locks: only ``.<name>.lliki.lock`` files whose content carries the lliki
   owner marker and that are older than the stale-lock window.
 
-Everything else that merely *looks* like a lliki artifact (legacy
-``*.bak.*`` / ``*.BAK`` files without metadata, matched case-insensitively, legacy fixed-name ``.lliki.tmp`` files,
-files with invalid metadata, symlinks) is reported for manual review and never
-touched. Symlinks are never followed. Original destinations missing, pending
-operations and active locks keep their backups ("needed recovery").
+Everything else that merely *looks* like a lliki artifact (``*.bak.*`` /
+``*.BAK`` files whose name is not the strict pattern, matched
+case-insensitively, a strict name whose base file is missing outside a backup
+folder, legacy fixed-name ``.lliki.tmp`` files, files with invalid metadata,
+symlinks) is reported for manual review and never touched. Symlinks and
+junctions are never followed or removed through. Original destinations missing,
+pending operations and active locks keep their sidecar-backed backups ("needed
+recovery").
 """
 from __future__ import annotations
 
@@ -24,6 +33,7 @@ import re
 import stat
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
@@ -44,16 +54,29 @@ from .fsutil import (
     PathSafetyError,
     display_path,
     inspect_lock,
+    is_link_like,
     lock_path_for,
     safe_join,
 )
 
 TEMP_MIN_AGE_SECONDS = 3600.0
 # Case-insensitive: ``name.bak.<stamp>``, ``name.BAK`` and ``name.BAK.<x>`` are
-# all candidates for manual review (never deletion without ownership metadata).
+# all candidates (manual review unless they match the strict pattern below).
 _LEGACY_BACKUP = re.compile(r"\.bak(?:\.|$)", re.IGNORECASE)
+# lliki's own historical backup names (DEC-043): ``patching.backup_file`` wrote
+# ``<name>.bak.<%Y%m%d-%H%M%S-%f>`` (6 microsecond digits) and the current
+# format is ``<name>.bak.<%Y%m%d-%H%M%S>-<token_hex(3)>`` (6 lowercase hex).
+# Only ``bak`` is case-insensitive; ``x.BAK``, ``x.bak.1`` and ``x.bak.old`` do
+# not match and stay manual-review.
+_STRICT_LEGACY_BACKUP = re.compile(
+    r"^(?P<base>.+)\.(?i:bak)\.(?P<date>\d{8})-(?P<time>\d{6})-(?P<tail>[0-9a-f]{6})$"
+)
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 _DAY = 86400.0
+_LEGACY_UNPROVEN = (
+    "legacy backup candidate without lliki ownership metadata; "
+    "ownership cannot be proven, review manually"
+)
 
 
 def _is_regular(path: Path) -> bool:
@@ -65,20 +88,82 @@ def _is_regular(path: Path) -> bool:
 
 def _scan_directories(root: Path) -> Iterator[Path]:
     """Directories lliki writes into: the root itself (non-recursive), the wiki
-    and .claude trees, and the backup state directory. Symlinked directories are
-    never entered."""
+    and .claude trees, and the backup state directory. Symlinked directories
+    (and Windows junctions where detectable) are never entered."""
     yield root
     for name in ("wiki", ".claude"):
         top = root / name
-        if top.is_symlink() or not top.is_dir():
+        if is_link_like(top) or not top.is_dir():
             continue
         for current, dirs, _files in os.walk(top, followlinks=False):
-            dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not (Path(current) / d).is_symlink()]
+            dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not is_link_like(Path(current) / d)]
             yield Path(current)
     state = state_dir(root)
     backups = state / "backups"
-    if backups.is_dir() and not backups.is_symlink() and not state.is_symlink():
+    if backups.is_dir() and not is_link_like(backups) and not is_link_like(state):
         yield backups
+
+
+def _backup_folders(root: Path) -> List[Path]:
+    """The folders lliki itself writes recovery backups into."""
+    return [root / "wiki" / "tasks" / ".backup", state_dir(root) / "backups"]
+
+
+def _name_timestamp(match: "re.Match[str]") -> Optional[float]:
+    """Epoch seconds encoded in a strict legacy name (local time, as written).
+
+    ``ValueError`` (e.g. month 13) means lliki cannot have produced the name;
+    ``OverflowError``/``OSError`` (year outside the platform range) only means
+    the timestamp is unusable, so the caller falls back to the mtime."""
+    stamp = datetime.strptime(match.group("date") + match.group("time"), "%Y%m%d%H%M%S")
+    try:
+        return stamp.timestamp()
+    except (OverflowError, OSError):
+        return None
+
+
+def _evaluate_legacy_backup(
+    root: Path,
+    path: Path,
+    in_backup_folder: bool,
+    retention_seconds: float,
+    now: float,
+) -> Dict[str, Any]:
+    """Classify a backup without ownership sidecar (DEC-043).
+
+    Strict lliki name + (lliki backup folder | base file present) is proven
+    lliki-owned and treated like an owned backup: removed once older than the
+    retention period. Anything else stays manual-review."""
+    if not _is_regular(path):
+        return _item(root, "backup", "legacy-backup", path, "manual-review",
+                     "legacy backup candidate is not a regular file (symlinks are never followed)")
+    match = _STRICT_LEGACY_BACKUP.match(path.name)
+    stamp: Optional[float] = None
+    if match:
+        try:
+            stamp = _name_timestamp(match)
+        except ValueError:
+            match = None
+    if not match:
+        return _item(root, "backup", "legacy-backup", path, "manual-review", _LEGACY_UNPROVEN)
+    base = match.group("base")
+    if in_backup_folder:
+        proof = "name pattern + lliki backup folder"
+    elif _is_regular(path.parent / base):
+        proof = "name pattern + base file present"
+    else:
+        return _item(root, "backup", "legacy-backup", path, "manual-review",
+                     f"legacy backup candidate without lliki ownership metadata (name matches lliki's pattern "
+                     f"but base file {base} is not present here); ownership cannot be proven, review manually")
+    if stamp is None:
+        try:
+            stamp = os.lstat(path).st_mtime
+        except OSError:
+            return _item(root, "backup", "legacy-backup", path, "manual-review",
+                         "legacy backup candidate cannot be aged (name timestamp unusable, mtime unreadable)")
+    if now - stamp < retention_seconds:
+        return _item(root, "backup", "retained-backup", path, "skip", "within retention period")
+    return _item(root, "backup", "expired-backup", path, "remove", f"legacy lliki backup ({proof})")
 
 
 def _item(root: Path, kind: str, code: str, path: Path, action: str, reason: str, *extra: Path) -> Dict[str, Any]:
@@ -180,11 +265,13 @@ def scan_artifacts(
     retention_seconds = retention_days * _DAY
     items: List[Dict[str, Any]] = []
     seen: set = set()
+    backup_folders = _backup_folders(root)
     for directory in _scan_directories(root):
         try:
             names = sorted(os.listdir(directory))
         except OSError:
             continue
+        in_backup_folder = directory in backup_folders
         for name in names:
             path = directory / name
             if path in seen or not os.path.lexists(path):
@@ -199,9 +286,7 @@ def scan_artifacts(
                         items.append(_evaluate_backup(root, path, retention_seconds, now))
             elif _LEGACY_BACKUP.search(name) and not name.endswith(SIDECAR_SUFFIX):
                 if backups and not os.path.lexists(sidecar_for(path)):
-                    items.append(_item(root, "backup", "legacy-backup", path, "manual-review",
-                                       "legacy backup candidate without lliki ownership metadata; "
-                                       "ownership cannot be proven, review manually"))
+                    items.append(_evaluate_legacy_backup(root, path, in_backup_folder, retention_seconds, now))
             elif name.startswith(".") and (TEMP_NAME.match(name) or LEGACY_TEMP_NAME.match(name)):
                 if temporary:
                     items.append(_evaluate_temp(root, path, now))
@@ -211,13 +296,15 @@ def scan_artifacts(
     return items
 
 
-def _remove(item: Dict[str, Any]) -> Optional[str]:
+def _remove(root: Path, item: Dict[str, Any]) -> Optional[str]:
     """Unlink the item's files (regular, non-symlink only). Returns an error or None."""
     for path in item["_paths"]:
         if not os.path.lexists(path):
             continue
         if not _is_regular(path):
             return f"refusing to remove non-regular file {path}"
+        if path.parent != root and is_link_like(path.parent):
+            return f"refusing to remove {path}: parent directory is a link"
         try:
             os.unlink(path)
         except OSError as exc:
@@ -246,7 +333,7 @@ def run_cleanup(
             if dry_run:
                 entry["status"] = "would-remove"
             else:
-                error = _remove(item)
+                error = _remove(root, item)
                 entry["status"] = "failed" if error else "removed"
                 if error:
                     entry["reason"] = f"{item['reason']}; {error}"
