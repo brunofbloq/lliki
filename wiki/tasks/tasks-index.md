@@ -40,6 +40,7 @@
 - [[tasks/LLIKI-092-clean-clone-scratchpad-link|LLIKI-092]]
 - [[tasks/LLIKI-093-ux-feedback-1|LLIKI-093]]
 - [[tasks/LLIKI-094-cleanup-legacy-backups|LLIKI-094]]
+- [[tasks/LLIKI-095-bare-lists-and-records|LLIKI-095]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
