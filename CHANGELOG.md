@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `lliki notes list` (and a bare `lliki notes`) now follows the `tasks list`
+  conventions: one line per note (file name, creation date, title, `[private]`),
+  a count footer, `--tag`, `--private`/`--public` and `--json` (an object with
+  `schema_version`, `filter`, `location`, `count`, `notes` and `warnings`, no
+  longer a bare array). It reads the folder instead of the generated index, so
+  non-indexed and Git-excluded notes are included; indexes, temporary files and
+  backups are skipped; nothing is written. `notes show NAME.md` accepts the
+  listed file name.
+- `lliki --help` shows the commands in groups (Setup, Knowledge, Maintain,
+  Config) with one-line summaries and aliases inline, generated from the
+  registered commands and identical on every Python version; per-command
+  `--help` is unchanged.
 - Interactive `lliki init` custom setup: one numbered agent menu (`1,3`; Enter =
   `AGENTS.md` only; typed names still work; invalid input is re-asked) replaces
   the two typed prompts. Choosing Claude Code, Gemini CLI or Hermes installs its

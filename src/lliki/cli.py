@@ -1166,10 +1166,93 @@ def command_hook(args: argparse.Namespace) -> int:
     return run_hook(args.event, _root(args.root))
 
 
+# Top-level help groups: (header, ((command, one-line summary), ...)). Every registered
+# command must appear exactly once (tests/test_ux1_help.py); a command missing here is
+# still listed, under "Other", so it can never be hidden from --help.
+COMMAND_GROUPS = (
+    ("Setup", (
+        ("init", "Create or repair the wiki"),
+        ("update", "Update an existing wiki"),
+        ("doctor", "Run structural and compatibility checks"),
+        ("cleanup", "Remove expired backups and temporary files"),
+    )),
+    ("Knowledge", (
+        ("tasks", "Manage task lifecycle and indexes"),
+        ("notes", "Capture and list notes"),
+        ("sessions", "Import agent sessions into wiki/raw/sessions/"),
+        ("explore", "Manage exploratory documents"),
+        ("append", "Append decisions or lessons"),
+    )),
+    ("Maintain", (
+        ("search", "Search repository knowledge"),
+        ("doc", "Mark documents stale, revision-needed or reviewed"),
+        ("index", "Refresh named folder indexes"),
+        ("context", "Show routing state or export task context"),
+    )),
+    ("Config", (
+        ("config", "Manage and validate config.json"),
+        ("templates", "Manage user and repository templates"),
+        ("integration", "Manage repository-local agent integrations"),
+        ("readme", "Maintain the managed README section"),
+        ("prompt", "Show recommended prompts and token estimates"),
+        ("version", "Show installed version or check for updates"),
+    )),
+)
+TOP_LEVEL_USAGE = "lliki [-h] [--version] COMMAND ..."
+
+
+class _GroupedHelpParser(argparse.ArgumentParser):
+    """Top-level parser whose ``--help`` lists the registered commands by group.
+
+    The text is generated from the registered sub-commands (their one-line help
+    and aliases), not hand-written, and is identical on every Python version
+    (argparse itself prints ``options:`` only from Python 3.10)."""
+
+    command_groups: Optional[tuple] = None
+
+    def format_help(self) -> str:
+        if not self.command_groups:
+            return super().format_help()
+        subparsers = next(a for a in self._actions if isinstance(a, argparse._SubParsersAction))
+        summaries = {a.dest: a.help or "" for a in subparsers._choices_actions}
+        aliases: dict = {}
+        for name, command_parser in subparsers.choices.items():
+            if name not in summaries:
+                aliases.setdefault(id(command_parser), []).append(name)
+        entries = {}
+        for name in summaries:
+            alias = aliases.get(id(subparsers.choices[name]), [])
+            entries[name] = summaries[name] + (f" (alias: {', '.join(alias)})" if alias else "")
+        grouped = [(header, [name for name, _ in members if name in entries]) for header, members in self.command_groups]
+        listed = {name for _, names in grouped for name in names}
+        extra = [name for name in entries if name not in listed]
+        if extra:
+            grouped.append(("Other", extra))
+        options = [(", ".join(a.option_strings), a.help or "") for a in self._actions if a.option_strings]
+        width = max([len(name) for name in entries] + [len(flags) for flags, _ in options]) + 2
+        lines = [f"usage: {self.usage}", "", self.description or "", ""]
+        for header, names in grouped:
+            if not names:
+                continue
+            lines.append(f"{header}:")
+            lines.extend(f"  {name:<{width}}{entries[name]}" for name in names)
+            lines.append("")
+        lines.append("options:")
+        lines.extend(f"  {flags:<{width}}{text}" for flags, text in options)
+        return "\n".join(lines) + "\n"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="lliki", description="Bootstrap and maintain a local repository wiki.")
-    parser.add_argument("--version", action="version", version=f"lliki {__version__}")
-    sub = parser.add_subparsers(dest="command")
+    parser = _GroupedHelpParser(
+        prog="lliki",
+        usage=TOP_LEVEL_USAGE,
+        description="Bootstrap and maintain a local repository wiki.",
+        add_help=False,
+    )
+    parser.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS, help="Show this help message and exit")
+    parser.add_argument("--version", action="version", version=f"lliki {__version__}", help="Show the installed version and exit")
+    parser.command_groups = COMMAND_GROUPS
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki", parser_class=argparse.ArgumentParser)
 
     init = sub.add_parser("init", help="Create or repair the wiki using the default/custom TUI")
     init.add_argument("--root", default=".")
@@ -1561,7 +1644,21 @@ def build_parser() -> argparse.ArgumentParser:
     append.add_argument("--root", default=".")
     append.add_argument("--file", help="Read entry from file; otherwise stdin")
     append.set_defaults(func=command_append)
+    _apply_command_summaries(sub)
     return parser
+
+
+def _apply_command_summaries(sub: argparse._SubParsersAction) -> None:
+    """Use the one-line summaries of COMMAND_GROUPS as the listing text. A longer
+    original help is kept as the command's own description so ``lliki <command>
+    --help`` loses nothing."""
+    summaries = {name: text for _, members in COMMAND_GROUPS for name, text in members}
+    for action in sub._choices_actions:
+        original = action.help
+        action.help = summaries.get(action.dest, original)
+        command_parser = sub.choices[action.dest]
+        if command_parser.description is None and original and original != action.help:
+            command_parser.description = original
 
 
 def _configure_stdio() -> None:

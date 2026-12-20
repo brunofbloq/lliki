@@ -63,7 +63,9 @@ Complete work:
 
 Running bare `lliki` shows a read-only overview: welcome plus the common
 commands (`init`, `update`, `doctor`, `index`, `tasks`, `context`, `prompt`).
-It writes nothing. `lliki --help` lists every command.
+It writes nothing. `lliki --help` lists every command in groups (Setup,
+Knowledge, Maintain, Config) with its aliases inline; `lliki <command> --help`
+shows the details of one command.
 
 Setup runs via:
 
@@ -243,6 +245,30 @@ lliki notes new "Toradex modem experiment"
 lliki explore new "Authentication alternatives"
 lliki notes list
 lliki notes search modem
+```
+
+### List Notes
+
+`lliki notes list` (or just `lliki notes`; `note` is an alias) lists every note
+in `wiki/notes/`, in the same style as `lliki tasks list`: one line per note
+with file name, creation date and title, `[private]` marking Git-excluded notes,
+and a count footer. Notes are found by reading the folder, so notes that were
+never added to `notes-index.md` are listed too; generated indexes, temporary
+files and backups are not. The title is the first `# H1`, else the front-matter
+title, else the file name; the date is the `created` front-matter value (or a
+date-prefixed file name). Nothing is written.
+
+```bash
+lliki notes list
+lliki notes list --tag hardware --public      # filters: --tag (repeatable), --private, --public
+lliki notes list --json                       # schema_version 1: count, notes[], filter, location
+lliki notes show battery-analysis.md          # the listed file name works as the note name
+```
+
+```text
+battery-analysis.md  2026-12-18  Battery analysis
+meeting-notes.md     2026-12-20  Meeting notes [private]
+2 note(s) in wiki/notes/
 ```
 
 ### Capture Notes, Tasks and Explorations
