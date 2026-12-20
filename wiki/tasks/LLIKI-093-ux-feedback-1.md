@@ -114,10 +114,11 @@ Completed 2026-12-20 on local branch `fix/ux-feedback-1` (no push, no PR). Decis
   expectation, `test_notes_bare_command_explains`, fixed and rerun green).
 - `python -m compileall src tests` clean; `ast.parse(feature_version=(3, 9))`
   over 75 files in `src` and `tests` clean.
-- `lliki templates validate` valid; `doctor` 0 errors; `index --check` and
-  `doctor --strict` exit codes recorded below.
-- Clean clone: `git clone --no-local` of the branch (no `wiki/raw/`, no
-  scratchpad) - `doctor --strict` and `index --check` exit codes recorded below.
+- In the working tree: `lliki templates validate` exit 0 (valid), `doctor` exit 0
+  (0 errors, 0 warnings), `doctor --strict` exit 0, `index --check` exit 0.
+- Clean clone: `git clone --no-local --branch fix/ux-feedback-1` (no
+  `wiki/raw/`, no scratchpad): `doctor` exit 0, `doctor --strict` exit 0,
+  `index --check` exit 0, `templates validate` exit 0.
 - Wheel: `python -m build --wheel --no-isolation` from a temporary copy of the
   tree produced `lliki-0.9.0-py3-none-any.whl`; installed into a fresh virtual
   environment (outside the repository), `lliki version`, `lliki --version`,
