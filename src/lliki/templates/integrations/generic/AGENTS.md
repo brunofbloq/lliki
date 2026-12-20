@@ -1,7 +1,7 @@
 <!-- lliki:managed:start id=generic-agent-contract -->
 # Repository Agent Instructions
 
-Read and follow `CLAUDE.md` as the stable repository contract.
+This section is the stable repository-wide contract for coding agents.
 
 When resuming active local work, read `wiki/tasks/scratchpad.md` first. If it names
 an active task, read that task, verify the snapshot, load only relevant focus

@@ -41,15 +41,34 @@ This is the authoritative location for project-specific modification boundaries.
 - `src/lliki/integrations/`: repository-local integration installers.
 - `src/lliki/templates/`: built-in Markdown/template pack.
 - `tests/`: unittest coverage.
+- `examples/`: copyable user-facing examples (`minimal-repo`, `github-actions`);
+  validated by `tests/test_onboarding_examples.py`. Not CI for this repository.
 - `docs/`: human-maintained design and implementation notes.
+- `EXTENSIONS.md` (repository root): public, versioned extension contract
+  (LLIKI-074). Keep it consistent with `tests/test_wp07_contract.py` and the
+  contract documents under `wiki/docs/`; documented JSON shapes, exit codes and
+  the contract version change only through a deliberate contract revision
+  (DEC-034). `examples/extension-integration/` is a standalone example that
+  Lliki never runs.
 - `scripts/` and `packaging/`: installer and package-manager support.
 - `wiki/`: initialized project knowledge for this working repository.
+  `wiki/templates/{notes,tasks,exploratory}/` holds repository document
+  templates (LLIKI-070); it is excluded from generated indexes and doctor
+  orphan checks. Private documents (`private: true` front matter) are excluded
+  from tracked indexes and from Git through `.git/info/exclude`, never through
+  the tracked `.gitignore`.
 
 ## Prohibited Changes
 
 - Do not introduce mandatory LLM/API/network dependencies into default CLI
   mechanics.
 - Do not create `.lliki/`, `state.json`, or runtime logs in new behavior.
+  The only allowed exceptions are the task counter (DEC-011):
+  `.git/lliki/task-counter.json` and `.git/lliki/locks/`, resolved through Git,
+  and local task metadata (DEC-031): handover snapshots in
+  `<git-common-dir>/lliki/handover/` and private evidence references in
+  `<git-common-dir>/lliki/evidence/`, with the self-ignoring `.lliki-state/`
+  directory as the non-Git fallback. No other runtime state is permitted.
 - Do not store project-specific changing facts in `CLAUDE.md`.
 - Do not treat `.lliki/` as authoritative durable knowledge.
 - Do not claim validation, packaging, publish, or release results unless they

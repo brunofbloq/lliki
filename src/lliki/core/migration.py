@@ -19,30 +19,39 @@ from .paths import (
     LEGACY_WIKI_INDEX_RELATIVE_PATH,
     WIKI_INDEX_RELATIVE_PATH,
 )
+from .fsutil import PathSafetyError, move_no_clobber, safe_join, unique_sibling
 from .tasks import migrate_task_backups
 
 
 def _rename(root: Path, old: str, new: str, actions: List[str], *, dry_run: bool) -> None:
-    old_path = root / old
-    new_path = root / new
+    old_path = safe_join(root, old, label="migration source")
+    new_path = safe_join(root, new, label="migration destination")
     if not old_path.exists() or new_path.exists():
         return
     if not dry_run:
-        old_path.replace(new_path)
+        move_no_clobber(old_path, new_path)
     actions.append(f"migrated {old} -> {new}")
 
 
 def _retire(root: Path, path: Path, actions: List[str], *, dry_run: bool) -> None:
     if not path.exists():
         return
-    backup = root / "wiki" / "tasks" / ".backup" / path.name
+    backup = safe_join(root, f"wiki/tasks/.backup/{path.name}", label="migration backup")
+    if path.is_symlink():
+        raise PathSafetyError(f"Refusing to migrate symlink: {path}")
+    if backup.exists():
+        # Never delete the source unless an identical copy is already preserved;
+        # otherwise keep both under a unique name.
+        if backup.read_bytes() == path.read_bytes():
+            if not dry_run:
+                path.unlink()
+            actions.append(f"removed {path.relative_to(root).as_posix()} (identical copy already in wiki/tasks/.backup/)")
+            return
+        backup = unique_sibling(backup)
     if not dry_run:
         backup.parent.mkdir(parents=True, exist_ok=True)
-        if backup.exists():
-            path.unlink()
-        else:
-            path.replace(backup)
-    actions.append(f"moved {path.relative_to(root).as_posix()} to wiki/tasks/.backup/ (superseded by tasks-index.md)")
+        move_no_clobber(path, backup)
+    actions.append(f"moved {path.relative_to(root).as_posix()} to wiki/tasks/.backup/{backup.name} (superseded by tasks-index.md)")
 
 
 def migrate_legacy_layout(root: Path, *, dry_run: bool = False) -> List[str]:

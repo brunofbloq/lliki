@@ -14,16 +14,17 @@ The Git tag must point to a commit where package metadata already matches the
 tag. For example:
 
 ```text
-v0.3.0 requires pyproject.toml and src/lliki/__init__.py to say 0.3.0.
+v0.3.0 requires pyproject.toml to say 0.3.0. It is the only place that
+declares the version; the package reads it from the installed metadata (or from
+the source checkout) at runtime (DEC-041).
 ```
 
 ## Update Version Metadata
 
 Update:
 
-- `pyproject.toml`
-- `src/lliki/__init__.py`
-- `CHANGELOG.md`
+- `pyproject.toml` (`version`, the single source of truth)
+- `CHANGELOG.md` (date the release section)
 
 Do not create or push the tag until these changes are committed.
 
@@ -41,6 +42,11 @@ python -m twine check dist/*
 If `python -m build` or `python -m twine` is unavailable in the active
 environment, install or use the project virtual environment before continuing.
 
+Install the built wheel into a fresh virtual environment and confirm that
+`lliki version`, `lliki --version`, the `lliki init` banner,
+`python -c "import lliki; print(lliki.__version__)"` and `pip show lliki` all
+report the release version.
+
 ## Optional TestPyPI Check
 
 The repository includes `.github/workflows/test-publish.yml`, which can be run
@@ -56,7 +62,7 @@ canonical installation channel for users.
 Commit the version and changelog update:
 
 ```bash
-git add pyproject.toml src/lliki/__init__.py CHANGELOG.md
+git add pyproject.toml CHANGELOG.md
 git commit -m "Release vX.Y.Z"
 ```
 

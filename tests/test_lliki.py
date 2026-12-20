@@ -44,7 +44,9 @@ class LlikiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             data = initialize_repository(root, SetupConfig(), interactive=False, yes=True)
-            self.assertTrue((root / "CLAUDE.md").exists())
+            self.assertTrue((root / "AGENTS.md").exists())
+            self.assertIn("generic-agent-contract", (root / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertFalse((root / "CLAUDE.md").exists())
             self.assertTrue((root / "wiki/wiki-index.md").exists())
             self.assertFalse((root / "wiki/index.md").exists())
             self.assertTrue((root / "wiki/tasks/scratchpad.md").exists())
@@ -56,18 +58,19 @@ class LlikiTests(unittest.TestCase):
             self.assertIn("/wiki/tasks/.backup/", (root / ".gitignore").read_text(encoding="utf-8"))
             self.assertFalse((root / ".lliki").exists())
             self.assertNotIn("embedded-systems-architect", data["prompts"][0])
-            self.assertNotIn("embedded-systems-architect", (root / "CLAUDE.md").read_text())
+            self.assertNotIn("embedded-systems-architect", (root / "AGENTS.md").read_text())
 
     def test_existing_claude_is_preserved_and_managed_contract_appended_once(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             original = "# Existing rules\n\nKeep this line.\n"
             (root / "CLAUDE.md").write_text(original, encoding="utf-8")
-            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            claude = SetupConfig(agents=("claude",))
+            initialize_repository(root, claude, interactive=False, yes=True)
             text = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertIn("Keep this line.", text)
             self.assertEqual(text.count("lliki:managed:start id=lliki-contract"), 1)
-            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            initialize_repository(root, claude, interactive=False, yes=True)
             text2 = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertEqual(text2.count("lliki:managed:start id=lliki-contract"), 1)
 
@@ -128,7 +131,7 @@ class LlikiTests(unittest.TestCase):
             dashboard = (root / "wiki/tasks/tasks-index.md").read_text()
             current = dashboard.split("## Current Task", 1)[1]
             self.assertIn("HWRD-115", current)
-            self.assertIn("scratchpad", current)
+            self.assertNotIn("tasks/scratchpad", dashboard)  # never link the ignored local file (DEC-038)
 
     def test_tasks_index_links_closed_tasks_without_routing_them_as_current(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -222,7 +225,7 @@ class LlikiTests(unittest.TestCase):
             templates = base / "templates"
             root.mkdir()
             export_built_in_templates(templates)
-            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            initialize_repository(root, SetupConfig(agents=("claude",)), interactive=False, yes=True)
             claude_template = templates / "CLAUDE.md"
             claude_template.write_text(
                 claude_template.read_text().replace(
@@ -234,7 +237,7 @@ class LlikiTests(unittest.TestCase):
             old = os.environ.get("LLIKI_TEMPLATE_DIR")
             os.environ["LLIKI_TEMPLATE_DIR"] = str(templates)
             try:
-                initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+                initialize_repository(root, SetupConfig(agents=("claude",)), interactive=False, yes=True)
             finally:
                 if old is None:
                     os.environ.pop("LLIKI_TEMPLATE_DIR", None)
@@ -323,8 +326,12 @@ class LlikiTests(unittest.TestCase):
             (root / ".lliki").mkdir()
             report = run_doctor(root)
             codes = {issue["code"] for issue in report["issues"]}
-            self.assertIn("missing-scratchpad", codes)
+            self.assertNotIn("missing-scratchpad", codes)  # ignored + absent is normal (DEC-038)
+            self.assertNotIn("missing-file", codes)
             self.assertIn("legacy-lliki-directory", codes)
+            (root / ".gitignore").write_text("", encoding="utf-8")  # not ignored: absence is reported again
+            codes = {issue["code"] for issue in run_doctor(root)["issues"]}
+            self.assertIn("missing-scratchpad", codes)
             self.assertTrue(report["ok"])
 
     def test_doctor_accepts_compact_scratchpad_checkpoint(self):
@@ -430,11 +437,18 @@ class LlikiTests(unittest.TestCase):
             initialize_repository(root, SetupConfig(), interactive=False, yes=True)
             (root / "wiki/tasks/HWRD-001-x.md").write_text(
                 "---\nid: HWRD-001\ntitle: X\nstatus: planned\n---\n# T\n", encoding="utf-8")
+            index_file = root / "wiki/tasks/tasks-index.md"
+            before = index_file.read_text(encoding="utf-8")
             out = io.StringIO()
-            with redirect_stdout(out):
+            with redirect_stdout(out):  # a bare `tasks` lists the tasks and no longer refreshes the index
                 self.assertEqual(main(["tasks", "--root", str(root), "--json"]), 0)
+            self.assertEqual([t["id"] for t in json.loads(out.getvalue())["tasks"]], ["HWRD-001"])
+            self.assertEqual(index_file.read_text(encoding="utf-8"), before)
+            out = io.StringIO()
+            with redirect_stdout(out):  # the explicit refresh
+                self.assertEqual(main(["index", "tasks", "--root", str(root), "--json"]), 0)
             self.assertIn("wiki/tasks/tasks-index.md", json.dumps(json.loads(out.getvalue())))
-            self.assertIn("HWRD-001", (root / "wiki/tasks/tasks-index.md").read_text(encoding="utf-8"))
+            self.assertIn("HWRD-001", index_file.read_text(encoding="utf-8"))
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(main(["index", "--root", str(root), "--json"]), 0)

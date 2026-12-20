@@ -1,0 +1,165 @@
+"""LLIKI-093 package 2: the grouped top-level help (BF07)."""
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import re
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from typing import Tuple
+from unittest import mock
+
+from lliki.cli import COMMAND_GROUPS, _GroupedHelpParser, build_parser, main
+
+
+def cli(*argv: str) -> Tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        try:
+            code = main(list(argv))
+        except SystemExit as exc:  # argparse --help / usage errors
+            code = int(exc.code or 0)
+    return code, out.getvalue(), err.getvalue()
+
+
+EXPECTED_HELP = """\
+usage: lliki [-h] [--version] COMMAND ...
+
+Bootstrap and maintain a local repository wiki.
+
+Setup:
+  init         Create or repair the wiki
+  update       Update an existing wiki
+  doctor       Run structural and compatibility checks
+  cleanup      Remove expired backups and temporary files
+
+Knowledge:
+  tasks        Manage task lifecycle and indexes (alias: task)
+  notes        Capture and list notes (alias: note)
+  sessions     Import agent sessions into wiki/raw/sessions/
+  explore      Manage exploratory documents (alias: exploratory)
+  decisions    Record and list architecture decisions (alias: decision)
+  lessons      Record and list lessons learned (alias: lesson)
+
+Maintain:
+  search       Search repository knowledge
+  doc          Mark documents stale, revision-needed or reviewed
+  index        Refresh named folder indexes
+  context      Show routing state or export task context
+  append       Append text to a wiki document
+
+Config:
+  config       Manage and validate config.json
+  templates    Manage user and repository templates
+  integration  Manage repository-local agent integrations
+  readme       Maintain the managed README section
+  prompt       Show recommended prompts and token estimates
+  version      Show installed version or check for updates
+
+options:
+  -h, --help   Show this help message and exit
+  --version    Show the installed version and exit
+"""
+
+
+class GroupedHelpTests(unittest.TestCase):
+    def subparsers(self, parser):
+        return next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+
+    def test_top_level_help_matches_the_target_layout_exactly(self):
+        code, out, _ = cli("--help")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, EXPECTED_HELP)
+        self.assertEqual(build_parser().format_help(), EXPECTED_HELP)
+        self.assertEqual(cli("-h")[1], EXPECTED_HELP)
+
+    def test_help_does_not_depend_on_the_terminal_width(self):
+        for columns in ("20", "60", "200"):
+            with mock.patch.dict(os.environ, {"COLUMNS": columns}):
+                self.assertEqual(build_parser().format_help(), EXPECTED_HELP)
+
+    def test_every_registered_command_appears_exactly_once(self):
+        subparsers = self.subparsers(build_parser())
+        primary = [action.dest for action in subparsers._choices_actions]
+        self.assertGreaterEqual(len(primary), 19)
+        listed = re.findall(r"^  (\S+)\s{2,}", EXPECTED_HELP.split("options:")[0], re.MULTILINE)
+        text = build_parser().format_help().split("options:")[0]
+        rows = re.findall(r"^  (\S+)\s{2,}", text, re.MULTILINE)
+        self.assertEqual(sorted(rows), sorted(primary))
+        self.assertEqual(len(rows), len(set(rows)))
+        self.assertEqual(sorted(listed), sorted(primary))
+        grouped = [name for _, members in COMMAND_GROUPS for name, _ in members]
+        self.assertEqual(sorted(grouped), sorted(primary))  # the group table cannot drift from the parser
+
+    def test_append_is_listed_under_maintain_and_not_under_knowledge(self):
+        groups = {header: [name for name, _ in members] for header, members in COMMAND_GROUPS}
+        self.assertIn("append", groups["Maintain"])
+        self.assertNotIn("append", groups["Knowledge"])
+        self.assertTrue({"decisions", "lessons"} <= set(groups["Knowledge"]))
+        text = build_parser().format_help()
+        knowledge, maintain = text.split("Knowledge:")[1].split("Maintain:")
+        self.assertNotRegex(knowledge, r"(?m)^  append\s")
+        self.assertRegex(maintain.split("Config:")[0], r"(?m)^  append\s+Append text to a wiki document$")
+
+    def test_aliases_are_shown_inline_and_not_as_separate_entries(self):
+        subparsers = self.subparsers(build_parser())
+        aliases = {name for name in subparsers.choices if name not in {a.dest for a in subparsers._choices_actions}}
+        self.assertEqual(aliases, {"task", "note", "exploratory", "decision", "lesson"})
+        text = build_parser().format_help()
+        for alias in aliases:
+            self.assertEqual(len(re.findall(rf"^  {alias}\s", text, re.MULTILINE)), 0)
+            self.assertIn(f"(alias: {alias})", text)
+            self.assertEqual(cli(alias, "--help")[0], 0)
+
+    def test_a_command_missing_from_the_groups_is_still_listed(self):
+        parser = _GroupedHelpParser(prog="lliki", usage="lliki COMMAND ...", description="d", add_help=False)
+        parser.command_groups = (("Setup", (("known", "Known command"),)),)
+        sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki")
+        sub.add_parser("known", help="ignored here")
+        sub.add_parser("newcomer", help="Added later")
+        text = parser.format_help()
+        self.assertIn("Setup:\n  known", text)
+        self.assertIn("Other:\n  newcomer", text)
+
+    def test_command_specific_help_is_still_available_and_unchanged_in_meaning(self):
+        for argv, expected in (
+            (("tasks", "--help"), "usage: lliki tasks"),
+            (("task", "--help"), "usage: lliki tasks"),  # an alias shows its command's own usage
+            (("notes", "list", "--help"), "usage: lliki notes list"),
+            (("note", "list", "--help"), "usage: lliki notes list"),
+            (("init", "--help"), "usage: lliki init"),
+            (("integration", "--help"), "usage: lliki integration"),
+            (("doctor", "--help"), "usage: lliki doctor"),
+            (("sessions", "import", "--help"), "usage: lliki sessions import"),
+        ):
+            code, out, _ = cli(*argv)
+            self.assertEqual(code, 0, argv)
+            self.assertTrue(out.startswith(expected), (argv, out[:80]))
+            self.assertNotIn("COMMAND", out.splitlines()[0])  # no parent usage leaks into sub-command usage
+        for name in ("tasks", "notes", "integration", "templates", "explore"):  # long help stays available as the description
+            self.assertIn("\n\n", cli(name, "--help")[1])
+        self.assertIn("task lifecycle", " ".join(cli("tasks", "--help")[1].split()).lower())
+        self.assertIn("Exit codes", " ".join(cli("init", "--help")[1].split()))
+
+    def test_every_command_help_exits_zero(self):
+        subparsers = self.subparsers(build_parser())
+        for name in subparsers.choices:
+            code, out, err = cli(name, "--help")
+            self.assertEqual(code, 0, (name, err))
+            self.assertTrue(out.startswith("usage: lliki "), name)
+            self.assertNotIn("COMMAND", out.splitlines()[0], name)
+
+    def test_unknown_command_and_bare_invocation(self):
+        code, _, err = cli("bogus")
+        self.assertEqual(code, 2)
+        self.assertIn("usage: lliki [-h] [--version] COMMAND ...", err)
+        with mock.patch.dict(os.environ, {"LLIKI_NO_BANNER": "1"}):
+            code, out, _ = cli()
+        self.assertEqual(code, 0)
+        self.assertIn("Commands", out)
+        self.assertIn("Create or repair the wiki", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

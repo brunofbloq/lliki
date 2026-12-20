@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable, Optional
 
 from lliki.integrations.install import install_selected
 
+from .agents import CONTRACTS, agent_proposals, resolve_agents
 from .gitignore import ensure_scratchpad_ignored
+from .gitinfo import exclude_locally
 from .indexing import refresh_indexes
 from .inspection import find_legacy_locations, repository_signals
 from .models import OperationResult, SetupConfig, TemplateFile
-from .patching import append_section, atomic_write, backup_file, replace_section
+from .backups import safe_update
+from .fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
+from .patching import append_section, locate_section, replace_section
 from .prompts import format_prompt, load_prompts
+from .readme import update_readme
 from .resources import load_template_pack, read_template
 
 InputFn = Callable[[str], str]
@@ -41,8 +46,8 @@ def _handle_existing_managed(
     result: OperationResult,
     dry_run: bool,
 ) -> None:
-    path = root / item.target
-    existing = path.read_text(encoding="utf-8")
+    path = safe_join(root, item.target, label="template target")
+    existing = read_text_exact(path)
     assert item.section_id
     updated, changed = replace_section(existing, template, item.section_id)
     if changed:
@@ -51,23 +56,26 @@ def _handle_existing_managed(
         )
         if proceed:
             if not dry_run:
-                backup = backup_file(path)
-                result.backups.append(backup.relative_to(root).as_posix())
-                atomic_write(path, updated)
+                with file_lock(path):
+                    latest, _ = replace_section(read_text_exact(path), template, item.section_id)
+                    backup = safe_update(root, path, latest, operation="template-sync")
+                if backup is not None:
+                    result.backups.append(display_path(root, backup))
             result.updated.append(item.target)
         else:
             result.preserved.append(item.target)
         return
 
-    if f"id={item.section_id}" in existing:
+    if locate_section(existing, item.section_id) is not None:
         result.preserved.append(item.target)
         return
 
-    # The default setup must safely update CLAUDE.md. Other unmarked managed
+    # A selected agent contract (AGENTS.md, CLAUDE.md, .hermes.md) adopts an
+    # existing file by appending the managed section. Other unmarked managed
     # files are preserved to avoid duplicating an existing document.
-    if item.target == "CLAUDE.md":
+    if item.agent:
         proceed = yes or not interactive or _ask_yes_no(
-            "Existing CLAUDE.md has no lliki section. Append the stable managed contract?",
+            f"Existing {item.target} has no lliki section. Append the stable managed contract?",
             True,
             input_fn,
             output_fn,
@@ -75,9 +83,11 @@ def _handle_existing_managed(
         if proceed:
             appended = append_section(existing, template, item.section_id)
             if not dry_run:
-                backup = backup_file(path)
-                result.backups.append(backup.relative_to(root).as_posix())
-                atomic_write(path, appended)
+                with file_lock(path):
+                    latest = append_section(read_text_exact(path), template, item.section_id)
+                    backup = safe_update(root, path, latest, operation="template-sync")
+                if backup is not None:
+                    result.backups.append(display_path(root, backup))
             result.updated.append(item.target)
         else:
             result.preserved.append(item.target)
@@ -88,6 +98,26 @@ def _handle_existing_managed(
         )
 
 
+def _ensure_private_directories(root: Path, directories: Iterable[str], result: OperationResult, dry_run: bool) -> None:
+    """Create local-only directories (``wiki/raw``) and exclude them from Git
+    locally (``.git/info/exclude``, never a tracked ignore file: DEC-014/040).
+    Existing content is never touched; no placeholder file is written."""
+    for directory in directories:
+        path = safe_join(root, directory, label="template directory")
+        if path.exists() and not path.is_dir():
+            result.warnings.append(f"{directory} exists but is not a directory; left untouched.")
+            continue
+        if not path.exists():
+            if not dry_run:
+                path.mkdir(parents=True, exist_ok=True)
+            result.created.append(directory + "/")
+        if not dry_run:
+            try:
+                exclude_locally(root, path)  # None outside Git: nothing to exclude
+            except OSError as exc:
+                result.warnings.append(f"Could not exclude {directory} from Git locally: {exc}")
+
+
 def apply_template_pack(
     root: Path,
     *,
@@ -96,22 +126,39 @@ def apply_template_pack(
     dry_run: bool = False,
     input_fn: InputFn = input,
     output_fn: OutputFn = print,
+    agents: Optional[Iterable[str]] = None,
 ) -> OperationResult:
+    """``agents`` is the resolved set of agent contracts to manage. None means
+    "auto": established agents only (generic AGENTS.md when there are none)."""
     pack = load_template_pack()
     result = OperationResult()
+    selected_agents = set(agents) if agents is not None else resolve_agents(root, ("auto",))
+    for agent in sorted(selected_agents & set(CONTRACTS)):
+        if not any(item.agent == agent for item in pack.files):
+            target = CONTRACTS[agent][0]
+            result.warnings.append(
+                f"Custom template pack has no {target} entry, so that agent contract was not created; "
+                "run `lliki templates validate` for the entry to add."
+            )
     for directory in pack.directories:
-        path = root / directory
+        path = safe_join(root, directory, label="template directory")
         if not path.exists():
             if not dry_run:
                 path.mkdir(parents=True, exist_ok=True)
             result.created.append(directory + "/")
+    _ensure_private_directories(root, pack.private_directories, result, dry_run)
 
     for item in pack.files:
-        target = root / item.target
+        if item.agent and item.agent not in selected_agents:
+            continue  # e.g. CLAUDE.md is never touched unless Claude is selected or established
+        target = safe_join(root, item.target, label="template target")
         template = read_template(item.template)
         if not target.exists():
             if not dry_run:
-                atomic_write(target, template)
+                try:
+                    atomic_write(target, template, exclusive=True)
+                except FileExistsError:
+                    continue  # created concurrently; never overwrite
             result.created.append(item.target)
             if item.needs_context:
                 result.needs_context.append(item.target)
@@ -151,9 +198,13 @@ def initialize_repository(
     output_fn: OutputFn = print,
 ) -> dict:
     root = root.resolve()
-    root.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        root.mkdir(parents=True, exist_ok=True)
     inspection = find_legacy_locations(root, max_depth=max_depth)
     signals = repository_signals(root)
+    if config.readme:
+        update_readme(root, dry_run=True, create=True, readme_path=config.readme_path)  # refuse ambiguity before any write
+    agents = resolve_agents(root, config.agents, config.integrations)
     result = apply_template_pack(
         root,
         interactive=interactive,
@@ -161,11 +212,21 @@ def initialize_repository(
         dry_run=dry_run,
         input_fn=input_fn,
         output_fn=output_fn,
+        agents=agents,
     )
 
     integration_results = []
     if not dry_run and config.integrations:
         integration_results = install_selected(root, config.integrations, config.claude_hooks)
+
+    if config.readme:
+        readme = update_readme(root, dry_run=dry_run, create=True, readme_path=config.readme_path)
+        bucket = {"created": result.created, "appended": result.updated, "updated": result.updated}.get(
+            str(readme["action"]), result.preserved
+        )
+        bucket.append(str(readme["path"]))
+        if readme.get("backup"):
+            result.backups.append(str(readme["backup"]))
 
     gitignore = ensure_scratchpad_ignored(root, dry_run=dry_run)
     if gitignore.status == "created":
@@ -188,5 +249,6 @@ def initialize_repository(
         "result": result,
         "integrations": integration_results,
         "prompts": prompt_outputs,
+        "agent_proposals": agent_proposals(root),  # detected-but-unmanaged agent files (read-only)
         "dry_run": dry_run,
     }

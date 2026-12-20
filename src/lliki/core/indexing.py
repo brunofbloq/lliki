@@ -10,12 +10,15 @@ import re
 from pathlib import Path
 from typing import Iterable, List, Optional
 
-from .patching import atomic_write, backup_file, extract_section, replace_section
+from .backups import safe_update
+from .fsutil import atomic_write, file_lock
+from .patching import extract_section, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
 
 GENERATED_ID = "folder-index"
-TASK_GROUPS = ("Active", "Blocked", "Planned", "Closed")
+# "Standby" is listed only when a task is suspended, so existing indexes stay unchanged.
+TASK_GROUPS = ("Active", "Standby", "Blocked", "Planned", "Closed")
 # Closed tasks remain discoverable by ID, without cluttering the current-work route.
 TERMINAL_STATUSES = {"completed", "done", "cancelled", "canceled"}
 
@@ -35,13 +38,28 @@ def is_index_file(path: Path) -> bool:
     return path.name.endswith("-index.md")
 
 
+RAW_FOLDER = "raw"  # wiki/raw/ holds private imported evidence (LLIKI-071); never indexed
+
+
+def is_raw_path(wiki: Path, path: Path) -> bool:
+    """True for ``wiki/raw`` and anything below it (never indexed or linted)."""
+    try:
+        return path.relative_to(wiki).parts[:1] == (RAW_FOLDER,)
+    except ValueError:
+        return False
+
+
 def iter_wiki_dirs(wiki: Path) -> List[Path]:
     if not wiki.is_dir():
         return []
     sub = [
         path
         for path in wiki.rglob("*")
-        if path.is_dir() and ".backup" not in path.parts and not path.name.startswith(".")
+        if path.is_dir()
+        and ".backup" not in path.parts
+        and not path.name.startswith(".")
+        and "templates" not in path.relative_to(wiki).parts[:1]  # wiki/templates holds document templates, not wiki pages
+        and not is_raw_path(wiki, path)
     ]
     return [wiki] + sorted(sub)
 
@@ -73,12 +91,39 @@ def _safe_label(text: Optional[str]) -> Optional[str]:
 
 
 def document_label(path: Path) -> Optional[str]:
-    text = _read_text(path)
+    return _label_from_text(_read_text(path))
+
+
+def _label_from_text(text: str) -> Optional[str]:
     title = frontmatter_value(text, "title")
     if title:
         return _safe_label(title)
     match = _HEADING.search(text)
     return _safe_label(match.group(1) if match else None)
+
+
+label_from_text = _label_from_text  # public: the label a document gets in its folder index
+
+
+def _is_private_text(text: str) -> bool:
+    value = frontmatter_value(text, "private")
+    return value is not None and value.lower() in {"true", "yes", "1"}
+
+
+def is_private_document(path: Path) -> bool:
+    """True when the document's front matter says ``private: true``."""
+    return _is_private_text(_read_text(path))
+
+
+def revision_suffix(path: Path) -> str:
+    return _revision_suffix_text(_read_text(path))
+
+
+def _revision_suffix_text(text: str) -> str:
+    """`` - stale`` / `` - revision needed`` for documents explicitly flagged
+    through ``revision_status`` front matter (LLIKI-072); empty otherwise."""
+    status = (frontmatter_value(text, "revision_status") or "").strip().lower().replace("_", "-")
+    return {"stale": " — stale", "revision-needed": " — revision needed"}.get(status, "")
 
 
 def link_line(target: str, label: Optional[str] = None) -> str:
@@ -90,6 +135,8 @@ def link_line(target: str, label: Optional[str] = None) -> str:
 def _group_of(status: str) -> str:
     if status in {"active", "in-progress", "in_progress"}:
         return "Active"
+    if status == "standby":
+        return "Standby"
     if status == "blocked":
         return "Blocked"
     if status in TERMINAL_STATUSES:
@@ -124,7 +171,10 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
     children = sorted(
         path
         for path in folder.iterdir()
-        if path.is_dir() and ".backup" not in path.parts and not path.name.startswith(".")
+        if path.is_dir()
+        and ".backup" not in path.parts
+        and not path.name.startswith(".")
+        and not (folder == wiki and path.name in {"templates", RAW_FOLDER})
     )
     for child in children:
         lines.append(link_line(f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"))
@@ -134,14 +184,16 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
     if folder == wiki / "tasks":
         tasks = load_tasks(root)
         for group in TASK_GROUPS:
+            if group == "Standby" and not any(_group_of(t.status) == group and not t.private for t in tasks):
+                continue
             lines.append(f"## {group}")
             lines.append("")
-            grouped = [t for t in tasks if _group_of(t.status) == group]
+            grouped = [t for t in tasks if _group_of(t.status) == group and not t.private]
             if grouped:
                 for task in grouped:
                     label = task.task_id if group == "Closed" else f"{task.task_id} - {task.title}"
                     suffix = f" — priority: {task.priority}" if group != "Closed" and task.priority not in {"", "normal"} else ""
-                    lines.append(f"{link_line(f'tasks/{task.path.stem}', label)}{suffix}")
+                    lines.append(f"{link_line(f'tasks/{task.path.stem}', label)}{suffix}{revision_suffix(task.path)}")
             else:
                 lines.append("- None.")
             lines.append("")
@@ -149,20 +201,30 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         lines.append("")
         task = active_task_record(root)
         lines.append(f"- **Task:** {task.link}" if task else "- None.")
-        if (folder / "scratchpad.md").exists():
-            lines.append("- **Scratchpad:** [[tasks/scratchpad|Agent Scratchpad]]")
+        # No link to the gitignored scratchpad (DEC-038): its presence differs per
+        # clone, so linking it would make the tracked index non-deterministic and
+        # break links in clean clones. Routing still reads the local scratchpad.
         lines.append("")
     else:
         documents = sorted(
             path for path in folder.glob("*.md") if path != own and ".bak." not in path.name
         )
         already = _manual_links(existing_text)
+        has_public = False
         for path in documents:
+            text = _read_text(path)
+            if _is_private_text(text):
+                continue  # private documents never appear in tracked indexes
+            has_public = True
             target_rel = f"{prefix}{path.stem}"
             if target_rel in already or path.stem in already:
                 continue  # manually linked already; index stays references-only, no duplicates
-            lines.append(link_line(target_rel, document_label(path)))
-        if documents:
+            lines.append(link_line(target_rel, _label_from_text(text)) + _revision_suffix_text(text))
+        if has_public:
+            # Private documents must not shape the region at all: creating one
+            # refreshes no index (it is never indexed), so the region could not
+            # otherwise match a full `lliki index`. Documents linked by hand keep
+            # counting, so indexes generated before this rule stay byte-identical.
             lines.append("")
 
     lines.append(f"<!-- lliki:generated:end id={GENERATED_ID} -->")
@@ -174,7 +236,11 @@ def region_is_current(root: Path, folder: Path) -> bool:
     if not target.exists():
         return False
     text = _read_text(target)
-    return extract_section(text, GENERATED_ID, kind="generated") == render_region(root, folder, text).strip()
+    try:
+        region = extract_section(text, GENERATED_ID, kind="generated")
+    except ValueError:
+        return False  # ambiguous markers: never "current"; refreshing refuses to write
+    return region is not None and region.replace("\r\n", "\n") == render_region(root, folder, text).strip()
 
 
 def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Optional[str]:
@@ -185,7 +251,10 @@ def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Option
     if not target.exists():
         if not dry_run:
             name = "Wiki" if folder == wiki else folder.name.replace("-", " ").title()
-            atomic_write(target, f"# {name} Index\n\n{region}")
+            try:
+                atomic_write(target, f"# {name} Index\n\n{region}", exclusive=True)
+            except FileExistsError:
+                pass  # created concurrently; the next refresh reconciles it
         return "created"
     existing = _read_text(target)
     if extract_section(existing, GENERATED_ID, kind="generated") is None:
@@ -194,17 +263,21 @@ def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Option
         if changed and not dry_run:
             # First-time build of the generated region: nothing was replaced,
             # so no backup is warranted.
-            atomic_write(target, updated)
+            with file_lock(target):
+                current = _read_text(target)
+                if extract_section(current, GENERATED_ID, kind="generated") is None:
+                    atomic_write(target, f"{current.rstrip()}\n\n{region}")
         return "refreshed" if changed else None
     updated, changed = replace_section(existing, region, GENERATED_ID, kind="generated")
     if changed:
         if not dry_run:
             backup_dir = target.parent / ".backup" if target.parent.name == "tasks" else None
-            backup_file(target, backup_dir)
-            atomic_write(target, updated)
+            with file_lock(target):
+                current = _read_text(target)
+                latest, _ = replace_section(current, region, GENERATED_ID, kind="generated")
+                safe_update(root, target, latest, backup_dir=backup_dir, operation="index-refresh")
         return "refreshed"
     return None
-
 
 def refresh_indexes(root: Path, folders: Optional[Iterable[str]] = None, *, dry_run: bool = False) -> dict:
     """Refresh named indexes for every wiki folder, or the named folders

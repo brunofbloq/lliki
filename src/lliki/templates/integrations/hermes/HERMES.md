@@ -1,7 +1,7 @@
 <!-- lliki:managed:start id=hermes-agent-contract -->
 # Hermes Repository Instructions
 
-Read and follow `CLAUDE.md` as the stable repository contract.
+This section is the stable repository-wide contract for Hermes.
 
 When resuming active local work, read `wiki/tasks/scratchpad.md` first. If it names
 an active task, read that task, verify the snapshot, load only relevant focus

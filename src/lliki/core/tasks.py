@@ -5,11 +5,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .fsutil import PathSafetyError, move_no_clobber
+
 SUPPORTED_STATUSES = {
     "active",
     "in-progress",
     "in_progress",
     "blocked",
+    "standby",
     "planned",
     "todo",
     "backlog",
@@ -17,6 +20,16 @@ SUPPORTED_STATUSES = {
     "done",
     "cancelled",
     "canceled",
+}
+# Canonical lifecycle statuses (LLIKI-073); legacy aliases stay readable.
+CANONICAL_STATUSES = ("planned", "active", "standby", "blocked", "completed", "cancelled")
+STATUS_ALIASES = {
+    "todo": "planned",
+    "backlog": "planned",
+    "in-progress": "active",
+    "in_progress": "active",
+    "done": "completed",
+    "canceled": "cancelled",
 }
 # Non-task files that live in wiki/tasks/.
 IGNORED_TASK_FILENAMES = {"scratchpad.md", "resume.md", "dashboard.md", "tasks-index.md"}
@@ -33,6 +46,7 @@ class TaskRecord:
     status: str
     priority: str
     updated: str
+    private: bool = False
 
     @property
     def link(self) -> str:
@@ -59,7 +73,43 @@ def parse_frontmatter(path: Path) -> Optional[TaskRecord]:
         status=status,
         priority=data.get("priority", "normal").lower(),
         updated=data.get("updated", ""),
+        private=data.get("private", "").lower() in {"true", "yes", "1"},
     )
+
+
+def canonical_status(value: str) -> str:
+    """Canonical status for a raw ``status`` value. Unknown values are returned
+    normalised but unchanged, so callers can report them."""
+    key = (value or "").strip().lower().replace(" ", "-") or "planned"
+    return STATUS_ALIASES.get(key, key)
+
+
+class TaskLookupError(ValueError):
+    """The task reference matches no task, or more than one."""
+
+
+def find_task(root: Path, reference: str) -> TaskRecord:
+    """Resolve a task by id (case-insensitive), file stem or repository path.
+
+    Duplicate ids are reported, never guessed.
+    """
+    ref = (reference or "").strip().strip('"').replace("\\", "/")
+    if not ref:
+        raise TaskLookupError("Give a task id, e.g. TASK-042")
+    wanted = ref.lower()
+    if wanted.endswith(".md"):
+        wanted = wanted[:-3]
+    wanted = wanted.rsplit("/", 1)[-1]
+    matches = [
+        record for record in load_tasks(root)
+        if record.task_id.lower() == wanted or record.path.stem.lower() == wanted
+    ]
+    if not matches:
+        raise TaskLookupError(f"No such task: {reference}")
+    if len(matches) > 1:
+        paths = ", ".join(sorted(m.path.relative_to(root).as_posix() for m in matches))
+        raise TaskLookupError(f"Task id {reference} is ambiguous ({paths}); use the file name")
+    return matches[0]
 
 
 def _is_task_candidate(path: Path) -> bool:
@@ -107,11 +157,13 @@ def migrate_task_backups(task_dir: Path, *, dry_run: bool = False) -> list[str]:
         moved.append(destination.as_posix())
         if dry_run:
             continue
+        if path.is_symlink():
+            raise PathSafetyError(f"Refusing to migrate symlink: {path}")
         backup_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             if destination.read_bytes() == path.read_bytes():
                 path.unlink()
                 continue
             raise FileExistsError(f"Refusing to overwrite existing backup: {destination}")
-        path.replace(destination)
+        move_no_clobber(path, destination)
     return moved

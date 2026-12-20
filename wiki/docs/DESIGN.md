@@ -70,6 +70,17 @@ or LLM agents.
 Generated task dashboard backups are stored in `wiki/tasks/.backup/` so task
 routing stays compact.
 
+`lliki cleanup` removes backups older than the retention period
+(`backups.retention_days`, default 7, or `--retention-days`). A backup is
+lliki-owned when it has a valid `<backup>.lliki.json` sidecar, or (DEC-043) when
+it has none but carries lliki's exact historical name
+`<base>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits|6 hex>` (`bak` in any case) and sits in
+a lliki backup folder (`wiki/tasks/.backup/`, the Git-private `lliki/backups`
+directory) or next to its existing `<base>` file; its age is the timestamp in the
+name. Any other `.bak` / `.BAK` candidate (`x.BAK`, `x.bak.1`, a strict name
+without its base file outside a backup folder) is only reported for manual
+review and never deleted. `lliki cleanup --dry-run` changes nothing.
+
 ## Scratchpad and Task Files
 
 `wiki/tasks/scratchpad.md` is created by default, ignored by Git, bounded, and

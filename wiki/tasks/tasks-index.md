@@ -5,6 +5,7 @@
 ## Active
 
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
+- [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
 ## Blocked
@@ -13,7 +14,7 @@
 
 ## Planned
 
-- None.
+- [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
 
 ## Closed
 
@@ -30,13 +31,29 @@
 - [[tasks/LLIKI-047-docs-assets-migration|LLIKI-047]]
 - [[tasks/LLIKI-049-version-update-check|LLIKI-049]]
 - [[tasks/LLIKI-050-retire-resume|LLIKI-050]]
+- [[tasks/LLIKI-054-core-filesystem-reliability|LLIKI-054]]
+- [[tasks/LLIKI-060-cleanup-uppercase-backup-candidates|LLIKI-060]]
+- [[tasks/LLIKI-065-wp02-onboarding-gaps|LLIKI-065]]
+- [[tasks/LLIKI-070-wp03-markdown-creation-config-templates|LLIKI-070]]
+- [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072]]
+- [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073]]
+- [[tasks/LLIKI-092-clean-clone-scratchpad-link|LLIKI-092]]
+- [[tasks/LLIKI-093-ux-feedback-1|LLIKI-093]]
+- [[tasks/LLIKI-094-cleanup-legacy-backups|LLIKI-094]]
+- [[tasks/LLIKI-095-bare-lists-and-records|LLIKI-095]]
+- [[tasks/LLIKI-096-release-1-0-0-preparation|LLIKI-096]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
+- [[tasks/LLIKI-066-wp02-readme-contract|LLIKI-066]]
+- [[tasks/LLIKI-067-wp02-agent-compatibility-evidence|LLIKI-067]]
+- [[tasks/LLIKI-071-wp06-local-session-import|LLIKI-071]]
+- [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074]]
+- [[tasks/LLIKI-090-session-last-for-all-agents|LLIKI-090]]
+- [[tasks/LLIKI-091-note-filename-title-precedence|LLIKI-091]]
 
 ## Current Task
 
 - None.
-- **Scratchpad:** [[tasks/scratchpad|Agent Scratchpad]]
 
 <!-- lliki:generated:end id=folder-index -->

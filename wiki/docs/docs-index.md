@@ -17,6 +17,9 @@ than duplicating their content.
 - [[docs/AGENT_INTEGRATIONS|Agent Integrations]]
 - [[docs/DESIGN|Lliki Design]]
 - [[docs/IMPLEMENTATION_CHECKPOINTS|Implementation Checkpoints]]
+- [[docs/KNOWLEDGE_SEARCH|Knowledge Search, Index Check and Revision Management]]
 - [[docs/RELEASE_PROCESS|Release Process]]
+- [[docs/SESSION_IMPORT|Local Agent Session Import]]
+- [[docs/TASK_CONTINUITY|Context Export, Task Lifecycle and Task Evidence]]
 
 <!-- lliki:generated:end id=folder-index -->

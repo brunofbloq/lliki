@@ -153,3 +153,432 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** 14 visible top-level commands with consistent verb-first ergonomics; agent installers emit the canonical hook path; old settings files keep working via the alias.
 - **Evidence:** `src/lliki/cli.py`, `tests/test_lliki.py`, `tests/test_cli_subprocess.py` (51/51 pass).
 - **Related tasks:** [[tasks/LLIKI-053-command-surface]]
+
+## DEC-010: CLAUDE.md Stays a Protected Managed Contract; New Init Stops Creating It Unconditionally
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Roadmap F01 (agent-neutral setup) makes `AGENTS.md` the primary agent contract, which conflicts with the repository rule that protects `CLAUDE.md`.
+- **Options considered:** Remove `CLAUDE.md` handling entirely; keep creating `CLAUDE.md` unconditionally; keep `CLAUDE.md` protected and managed but stop creating it unconditionally.
+- **Decision:** `CLAUDE.md` remains a protected managed contract. The only F01 change is that new `lliki init` no longer creates `CLAUDE.md` unconditionally; `AGENTS.md` is the primary contract. Existing managed `CLAUDE.md` sections are never removed or overwritten wholesale.
+- **Consequences:** Existing repositories keep working unchanged; new repositories are agent-neutral by default; migration code must preserve managed sections.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Open Question 7.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-011: Task Counter Is the Only Allowed Runtime State
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** F07 needs a repository-local, lock-protected task counter, while `wiki/docs/repository-rules.md` prohibits `.lliki/`, `state.json`, and runtime logs in new behavior.
+- **Options considered:** Counter inside the wiki tree; scan all task files on every creation; local state under Git's private directory.
+- **Decision:** A single exception to the no-runtime-state rule is allowed for the task counter only: `.git/lliki/task-counter.json` and `.git/lliki/locks/`, resolved through Git. No `.lliki/` directory, no logs, and no other runtime state are permitted.
+- **Consequences:** Allocation is fast and race-safe locally; clones keep independent counters, so collisions are detected rather than prevented globally; the non-Git fallback location is still to be decided in LLIKI-070.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Open Question 1.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-012: New Tasks Default to the TASK-001 Prefix; Existing LLIKI-xxx IDs Stay Valid
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** F07 introduces configurable task identifiers with default prefix `TASK`, while this repository already uses `LLIKI-nnn` identifiers.
+- **Options considered:** Rename existing tasks; set this repository's prefix to `LLIKI`; default to `TASK` and keep existing IDs untouched.
+- **Decision:** New tasks default to `TASK-001`-style identifiers. Existing `LLIKI-xxx` identifiers remain valid and are never renamed. The counter is shared across prefixes and reconciles against both.
+- **Consequences:** No link breakage; mixed prefixes coexist; counter reconciliation must read numeric suffixes of all prefixes.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Open Question 2.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-013: WP01/WP02 Implementation Is the v0.5 Baseline on feat/optimus-plan
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The WP01 safe filesystem layer and WP02 agent-neutral setup work existed only as uncommitted changes, so later work packages had no stable baseline.
+- **Options considered:** Keep it uncommitted until all WP02 follow-ups finish; commit it now as the baseline; split it per feature.
+- **Decision:** The WP01/WP02 implementation is committed on `feat/optimus-plan` as the v0.5 baseline. Follow-up tasks (LLIKI-060, LLIKI-065, LLIKI-066, LLIKI-067) build on that commit; later packages (LLIKI-070 onward) are sequenced after it.
+- **Consequences:** WP03 and later tasks can record the commit as `baseline_commit`; the planning tags created earlier remain local markers on the v0.4.1 commit.
+- **Evidence:** User decision relayed through the project orchestrator (2026-12-19); see [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]] Dependencies.
+- **Related tasks:** [[tasks/LLIKI-054-core-filesystem-reliability]], [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-014: Private Documents Use Front Matter plus the Local Git Exclude File
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Notes created with `note -n` are private by default and must not leak into tracked indexes; a per-file entry in the tracked `.gitignore` would disclose the file name and cause merge churn.
+- **Options considered:** Per-file `.gitignore` entries; a hidden private subfolder; front matter flag plus `.git/info/exclude`.
+- **Decision:** A private document carries `private: true` in its front matter. Generated indexes (`lliki index`, creation refresh, task groups) skip such documents, and the file is added to `.git/info/exclude` (resolved via Git, local only). `--index` explicitly shares a note (it stops being private); `--private` together with `--index` is refused; private documents are never indexed. Private files already tracked by Git are reported by `lliki doctor` (`private-document-tracked`) and never untracked. Outside Git no ignore entry is written and a warning is shown.
+- **Consequences:** No tracked file changes when a private note is created; exclusion is per clone; legacy notes without the flag keep being indexed.
+- **Evidence:** `src/lliki/core/creation.py`, `src/lliki/core/gitinfo.py`, `src/lliki/core/indexing.py`, `tests/test_wp03_note_creation.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-015: Task Counter Details - Git Common Directory, Scan Fallback, Initial Value
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** DEC-011 allows the counter under `.git/lliki/` and left the non-Git fallback and DEC-012 the initial value open.
+- **Options considered:** Counter per worktree; a counter file inside the wiki; scan-only allocation.
+- **Decision:** The counter (`task-counter.json`: `schema_version`, `highest`, `count`) and its lock live in `<git-common-dir>/lliki/`, so linked worktrees share it. It is used only when the wiki root is the repository top level; otherwise (no Git, or a wiki in a subdirectory) nothing is persisted and the next number is derived from existing tasks under the tasks folder lock. The normal path compares the counter with a directory listing (file count, highest file-name suffix); any mismatch triggers one reconciling metadata scan. The effective highest is the maximum numeric suffix over front-matter ids and file names of every prefix, so the first new task in a repository with `LLIKI-054` is `TASK-055`. A recorded counter is never lowered implicitly (deleted ids are not reused when persisted); `tasks counter rebuild` recomputes it and may lower it. Duplicate ids are reported by `tasks counter`, at reconciliation and by doctor.
+- **Consequences:** Without Git, ids of deleted trailing tasks can be reissued; independent clones can still collide and are detected, not prevented.
+- **Evidence:** `src/lliki/core/taskids.py`, `tests/test_wp03_task_ids.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-016: Document Template Resolution and Placement Rules
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The roadmap fixes template precedence but leaves the repository-default location, the built-in named set and body placement open (Open Question 4).
+- **Options considered:** Adding named templates to the protected template pack; embedding them in code; a config key for the repository default.
+- **Decision:** Repository templates live in `wiki/templates/<notes|tasks|exploratory>/<name>.md`; `default.md` there is the repository default. Built-in named templates `meeting` (note) and `bug`, `feature` (task) are embedded in `core/doctemplates.py`, so `src/lliki/templates/` is untouched; `default` maps to the pack file `content/<kind>.md` (honouring `LLIKI_TEMPLATE_DIR`). Placeholders are a fixed whitelist replaced in one pass (unknown ones are refused; other braces stay literal; nothing is evaluated). `{body}` marks where supplied content goes; without it the content follows the front matter and a `# {title}` line, and sections that are only empty headings are omitted. `wiki/templates/` is excluded from indexes and doctor orphan checks.
+- **Consequences:** No protected-path change; template authors control placement; task templates must define `id`.
+- **Evidence:** `src/lliki/core/doctemplates.py`, `tests/test_wp03_config_templates.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-017: Input Capture and Metadata Conventions for Creation Commands
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Questions 3 and 5 of LLIKI-070: behavior of a bare `-n` without a terminal and the creation metadata fields.
+- **Options considered:** Reading stdin implicitly when piped; new metadata fields; using `--filename` as a title source.
+- **Decision:** A bare `-n` without an interactive terminal is refused; piped input requires `--stdin` (no hang risk in CI). Metadata stays the existing front matter (`type`, `title`, `created`, `updated`, `tags`; tasks add `id`, `status`, `priority`) plus `private: true` where applicable. Front matter inside supplied content is not kept (only its `title` is used, after the first H1) and a warning names the dropped keys. The title fallback "file name stem" uses the supplied `--file` name only (amended by DEC-037: an explicit `--filename` stem also counts, ahead of the `--file` name). Input is UTF-8 (BOM dropped, CRLF normalized, 2 MiB limit); stdin is read as bytes.
+- **Consequences:** Predictable non-interactive behavior; user metadata in imported files is not silently merged.
+- **Evidence:** `src/lliki/core/creation.py`, `tests/test_wp03_note_creation.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-018: backups.retention_days Belongs to the User Config
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Question 6: whether the proposed 7-day backup retention is part of WP03 configuration.
+- **Options considered:** Omit it; accept and validate only; make it the default for `lliki cleanup`.
+- **Decision:** `backups.retention_days` (default 7, non-negative number) is part of the schema and is the default for `lliki cleanup` when `--retention-days` is not given; the flag still overrides it.
+- **Consequences:** Same behavior as before without a config file; one extra optional key.
+- **Evidence:** `src/lliki/core/config.py`, `src/lliki/cli.py`, `tests/test_wp03_config_templates.py`.
+- **Related tasks:** [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-019: `sessions import --last` Is Enabled Only Where Location and Repository Match Are Verified
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-071 Open Question 1: the five agents' storage and repository association were Unknown. Verification (vendor docs plus read-only name/size/mtime inspection, no content read) is recorded in [[docs/SESSION_IMPORT]].
+- **Options considered:** Enable all five agents from third-party descriptions; enable only agents with a path-based match verified on a real machine; parse session headers to match repositories.
+- **Decision:** `--last` works for Claude Code only (per-session files, repository encoded in the folder name, observed on the development machine). Codex (no repository marker in the path, `.zst` rollouts), OpenCode and Hermes (shared SQLite databases) and Pi (documented rule, not installed, not machine-verified) refuse `--last` with a message naming `--source` and the configured override. Parsing session content to match a repository is rejected (copy only, no parsing; privacy).
+- **Consequences:** Enabling Pi or Codex later is a small change once verified; every agent already accepts `--source`.
+- **Evidence:** `src/lliki/core/sessions.py` (`LAST_UNSUPPORTED`), `tests/test_wp06_session_import.py`, [[docs/SESSION_IMPORT]].
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-020: Session Unit, "Most Recent" and Conflict Granularity
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Questions 2 and 3: how recency is decided and whether a session spans several files.
+- **Options considered:** Session start time or per-agent metadata (needs parsing); modification time; per-session conflict.
+- **Decision:** "Most recent" is the newest file modification time of the session file (ties: file name). A Claude Code session is `<id>.jsonl` plus its sibling `<id>/` directory (subagent transcripts, tool results) when present; folders such as `memory/` and `.orphaned`/`.superseded` variants are never candidates. Conflicts are reported per file; non-conflicting files of the same import are still copied, and the exit code is 1 when any conflict exists. A conflicting destination is never overwritten (rename or remove it to import again), so re-importing a session that kept growing reports a conflict.
+- **Consequences:** No parsing; an active session may be copied mid-write and later conflict by design.
+- **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py`.
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-021: Source Override Semantics, `--agent` with `--source`, and the `manual/` Destination
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** `sessions.source_overrides` (DEC-014 era config) had no defined meaning; Open Question 5 on `manual/` and `--agent --source`.
+- **Options considered:** Override as per-repository path; override as storage root only; uniform "vouched directory".
+- **Decision:** `sessions.source_overrides.<agent>`: for Claude Code it replaces the `~/.claude/projects` root (the repository match still applies; `CLAUDE_CONFIG_DIR` is honoured otherwise); for agents without a verified match it names a directory the user vouches for as holding sessions of the current repository, and `--last` copies its newest regular file. `--source` without `--agent` goes to `wiki/raw/sessions/manual/`; with `--agent` it goes to that agent's folder. A source file keeps its name; a source directory keeps its name and structure below the destination folder.
+- **Consequences:** The override is global per user, so it is only a safe "vouch" for one repository at a time; documented in [[docs/SESSION_IMPORT]].
+- **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py`.
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-022: Privacy of Imported Sessions - Local Exclude, `wiki/raw/` Skipped by Indexing and Doctor
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** Open Questions 4 and 6. Without a guard, `lliki index` would create `wiki/raw/**/<folder>-index.md` and link imported file names from the tracked wiki index; WP04 (LLIKI-072) owns the full raw-evidence model.
+- **Options considered:** Tracked `.gitignore` rule (discloses the path, DEC-014 rejects it); do nothing until WP04; local exclude plus a minimal skip of `wiki/raw/`.
+- **Decision:** Before the first file is written, `/wiki/raw/sessions` is added to `.git/info/exclude` (outside Git: a warning, no ignore entry). Index generation and doctor link/orphan checks skip `wiki/raw/` (`indexing.is_raw_path`); WP04 may extend this. Files already tracked are reported, never untracked. A real import prints a warning that sessions can contain secrets. "Explicitly shared" opt-in is deferred to the LLIKI-073 privacy model.
+- **Consequences:** Raw sessions never appear in tracked indexes or doctor output; exclusion is per clone.
+- **Evidence:** `src/lliki/core/sessions.py`, `src/lliki/core/indexing.py`, `src/lliki/core/doctor.py`, `tests/test_wp06_session_import.py`.
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]], [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-023: Shared Session Databases Are Refused, Not Copied
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** OpenCode (`opencode.db`) and Hermes (`state.db`) keep sessions in live WAL-mode SQLite databases; a file copy of one is inconsistent and exposes every session of every project.
+- **Options considered:** Copy the database; export through the agent CLI; refuse and require an exported file.
+- **Decision:** A source file is treated as a shared database when its name ends in `.db`, `.sqlite`, `.sqlite3`, `.db3`, `-wal`, `-shm` or `-journal`, or when it starts with the SQLite header; a file source is refused with a message, and such files inside a directory source are skipped and reported. The 16-byte header check is the only content inspected.
+- **Consequences:** Users import an exported session file instead; no agent CLI is invoked (offline, no execution of external tools).
+- **Evidence:** `src/lliki/core/sessions.py`, `tests/test_wp06_session_import.py` (`DatabaseTests`).
+- **Related tasks:** [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-024: Search Ranking Weights, Tokenization and Scope Names
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Questions 1 and 7: weights, tokenization and scope names were Unknown.
+- **Options considered:** BM25-style statistical ranking; fuzzy matching; fixed integer weights over literal fields.
+- **Decision:** Search is deterministic lexical and stdlib-only. Queries are split into `\w+` tokens, case- and accent-folded (NFKD); every token must occur somewhere in the document (AND) as a substring. A token scores once per field: title 10, id 10, tags 6, path 5, headings 4, other metadata (type, status, priority, revision fields) 3, plus 1 per body occurrence up to 5; a multi-word phrase adds 10 (title) or 3 (body). Results sort by score descending, then path. Scopes are `docs, notes, tasks, exploratory, decisions, lessons`, plus `wiki` (other wiki pages) and `index` (generated indexes, searched only on request). Singular and plural spellings are accepted. `search` returns 20 results by default (`--limit 0` for all).
+- **Consequences:** Same repository and query always give the same order; weights are documented in [[docs/KNOWLEDGE_SEARCH]] and can be tuned in a later release without a format change.
+- **Evidence:** `src/lliki/core/search.py`, `tests/test_wp04_search_revision.py` (`SearchTests`).
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-025: No Persisted Search Index; Incremental Indexing Skipped
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Question 2 and the rule that incremental indexing needs benchmark justification.
+- **Options considered:** Persisted search cache under `.git/lliki/`; incremental folder indexes keyed on modification times; read the Markdown on every run.
+- **Decision:** No cache and no persisted search index: every run reads the files. Incremental indexing is not implemented. Measured on Windows, Python 3.13 (`tests/bench_wp04.py`, synthetic wiki of about 3.7 KB per document): 1000 documents / 3.7 MB give search about 0.3 s, `index --check` about 0.4 s and a full index refresh about 0.15 s; 100 documents take 30-80 ms.
+- **Consequences:** No new runtime state (DEC-011 stays the only exception); revisit only if a real wiki exceeds several thousand documents.
+- **Evidence:** `tests/bench_wp04.py` output recorded in [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]].
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-026: `index --check` Contract - Exit Codes, Link Scope, JSON
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Question 3 (WP02 established 0 success, 2 error/unsafe, and `--strict` mapped to 2; `index --check` already exited 1 for stale indexes before this work).
+- **Options considered:** Exit 2 for stale indexes (aligns with `doctor --strict`); keep the existing 1.
+- **Decision:** `index --check` exits 0 when every index is current and no knowledge link is broken, 1 when an index is missing or stale or a link is broken (the existing behaviour, kept so scripts do not break), and 2 for errors such as unsafe paths. It never creates, modifies or locks a file and makes no network call. Broken links are `[[...]]` targets that resolve to no wiki file in non-private documents; `wiki/raw`, templates, backups and the scratchpad are not scanned and links in code or comments are ignored. `--json` (schema_version 1) keeps the earlier keys (`created`, `refreshed`, `unchanged`, `stale`, `warnings`, `ok`) and adds `broken_links` (`source`, `target`) and `skipped`.
+- **Consequences:** CI can gate on exit code 1; the JSON shape is documented in [[docs/KNOWLEDGE_SEARCH]] for WP07.
+- **Evidence:** `src/lliki/core/indexcheck.py`, `tests/test_wp04_search_revision.py` (`IndexCheckTests`, read-only hash comparisons).
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-027: Revision Management Semantics
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Questions 4 and 5, plus how stale documents appear in search and indexes.
+- **Options considered:** `reviewed` bumps `updated`; a YAML library; hiding stale documents from search.
+- **Decision:** `lliki doc` writes `revision_status` (`stale`, `revision-needed`, `current`), `revision_reason` and `last_reviewed`; it never changes `updated` (content edits only). `reviewed` sets `current`, records `last_reviewed` (today, or `--date`) and removes `revision_reason`; `--reason` applies only to `stale` and `revision-needed` and is kept when not given again. Writes are idempotent (identical result: no write, no backup). Front matter is edited line by line with no YAML library: unrelated keys, comments, order, line endings and BOM are preserved; front matter this editor cannot round-trip (unrecognised lines, duplicate keys) is refused with the file untouched. A document without front matter gets a minimal block and its content is untouched. An unrecognised `revision_status` value counts as `unspecified` and is flagged by `doctor --stale`. Search returns documents in every revision state, labelled with their revision data and a warning; the context-selection policy (stale excluded unless requested) is exposed as `knowledge.selection_policy` for LLIKI-073. Folder indexes append ` — stale` or ` — revision needed` to flagged entries.
+- **Consequences:** Round trips are byte-preserving; no semantic inference; flagged documents are visible in indexes without opening them.
+- **Evidence:** `src/lliki/core/frontmatter.py`, `src/lliki/core/revision.py`, `src/lliki/core/knowledge.py`, `tests/test_wp04_search_revision.py`.
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-028: Private Documents Are Hidden from Search Unless Explicitly Included
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-072 Open Question 6: whether private documents (DEC-014) are searchable locally.
+- **Options considered:** Always searchable locally; never searchable; hidden by default with an explicit local opt-in.
+- **Decision:** `search` omits documents with `private: true` unless `--include-private` is given; such hits carry `"private": true`. `doctor --stale` and the index link check never list private documents, and generated indexes keep skipping them. `wiki/raw/` (DEC-022), templates, backups and the scratchpad are never searched.
+- **Consequences:** Default output is safe to paste or export; owners still reach their private notes locally; `lliki doc` can manage private documents because it takes an explicit path.
+- **Evidence:** `src/lliki/core/knowledge.py`, `tests/test_wp04_search_revision.py` (`test_excluded_locations_and_private`).
+- **Related tasks:** [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-029: Context Export - Selection Algorithm, Token Estimate and CLI Grammar
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-073 Open Questions 4 and 6 and the context part of the LLIKI-072 revision criterion: how `lliki context` selects "applicable" decisions, lessons and documents without semantic inference, how the budget is estimated, and how the new export coexists with the existing routing view.
+- **Options considered:** Embeddings or an LLM selector (rejected: non-deterministic, external dependency); include everything linked (unbounded); fixed lexical ranking plus explicit links. Tokenizer-based counts (a dependency, differs per model) versus a character estimate.
+- **Decision:** (1) Bare `lliki context [--json]` keeps the routing view unchanged; `--task`, `--format`, `--max-tokens`, `--include`, `--include-stale`, `--include-private` or `--evidence-content` select the export (Markdown by default, `--format json` or `--json`). (2) Selection is fixed and ordered: task document, explicit `--include` documents, documents/decision ids (`DEC-nnn`, `LL-nnn`)/files the task links to, evidence references, `AGENTS.md`/`CLAUDE.md`, then top 4 decision/lesson entries and top 4 `docs` ranked lexically from the task title and tags (weights title 10, tags 6, path 5, headings 4, body 1 up to 5; a candidate needs two distinct matching terms or one task tag). (3) Revision state uses `knowledge.selection_policy`: stale is excluded from automatic selection and reported under `omitted`, included with a warning when named with `--include` or when `--include-stale` is given; revision-needed is included with a warning; current and unspecified are eligible. (4) Private documents, `wiki/raw/` and private tasks are excluded by default and reported only as a count, never by name; a private task needs `--include-private`. (5) The budget is an estimate, `ceil(characters / 4)` over Unicode characters, default 6000, `0` = unlimited; items are included in priority order, one oversized item may be truncated (and is marked), the rest is listed as omitted with a reason. (6) Output is deterministic: no timestamps, `\n` line ends, sorted order.
+- **Consequences:** The same repository snapshot and options give byte-identical output regardless of the agent or the platform line endings. The estimate may differ from any model tokenizer. Ranking is intentionally simple and explainable; selection quality can be tuned by linking documents from the task.
+- **Evidence:** `src/lliki/core/contextexport.py`, `tests/test_wp05_context.py`.
+- **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]], [[tasks/LLIKI-072-wp04-knowledge-discovery-governance]]
+
+## DEC-030: Task Lifecycle - Grammar, Transition Table and Scratchpad Policy
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-073 Open Questions 2, 3 and 5: which transitions are allowed, what `start` does when another task owns the scratchpad, and how the new `lliki task list|show|...` grammar coexists with `lliki tasks` (index refresh, `-n`, `new`, `counter`).
+- **Options considered:** A separate `task` command (rejected: `task` is already an alias of `tasks`); automatic standby of the current task or an interactive prompt on a conflicting `start` (rejected: silent or non-scriptable); refusing by default with an explicit opt-in flag.
+- **Decision:** (1) The lifecycle subcommands `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel` live under `tasks`, so `lliki task ...` and `lliki tasks ...` are the same and every existing `tasks` form is unchanged. (2) Canonical statuses are `planned`, `active`, `standby`, `blocked`, `completed`, `cancelled`; `todo`, `backlog`, `in-progress`, `in_progress`, `done`, `canceled` stay readable and are never rewritten by a no-op. (3) Allowed: `start` planned; `resume` standby or blocked; `standby` active or blocked; `block` planned, active or standby; `complete` active, standby or blocked; `cancel` any open status; `reopen` completed (to active) or cancelled (to planned); an equivalent repeat is an idempotent success (`reopen` of an already open task too). Everything else is refused with a hint. (4) A task becomes the scratchpad's task only through `start`, `resume` or `reopen`; if another task owns the scratchpad the command is refused unless `--standby-current` suspends that task first. Leaving commands (`standby`, `block`, `complete`, `cancel`) first save the scratchpad as a local handover snapshot, then clear the designation; unsaved working state that belongs to no task is saved as an `orphan-*` snapshot before being replaced. (5) `standby` and `complete` may omit the id when the scratchpad names exactly one task; every other command requires one. (6) Exit codes: 0 success or idempotent repeat, 1 transition refused (nothing changed), 2 usage or environment error. (7) Task front matter gains optional `status_reason` (standby, blocked, cancelled with a reason) and `completed` (date); other keys, body, line endings and comments are preserved. (8) The tasks index lists a `Standby` group only when such a task exists. (9) `complete` records a human decision only: it never checks acceptance criteria, writes no validation text and warns when the Validation section is empty.
+- **Consequences:** A crashed or stopped agent can be recovered with `task standby`, `task resume` and `task complete` and no manual Markdown edits. A conflicting `start` needs one explicit flag. Tasks whose tracked status is `active` without a scratchpad claim remain valid (the scratchpad is local).
+- **Evidence:** `src/lliki/core/lifecycle.py`, `src/lliki/core/indexing.py`, `tests/test_wp05_lifecycle.py`.
+- **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]]
+
+## DEC-031: Local Task State Lives in Git's Private Directory (Extends DEC-011)
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** DEC-011 allows runtime state for the task counter only. LLIKI-073 needs local, never-tracked storage for suspended-task handover snapshots and private evidence references, keyed by task id (Open Question 1).
+- **Options considered:** Files under `wiki/` with a local exclude (visible to Git tooling, easy to commit by accident); a `.lliki/` directory (prohibited); the Git common directory used by the counter and recovery backups.
+- **Decision:** DEC-011 is extended to local task metadata, nothing else: `<git-common-dir>/lliki/handover/<task-key>.json` (task-scoped handover snapshots, `orphan-*.json` for unsaved scratchpad content) and `<git-common-dir>/lliki/evidence/<task-key>.json` (private evidence references). Without a Git repository the fallback is the self-ignoring `.lliki-state/` directory that recovery backups already use (it contains a `.gitignore` with `*`). Files are small JSON documents (`schema_version` 1) written atomically under a lock; an unreadable or unknown file is reported and never overwritten. No logs, no caches, no other runtime state.
+- **Consequences:** Nothing here can reach a tracked file or a default export. The data is per clone (not shared between machines) and, in linked worktrees, shared through the common directory and keyed by task id. Removing the directory loses only local recovery context and private references.
+- **Evidence:** `src/lliki/core/localstate.py`, `wiki/docs/repository-rules.md`, `tests/test_wp05_lifecycle.py` (`NonGitFallbackTests`).
+- **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]]
+
+## DEC-032: Task Evidence - Private by Default, Shared Links in a Managed Section
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-073 Open Question 7 and the F15 privacy rules: where evidence references live, which visibility is the default, and how missing files are handled.
+- **Options considered:** Shared by default (leaks local or session paths into tracked files); visibility inferred from the path or Git status (surprising); private by default with an explicit `--shared`.
+- **Decision:** `lliki task evidence add TASK PATH` stores a **private** reference by default (local metadata, DEC-031); `--shared` writes it to a managed `Evidence` section of the task file (`<!-- lliki:managed:start id=task-evidence -->`) as a Markdown link relative to the task document plus `- type[: description]`. A private task can only hold private references. Only existing repository files and directories are accepted (no symlinks, nothing outside the repository, no `.git`); paths are stored as repository-relative `/` paths whatever the input form. A path is unique per task: repeating `add` is an idempotent success (the first type and description are kept), the same path in the other visibility is refused. `remove` drops the reference only, never touches the file, and works when the file is already gone. `list` marks missing files; `list --check` exits 1 when one is missing; `doctor` warns (`task-evidence-missing`) for shared references only. Evidence contents are never parsed or evaluated; the export lists shared references (private only with `--include-private`) and includes file text only with `--evidence-content`. Types: `validation`, `implementation`, `research`, `session`, `investigation`, `general` (default). Exit codes: 0 success, 1 refused or missing with `--check`, 2 error.
+- **Consequences:** Nothing private reaches tracked files or default exports; sharing is a deliberate act and warns when the file is not tracked by Git. Having evidence says nothing about validation.
+- **Evidence:** `src/lliki/core/evidence.py`, `tests/test_wp05_evidence.py`.
+- **Related tasks:** [[tasks/LLIKI-073-wp05-continuity-and-traceability]]
+
+## DEC-033: EXTENSIONS.md Lives at the Repository Root; Packaging Left Unchanged
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Question 1: root versus `wiki/docs/`, and the MANIFEST.in implication.
+- **Options considered:** `wiki/docs/EXTENSIONS.md` (project knowledge, but hidden from outside developers); root file (visible next to README, as the roadmap lists it); root file plus a `MANIFEST.in` change.
+- **Decision:** `EXTENSIONS.md` is at the repository root. It links to, and does not duplicate, the per-feature contract documents in `wiki/docs/`. `MANIFEST.in` and `pyproject.toml` are not changed in WP07 (protected packaging paths); the sdist therefore does not include the file until a release owner adds `include EXTENSIONS.md`. The file is for people building integrations from the repository, and `lliki version --contract` exposes the version for installed copies.
+- **Consequences:** One visible entry point; no packaging risk before v0.9. Follow-up for the release: add `EXTENSIONS.md` to `MANIFEST.in` if the sdist should carry it.
+- **Evidence:** `EXTENSIONS.md`, `tests/test_wp07_contract.py` (`SpecDocumentTests`).
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-034: Extension Contract Versioning - MAJOR.MINOR Plus Per-Output schema_version
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Question 2: the versioning scheme and compatibility window were Unknown.
+- **Options considered:** Reuse the package version (couples integrations to release cadence); one global integer (too coarse for filesystem and metadata rules); a contract `MAJOR.MINOR` plus the integer `schema_version` already carried by each JSON output.
+- **Decision:** The contract has its own `MAJOR.MINOR` version, independent of the package version, starting at `0.9` (a release candidate; it becomes `1.0` with the stabilization release). Each stable JSON output keeps an integer `schema_version` (currently `1` for all of them). Additive changes (new keys, commands, options, enum values, doctor codes) change no version; consumers must ignore unknown keys and tolerate unknown codes. Breaking changes bump the affected `schema_version` (or the contract MAJOR for filesystem and metadata rules) and are listed in the changelog; while the contract is `0.x` that may happen in a minor contract release, from `1.0` only with a new MAJOR. `lliki update` is the only migration path.
+- **Consequences:** Integrations gate on `lliki version --contract --json` and each document's `schema_version`. The constants live in `lliki/__init__.py` (`EXTENSION_CONTRACT_VERSION`, `JSON_SCHEMA_VERSION`) and a test compares them with the document.
+- **Evidence:** `src/lliki/__init__.py`, `EXTENSIONS.md` section 1, `tests/test_wp07_contract.py`.
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-035: Stable and Provisional Surfaces; Additive schema_version and `version --contract`
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Questions 3 and 4: which commands are stable at v0.9 and whether the contract version is exposed by a command. `doctor --json`, the `context --json` routing view, `sessions import --json` and `config show --json` carried no top-level `schema_version`; DEC-029 (and a WP05 test) require the routing view to stay unchanged.
+- **Options considered:** Declare only the already versioned outputs stable; add `schema_version` everywhere including creation outputs; change `version --json` to print JSON (breaks a script that passes `--json` without `--check` and parses text).
+- **Decision:** Stable (documented, `schema_version`, locked by tests): `version --contract`, `search`, `index --check`, `doctor`, `context` export, plus the `context` routing view (stable key set, deliberately unversioned per DEC-029), `task list|show` and every lifecycle transition, `task evidence`, `doc`, `sessions import`, `config show`. Provisional (documented, no `schema_version`, shape may change in a minor contract release): creation `-n --json` results, `integration status`, `update`, `readme`, `templates`, `tasks counter`, `version --check`, `index --json` refresh output. Added `schema_version` (value 1, as the first key) to `doctor --json`, `sessions import --json` and `config show --json` (not to the routing view); the non-JSON `config show` output is unchanged. The contract version is printed only by the new, purely additive `lliki version --contract [--json]`; plain `lliki version`, `--version` and `version --json` behave as before.
+- **Consequences:** No existing consumer breaks (a new key and a new flag only). Provisional outputs can be promoted later by adding `schema_version`.
+- **Evidence:** `src/lliki/cli.py`, `tests/test_wp07_contract.py`.
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-036: Local State Is Not an Integration Interface; CocoIndex/ccc Stays Documentation-Only
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-074 Open Questions 5 and 6: how to treat `.git/lliki/` and `.lliki-state/`, and how much of the LLIKI-051 pilot to turn into an example.
+- **Options considered:** Document the JSON file formats of the local state as a contract; document the locations as internal and expose their effect through commands; ship a `ccc` example script or helper.
+- **Decision:** The locations of local state (task counter, handover snapshots, private evidence references, locks, temporary files, recovery backups, user config) are listed for transparency but are **Internal**: integrations use `tasks counter`, `task show`, `task evidence list` and `config show --json`, never the files. CocoIndex/`ccc` is described in `EXTENSIONS.md` as an optional external reference integration at the filesystem extension point, with no dependency, no core code path, no example script and no support promise; setup remains in `wiki/docs/development-workflow.md`. A test asserts that core source never mentions it. The worked example is a generic, dependency-free script over the CLI/JSON surfaces.
+- **Consequences:** Local state formats stay free to change under DEC-011/DEC-031; the pilot is not implied to be supported.
+- **Evidence:** `EXTENSIONS.md` sections 3.2 and 12, `tests/test_wp07_contract.py` (`test_cocoindex_is_optional_and_external`).
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]], [[tasks/LLIKI-051-cocoindex-pilot]]
+
+## DEC-037: An Explicit `--filename` Stem Is a Title Source (Amends DEC-017)
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The final functional test (LLIKI-076) showed `note -n 'This body differs' --filename chosen-name.md` titled the note from the body first line, while the roadmap order is `--title`, first H1, explicit filename stem, first non-empty line, generated fallback. DEC-017 had limited "filename stem" to the `--file` name and said `--filename` never changes the title, which left the roadmap term ambiguous.
+- **Options considered:** Keep DEC-017 (only a `--file` name counts); treat the explicit `--filename` stem as the roadmap's "explicit filename stem", with a `--file` name as the next stem source.
+- **Decision:** The "filename stem" step uses the `--filename` stem first and the `--file` source name second. Resolved order: `--title`, first H1 outside fenced code, front-matter title of supplied content (unchanged from DEC-017), filename stem, first non-empty text line, generated fallback. The stem is humanized (`chosen-name.md` -> `Chosen name`), the body stays intact (no H1 removed or duplicated), and the file name still comes from `--filename`. This supersedes only the DEC-017 sentence about `--filename`.
+- **Consequences:** A user who names the file gets the matching title in front matter and the generated H1; `title_source` is `filename`. Creation date, private-by-default exclusion and `--index` behave as before.
+- **Evidence:** `src/lliki/core/creation.py`, `tests/test_wp03_note_creation.py` (`FilenameTitlePrecedenceTests`).
+- **Related tasks:** [[tasks/LLIKI-091-note-filename-title-precedence]], [[tasks/LLIKI-070-wp03-markdown-creation-config-templates]]
+
+## DEC-038: The Tracked Tasks Index Never Links the Ignored Scratchpad; An Absent Ignored Scratchpad Is Not a Doctor Finding
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** LLIKI-076 found that a `git clone --no-local` has no `wiki/tasks/scratchpad.md` (gitignored, local handover state), yet the generated tasks index linked `[[tasks/scratchpad|Agent Scratchpad]]` whenever the file existed locally. In a clean clone `doctor --strict` exited 2 (missing-file, missing-scratchpad, stale-index, broken-link) and `index --check` exited 1.
+- **Options considered:** Link only when the file exists (still differs per clone); link only when tracked (never true by design); drop the link; add an `info` doctor severity (breaks the documented `error`/`warning` contract, DEC-035).
+- **Decision:** Index generation never emits a link to the scratchpad, so its bytes do not depend on the ignored file's presence. The `Current Task` route is unchanged and still read from the local scratchpad (`context`, `task` routing, scratchpad creation by `init`/`update` are untouched). `doctor` reports `missing-file`/`missing-scratchpad` for the scratchpad only when it is absent **and** not covered by the `.gitignore` entry; an absent, ignored scratchpad is normal local state and not a finding. Present-scratchpad checks and `scratchpad-not-ignored`/`scratchpad-tracked` are unchanged. The example CI workflow no longer needs its placeholder-scratchpad step.
+- **Consequences:** A clean clone of a repository whose committed tasks index has no active `Current Task` passes `doctor --strict` and `index --check`. Residual: the `Current Task` region is still derived from the local scratchpad, so committing a refreshed index while a task is active makes a clean clone report that index as stale; completing the task resets the scratchpad and the index.
+- **Evidence:** `src/lliki/core/indexing.py`, `src/lliki/core/doctor.py`, `tests/test_clean_clone_scratchpad.py` (including a real `git clone --no-local` fixture), `tests/test_onboarding_examples.py`.
+- **Related tasks:** [[tasks/LLIKI-092-clean-clone-scratchpad-link]], [[tasks/LLIKI-076-final-functional-test]]
+
+## DEC-039: Session `--last` Stays Claude-Only; Other Agents Are Documented as Source-Only
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Context:** The roadmap asks for local session copy for Claude, Codex, OpenCode, Pi and Hermes. LLIKI-076 confirmed that synthetic `--source` imports work for all five agents but `--last` is enabled for Claude Code only (LLIKI-090). Codex has no repository marker in the stored path, Pi's folder rule is not machine-verified, and OpenCode and Hermes keep sessions in shared SQLite databases that lliki refuses to copy individually (DEC-020 to DEC-023).
+- **Options considered:** Implement `--last` per agent without a verified repository match; implement it only for agents with a verified match (none beyond Claude today); document source-only behavior.
+- **Decision (user decision):** "Document source-only for now." `--last` is supported for Claude Code only. Codex, OpenCode, Pi and Hermes require `--source` or `sessions.source_overrides.<agent>`; OpenCode and Hermes SQLite databases stay refused. The CLI refusal text states this plainly and the session import docs and README carry a support matrix.
+- **Consequences:** No unverified repository matching can select another repository's session. Enabling `--last` for any further agent later requires per-agent validation first: verified storage location, a repository match that needs no content parsing, and synthetic fixtures for selection, SHA-256 identity, conflict, dry-run, privacy and symlink refusal.
+- **Evidence:** `src/lliki/core/sessions.py` (`resolve_last`), `tests/test_wp06_session_import.py` (`test_unverified_agents_refuse_last_and_require_source`), `wiki/docs/SESSION_IMPORT.md`.
+- **Related tasks:** [[tasks/LLIKI-090-session-last-for-all-agents]], [[tasks/LLIKI-071-wp06-local-session-import]], [[tasks/LLIKI-076-final-functional-test]]
+
+## DEC-040: One Numbered Agent Menu, a Setup Summary Before Confirmation, and a Private `wiki/raw/` Created by init/update
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** Manual testing of the installed build (LLIKI-093, reviewed externally and accepted by the user) found that custom setup asked twice for overlapping things (typed integration names, then typed agent contract files), offered `generic` although `AGENTS.md` is mandatory, confirmed without showing what would be written, and never created `wiki/raw/` although sessions import, doctor and the privacy rules assume it.
+- **Options considered:** Keep two typed prompts; one numbered multi-select; add an `info` doctor severity or a tracked `.gitkeep`/`.gitignore` entry for `wiki/raw/` (DEC-014, DEC-038); require `wiki/raw/` in `doctor`.
+- **Decision (user decision):** (1) Custom setup asks one numbered multi-select (`1,3`, whitespace and duplicates tolerated, typed names still accepted, Enter = `AGENTS.md` only, invalid input re-asked). The entries come from one registry (`core.agents.MENU_AGENTS`): choosing an agent installs its contract file and its repository-local integration together through the existing `resolve_agents` + `install_selected` path. `generic` is not an entry; agents that read `AGENTS.md` natively are listed as compatible. Existing integrations are never removed, `--integrate`/`--agent` are unchanged, `integration install` keeps its narrower scope (skill and hooks for Claude), and `update` re-syncs an already-installed Claude skill through the same installer. (2) `build_setup_plan`/`render_setup_summary` derive a read-only summary from the exact `SetupConfig` that `initialize_repository` executes; it is printed in default and custom interactive mode and for `--dry-run`, before `Proceed with this setup? [Y/n]`, and cancelling writes nothing. (3) The template pack gains `private_directories: ["wiki/raw"]` (a pack without the key falls back to the built-in default). `init` and `update` create the directory (no placeholder file) and add `/wiki/raw` to `.git/info/exclude`; a tracked `.gitignore` entry is not used. `doctor` checks its structure when present and reports `missing-private-directory` only where this checkout excluded it locally, so a fresh clone (empty directories are not tracked) still passes `doctor --strict` and `index --check`; `lliki update` recreates it. `sessions import` still creates `wiki/raw/sessions` on demand.
+- **Consequences:** The prompt text of custom mode changed (tests updated); shared evidence stored under `wiki/raw/` now needs `git add -f`. No new doctor severity and no JSON shape change, so the extension contract is untouched.
+- **Evidence:** `src/lliki/core/agents.py`, `src/lliki/core/setupplan.py`, `src/lliki/core/bootstrap.py`, `src/lliki/core/doctor.py`, `src/lliki/integrations/install.py`, `tests/test_ux1_setup.py`.
+- **Related tasks:** [[tasks/LLIKI-093-ux-feedback-1]], [[tasks/LLIKI-071-wp06-local-session-import]]
+
+## DEC-041: One Version Source - `pyproject.toml`, Read at Runtime from Installed Metadata or the Source Checkout
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** A user testing the installed build saw `lliki 0.4.1` in `lliki version` and the `lliki init` banner. The version was declared in `pyproject.toml` and again as `__version__` in `src/lliki/__init__.py`, a duplicate that can drift (the release checklist asked for both to be edited by hand). A development machine can also hold an old editable install whose recorded metadata (`0.4.0` here) differs from the code that is actually loaded.
+- **Options considered:** Keep two hand-edited strings; setuptools dynamic version (`attr`), which needs a pyproject change beyond the version; generate a version file at build time; read `importlib.metadata` only (stale for editable installs and `PYTHONPATH=src` runs).
+- **Decision (user decision):** `pyproject.toml` `version` is the only declaration (set to `0.9.0` for this change, the one authorized edit of that protected file). `src/lliki/_version.get_version()` resolves it at import time: the installed distribution metadata when that distribution lists this package's own `__init__.py` at this location; else `[project] version` of the `pyproject.toml` next to the `src/` this package was loaded from (editable installs and `PYTHONPATH=src`, never a stale copy elsewhere); else any installed `lliki` distribution; else `0+unknown`. It never raises and needs no TOML library (Python 3.9). `lliki.__version__`, `lliki version`, `lliki --version`, `lliki version --contract` and the init banner all use it. Installing or initializing never changes the version.
+- **Consequences:** A release changes `pyproject.toml` and `CHANGELOG.md` only (`wiki/docs/RELEASE_PROCESS.md` updated). The release chain still dates and renames the changelog section and bumps for the real release. No packaging, workflow or script file changed.
+- **Evidence:** `src/lliki/_version.py`, `tests/test_ux1_version.py`, a wheel built from a copy of the working tree and installed into a fresh virtual environment reported `0.9.0` on every interface.
+- **Related tasks:** [[tasks/LLIKI-093-ux-feedback-1]]
+
+## DEC-042: `notes list` Follows `tasks list` and Reads the Folder; Top-Level Help Is Generated and Grouped
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** `notes list` existed but printed `path  title` lines (or a bare JSON array), listed notes in reverse name order, was not discoverable (a bare `notes` was an error) and `lliki --help` was a flat, version-dependent argparse listing of 19 commands plus aliases.
+- **Options considered:** Keep the bare JSON array for compatibility; list from `notes-index.md`; hide private notes by default (the first brief) versus list them marked (the accepted review); hand-write the help text versus generate it.
+- **Decision (user decision):** `notes list` reads `wiki/notes/*.md` itself (indexed or not, private notes included and marked `[private]`; generated indexes, hidden/temporary files, `.bak`/`.BAK` backups, symlinks and subfolders skipped), is read-only, and prints one line per note (file name, creation date, title) with a `N note(s) in wiki/notes/` footer like `tasks list`. Order: creation date (undated first), then file name. Filters: `--tag` (repeatable, all must match), `--private`, `--public`. `--json` prints an object (`schema_version`, `filter`, `location`, `count`, `notes`, `warnings`) instead of the former bare array; each note has `path`, `name`, `filename`, `title`, `created`, `updated`, `tags`, `private`. Title: first H1, else front-matter title, else file name; date: front-matter `created`, else a date-prefixed file name. A bare `notes`/`note` shows the list plus a usage hint. The note list is not part of the extension contract (EXTENSIONS.md), so no contract field changed; `search` and `context` keep excluding private notes. The top-level `--help` is rendered by `_GroupedHelpParser` from the registered sub-commands (one-line summaries in `COMMAND_GROUPS`, aliases inline, always `options:`), a command missing from the table is listed under `Other`, and per-command help is untouched.
+- **Consequences:** Scripts that parsed the old `notes list --json` array must read `notes[]`. New commands must be added to `COMMAND_GROUPS` (a test fails otherwise).
+- **Evidence:** `src/lliki/core/notes.py`, `src/lliki/cli.py`, `tests/test_ux1_notes.py`, `tests/test_ux1_help.py`.
+- **Related tasks:** [[tasks/LLIKI-093-ux-feedback-1]], [[tasks/LLIKI-044-notes-workflow]]
+
+## DEC-043: Strict-Name Legacy Backups in a Lliki Backup Folder or Next to Their Base File Are Lliki-Owned
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** WP01 (LLIKI-054, LLIKI-060) kept every backup without an ownership sidecar as manual review because "ownership cannot be proven by file-name suffix alone". Early lliki versions wrote `<name>.bak.<%Y%m%d-%H%M%S-%f>` (and later `wiki/tasks/.backup/`) with no sidecar, so after the sidecar format arrived every old backup stayed unresolved forever: a user's test repository showed 23 such files and `Removed: 0`.
+- **Options considered:** Keep everything manual (the user's complaint); delete any `*.bak*` / `*.BAK` next to a same-named file (would delete user files such as `x.BAK` or `x.bak.1`); infer ownership from content (needs reading user files, ambiguous); accept lliki's exact historical name pattern as evidence, bounded by location.
+- **Decision (user decision):** A file without a sidecar is a lliki-owned legacy backup when its name matches `<base>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits|6 hex>` (only `bak` is case-insensitive, the date must be a real calendar date) AND either it lies in a lliki backup folder (`wiki/tasks/.backup`, the Git-private `lliki/backups` directory) or `<base>` exists as a regular file in the same directory. The pattern is lliki's own: 6 digits is the old microsecond stamp, 6 lowercase hex the current random token, so a user file is unlikely to carry it next to its base file. Such files follow the same rules as sidecar-backed backups: the age is the timestamp in the name (mtime only if that cannot be converted), the retention period is the same (`--retention-days`, `backups.retention_days`, default 7), younger files are `skipped (within retention period)`, older ones are removed with the reason `legacy lliki backup (name pattern + base file present)` or `... + lliki backup folder)`. Everything else stays manual review and is never deleted: `x.BAK`, `x.bak.1`, `x.bak.old`, near-miss names (invalid date, other tail length, upper-case hex, trailing text), a strict name whose base file is missing outside a backup folder, non-regular files and symlinks. Scanned directories, symlink/junction handling, dry-run purity, result lines, exit codes and JSON shape are unchanged. Result codes are the existing `expired-backup` and `retained-backup`, so `doctor` stops warning about proven legacy backups (the `legacy-backup` warning remains for unproven ones).
+- **Consequences:** Narrowly supersedes the WP01 rule "no sidecar means manual review" (LLIKI-054, LLIKI-060) for strict-pattern files only; LLIKI-076 test case 9 (`x.BAK`, `x.bak.1` retained) still holds. A user file deliberately named exactly like a lliki backup next to its base file will be removed after retention; this is the accepted trade-off. Dry-run first to review: `lliki cleanup --dry-run`.
+- **Evidence:** `src/lliki/core/cleanup.py`, `tests/test_cleanup_legacy_backups.py` (all reported shapes, symlink and junction escape, dry-run tree hash, idempotence), `git show 787f416:src/lliki/core/patching.py` (original naming).
+- **Related tasks:** [[tasks/LLIKI-094-cleanup-legacy-backups]], [[tasks/LLIKI-054-core-filesystem-reliability]], [[tasks/LLIKI-060-cleanup-uppercase-backup-candidates]], [[tasks/LLIKI-076-final-functional-test]]
+
+## DEC-044: Bare `notes`, `tasks` and `explore` Print Help and the List and Never Write; `tasks` No Longer Refreshes the Index
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** A bare `lliki tasks` silently rewrote `wiki/tasks/tasks-index.md` and printed `created/refreshed/unchanged` (DEC-009), a bare `lliki notes` listed notes without any help (DEC-042) and a bare `lliki explore` was an error (`Use 'exploratory -n TEXT'...`). The three category commands behaved differently, none of them told the user what the command can do, and one of them wrote files from what looks like a read-only invocation.
+- **Options considered:** Keep the refresh on a bare `tasks` and only add help; print the list first and the help after; print only the help; make a bare command an error that names the subcommands; print the command help, a blank line and the list and never write.
+- **Decision (user decision):** A bare `notes`, `tasks`, `explore`, `decisions` or `lessons` (and the `note`, `task`, `exploratory`, `decision`, `lesson` aliases) with no subcommand and no `-n`/`--file`/`--stdin` prints the command's own help (`parser.format_help()`, the text of `<command> --help`), a blank line, and the list output of the category's `list` command. It never writes: no index refresh, no task counter, no backup. `--json` prints only the list JSON (no help). The list is loaded before anything is printed, so a missing wiki folder is `ERROR: Missing wiki/<folder> (run lliki init/update first)` with exit code 2 and an empty stdout. The explicit way to refresh the tasks index is `lliki index tasks` (or `lliki index`); creating a task with `-n` still refreshes it. `explore list` is added with the `notes list` conventions (file name, creation date, title, `[private]`, count footer, `--tag`, `--private`/`--public`, `--json`; non-indexed documents included; generated indexes, hidden/temporary files, backups and symlinks excluded). `--file` and `--stdin` without `-n` imply capture, since they can only mean creating a document.
+- **Consequences:** Narrowly supersedes the part of DEC-009 that made a bare `tasks` refresh the index and the bare-`notes` usage hint of DEC-042. Scripts that relied on `lliki tasks` to refresh must call `lliki index tasks`; `lliki tasks --json` now prints the `tasks list --json` shape instead of the refresh result (not part of the extension contract, EXTENSIONS.md lists `index`, not a bare `tasks`). The `lliki tasks --dry-run` form stays valid and is still write-free.
+- **Evidence:** `src/lliki/cli.py` (`_bare_help_and_list`, `_wants_creation`, `command_explore`), `src/lliki/core/exploratory.py`, `tests/test_bare_lists.py` (help + list shape, tree hash identical, stale index not refreshed, counter untouched, empty categories, aliases, `--json`, missing folder).
+- **Related tasks:** [[tasks/LLIKI-095-bare-lists-and-records]]
+
+## DEC-045: Decisions and Lessons Are Command Groups With Lock-Protected Automatic Ids
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** Decisions and lessons could only be added with `lliki append decision|lesson`, which needs the caller to write the whole entry, including a free `DEC-nnn` id. Ids were chosen by hand (collisions and gaps), nothing could list or search the entries, and a duplicate id was accepted silently. The files contain a commented template entry (`## DEC-001: Decision title` inside an HTML comment) and lessons are out of numeric order (`LL-003`, `LL-002`, `LL-001`, `LL-004`).
+- **Options considered:** Keep `append` as the only writer; add `decision new` / `lesson new` as extra subcommands of `append`; allocate ids from the entry count or from a counter file (needs new runtime state, forbidden by DEC-011); make `decisions` and `lessons` full command groups that allocate the id from the file itself under the existing file lock.
+- **Decision (user decision):** `lliki decisions` and `lliki lessons` (aliases `decision`, `lesson`) are command groups like `notes`/`tasks`: bare = help + list, `list` (`--status` for decisions, `--limit`, `--json`; id, date, status for decisions, title; sorted by numeric id), `search TERMS` (deterministic lexical search limited to the file's entries, reusing `core/search.py` `_score`, `fold` and `tokenize`; `--limit`, `--json`; exit 0 also without matches, 2 on error), `show ID` and `new`. `new --title T` (required, otherwise exit 2) appends `## DEC-<nnn>: <title>` / `## LL-<nnn>: <title>` and the file's bullet fields (Date, Status default `Accepted` for decisions, Context, Options considered, Decision, Consequences, Evidence, Related tasks / Observed behavior, Root cause, Resolution, Prevention, Evidence, Related tasks), with one flag per field, repeatable `--options` and `--task` (a task that exists becomes `[[tasks/<file>]]`), `--date`, `--file`/`--stdin` for the field bullets (the flags win), `--dry-run` (exact entry and id that would be assigned) and `--json`. A field that was not supplied is written as `TBD`; content is never invented. The id is `max(existing numeric suffix of ^## DEC-(\d+) / ^## LL-(\d+) headings) + 1`, formatted with at least three digits, ignoring text inside HTML comments and fenced code; ids are never reused and gaps and out-of-order entries are fine. Reading the file, allocating the id and writing it (`atomic_write`, bytes and newline style of the existing file kept, one blank-line separator, no BOM added) happen in one critical section under `file_lock`, so concurrent callers get distinct ids. Existing entries are never rewritten and no index is refreshed (the files are not indexed pages; `doctor` and `index --check` stay as healthy as before). A file that ends inside an HTML comment or an unclosed fence is refused.
+- **Consequences:** `lliki decisions new` / `lessons new` are the preferred way to record entries (README, CHANGELOG); `lliki append decision|lesson` stays for compatibility (DEC-046). Fields containing HTML comment markers or an unclosed code fence are refused because they would change how the rest of the file is read. Search results are entry-scoped; the shared file path is not part of the score. New code uses `core/records.py`; `core/search.py` only gained the alias `score_document`.
+- **Evidence:** `src/lliki/core/records.py`, `src/lliki/cli.py` (`_add_records_parser`, `command_records`), `tests/test_records.py` (fresh `DEC-001..`, `DEC-044` after `DEC-043`, gaps, out-of-order, commented template, fenced sample, CRLF, BOM, threads and processes, read-only tree hashes, `doctor`/`index --check`).
+- **Related tasks:** [[tasks/LLIKI-095-bare-lists-and-records]]
+
+## DEC-046: Generic `append` With Strict Safety Rules; `append decision|lesson` Uses the Record Logic
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** `lliki append` only accepted `decision` or `lesson`, appended the entry verbatim (a duplicate id was accepted) and `notes append` had its own, whitespace-normalising implementation. Users also need to add text to notes, tasks, exploratory documents and docs without opening an editor, and an agent that is told to "append" must not be able to escape `wiki/` or damage generated regions.
+- **Options considered:** Keep `append` as a decision/lesson-only command and add `notes append`-style commands per folder; make `append` free-form and rely on the caller; generic `append` with strict refusals plus a record-aware path for the old `decision`/`lesson` forms; drop `append decision|lesson` (rejected by the user: it is documented in EXTENSIONS.md).
+- **Decision (user decision):** `lliki append <target> [TEXT] [--file F | --stdin] [--heading H] [--level N] [--dry-run] [--json]` appends to the end of an existing `*.md` file below `wiki/`. TARGET is a repository-relative path (absolute paths, `..` and anything outside `wiki/` are refused) or a short name resolved like `notes show` / `tasks show`: an exact name or task id (notes, tasks, exploratory, `wiki/docs`, files directly in `wiki/`) first, then part of a note or exploratory name; more than one candidate is an error that lists them. Refused with exit 2 and nothing written: symlinks and Windows junctions (also through a parent), non-Markdown, binary (NUL) and non-UTF-8 files, generated indexes (`*-index.md`, including `wiki-index.md`), `wiki/raw/` evidence, hidden or backup files, a file that ends inside a `lliki:managed` / `lliki:generated` region (or has unbalanced markers) or inside an unclosed code fence, and a missing file (append never creates one). Existing bytes are preserved, exactly one blank line separates old and new text (the file's newline style is kept), `--heading H` adds `## H` (`--level 3` gives `### H`), and `updated:` is rewritten only when the front matter already has an `updated` key. TEXT may be omitted only with `--file`/`--stdin` or in an interactive terminal; otherwise it is refused (DEC-017). The folder index is refreshed only if the document's index label changed. `lliki append decision|lesson` (aliases `decisions`/`lessons` too) keeps working and is updated to the record logic: the entry must begin with `## `; a heading without a `DEC-`/`LL-` id receives the next id (`## Title` becomes `## DEC-nnn: Title` with the next free number), a heading whose id already exists in the file is refused with a clear error, any other id is accepted as written (as before); the file is read from `--file`, TEXT or stdin (stdin without `--stdin`, as documented in EXTENSIONS.md). Appending a `## ...` block to `wiki/decisions.md` or `wiki/lessons_learned.md` by path goes through the same logic. `lliki notes append` keeps its note-specific shaping (bullets, heading section) and shares the byte-preserving write.
+- **Consequences:** `append` moves from the Knowledge to the Maintain group of the top-level help ("Append text to a wiki document"). A duplicate id that `append decision` used to accept is now an error, and an entry without an id gets one; both stay inside the documented `## ` contract of EXTENSIONS.md, whose text is unchanged. `notes append` no longer normalises trailing blank lines of the note (it keeps them) and refuses a note that ends inside an unclosed code fence. A README or other file outside `wiki/` can no longer be targeted.
+- **Evidence:** `src/lliki/core/append.py`, `src/lliki/core/docappend.py`, `src/lliki/core/records.py` (`append_entry_text`), `tests/test_append.py`, `tests/test_wp07_contract.py` (the documented `append decision` interface), `tests/test_filesystem_reliability.py` (concurrent appends).
+- **Related tasks:** [[tasks/LLIKI-095-bare-lists-and-records]]
+
+## DEC-047: One Public 1.0.0 Release Instead of a Per-Milestone Release Chain; the v0.5-v0.9 Markers Are Deleted
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** The roadmap planned the milestones v0.5 to v0.9 and then v1.0, each with a local planning marker, and `pyproject.toml` was set to `0.9.0` while the features were developed (DEC-041). PyPI only has `0.2.1` to `0.4.1`; the intermediate milestones were never published. Publishing five more versions that nobody installed would add release overhead and changelog sections for states no user ever ran.
+- **Options considered:** Release every milestone in order (0.5.0 to 0.9.0, then 1.0.0); release one intermediate version and then 1.0.0; publish a single version, 1.0.0, that covers everything since 0.4.1.
+- **Decision (user decision):** Publish one version, `1.0.0`. The v0.5 to v0.9 milestone markers were deleted and there is no per-milestone release. `pyproject.toml` `version` is `1.0.0` (the one authorized edit of that protected file for this change; nothing else in it, in packaging, `.github/`, `scripts/` or `MANIFEST.in` changed). `CHANGELOG.md` has one `1.0.0 - 2026-12-20` entry for a user upgrading from 0.4.1, with upgrade notes first, above a fresh empty `Unreleased` header. This preparation creates no tag and pushes nothing; the tag `v1.0.0` (which starts the Release workflow) is created by the orchestrator later and PyPI publication is done by the user.
+- **Consequences:** Users go from 0.4.1 to 1.0.0 in one step and read one changelog entry, so every behavior change since 0.4.1 is listed under "Upgrade notes / behavior changes". The extension contract version stays `0.9` (`EXTENSION_CONTRACT_VERSION`, `tests/test_wp07_contract.py`); `EXTENSIONS.md` still says the contract becomes `1.0` with the stabilization release, which is an open owner decision (a contract revision under DEC-034) and was not changed here. RELEASE-001 stays active and LLIKI-075 stays planned: Linux, macOS and Python 3.9 CI evidence for the release commit, the PyPI publish and the tag are still outstanding.
+- **Evidence:** `pyproject.toml`, `CHANGELOG.md`, `wiki/docs/RELEASE_PROCESS.md`, `tests/test_ux1_version.py`; build and install checks recorded in LLIKI-096.
+- **Related tasks:** [[tasks/LLIKI-096-release-1-0-0-preparation]], [[tasks/LLIKI-075-v1-stabilization]], [[tasks/RELEASE-001-public-release]]
+
+## DEC-048: Extension Contract 1.0 Ships With Package 1.0.0
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Context:** DEC-034 started the extension contract at `0.9` and said it becomes `1.0` with the stabilization release. DEC-047 publishes only package `1.0.0` (the v0.5-v0.9 milestones were never released) and left the contract at `0.9` as an open owner decision (LLIKI-096, Open Items).
+- **Options considered:** Keep `0.9` in the first stable package and bump the contract in a later `1.x` package; publish contract `1.0` together with package `1.0.0`.
+- **Decision (user decision):** The contract version is `1.0` and ships with package `1.0.0`. Only the version string changes: JSON shapes and key sets, `schema_version` (still `1` everywhere), exit codes, file layout, front matter rules and the stability tiers are unchanged. The compatibility wording in `EXTENSIONS.md` goes no further than it already did: from `1.0` a breaking change requires a new contract MAJOR, with the bump and a changelog entry; no new guarantee is added. The contract and package versions stay independent (DEC-034): `EXTENSION_CONTRACT_VERSION` is a plain constant and no code checks one against the other.
+- **Consequences:** `lliki version --contract` prints `extension contract 1.0 (lliki 1.0.0)` and `--json` reports `"extension_contract": "1.0"`. The example integration now gates on contract major `1` (minor `0` or higher) and refuses `0.9` (never published) and `2.x`. A consumer pinned to contract major `0` could only have been written against unpublished builds and needs to accept `1.x`. This supersedes the sentence in DEC-047 that the contract version stays `0.9`; the rest of DEC-047 stands.
+- **Evidence:** `src/lliki/__init__.py`, `EXTENSIONS.md` (sections 1.1, 1.3 and 14), `README.md`, `examples/extension-integration/wiki_health_report.py`, `tests/test_wp07_contract.py`.
+- **Related tasks:** [[tasks/LLIKI-096-release-1-0-0-preparation]], [[tasks/LLIKI-074-wp07-open-extension-contract]]

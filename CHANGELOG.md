@@ -1,5 +1,154 @@
 # Changelog
 
+## Unreleased
+
+## 1.0.0 - 2026-12-20
+
+First stable release. Versions 0.5 to 0.9 were never published, so this entry
+covers everything that changed since 0.4.1. The open extension contract is
+documented in `EXTENSIONS.md` (contract version 1.0).
+
+### Upgrade notes / behavior changes
+
+- A bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md` and no
+  longer prints `created/refreshed/unchanged`. It prints the command help, a
+  blank line and the task list, and writes nothing. Refresh the index with
+  `lliki index tasks` (or `lliki index`); creating a task with `-n` still
+  refreshes it. `lliki tasks --json` now prints the `tasks list --json` shape.
+- `lliki notes list --json` prints an object (`schema_version`, `filter`,
+  `location`, `count`, `notes`, `warnings`) instead of a bare array. Read
+  `notes[]`.
+- `lliki init` and `lliki update` create the private `wiki/raw/` directory
+  (no placeholder file) and exclude it from Git locally. A fresh clone without
+  it still passes `doctor --strict`.
+- `lliki cleanup` now removes lliki's own older backups that have no ownership
+  sidecar when their name is exactly `<name>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits
+  or 6 hex>` and they sit in a lliki backup folder or next to their existing
+  base file, once older than the retention period. Other `.bak`/`.BAK` files
+  stay listed for manual review. Run `lliki cleanup --dry-run` first.
+- `lliki append decision|lesson` now assigns the next `DEC-nnn`/`LL-nnn` to a
+  heading without an id and refuses an id that already exists in the file.
+- Interactive custom `lliki init` asks one numbered agent menu instead of two
+  typed prompts; `generic` is no longer a menu entry (`AGENTS.md` is always
+  created). The `--integrate`/`--agent` flags are unchanged.
+- Existing repositories: run `lliki update`. Existing task ids and documents are
+  preserved.
+
+### Safe filesystem, backups and cleanup
+
+- Same-directory atomic writes, exclusive creation, owner-aware file locks and
+  path/symlink guards; task and document creation never overwrite existing
+  files. Atomicity is per file, not across files.
+- Metadata-backed backups with a seven-day default retention and
+  `lliki cleanup` (`--dry-run`, `--backups`, `--temporary`, `--retention-days`,
+  `--json`); symlinks and junctions are never followed. `doctor` reports
+  artifact issues.
+
+### Agent compatibility and setup
+
+- `AGENTS.md` is always created and managed; Claude Code (`CLAUDE.md`), Gemini
+  CLI (`GEMINI.md`) and Hermes get their contract file and repository-local
+  integration together, and agents that read `AGENTS.md` natively (Codex,
+  Cursor, OpenCode, Pi, Junie) are documented as compatible. GitHub Copilot is
+  reported as partial support (`wiki/docs/AGENT_INTEGRATIONS.md`).
+- `lliki init` shows a setup summary before `Proceed with this setup? [Y/n]`
+  (default, custom and `--dry-run`), supports `--non-interactive`, and the
+  managed README section links the knowledge base, documentation, decisions,
+  lessons and tasks index. `examples/minimal-repo/` and
+  `examples/github-actions/` are copyable onboarding examples.
+- `lliki --help` shows the commands in groups (Setup, Knowledge, Maintain,
+  Config) with one-line summaries and aliases, identical on every Python
+  version.
+- One version source: `pyproject.toml`. `lliki.__version__`, `lliki version`,
+  `lliki --version` and the `lliki init` banner all report it, also from a
+  source checkout or an editable install.
+
+### Notes, tasks, templates and exploratory documents
+
+- One-command Markdown capture: `lliki note -n`, `task -n` and `exploratory -n`
+  from inline text, `--file`, `--stdin` or terminal input, with automatic title
+  and file name, `--template`, `--priority`, `--filename`, `--index`/`--no-index`,
+  `--private`/`--public`, `--dry-run` and `--json`. `notes new`, `tasks new` and
+  `explore new` are unchanged. An explicit `--filename` stem titles a document
+  before its first body line.
+- A user `config.json` (`lliki config path|show|validate|init|set`) and
+  repository/user document templates (`lliki templates path|list|new|import|
+  set-default`; `templates validate` also checks them).
+- Notes are private by default (`private: true`, local Git exclude, never in
+  generated indexes); `doctor` reports tracked private documents.
+- Configurable task ids (`TASK-001` default, `--prefix`, width), a shared
+  counter under `.git/lliki/` and `lliki tasks counter [rebuild]` with
+  duplicate-id detection. Existing ids are preserved.
+- `lliki notes list` and the new `lliki explore list` read the folder (indexed
+  or not) with `--tag`, `--private`/`--public`, a count footer and `--json`.
+- A fresh `git clone` passes `doctor --strict` and `index --check`: the
+  generated tasks index no longer links the git-ignored scratchpad.
+- Fix: creating a private note or exploratory document no longer leaves its
+  folder index one blank line off, so `index --check` passes right away.
+
+### Session import
+
+- `lliki sessions import` (`--agent ... --last`, `--source`, `--dry-run`,
+  `--json`) makes a byte-for-byte private copy of a local agent session under
+  `wiki/raw/sessions/<agent>/` (`manual/` without an agent). `--last` works for
+  Claude Code only; other agents require `--source` or a configured override.
+  Identical files are skipped, conflicts are reported, symlinks and shared
+  SQLite databases are refused.
+
+### Search, index check and revisions
+
+- `lliki search`: deterministic lexical search over docs, notes, tasks,
+  decisions, lessons and exploratory documents (`--scope`, `--tag`, `--status`,
+  `--revision-status`, `--json`); private documents are hidden unless
+  `--include-private`.
+- `lliki doc stale|revision-needed|reviewed` (explicit validity metadata in
+  front matter), `lliki doctor --stale`, and a stricter read-only
+  `lliki index --check` that also reports broken knowledge links (`--json`).
+  See `wiki/docs/KNOWLEDGE_SEARCH.md`.
+
+### Context export, task lifecycle and evidence
+
+- `lliki context --task ID [--format markdown|json] [--max-tokens N]`: a
+  deterministic, agent-independent context export with a token budget,
+  truncation reporting and private content excluded by default.
+- Task lifecycle `lliki task list|show|start|standby|block|resume|complete|
+  reopen|cancel` with a `standby` status, validated idempotent transitions,
+  scratchpad synchronisation and local task-scoped handover snapshots.
+- `lliki task evidence add|list|remove`: portable references to existing
+  repository files (private by default, `--shared` in a managed `Evidence`
+  section); files are never modified or deleted. See
+  `wiki/docs/TASK_CONTINUITY.md`.
+
+### Open extension contract
+
+- `EXTENSIONS.md`: the versioned contract for tools built around lliki
+  (filesystem layout, front matter metadata, stable `--json` output and exit
+  codes, safe write interfaces), a standalone example in
+  `examples/extension-integration/` and CocoIndex/`ccc` as an optional external
+  reference. `schema_version` is now also present in `doctor --json`,
+  `sessions import --json` and `config show --json`, and
+  `lliki version --contract [--json]` prints the contract version.
+- The extension contract is version `1.0`, shipped with lliki 1.0.0 (only the
+  version number changed from the unpublished `0.9` draft; shapes and exit
+  codes are as documented in `EXTENSIONS.md`).
+- The source distribution includes `EXTENSIONS.md` and the `examples/` tree.
+
+### Decisions, lessons and append
+
+- `lliki decisions` and `lliki lessons` (aliases `decision`, `lesson`): `list`,
+  `search`, `show` and `new`. `new` appends `## DEC-<nnn>` / `## LL-<nnn>` with
+  the next id (highest number + 1, never reused), allocated and written under
+  the file lock; unsupplied fields are written as `TBD`; existing entries are
+  never rewritten.
+- `lliki append <target> [TEXT]` appends text to the end of an existing
+  Markdown document below `wiki/` (`--file`/`--stdin`, `--heading`, `--level`,
+  `--dry-run`, `--json`), preserving existing bytes and refusing paths outside
+  `wiki/`, symlinks and junctions, generated indexes, managed regions and
+  missing files.
+- A bare `notes`, `tasks`, `explore`, `decisions` or `lessons` (and their
+  aliases) prints its help and its list and never writes; `--json` prints only
+  the list.
+
 ## 0.4.1 - 2026-09-30
 
 - Fixed `print_welcome` binding its output stream at import time; it now

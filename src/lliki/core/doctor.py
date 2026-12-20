@@ -1,13 +1,24 @@
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
+from .backups import state_dir
+from .cleanup import scan_artifacts, tracked_operation_files
+from .fsutil import display_path
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
-from .indexing import index_path, iter_wiki_dirs, region_is_current, render_region
+from .gitinfo import local_exclude_contains, tracked_files
+from .links import WIKI_LINK as _WIKI_LINK
+from .links import linked_targets as _linked_targets
+from .links import resolve_wiki_link as _resolve_wiki_link
+from .links import visible_text as _visible_text
+from .indexing import index_path, is_private_document, is_raw_path, iter_wiki_dirs, region_is_current, render_region
 from .paths import (
+    RAW_RELATIVE_PATH,
     LEGACY_PATHS,
     LEGACY_SCRATCHPAD_RELATIVE_PATH,
     SCRATCHPAD_RELATIVE_PATH,
@@ -16,6 +27,8 @@ from .paths import (
     legacy_scratchpad_path,
     scratchpad_path,
 )
+from .agents import CLAUDE_SETTINGS, CONTRACTS, resolve_agents
+from .patching import locate_section
 from .resources import load_template_pack
 from .tasks import (
     IGNORED_TASK_FILENAMES,
@@ -31,9 +44,6 @@ WIKI005 = "WIKI005-stale-generated-index"
 WIKI006 = "WIKI006-incorrect-index-filename"
 WIKI007 = "WIKI007-index-missing-child-link"
 
-_WIKI_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
-_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-_FENCED_CODE = re.compile(r"^(`{3,}|~{3,}).*?\n.*?\n\1[ \t]*$\n?", re.DOTALL | re.MULTILINE)
 _FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _MANAGED_MARKER = re.compile(r"<!--\s*lliki:(?:managed|generated):(?:start|end)\s+id=([^ ]+)\s*-->")
 _LEGACY_SCRATCHPAD_HEADINGS = (
@@ -88,22 +98,6 @@ def _issue(severity: str, code: str, path: str, detail: str | None = None) -> Di
     return item
 
 
-def _resolve_wiki_link(root: Path, source: Path, target: str) -> bool:
-    target = target.strip()
-    if not target:
-        return True
-    candidates: list[Path] = []
-    if target.startswith("wiki/"):
-        candidates.append(root / f"{target}.md")
-        candidates.append(root / target)
-    else:
-        candidates.append(source.parent / f"{target}.md")
-        candidates.append(source.parent / target)
-        candidates.append(root / "wiki" / f"{target}.md")
-        candidates.append(root / "wiki" / target)
-    return any(candidate.exists() for candidate in candidates)
-
-
 def _is_tracked(root: Path, relative_path: str) -> bool:
     try:
         result = subprocess.run(
@@ -131,15 +125,30 @@ def _frontmatter_data(path: Path) -> dict[str, str] | None:
     return data
 
 
-def _visible_text(text: str) -> str:
-    """Text with HTML comments, fenced code blocks, and inline code spans
-    removed; example links in comments or code are not real references."""
-    stripped = _FENCED_CODE.sub("", _HTML_COMMENT.sub("", text))
-    return re.sub(r"`[^`\n]*`", "", stripped)
-
-
-def _linked_targets(text: str) -> set[str]:
-    return {match.group(1).split("#", 1)[0] for match in _WIKI_LINK.finditer(_visible_text(text))}
+def _check_agent_contracts(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Read-only consistency checks for managed agent contract files."""
+    for agent, (target, section_id) in CONTRACTS.items():
+        path = root / target
+        if not path.is_file():
+            continue
+        text = _read_safe(path)
+        try:
+            span = locate_section(text, section_id)
+        except ValueError:
+            issues.append(_issue("warning", "agent-markers-malformed", target, "duplicated, unbalanced or reversed managed markers"))
+            continue
+        if span is not None and agent != "claude" and "CLAUDE.md" in text and not (root / "CLAUDE.md").exists():
+            issues.append(
+                _issue("warning", "agent-contract-stale-reference", target, "references CLAUDE.md, which does not exist")
+            )
+    settings = root / CLAUDE_SETTINGS
+    if settings.is_file():
+        raw = _read_safe(settings)
+        try:
+            json.loads(raw)
+        except ValueError:
+            if "lliki integration hook" in raw:
+                issues.append(_issue("warning", "claude-settings-invalid", CLAUDE_SETTINGS, "invalid JSON; hooks not parsed"))
 
 
 def run_doctor(root: Path) -> Dict[str, Any]:
@@ -148,20 +157,32 @@ def run_doctor(root: Path) -> Dict[str, Any]:
     for directory in pack.directories:
         if not (root / directory).is_dir():
             issues.append(_issue("error", "missing-directory", directory))
+    agents = resolve_agents(root, ("auto",))
     for item in pack.files:
+        if item.agent and item.agent not in agents:
+            continue  # only established (or default generic) agent contracts are expected
         path = root / item.target
         if not path.exists():
+            if item.target == SCRATCHPAD_RELATIVE_PATH and has_scratchpad_ignore(root):
+                continue  # ignored local state: absent in a clean clone is expected (DEC-038)
             severity = "warning" if item.target == SCRATCHPAD_RELATIVE_PATH else "error"
-            issues.append(_issue(severity, "missing-file", item.target))
+            detail = None
+            if item.agent == "generic" and (agents - {"generic"}):
+                # Claude-centric repository awaiting the shared neutral contract:
+                # not broken, `lliki update` adds AGENTS.md without touching the rest.
+                severity, detail = "warning", "run `lliki update` to add the neutral agent contract"
+            issues.append(_issue(severity, "missing-file", item.target, detail))
             continue
         if item.needs_context:
             text = path.read_text(encoding="utf-8")
             if "NEEDS_CONTEXT: LLM_OR_HUMAN" in text or "Needs validation" in text:
                 issues.append(_issue("warning", "needs-context", item.target))
+    _check_agent_contracts(root, issues)
 
     scratchpad = scratchpad_path(root)
     if not scratchpad.exists():
-        issues.append(_issue("warning", "missing-scratchpad", SCRATCHPAD_RELATIVE_PATH))
+        if not has_scratchpad_ignore(root):  # an ignored, absent scratchpad is normal (DEC-038)
+            issues.append(_issue("warning", "missing-scratchpad", SCRATCHPAD_RELATIVE_PATH))
     else:
         try:
             scratchpad_text = scratchpad.read_text(encoding="utf-8")
@@ -208,12 +229,15 @@ def run_doctor(root: Path) -> Dict[str, Any]:
     if (root / ".lliki").exists():
         issues.append(_issue("warning", "legacy-lliki-directory", ".lliki"))
 
+    _check_filesystem_state(root, issues)
+    _check_evidence(root, issues)
+
     wiki = root / "wiki"
     if wiki.exists():
         _check_index_contract(root, wiki, issues)
 
         for path in wiki.rglob("*.md"):
-            if ".backup" in path.parts:
+            if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
             try:
                 text = path.read_text(encoding="utf-8")
@@ -271,6 +295,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                     issues.append(_issue("warning", "task-invalid-status", relative, status))
 
         _check_orphans(root, wiki, issues)
+        _check_tracked_private(root, issues)
     return {
         "root": str(root),
         "ok": not any(issue["severity"] == "error" for issue in issues),
@@ -280,6 +305,64 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             "warnings": sum(1 for issue in issues if issue["severity"] == "warning"),
         },
     }
+
+
+_REPORTED_ARTIFACT_CODES = {
+    "recoverable-operation",
+    "legacy-backup",
+    "abandoned-temp",
+    "stale-lock",
+    "invalid-backup-metadata",
+}
+
+
+def _check_evidence(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Warn about shared task evidence whose file no longer exists. Private
+    references live in local metadata and are only checked by
+    ``lliki task evidence list``."""
+    from . import evidence
+    from .tasks import load_tasks
+
+    try:
+        records = load_tasks(root)
+    except (OSError, UnicodeDecodeError):
+        return
+    for record in records:
+        if record.private:
+            continue
+        for path in evidence.shared_missing(root, record):
+            issues.append(_issue("warning", "task-evidence-missing", record.path.relative_to(root).as_posix(), path))
+
+
+def _check_filesystem_state(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Read-only filesystem diagnostics (WP01): reports, never repairs."""
+    for relative in ("wiki", "wiki/tasks", "wiki/notes", "wiki/docs", "wiki/exploratory", RAW_RELATIVE_PATH):
+        location = root / relative
+        if location.is_symlink():
+            issues.append(_issue("warning", "symlinked-location", relative, "managed location is a symlink; lliki will refuse to write through it"))
+        elif location.exists() and not location.is_dir():
+            issues.append(_issue("warning", "invalid-location", relative, "expected a directory"))
+        elif location.is_dir() and not os.access(location, os.R_OK | os.W_OK | os.X_OK):
+            issues.append(_issue("warning", "inaccessible-location", relative, "directory is not readable/writable"))
+    for relative in load_template_pack().private_directories:
+        # Local-only (DEC-040): absent in a clean clone, so a missing directory is
+        # reported only where this checkout excluded it locally (lliki set it up).
+        location = root / relative
+        if not os.path.lexists(location) and local_exclude_contains(root, location):
+            issues.append(_issue("warning", "missing-private-directory", relative, "run `lliki update` to recreate it"))
+    state = state_dir(root)
+    if state.exists() and (state.is_symlink() or not state.is_dir()):
+        issues.append(_issue("warning", "invalid-state-directory", display_path(root, state), "local lliki state must be a real directory"))
+    try:
+        artifacts = scan_artifacts(root)
+    except OSError as exc:
+        issues.append(_issue("warning", "inaccessible-location", ".", str(exc)))
+        artifacts = []
+    for artifact in artifacts:
+        if artifact["code"] in _REPORTED_ARTIFACT_CODES:
+            issues.append(_issue("warning", artifact["code"], artifact["path"], artifact["reason"]))
+    for tracked in tracked_operation_files(root):
+        issues.append(_issue("warning", "tracked-operation-file", tracked, "lliki operational file is tracked by Git; lliki will not untrack it"))
 
 
 def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
@@ -302,7 +385,7 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
         links = _linked_targets(expected.read_text(encoding="utf-8"))
         prefix = directory.relative_to(wiki).as_posix()
         prefix = "" if prefix == "." else prefix + "/"
-        for child in sorted(p for p in directory.iterdir() if p.is_dir() and ".backup" not in p.parts and not p.name.startswith(".")):
+        for child in sorted(p for p in directory.iterdir() if p.is_dir() and ".backup" not in p.parts and not p.name.startswith(".") and not is_raw_path(wiki, p)):
             child_target = f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"
             if child_target not in links and f"{child.name}/{Path(index_name_for(child)).stem}" not in links:
                 issues.append(_issue("warning", WIKI007, expected.relative_to(root).as_posix(), child_target))
@@ -325,12 +408,16 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
     if top.exists():
         all_index_links.update(_linked_targets(_read_safe(top)))
     for path in sorted(wiki.rglob("*.md")):
-        if ".backup" in path.parts or ".bak." in path.name:
+        if ".backup" in path.parts or ".bak." in path.name or is_raw_path(wiki, path):
             continue
         if path.name.endswith("-index.md") or path.name == "index.md":
             continue
         if path.name in IGNORED_TASK_FILENAMES:
             continue
+        if path.relative_to(wiki).parts[:1] == ("templates",):
+            continue  # document templates are not wiki pages
+        if is_private_document(path):
+            continue  # private documents are deliberately absent from tracked indexes
         if path == wiki / "wiki-rules.md" or path.name in {"decisions.md", "lessons_learned.md"}:
             continue
         stem = path.relative_to(wiki).as_posix().removesuffix(".md")
@@ -338,6 +425,14 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
             continue
         # also reachable when linked from any wiki document
         issues.append(_issue("warning", WIKI003, path.relative_to(root).as_posix()))
+
+
+def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Private documents that Git already tracks are reported, never untracked."""
+    for relative in tracked_files(root, "wiki"):
+        if relative.endswith(".md") and is_private_document(root / relative):
+            issues.append(_issue("warning", "private-document-tracked", relative,
+                                 "private document is tracked by Git; lliki will not untrack it (git rm --cached to stop sharing)"))
 
 
 def _read_safe(path: Path) -> str:
