@@ -3,7 +3,7 @@ id: RELEASE-001
 title: Publish Lliki as a public GitHub, PyPI, and Homebrew project
 status: active
 priority: high
-updated: 2026-08-01
+updated: 2026-12-20
 ---
 # RELEASE-001: Publish Lliki Publicly
 
@@ -242,6 +242,27 @@ BEGIN OPENSSH
   GitHub API/connector, and the available GitHub connector can create files only
   in an existing repository. Create the public empty tap repository, then publish
   `Formula/lliki.rb`.
+
+### 2026-12-20: Release 1.0.0 Prepared Locally
+
+- **Decision:** publish one version, `1.0.0`, instead of a per-milestone chain;
+  PyPI has only `0.2.1` to `0.4.1` and the v0.5 to v0.9 markers were deleted
+  (DEC-047).
+- **Completed (local branch `release/v1.0.0`):** `pyproject.toml` version
+  `1.0.0`, `CHANGELOG.md` entry `1.0.0 - 2026-12-20` with upgrade notes, texts
+  that named `0.9.0` updated, details in
+  [[tasks/LLIKI-096-release-1-0-0-preparation]].
+- **Validation:** wheel and sdist built from a clean clone (`lliki-1.0.0-py3-none-any.whl`,
+  `lliki-1.0.0.tar.gz`); `twine check` passed; the wheel installed in a fresh
+  virtual environment reports `1.0.0` from `lliki version`, `lliki --version`,
+  `lliki.__version__`, package metadata and the init banner.
+- **Not done:** no push, no pull request, no tag and no PyPI publish. GitHub CI
+  has not run for the release commit, so Linux, macOS and Python 3.9 evidence is
+  missing. The Homebrew items and the open Definition of Done entries above are
+  unchanged.
+- **Next action:** the orchestrator creates tag `v1.0.0` on the reviewed release
+  commit; the user pushes and publishes (Release workflow, environment `pypi`),
+  then post-release verification per `wiki/docs/RELEASE_PROCESS.md`.
 
 ### Checkpoint 1: Release Candidate Inspection
 

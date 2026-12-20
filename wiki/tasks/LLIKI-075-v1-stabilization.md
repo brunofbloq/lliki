@@ -5,7 +5,7 @@ title: v1.0 stabilization - compatibility, performance validation, documentation
 status: planned
 priority: normal
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 baseline_commit: e08244b30a2f2a9c1183946975d6ed95c326fd1f
 tags: ["roadmap", "v1.0", "stabilization", "compatibility", "performance", "docs"]
 ---
@@ -112,4 +112,18 @@ Out of scope:
 
 ## Result
 
-Not started.
+Not completed. Status note, 2026-12-20:
+
+- Done elsewhere: every roadmap feature work package is closed in the
+  repository (LLIKI-054, -060, -065 to -067, -070 to -074, and the follow-ups
+  LLIKI-090 to LLIKI-095). The single public release `1.0.0` is prepared
+  locally (`pyproject.toml` version, `CHANGELOG.md` entry `1.0.0 - 2026-12-20`,
+  DEC-047, [[tasks/LLIKI-096-release-1-0-0-preparation]]); the v0.5 to v0.9
+  milestones are not released separately.
+- Not recorded in this task, so `Needs validation`: the section 8 evidence
+  table, performance measurements and migration logs for v0.4.1-initialized
+  repositories.
+- Remaining before the release is public: CI evidence on Linux, macOS and
+  Python 3.9 for the release commit (local runs so far are Windows with
+  Python 3.13), the PyPI publication by the user, and the creation of tag
+  `v1.0.0` by the orchestrator. The open questions above are unchanged.
