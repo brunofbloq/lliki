@@ -51,8 +51,9 @@ Useful Lliki structural checks while working in this repository:
 lliki doctor
 lliki context
 lliki context --task TASK-042 --format markdown
-lliki tasks
+lliki tasks                          # help + the task list; read-only (refresh the index: lliki index tasks)
 lliki task list
+lliki decisions                      # help + decision list (also: lliki lessons)
 lliki task standby --reason "..."   # lifecycle, see docs/TASK_CONTINUITY.md
 lliki update
 lliki templates diff

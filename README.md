@@ -232,7 +232,7 @@ Manual commands remain available when a token-free structural check is useful.
 lliki doctor
 lliki context
 lliki index
-lliki tasks
+lliki tasks          # help + the task list (read-only; `lliki index tasks` refreshes the index)
 lliki update
 lliki templates diff
 ```
@@ -247,9 +247,29 @@ lliki notes list
 lliki notes search modem
 ```
 
+### Bare Commands Show Help and the List
+
+`lliki notes`, `lliki tasks`, `lliki explore`, `lliki decisions` and `lliki lessons`
+(and their aliases `note`, `task`, `exploratory`, `decision`, `lesson`) with no
+subcommand and no `-n`/`--file`/`--stdin` print the command's help (the same text
+as `lliki <command> --help`), a blank line and the category's list (the output of
+its `list` command). They never write: no index is refreshed and no counter is
+touched. `--json` prints only the list as JSON, without the help. A missing wiki
+folder is an error (`run lliki init/update first`, exit 2).
+
+> **Changed:** a bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md`.
+> Refresh it explicitly with `lliki index tasks` (or `lliki index` for every
+> folder); creating a task with `-n` still refreshes the index.
+
+`lliki explore list` lists `wiki/exploratory/` with the same conventions as
+`lliki notes list`: file name, creation date and title per line, `[private]`
+marking, a count footer, `--tag`, `--private`/`--public` and `--json`; it reads
+the folder, so non-indexed documents are listed too, and generated indexes,
+backups and temporary files are skipped.
+
 ### List Notes
 
-`lliki notes list` (or just `lliki notes`; `note` is an alias) lists every note
+`lliki notes list` (a bare `lliki notes` prints the help first, then this list; `note` is an alias) lists every note
 in `wiki/notes/`, in the same style as `lliki tasks list`: one line per note
 with file name, creation date and title, `[private]` marking Git-excluded notes,
 and a count footer. Notes are found by reading the folder, so notes that were
@@ -286,7 +306,7 @@ lliki task -n "# Implement API" --prefix FEAT --filename custom-task.md
 lliki exploratory -n "# Investigate semantic search"
 ```
 
-- Content comes from inline text, `--file`, `--stdin`, or multiline terminal
+- Content comes from inline text, `--file`, `--stdin` (these two imply `-n`), or multiline terminal
   input for a bare `-n` (a bare `-n` without a terminal is refused). It is
   stored as UTF-8 with its Markdown intact.
 - Title: `--title`, else the first `# H1` outside fenced code, else the `--filename`
@@ -310,6 +330,73 @@ lliki exploratory -n "# Investigate semantic search"
   Existing ids such as `LLIKI-054` stay valid and are never renamed (the next
   new task is `TASK-055`). `lliki tasks counter` shows the counter and reports
   duplicate ids; `lliki tasks counter rebuild` recomputes it (it may lower it).
+
+### Decisions and Lessons
+
+`lliki decisions` and `lliki lessons` (aliases `decision`, `lesson`) read and
+extend `wiki/decisions.md` and `wiki/lessons_learned.md`:
+
+```bash
+lliki decisions                                  # help + the list (id, date, status, title)
+lliki decisions list --status accepted --limit 10 [--json]
+lliki decisions search "file lock" [--limit N] [--json]   # lexical, only this file's entries
+lliki decisions show DEC-012                     # print one entry (also: 12)
+lliki decisions new --title "Use a file lock" --context "Two writers" \
+    --options "No lock" --options "File lock" --decision "File lock" \
+    --consequences "Slightly slower" --evidence "tests/test_records.py" --task LLIKI-095
+lliki lessons new --title "Windows pipes need UTF-8" --observed "..." --root-cause "..." \
+    --resolution "..." --prevention "..." --evidence "..." --task LLIKI-095
+lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
+```
+
+- `new` appends `## DEC-<nnn>: <title>` / `## LL-<nnn>: <title>` followed by the
+  file's bullet fields (Decision: Date, Status, Context, Options considered,
+  Decision, Consequences, Evidence, Related tasks; Lesson: Date, Observed
+  behavior, Root cause, Resolution, Prevention, Evidence, Related tasks). The
+  date defaults to today (`--date`), the decision status to `Accepted`
+  (`--status`); `--options` and `--task` repeat; a `--task` that names an
+  existing task is written as a `[[tasks/...]]` link. `--file`/`--stdin` supply
+  the field bullets (`- **Context:** ...`) as Markdown; the per-field flags
+  override them. A field that is not supplied is written as `TBD`, never invented.
+  `--title` is required (exit 2 without it).
+- The id is the highest existing number plus one (three digits minimum), found
+  under the file lock together with the write, so concurrent calls get distinct
+  ids. Gaps and out-of-order entries are fine, ids are never reused, text inside
+  HTML comments (the commented template) and fenced code is ignored, existing
+  entries are never rewritten and no index is refreshed. `--dry-run` shows the
+  exact entry and the id that would be assigned.
+- `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
+- Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
+  which still works (see below).
+
+### Append to a Wiki Document
+
+```bash
+lliki append notes/idea.md "One more thought"       # a path below wiki/
+lliki append battery-analysis --file more.md         # a note name, like `notes show`
+lliki append LLIKI-070 --stdin --heading "Result"    # a task id; adds '## Result' first
+lliki append auth-alternatives "text" --heading "Update" --level 3   # '### Update'
+lliki append wiki/docs/architecture.md "text" --dry-run [--json]
+```
+
+`lliki append <target> [TEXT] [--file F | --stdin] [--heading H [--level N]]`
+adds text to the end of an **existing** Markdown file below `wiki/`. The target is
+a repository-relative path or a short name (note name, task id such as
+`TASK-001`, exploratory name, a document name in `wiki/docs`); an ambiguous name
+is refused with the list of candidates. The existing content is preserved byte for
+byte and exactly one blank line separates it from the new text; `updated:` in the
+front matter is refreshed only if the file already has it. TEXT may be omitted only
+with `--file`/`--stdin` (or typed in an interactive terminal).
+
+Refused, with nothing changed (exit 2): paths outside `wiki/`, symlinks and
+junctions, files that are not Markdown, binary or not UTF-8, generated indexes
+(`*-index.md`), `wiki/raw/`, files that end inside a `lliki:managed` /
+`lliki:generated` region, and files that do not exist (append never creates one).
+
+`lliki append decision|lesson` keeps working: the entry (beginning with `## `)
+arrives on stdin or `--file`; a heading without an id receives the next
+`DEC-nnn` / `LL-nnn`, an id that already exists in the file is refused, any other
+id is accepted as written. `lliki notes append` shares the same write path.
 
 ### Configuration and Templates
 

@@ -22,8 +22,10 @@ Major source areas:
 
 - `src/lliki/cli.py`: argparse command surface for `init`, `doctor`
   (with legacy-location inspection), `prompt`, `templates`, `tasks`, `notes`,
-  `explore`, `index`, `context`, `update`, `integration`, `append`, and
-  `version`; bare `lliki` prints a common-command overview without writing,
+  `explore`, `decisions`, `lessons`, `index`, `context`, `update`,
+  `integration`, `append`, and `version`; bare `lliki` prints a
+  common-command overview without writing, a bare `notes`, `tasks`, `explore`,
+  `decisions` or `lessons` prints its help plus the category list (read-only),
   and `lliki hook <event>` remains an input alias for
   `lliki integration hook`.
 - `src/lliki/core/`: deterministic operations for bootstrap, template

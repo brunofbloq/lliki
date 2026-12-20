@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- **Changed:** a bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md`
+  and no longer prints `created/refreshed/unchanged`. A bare `lliki notes`,
+  `tasks`, `explore`, `decisions` or `lessons` (and the `note`, `task`,
+  `exploratory`, `decision`, `lesson` aliases) now prints the command's help
+  (the text of `--help`), a blank line and the category's list (the output of its
+  `list`), writes nothing and touches no counter; `--json` prints only the list.
+  A bare `explore` is no longer an error. Refresh the tasks index explicitly with
+  `lliki index tasks` (or `lliki index`); creating a task with `-n` still
+  refreshes it. A bare `lliki tasks --json` now prints the `tasks list --json`
+  shape instead of the refresh result. `--file`/`--stdin` without `-n` now imply
+  capture. New `lliki explore list` (same conventions as `notes list`: `--tag`,
+  `--private`/`--public`, `--json`; non-indexed documents included).
+- Added `lliki decisions` and `lliki lessons` (aliases `decision`, `lesson`):
+  `list`, `search`, `show` (read-only) and `new`. `new` appends `## DEC-<nnn>` /
+  `## LL-<nnn>` with the next id (highest number + 1, three digits minimum,
+  ignoring HTML comments and fenced code; never reused), allocated and written
+  under the file lock so concurrent calls get distinct ids. It follows the file's
+  bullet structure, writes unsupplied fields as `TBD`, accepts `--file`/`--stdin`
+  field bullets, one flag per field, repeatable `--options`/`--task` (an existing
+  task becomes a `[[tasks/...]]` link), `--date`, `--status`, `--dry-run` and
+  `--json`, never rewrites existing entries and refreshes no index.
+- `lliki append` is now a generic command: `lliki append <target> [TEXT] [--file F |
+  --stdin] [--heading H [--level N]] [--dry-run] [--json]` appends text to the end
+  of an existing Markdown document below `wiki/` (a path, or a note name / task id /
+  exploratory name; an ambiguous name lists its candidates). Existing bytes are
+  preserved, one blank line separates the new text, `updated:` is refreshed only if
+  the front matter already has it. It refuses paths outside `wiki/`, symlinks and
+  junctions, non-Markdown, binary or non-UTF-8 files, generated indexes, `wiki/raw`,
+  files that end inside a managed/generated region, and missing files (nothing is
+  created). `lliki append decision|lesson` keeps working but now goes through the
+  record logic: a heading without an id receives the next `DEC-nnn` / `LL-nnn`, an
+  id that already exists in the file is refused (previously it was appended as a
+  duplicate). `lliki notes append` shares the write path. The extension contract
+  (`EXTENSIONS.md`) is unchanged.
+- `lliki --help`: `decisions` and `lessons` are listed under Knowledge; `append`
+  moved to Maintain ("Append text to a wiki document").
 - Fixed `lliki cleanup` leaving lliki's own older backups unresolved: backups
   without an ownership sidecar whose name is lliki's exact historical pattern
   `<name>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits or 6 hex>` (`bak` in any case) are now
