@@ -102,6 +102,9 @@ def _label_from_text(text: str) -> Optional[str]:
     return _safe_label(match.group(1) if match else None)
 
 
+label_from_text = _label_from_text  # public: the label a document gets in its folder index
+
+
 def _is_private_text(text: str) -> bool:
     value = frontmatter_value(text, "private")
     return value is not None and value.lower() in {"true", "yes", "1"}

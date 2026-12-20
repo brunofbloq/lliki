@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from .. import JSON_SCHEMA_VERSION
-from . import frontmatter
+from . import docappend, frontmatter
 from .documents import create_document
 from .indexing import refresh_folder
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
@@ -172,21 +172,17 @@ def append_to_note(root: Path, query: str, content: str, *, heading: Optional[st
 
 
 def _append_locked(path: Path, content: str, heading: Optional[str]) -> None:
-    existing = read_text_exact(path).rstrip()
+    """The note-specific shaping of the text (a heading section, or bullets for
+    plain text); the write itself is the shared byte-preserving append."""
+    existing = read_text_exact(path)
     if heading:
-        section = f"\n\n## {heading.strip()}\n\n{content}\n"
-        if f"## {heading.strip()}" not in existing:
-            new_text = existing + section
-        else:
-            new_text = existing + f"\n\n{content}\n"
+        title = heading.strip()
+        block = f"## {title}\n\n{content}" if f"## {title}" not in existing else content
+    elif content.startswith("#"):
+        block = content
     else:
-        if content.startswith("#"):
-            new_text = existing + "\n\n" + content + "\n"
-        else:
-            new_text = existing + "\n\n- " + content.replace("\n", "\n- ") + "\n"
-    # keep front matter updated date current
-    new_text = re.sub(r"^updated: .*$", f'updated: "{date.today().isoformat()}"', new_text, count=1, flags=re.M)
-    atomic_write(path, new_text)
+        block = "- " + content.replace("\n", "\n- ")
+    atomic_write(path, docappend.append_to_text(existing, block, date.today()))
 
 
 def search_notes(root: Path, term: str) -> List[dict]:

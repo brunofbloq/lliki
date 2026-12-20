@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -296,8 +297,10 @@ class ConcurrencyTests(unittest.TestCase):
                 t.join()
             self.assertEqual(errors, [])
             text = (root / "wiki/lessons_learned.md").read_text(encoding="utf-8")
-            for i in range(8):
-                self.assertIn(f"## Entry {i}", text)
+            for i in range(8):  # a heading without an id receives the next one (LLIKI-095); none is lost
+                self.assertEqual(text.count(f": Entry {i}\n\nbody {i}\n"), 1)
+            ids = sorted(int(n) for n in re.findall(r"(?m)^## LL-(\d+): Entry", text))
+            self.assertEqual(ids, list(range(1, 9)))
 
     def test_concurrent_note_appends_are_not_lost(self):
         with tempfile.TemporaryDirectory() as temp:

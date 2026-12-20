@@ -22,7 +22,7 @@ from .core.agents import (
     section_file_state,
     resolve_agents,
 )
-from .core.append import append_entry
+from .core.append import append_text, compose_block
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
@@ -1265,10 +1265,57 @@ def command_update(args: argparse.Namespace) -> int:
 
 
 
+def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
+    """TEXT, ``--file`` or ``--stdin``; with none of them, multiline terminal input
+    in an interactive terminal. ``stdin_default`` keeps the legacy behaviour of
+    ``append decision|lesson`` (the entry arrives on a pipe without ``--stdin``);
+    otherwise a missing source is refused instead of waiting for input that may
+    never come (DEC-017)."""
+    from .core.creation import read_file_text, read_stdin_text, read_tty_text
+
+    if sum([bool(args.text), bool(args.file), bool(args.stdin)]) > 1:
+        raise ValueError("Use only one input source: TEXT, --file or --stdin")
+    if args.file:
+        return read_file_text(args.file)
+    if args.stdin:
+        return read_stdin_text()
+    if args.text:
+        return args.text.replace("\r\n", "\n").replace("\r", "\n")
+    if sys.stdin.isatty():
+        end = "Ctrl-Z then Enter" if os.name == "nt" else "Ctrl-D"
+        return read_tty_text(f"Enter the text to append; finish with {end}.")
+    if stdin_default:
+        return read_stdin_text()
+    raise ValueError("No input: pass TEXT, --file or --stdin (typing the text needs an interactive terminal)")
+
+
 def command_append(args: argparse.Namespace) -> int:
-    content = Path(args.file).read_text(encoding="utf-8") if args.file else sys.stdin.read()
-    target = append_entry(_root(args.root), args.kind, content)
-    print(f"Appended {args.kind} entry to {target}")
+    """``lliki append <target> [TEXT]``. Exit codes: 0 success, 2 refused or error."""
+    root = _root(args.root)
+    kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
+    if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
+        kind = records.KINDS[kind_name]
+        block = compose_block(_append_input(args, stdin_default=True), args.heading, args.level)
+        result = records.append_entry_text(root, kind, block, dry_run=args.dry_run)
+        if args.json:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        elif args.dry_run:
+            print(f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n")
+            print(result["entry"], end="")
+        else:
+            print(f"Appended {kind.name} entry {result['id']} to {result['path']}")
+        return 0
+    result = append_text(
+        root, args.target, _append_input(args, stdin_default=False),
+        heading=args.heading, level=args.level, dry_run=args.dry_run,
+    )
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    elif args.dry_run:
+        print(f"Would append to {result['path']} (dry run; nothing was written):\n")
+        print(result["appended"])
+    else:
+        print(f"Appended to {result['path']}" + (" (its folder index was refreshed: the document's label changed)" if result["index_refreshed"] else ""))
     return 0
 
 
@@ -1874,10 +1921,32 @@ def build_parser() -> argparse.ArgumentParser:
     cleanup.add_argument("--json", action="store_true")
     cleanup.set_defaults(func=command_cleanup)
 
-    append = sub.add_parser("append", help="Append a decision or lesson entry, preserving existing content")
-    append.add_argument("kind", choices=["decision", "lesson"])
+    append = sub.add_parser(
+        "append",
+        help="Append text to a wiki document",
+        description="Append text to the end of an EXISTING Markdown document below wiki/ (notes, tasks, exploratory, "
+        "docs, ...). TARGET is a repository-relative path such as wiki/notes/idea.md, or a short name resolved like "
+        "`notes show` / `tasks show` (a note name, a task id such as TASK-001 or LLIKI-070, an exploratory name); an "
+        "ambiguous name is refused with the list of candidates. Existing content is preserved byte for byte and exactly "
+        "one blank line separates it from the new text; --heading adds a '## H' line first (--level 3 gives '### H'). "
+        "`updated:` in the front matter is refreshed only if the document already has it. Refused, with nothing changed: "
+        "paths outside wiki/, symlinks and junctions, non-Markdown, binary or non-UTF-8 files, generated indexes "
+        "(*-index.md), wiki/raw, files that end inside a lliki:managed/lliki:generated region, and files that do not "
+        "exist (append never creates one). TEXT may be omitted only with --file or --stdin (or typed in an interactive "
+        "terminal); start TEXT with -- before it if it begins with a dash. "
+        "`append decision` / `append lesson` still take a complete entry beginning with '## ' on stdin or --file and use "
+        "the record logic: a heading without an id receives the next DEC-nnn / LL-nnn, an existing id is refused. "
+        "Prefer `lliki decisions new` / `lliki lessons new`. Exit codes: 0 success, 2 refused or error.",
+    )
+    append.add_argument("target", help="Path below wiki/, note name, task id, exploratory name (or decision/lesson for an entry)")
+    append.add_argument("text", nargs="?", metavar="TEXT", help="Text to append (Markdown ok)")
     append.add_argument("--root", default=".")
-    append.add_argument("--file", help="Read entry from file; otherwise stdin")
+    append.add_argument("--file", help="Read the text from this UTF-8 file")
+    append.add_argument("--stdin", action="store_true", help="Read the text from standard input")
+    append.add_argument("--heading", help="Add this heading line before the text")
+    append.add_argument("--level", type=int, choices=range(2, 7), default=2, metavar="N", help="Heading level 2-6 (default 2: '## H')")
+    append.add_argument("--dry-run", action="store_true", help="Show what would be appended; write nothing")
+    append.add_argument("--json", action="store_true", help="Machine-readable result")
     append.set_defaults(func=command_append)
     _apply_command_summaries(sub)
     return parser
