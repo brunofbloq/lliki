@@ -132,6 +132,13 @@ class GenericAppendTests(AppendBase):
             self.assertEqual(self.run_cli("append", "wiki/notes/h.md", "x", "--heading", "H", *bad)[0], 2)
         self.refused("append", "wiki/notes/h.md", "x", "--heading", "two\nlines", expect="single non-empty line")
 
+    def test_options_may_come_before_the_text(self):
+        path = self.write("wiki/notes/order.md", "# O\n")
+        self.ok("append", "wiki/notes/order.md", "--heading", "Result", "after the option")
+        self.ok("append", "--dry-run", "wiki/notes/order.md", "--level", "3", "--heading", "Detail", "dry text")
+        self.ok("append", "wiki/notes/order.md", "--heading", "Last", "--level", "3", "tail text")
+        self.assertEqual(path.read_text(encoding="utf-8"), "# O\n\n## Result\n\nafter the option\n\n### Last\n\ntail text\n")
+
     def test_text_sources_file_stdin_and_the_refusal_without_a_source(self):
         path = self.write("wiki/notes/src.md", "# S\n")
         source = Path(self._tmp.name) / "in.md"

@@ -1506,6 +1506,27 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     new.set_defaults(func=command_records, record_kind=kind.name)
 
 
+def _allow_intermixed(parser: argparse.ArgumentParser) -> None:
+    """Accept options on either side of an optional positional.
+
+    argparse ends the positional run at the first option, so `append T --heading H TEXT` would
+    reject TEXT. Intermixed parsing re-enters `parse_known_args`, hence the re-entrancy guard.
+    """
+    plain = parser.parse_known_args
+    state = {"active": False}
+
+    def parse_known_args(args=None, namespace=None):
+        if state["active"]:
+            return plain(args, namespace)
+        state["active"] = True
+        try:
+            return parser.parse_known_intermixed_args(args, namespace)
+        finally:
+            state["active"] = False
+
+    parser.parse_known_args = parse_known_args  # type: ignore[method-assign]
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = _GroupedHelpParser(
         prog="lliki",
@@ -1948,6 +1969,7 @@ def build_parser() -> argparse.ArgumentParser:
     append.add_argument("--dry-run", action="store_true", help="Show what would be appended; write nothing")
     append.add_argument("--json", action="store_true", help="Machine-readable result")
     append.set_defaults(func=command_append)
+    _allow_intermixed(append)
     _apply_command_summaries(sub)
     return parser
 
