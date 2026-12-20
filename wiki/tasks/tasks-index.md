@@ -38,6 +38,7 @@
 - [[tasks/LLIKI-072-wp04-knowledge-discovery-governance|LLIKI-072]]
 - [[tasks/LLIKI-073-wp05-continuity-and-traceability|LLIKI-073]]
 - [[tasks/LLIKI-092-clean-clone-scratchpad-link|LLIKI-092]]
+- [[tasks/LLIKI-093-ux-feedback-1|LLIKI-093]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
