@@ -65,8 +65,10 @@ class RecordKind:
         return f"{self.prefix}-{number:0{ID_WIDTH}d}"
 
     def canonical(self, label: str) -> Optional[str]:
-        wanted = label.strip().rstrip(":").strip().casefold()
-        return next((known for known in self.labels if known.casefold() == wanted), None)
+        """The field a written label stands for; a trailing parenthetical such as
+        ``Decision (user decision)`` still means ``Decision``."""
+        base = re.sub(r"\s*\([^)]*\)\s*$", "", label.strip().rstrip(":").strip()).casefold()
+        return next((known for known in self.labels if known.casefold() == base), None)
 
 
 DECISION = RecordKind(
@@ -390,22 +392,22 @@ def _task_links(root: Path, refs: Sequence[str]) -> str:
     return ", ".join(parts)
 
 
-def parse_body(kind: RecordKind, text: str) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
+def parse_body(kind: RecordKind, text: str) -> Tuple[Dict[str, str], List[Tuple[str, str]], Dict[str, str]]:
     """Field bullets (``- **Label:** text``, continuation lines allowed) from a
-    supplied Markdown body. Returns ``(known fields, unknown fields in order)``;
-    nothing is dropped. Anything else before the first bullet is refused."""
+    supplied Markdown body. Returns ``(known fields, unknown fields in order,
+    label as written for each known field)``; nothing is dropped. Anything else
+    before the first bullet is refused."""
     known: Dict[str, str] = {}
     extras: List[Tuple[str, str]] = []
-    current: Optional[Tuple[str, List[str], bool]] = None  # (label, lines, is_known)
-    finished: List[Tuple[str, List[str], bool]] = []
+    written: Dict[str, str] = {}
+    current: Optional[Tuple[str, List[str]]] = None  # (label as written, lines)
+    finished: List[Tuple[str, List[str]]] = []
     for line in text.split("\n"):
         match = _FIELD.match(line)
         if match:
             if current:
                 finished.append(current)
-            label = match.group(1).strip().rstrip(":").strip()
-            canonical = kind.canonical(label)
-            current = (canonical or label, [match.group(2).strip()], canonical is not None)
+            current = (match.group(1).strip().rstrip(":").strip(), [match.group(2).strip()])
             continue
         if current is None:
             if line.strip():
@@ -418,16 +420,20 @@ def parse_body(kind: RecordKind, text: str) -> Tuple[Dict[str, str], List[Tuple[
     if current:
         finished.append(current)
     seen = set()
-    for label, lines, is_known in finished:
+    for label, lines in finished:
         value = "\n".join(lines).strip()
-        if label.casefold() in seen:
+        canonical = kind.canonical(label)
+        key = (canonical or label).casefold()
+        if key in seen:
             raise RecordError(f"The supplied body repeats the field {label!r}")
-        seen.add(label.casefold())
-        if is_known:
-            known[label] = value
+        seen.add(key)
+        if canonical:
+            known[canonical] = value
+            if label != canonical:
+                written[canonical] = label
         else:
             extras.append((label, value))
-    return known, extras
+    return known, extras, written
 
 
 def render_entry(
@@ -436,6 +442,7 @@ def render_entry(
     title: str,
     values: Mapping[str, str],
     extras: Sequence[Tuple[str, str]] = (),
+    written: Optional[Mapping[str, str]] = None,
 ) -> Tuple[str, List[str]]:
     """The entry text (``\\n`` newlines, trailing newline) and the labels left as TBD."""
     lines = [f"## {kind.format_id(number)}: {title}", ""]
@@ -452,7 +459,7 @@ def render_entry(
         if not value:
             value = TBD
             tbd.append(label)
-        bullet(label, value)
+        bullet((written or {}).get(label, label), value)
     for label, value in extras:
         bullet(label, value.strip() or TBD)
     return "\n".join(lines) + "\n", tbd
@@ -523,17 +530,21 @@ def create_record(
     _check_text("--title", title)
     merged: Dict[str, str] = {}
     extras: List[Tuple[str, str]] = []
+    written: Dict[str, str] = {}
     if body is not None and body.strip():
-        merged, extras = parse_body(kind, body)
+        merged, extras, written = parse_body(kind, body)
     for label, value in (values or {}).items():
         if value is not None and str(value).strip():
             merged[label] = str(value).strip()
+            written.pop(label, None)  # a flag replaced the body's text, so the plain label is used
     if tasks:
         links = _task_links(root, tasks)
         if links:
             merged["Related tasks"] = links
+            written.pop("Related tasks", None)
     if date:
         merged["Date"] = date
+        written.pop("Date", None)
     if not merged.get("Date", "").strip():
         merged["Date"] = (today or _today()).isoformat()
     merged["Date"] = _validated_date(merged["Date"])
@@ -545,7 +556,7 @@ def create_record(
         _check_text(label, value)
 
     def build(loaded: Loaded, number: int):
-        text, tbd = render_entry(kind, number, title, merged, extras)
+        text, tbd = render_entry(kind, number, title, merged, extras, written)
         return text, kind.format_id(number), title, tbd
 
     return _commit(root, kind, build, dry_run=dry_run)

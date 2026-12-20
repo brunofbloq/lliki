@@ -359,6 +359,16 @@ class NewRecordTests(RecordsBase):
         lesson = self.lessons.read_text(encoding="utf-8")
         self.assertIn("- **Observed behavior:** seen\n- **Root cause:** TBD\n- **Resolution:** TBD\n- **Prevention:** test it\n", lesson)
 
+    def test_a_label_with_a_parenthetical_still_fills_its_field_and_keeps_its_wording(self):
+        body = "- **Context:** Because.\n- **Decision (user decision):** Do it.\n- **Consequences:** None.\n"
+        self.new("decisions", "--title", "User decision", "--stdin", stdin=body)
+        text = self.decisions.read_text(encoding="utf-8")
+        self.assertIn("- **Decision (user decision):** Do it.\n", text)
+        self.assertEqual(text.count("- **Decision"), 1 + 1)  # the written label, plus the commented template's
+        self.assertEqual(records.load(self.root, records.DECISION).entries[0].field("Decision"), "Do it.")
+        self.new("decisions", "--title", "Flag replaces", "--stdin", "--decision", "Flag text", stdin=body)
+        self.assertIn("- **Decision:** Flag text\n", self.decisions.read_text(encoding="utf-8"))
+
     def test_a_supplied_body_with_stray_text_or_a_heading_is_refused(self):
         for body in ("A preamble before any field\n- **Context:** x\n", "## DEC-001: A heading\n- **Context:** x\n"):
             code, _, err = self.run_cli("decisions", "new", "--title", "Refused", "--stdin", stdin=body)
