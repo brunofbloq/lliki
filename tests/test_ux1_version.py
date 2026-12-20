@@ -104,13 +104,13 @@ class GetVersionResolutionTests(unittest.TestCase):
         )
         for dist in (editable, elsewhere):
             with mock.patch.object(_version, "_distribution", return_value=dist), \
-                    mock.patch.object(_version, "_source_checkout_version", return_value="0.9.0"):
-                self.assertEqual(_version.get_version(), "0.9.0")
+                    mock.patch.object(_version, "_source_checkout_version", return_value="1.0.0"):
+                self.assertEqual(_version.get_version(), "1.0.0")
 
     def test_missing_metadata_falls_back_to_pyproject_then_unknown(self):
         with mock.patch.object(_version, "_distribution", return_value=None):
-            with mock.patch.object(_version, "_source_checkout_version", return_value="0.9.0"):
-                self.assertEqual(_version.get_version(), "0.9.0")
+            with mock.patch.object(_version, "_source_checkout_version", return_value="1.0.0"):
+                self.assertEqual(_version.get_version(), "1.0.0")
             with mock.patch.object(_version, "_source_checkout_version", return_value=None):
                 self.assertEqual(_version.get_version(), _version.UNKNOWN_VERSION)
 
@@ -155,16 +155,16 @@ class ReadPyprojectVersionTests(unittest.TestCase):
             return _version.read_pyproject_version(path)
 
     def test_reads_the_project_table_version(self):
-        self.assertEqual(self.read('[project]\nname = "lliki"\nversion = "0.9.0"\n'), "0.9.0")
+        self.assertEqual(self.read('[project]\nname = "lliki"\nversion = "1.0.0"\n'), "1.0.0")
         self.assertEqual(self.read("[project]\nname = 'lliki'\nversion='1.0.0rc1'\n"), "1.0.0rc1")
 
     def test_tolerates_a_utf8_bom(self):
-        self.assertEqual(self.read('[project]\nname = "lliki"\nversion = "0.9.0"\n', bom=True), "0.9.0")
+        self.assertEqual(self.read('[project]\nname = "lliki"\nversion = "1.0.0"\n', bom=True), "1.0.0")
 
     def test_ignores_other_tables_and_other_projects(self):
         self.assertIsNone(self.read('[tool.x]\nversion = "5.0.0"\n[project]\nname = "lliki"\n'))
         self.assertIsNone(self.read('[project]\nname = "someone-else"\nversion = "5.0.0"\n'))
-        self.assertEqual(self.read('[tool.x]\nversion = "5.0.0"\n[project]\nname = "lliki"\nversion = "0.9.0"\n'), "0.9.0")
+        self.assertEqual(self.read('[tool.x]\nversion = "5.0.0"\n[project]\nname = "lliki"\nversion = "1.0.0"\n'), "1.0.0")
 
     def test_missing_or_unreadable_files_return_none(self):
         self.assertIsNone(_version.read_pyproject_version(Path(tempfile.gettempdir()) / "definitely-missing" / "pyproject.toml"))
