@@ -63,8 +63,48 @@ published (DEC-047).
 
 ## Validation
 
-See the Validation section below for the numbers recorded at the end of the
-run.
+All on Windows with Python 3.13, `python -m lliki` with `PYTHONPATH=<worktree>\src`
+(never the globally installed `lliki`), scratch repositories and virtual
+environments under the system temp directory.
+
+- Full suite: `python -m unittest discover -s tests` ran 715 tests in 722 s on
+  commit `6836009`, OK (skipped=1); baseline was 715 tests, 1 skip. An earlier
+  run failed `test_lliki.test_updatecheck_policy_no_network_first_launches`
+  only because that shell had `LLIKI_NO_UPDATE_CHECK=1` exported, which the test
+  expects unset; it passes with a clean environment, which is how the green run
+  was made.
+- `python -m compileall -q src tests` exit 0; `ast.parse(feature_version=(3, 9))`
+  over 82 files in `src` and `tests` OK; `pyproject.toml` has no BOM and parses
+  (`tomllib` reads `1.0.0`).
+- Worktree: `templates validate` 0, `doctor` 0, `doctor --strict` 2 only for
+  `missing-private-directory: wiki/raw` (the git-ignored directory is absent in
+  this worktree).
+- Clean `git clone --no-local` of the release commit `6836009`: `templates
+  validate` 0, `doctor` 0 (0 errors, 0 warnings), `doctor --strict` 0,
+  `index --check` 0.
+- Build, from a clean clone of `ad28baf` (version and changelog final; the later
+  commit only touches the wiki) with `build` 1.6.1 in a temporary virtual
+  environment: `lliki-1.0.0-py3-none-any.whl` (200 KB) and `lliki-1.0.0.tar.gz`
+  (308 KB); `twine` 7.0.0 `check` PASSED on both (setuptools prints its known
+  license-metadata deprecation warning, non-blocking). Wheel: 80 files, 22 under
+  `lliki/templates/`, `entry_points.txt` has `lliki = lliki.cli:main`, metadata
+  `Name: lliki`, `Version: 1.0.0`, `Requires-Python: >=3.9`. sdist: `EXTENSIONS.md`,
+  `examples/extension-integration/` (`README.md`, `wiki_health_report.py`),
+  `LICENSE`, `README.md`, `CHANGELOG.md`, `pyproject.toml`, `MANIFEST.in` and the
+  templates are present.
+- The wheel installed into a fresh virtual environment printed `1.0.0` from
+  `lliki version`, `lliki --version`, `lliki version --contract` (`extension
+  contract 0.9 (lliki 1.0.0)`), `lliki.__version__`, `importlib.metadata`, `pip
+  show lliki` and the `lliki init` banner text; `templates validate` passed.
+- Smoke with that installed wheel in a temporary Git repository: `init --default
+  --non-interactive` 0, `index --check` 0, `notes -n` 0, `tasks new` 0 (`LLIKI-001`),
+  `tasks list` 0, `decisions new` 0 (`DEC-001`), `decisions list` 0, `search` 0,
+  `task list` 0. `doctor --strict` on the fresh repository exits 2 because of
+  the documented `needs-context` warnings for the unfilled project docs; after
+  `notes -n` it also reported the stale `notes-index.md` (see Open Items).
+- Not run: Linux, macOS and Python 3.9 execution (the 3.9 grammar was only
+  parsed), the GitHub Actions workflows, an upload to PyPI or TestPyPI, a remote
+  install. No tag, push or pull request was created.
 
 ## Open Items (not part of this task)
 
