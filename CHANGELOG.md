@@ -6,7 +6,7 @@
 
 First stable release. Versions 0.5 to 0.9 were never published, so this entry
 covers everything that changed since 0.4.1. The open extension contract is
-documented in `EXTENSIONS.md` (contract version 0.9).
+documented in `EXTENSIONS.md` (contract version 1.0).
 
 ### Upgrade notes / behavior changes
 
@@ -83,6 +83,8 @@ documented in `EXTENSIONS.md` (contract version 0.9).
   or not) with `--tag`, `--private`/`--public`, a count footer and `--json`.
 - A fresh `git clone` passes `doctor --strict` and `index --check`: the
   generated tasks index no longer links the git-ignored scratchpad.
+- Fix: creating a private note, task or exploratory document no longer leaves
+  its folder index one blank line off, so `index --check` passes right away.
 
 ### Session import
 
@@ -126,6 +128,9 @@ documented in `EXTENSIONS.md` (contract version 0.9).
   reference. `schema_version` is now also present in `doctor --json`,
   `sessions import --json` and `config show --json`, and
   `lliki version --contract [--json]` prints the contract version.
+- The extension contract is version `1.0`, shipped with lliki 1.0.0 (only the
+  version number changed from the unpublished `0.9` draft; shapes and exit
+  codes are as documented in `EXTENSIONS.md`).
 - The source distribution includes `EXTENSIONS.md` and the `examples/` tree.
 
 ### Decisions, lessons and append
