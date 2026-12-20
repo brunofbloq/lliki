@@ -1,7 +1,6 @@
 # Lliki Extension Contract
 
-**Contract version: 0.9** (document revision 2026-12-19, describes lliki 0.4.1+
-as developed toward release 0.9)
+**Contract version: 1.0** (document revision 2026-12-20, describes lliki 1.0.0)
 
 This is the public, versioned specification for building tools **around**
 Lliki without changing its source. An integration is an ordinary program (a
@@ -40,8 +39,8 @@ and are **linked, not repeated**, here:
   package version. Read it from the installed tool:
 
   ```text
-  lliki version --contract            # extension contract 0.9 (lliki 1.0.0)
-  lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "0.9"}
+  lliki version --contract            # extension contract 1.0 (lliki 1.0.0)
+  lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
   ```
 
 - **`schema_version`**: an integer in every stable `--json` document except
@@ -69,10 +68,10 @@ and are **linked, not repeated**, here:
   filesystem and metadata rules) and are listed under *Changed* in
   `CHANGELOG.md`. Where practical the previous shape is kept for one minor
   release.
-- **Pre-1.0 (`0.x`)**: this contract is a release candidate. A breaking change
-  may happen in a minor contract release, but only with the bump and the
-  changelog entry described above. The contract becomes `1.0` with the
-  stabilization release; from then on a breaking change requires a new MAJOR.
+- **Stable (`1.x`)**: contract `1.0` ships with the stabilization release
+  (lliki 1.0.0). From `1.0` a breaking change requires a new contract MAJOR,
+  with the bump and the changelog entry described above. (The earlier `0.x`
+  numbering was a release candidate that was never published.)
 - **Check before you rely**: an integration should read
   `lliki version --contract --json` and the `schema_version` of each document
   it consumes, accept the versions it was written for, and degrade to "feature
@@ -504,4 +503,4 @@ search, a web dashboard, and competitor-specific migration adapters.
 
 | Contract version | Change |
 | --- | --- |
-| 0.9 | First published version. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. |
+| 1.0 | First published version, shipped with lliki 1.0.0. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. The unpublished `0.9` release candidate had the same shapes and exit codes. |

@@ -47,6 +47,15 @@ class SpecDocumentTests(unittest.TestCase):
         self.assertRegex(EXTENSION_CONTRACT_VERSION, r"^\d+\.\d+$")
         self.assertIsInstance(JSON_SCHEMA_VERSION, int)
 
+    def test_contract_1_0_ships_with_package_1_0_0(self):
+        """DEC-048: the shown contract version is 1.0 everywhere, not the 0.9 draft."""
+        self.assertEqual(EXTENSION_CONTRACT_VERSION, "1.0")
+        self.assertIn("extension contract 1.0 (lliki", self.text)
+        for path in (SPEC, REPO / "README.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('"extension_contract": "1.0"', text, path.name)
+            self.assertNotIn('"extension_contract": "0.9"', text, path.name)
+
     def test_relative_links_resolve(self):
         for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", self.text):
             if "://" in target:
@@ -435,14 +444,16 @@ class ExampleIntegrationTests(IsolatedHome):
                 "    print('not json')\n",
                 encoding="utf-8",
             )
-            future = Path(tmp) / "future.py"
-            future.write_text(fake.read_text(encoding="utf-8").replace("sys_contract", "'1.0'"), encoding="utf-8")
-            proc = self.launch(lliki_cmd='"%s" "%s"' % (Path(sys.executable).as_posix(), future.as_posix()))
-            self.assertEqual(proc.returncode, 3)
-            self.assertIn("unsupported extension contract 1.0", proc.stderr)
+            # A newer MAJOR and the unpublished 0.9 release candidate are both refused.
+            for contract in ("2.0", "0.9"):
+                other = Path(tmp) / ("contract-%s.py" % contract)
+                other.write_text(fake.read_text(encoding="utf-8").replace("sys_contract", "'%s'" % contract), encoding="utf-8")
+                proc = self.launch(lliki_cmd='"%s" "%s"' % (Path(sys.executable).as_posix(), other.as_posix()))
+                self.assertEqual(proc.returncode, 3, contract)
+                self.assertIn("unsupported extension contract %s" % contract, proc.stderr)
             # Supported contract, but every other command misbehaves: report, never crash.
             ok = Path(tmp) / "ok.py"
-            ok.write_text(fake.read_text(encoding="utf-8").replace("sys_contract", "'0.9'"), encoding="utf-8")
+            ok.write_text(fake.read_text(encoding="utf-8").replace("sys_contract", "'1.0'"), encoding="utf-8")
             proc = self.launch(lliki_cmd='"%s" "%s"' % (Path(sys.executable).as_posix(), ok.as_posix()))
             self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
             self.assertIn("## Unavailable", proc.stdout)

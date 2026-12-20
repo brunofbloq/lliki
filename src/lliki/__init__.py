@@ -9,5 +9,5 @@ __version__ = get_version()
 # Extension contract version (EXTENSIONS.md): "MAJOR.MINOR", independent of the
 # package version. JSON_SCHEMA_VERSION is the `schema_version` shared by the
 # documented machine-readable outputs; it only changes on a breaking change.
-EXTENSION_CONTRACT_VERSION = "0.9"
+EXTENSION_CONTRACT_VERSION = "1.0"
 JSON_SCHEMA_VERSION = 1
