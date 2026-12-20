@@ -24,6 +24,9 @@ class TemplatePack:
     version: str
     directories: Tuple[str, ...]
     files: Tuple[TemplateFile, ...]
+    # Local-only directories (wiki/raw): created by init/update and excluded from
+    # Git locally, but never required by doctor in a clean clone (DEC-040).
+    private_directories: Tuple[str, ...] = ()
 
 
 @dataclass

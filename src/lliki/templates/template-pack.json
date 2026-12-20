@@ -8,6 +8,9 @@
     "wiki/docs",
     "wiki/notes"
   ],
+  "private_directories": [
+    "wiki/raw"
+  ],
   "files": [
     {
       "template": "wiki/wiki-index.md",

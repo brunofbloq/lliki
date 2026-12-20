@@ -160,7 +160,7 @@ class CopyTests(SessionBase):
         self.assertIn("Dry run: nothing was written.", out)
         self.assertEqual(snapshot(self.root), before)
         self.assertEqual(sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_dir()), dirs_before)
-        self.assertFalse((self.root / "wiki" / "raw").exists())
+        self.assertFalse((self.root / "wiki" / "raw" / "sessions").exists())  # wiki/raw itself exists since init (DEC-040)
 
     def test_dry_run_reports_conflicts_and_identical(self):
         src = self.write(self.work / "s.jsonl", b"v1")
@@ -212,7 +212,7 @@ class SafetyTests(SessionBase):
         code, _, err = self.imp("--source", str(self.work / "link.jsonl"))
         self.assertEqual(code, 2)
         self.assertIn("symlink", err)
-        self.assertFalse((self.root / "wiki" / "raw").exists())
+        self.assertFalse((self.root / "wiki" / "raw" / "sessions").exists())  # wiki/raw itself exists since init (DEC-040)
 
     def test_symlinks_inside_a_directory_are_skipped_not_followed(self):
         tree = self.work / "tree"
@@ -232,7 +232,7 @@ class SafetyTests(SessionBase):
         src = self.write(self.work / "s.jsonl")
         elsewhere = self.work / "elsewhere"
         elsewhere.mkdir()
-        (self.root / "wiki" / "raw").mkdir()
+        (self.root / "wiki" / "raw").mkdir(exist_ok=True)
         os.symlink(elsewhere, self.root / "wiki" / "raw" / "sessions", target_is_directory=True)
         code, _, err = self.imp("--source", str(src))
         self.assertEqual(code, 2)
@@ -248,7 +248,7 @@ class DatabaseTests(SessionBase):
         self.assertIn("shared session database", err)
         renamed = self.write(self.work / "export.bin", b"SQLite format 3\x00rest")
         self.assertEqual(self.imp("--source", str(renamed))[0], 2)
-        self.assertFalse((self.root / "wiki" / "raw").exists())
+        self.assertFalse((self.root / "wiki" / "raw" / "sessions").exists())  # wiki/raw itself exists since init (DEC-040)
 
     def test_database_in_directory_is_skipped(self):
         tree = self.work / "hermes-export"

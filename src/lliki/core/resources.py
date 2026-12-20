@@ -8,6 +8,7 @@ from typing import Iterable, Optional
 
 from .fsutil import PathSafetyError, atomic_write_bytes, is_link_like, safe_relative
 from .models import TemplateFile, TemplatePack
+from .paths import DEFAULT_PRIVATE_DIRECTORIES
 
 
 def built_in_template_root():
@@ -60,6 +61,7 @@ def load_template_pack() -> TemplatePack:
         version=str(raw["template_pack_version"]),
         directories=tuple(raw["directories"]),
         files=files,
+        private_directories=tuple(raw.get("private_directories", DEFAULT_PRIVATE_DIRECTORIES)),
     )
 
 
@@ -126,7 +128,7 @@ def validate_template_pack(root: Optional[Path] = None) -> list[str]:
     errors: list[str] = []
     try:
         pack = load_template_pack()
-        for directory in pack.directories:
+        for directory in pack.directories + pack.private_directories:
             try:
                 safe_relative(directory, label="template directory")
             except ValueError as exc:

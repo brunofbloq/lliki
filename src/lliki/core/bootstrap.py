@@ -7,6 +7,7 @@ from lliki.integrations.install import install_selected
 
 from .agents import CONTRACTS, agent_proposals, resolve_agents
 from .gitignore import ensure_scratchpad_ignored
+from .gitinfo import exclude_locally
 from .indexing import refresh_indexes
 from .inspection import find_legacy_locations, repository_signals
 from .models import OperationResult, SetupConfig, TemplateFile
@@ -97,6 +98,26 @@ def _handle_existing_managed(
         )
 
 
+def _ensure_private_directories(root: Path, directories: Iterable[str], result: OperationResult, dry_run: bool) -> None:
+    """Create local-only directories (``wiki/raw``) and exclude them from Git
+    locally (``.git/info/exclude``, never a tracked ignore file: DEC-014/040).
+    Existing content is never touched; no placeholder file is written."""
+    for directory in directories:
+        path = safe_join(root, directory, label="template directory")
+        if path.exists() and not path.is_dir():
+            result.warnings.append(f"{directory} exists but is not a directory; left untouched.")
+            continue
+        if not path.exists():
+            if not dry_run:
+                path.mkdir(parents=True, exist_ok=True)
+            result.created.append(directory + "/")
+        if not dry_run:
+            try:
+                exclude_locally(root, path)  # None outside Git: nothing to exclude
+            except OSError as exc:
+                result.warnings.append(f"Could not exclude {directory} from Git locally: {exc}")
+
+
 def apply_template_pack(
     root: Path,
     *,
@@ -125,6 +146,7 @@ def apply_template_pack(
             if not dry_run:
                 path.mkdir(parents=True, exist_ok=True)
             result.created.append(directory + "/")
+    _ensure_private_directories(root, pack.private_directories, result, dry_run)
 
     for item in pack.files:
         if item.agent and item.agent not in selected_agents:

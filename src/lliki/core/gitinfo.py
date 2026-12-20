@@ -95,6 +95,25 @@ def exclude_locally(root: Path, target: Path) -> Optional[str]:
     return pattern
 
 
+def local_exclude_contains(root: Path, target: Path) -> bool:
+    """True when ``.git/info/exclude`` already lists ``target`` (read-only)."""
+    info = git_info(root)
+    if info is None:
+        return False
+    try:
+        relative = target.resolve().relative_to(info.toplevel).as_posix()
+    except ValueError:
+        return False
+    pattern = "/" + relative
+    for char in "*?[]!#":
+        pattern = pattern.replace(char, "\\" + char)
+    try:
+        lines = read_text_exact(info.exclude_file).splitlines() if info.exclude_file.is_file() else []
+    except (OSError, UnicodeDecodeError):
+        return False
+    return pattern in lines
+
+
 def tracked_files(root: Path, folder: str = "wiki") -> List[str]:
     """Paths (relative to ``root``) of tracked files under ``folder``."""
     info = git_info(root)

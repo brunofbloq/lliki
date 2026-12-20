@@ -14,6 +14,10 @@ LEGACY_DOCS_INDEX_RELATIVE_PATH = "wiki/docs/README.md"
 EXPLORATORY_INDEX_RELATIVE_PATH = "wiki/exploratory/exploratory-index.md"
 LEGACY_EXPLORATORY_INDEX_RELATIVE_PATH = "wiki/exploratory/index.md"
 NOTES_INDEX_RELATIVE_PATH = "wiki/notes/notes-index.md"
+RAW_RELATIVE_PATH = "wiki/raw"
+# Local-only directories every wiki gets (DEC-040); a template pack without a
+# ``private_directories`` key falls back to these.
+DEFAULT_PRIVATE_DIRECTORIES = (RAW_RELATIVE_PATH,)
 
 # Legacy path -> current replacement path (doctor WIKI004, migrations).
 LEGACY_PATHS = {

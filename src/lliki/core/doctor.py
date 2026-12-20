@@ -11,13 +11,14 @@ from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
-from .gitinfo import tracked_files
+from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
 from .links import linked_targets as _linked_targets
 from .links import resolve_wiki_link as _resolve_wiki_link
 from .links import visible_text as _visible_text
 from .indexing import index_path, is_private_document, is_raw_path, iter_wiki_dirs, region_is_current, render_region
 from .paths import (
+    RAW_RELATIVE_PATH,
     LEGACY_PATHS,
     LEGACY_SCRATCHPAD_RELATIVE_PATH,
     SCRATCHPAD_RELATIVE_PATH,
@@ -335,7 +336,7 @@ def _check_evidence(root: Path, issues: List[Dict[str, str]]) -> None:
 
 def _check_filesystem_state(root: Path, issues: List[Dict[str, str]]) -> None:
     """Read-only filesystem diagnostics (WP01): reports, never repairs."""
-    for relative in ("wiki", "wiki/tasks", "wiki/notes", "wiki/docs", "wiki/exploratory"):
+    for relative in ("wiki", "wiki/tasks", "wiki/notes", "wiki/docs", "wiki/exploratory", RAW_RELATIVE_PATH):
         location = root / relative
         if location.is_symlink():
             issues.append(_issue("warning", "symlinked-location", relative, "managed location is a symlink; lliki will refuse to write through it"))
@@ -343,6 +344,12 @@ def _check_filesystem_state(root: Path, issues: List[Dict[str, str]]) -> None:
             issues.append(_issue("warning", "invalid-location", relative, "expected a directory"))
         elif location.is_dir() and not os.access(location, os.R_OK | os.W_OK | os.X_OK):
             issues.append(_issue("warning", "inaccessible-location", relative, "directory is not readable/writable"))
+    for relative in load_template_pack().private_directories:
+        # Local-only (DEC-040): absent in a clean clone, so a missing directory is
+        # reported only where this checkout excluded it locally (lliki set it up).
+        location = root / relative
+        if not os.path.lexists(location) and local_exclude_contains(root, location):
+            issues.append(_issue("warning", "missing-private-directory", relative, "run `lliki update` to recreate it"))
     state = state_dir(root)
     if state.exists() and (state.is_symlink() or not state.is_dir()):
         issues.append(_issue("warning", "invalid-state-directory", display_path(root, state), "local lliki state must be a real directory"))

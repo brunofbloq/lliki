@@ -42,9 +42,11 @@ lliki sessions import --source <file-or-dir>           # destination: manual/
 - Shared session databases (SQLite files: `*.db`, `*.sqlite*`, `-wal`, `-shm`,
   or the SQLite file header) are not copied individually: reported as
   unsupported. Export a session to a file and import that with `--source`.
-- Private by default: `wiki/raw/sessions` is added to the local
+- Private by default: `lliki init`/`update` create `wiki/raw/` and exclude it
+  locally (DEC-040); the import also adds `wiki/raw/sessions` to the local
   `.git/info/exclude` (never the tracked `.gitignore`, DEC-014) before any file
-  is written; outside Git a warning is printed. `wiki/raw/` is skipped by index
+  is written, so repositories set up before DEC-040 are covered; outside Git a
+  warning is printed. `wiki/raw/` is skipped by index
   generation and doctor link checks, so session names never reach a tracked
   index. Session files already tracked by Git are reported, never untracked.
 - `--dry-run` reports what would happen and creates nothing (no directories,
