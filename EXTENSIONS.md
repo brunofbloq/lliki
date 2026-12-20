@@ -40,7 +40,7 @@ and are **linked, not repeated**, here:
   package version. Read it from the installed tool:
 
   ```text
-  lliki version --contract            # extension contract 0.9 (lliki 0.4.1)
+  lliki version --contract            # extension contract 0.9 (lliki 0.9.0)
   lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "0.9"}
   ```
 

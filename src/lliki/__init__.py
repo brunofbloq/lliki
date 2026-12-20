@@ -1,6 +1,10 @@
 """lliki package."""
 
-__version__ = "0.4.1"
+from ._version import get_version
+
+# The only version declaration is `version` in pyproject.toml (DEC-041); it is
+# read from the installed distribution metadata, or from the source checkout.
+__version__ = get_version()
 
 # Extension contract version (EXTENSIONS.md): "MAJOR.MINOR", independent of the
 # package version. JSON_SCHEMA_VERSION is the `schema_version` shared by the

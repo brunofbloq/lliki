@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Version reporting has one source: `pyproject.toml`. `lliki.__version__`,
+  `lliki version`, `lliki --version` and the `lliki init` banner all read the
+  installed distribution metadata (or `pyproject.toml` when running from a
+  source checkout or an editable install, whose recorded metadata can be
+  stale) instead of a second hardcoded string; the version is now `0.9.0`.
+  Verified from a freshly built wheel installed into a clean virtual
+  environment.
 - `lliki notes list` (and a bare `lliki notes`) now follows the `tasks list`
   conventions: one line per note (file name, creation date, title, `[private]`),
   a count footer, `--tag`, `--private`/`--public` and `--json` (an object with
