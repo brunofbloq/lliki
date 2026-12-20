@@ -847,25 +847,38 @@ def command_explore(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_notes(data: dict, *, hint: bool = False) -> None:
+    """Same conventions as ``tasks list``: one line per item, flags in brackets, a count footer."""
+    notes = data["notes"]
+    if notes:
+        name_width = max(len(note["filename"]) for note in notes)
+        for note in notes:
+            flags = " [private]" if note["private"] else ""
+            print(f"{note['filename']:<{name_width}}  {note['created'] or '-':<10}  {note['title']}{flags}")
+    else:
+        print("No notes.")
+    print(f"{data['count']} note(s) in {data['location']}")
+    for warning in data["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if hint:
+        print("Capture: lliki note -n TEXT; filter: lliki notes list --tag TAG [--private|--public]; open: lliki notes show NAME")
+
+
 def command_notes(args: argparse.Namespace) -> int:
     if getattr(args, "new", None) is not None:
         return _create_from_args(args, "note")
     root = _root(args.root)
-    if args.notes_command is None:
-        raise ValueError("Use 'note -n TEXT' to capture a note, or a subcommand: new, list, show, append, search")
+    if args.notes_command in {None, "list"}:  # a bare `notes` shows the list
+        visibility = "private" if getattr(args, "private", False) else "public" if getattr(args, "public", False) else "all"
+        data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=visibility)
+        if args.json:
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            _print_notes(data, hint=args.notes_command is None)
+        return 0
     if args.notes_command == "new":
         result = new_note(root, args.title, tags=args.tags)
         print(f"Created {result['path']}; {result['index_refreshed']} index refreshed.")
-        return 0
-    if args.notes_command == "list":
-        entries = list_notes(root)
-        if args.json:
-            print(json.dumps(entries, indent=2))
-        else:
-            for entry in entries:
-                print(f"{entry['path']}  {entry['title']}")
-            if not entries:
-                print("No notes.")
         return 0
     if args.notes_command == "show":
         print(show_note(root, args.name))
@@ -1353,7 +1366,7 @@ def build_parser() -> argparse.ArgumentParser:
     notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (note -n) and work with wiki/notes")
     notes.add_argument("--root", default=".")
     notes.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
-    notes.add_argument("--json", action="store_true", help="With -n: machine-readable result")
+    notes.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the note list as JSON")
     _add_creation_args(notes, "note")
     notes.set_defaults(func=command_notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
@@ -1362,9 +1375,19 @@ def build_parser() -> argparse.ArgumentParser:
     notes_new.add_argument("--root", default=".")
     notes_new.add_argument("--tag", dest="tags", action="append")
     notes_new.set_defaults(func=command_notes)
-    notes_list = notes_sub.add_parser("list")
+    notes_list = notes_sub.add_parser(
+        "list",
+        help="List all notes in wiki/notes (also what bare `notes` does)",
+        description="List every note in wiki/notes, indexed or not, including private (Git-excluded) notes, which "
+        "are marked [private]. Generated indexes, temporary files and backups are skipped. Read-only; the order is "
+        "deterministic (creation date, then file name). Exit codes: 0 success (also with no notes), 2 error.",
+    )
     notes_list.add_argument("--root", default=".")
-    notes_list.add_argument("--json", action="store_true")
+    notes_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    notes_list.add_argument("--tag", dest="tags", action="append", help="Only notes with this tag (repeatable: all must match)")
+    visibility = notes_list.add_mutually_exclusive_group()
+    visibility.add_argument("--private", action="store_true", help="Only private notes")
+    visibility.add_argument("--public", action="store_true", help="Only notes that are not private")
     notes_list.set_defaults(func=command_notes)
     notes_show = notes_sub.add_parser("show")
     notes_show.add_argument("name")

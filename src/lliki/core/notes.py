@@ -6,16 +6,15 @@ import os
 import re
 from datetime import date
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
+from .. import JSON_SCHEMA_VERSION
+from . import frontmatter
 from .documents import create_document
 from .indexing import refresh_folder
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 
 NOTES_DIR = "wiki/notes"
-
-_TITLE = re.compile(r"^title:\s*\"?(.*?)\"?\s*$", re.MULTILINE)
-
 
 def notes_dir(root: Path) -> Path:
     path = safe_join(root, NOTES_DIR, label="notes folder")
@@ -24,24 +23,104 @@ def notes_dir(root: Path) -> Path:
     return path
 
 
-def list_notes(root: Path) -> List[dict]:
-    entries = []
-    for path in notes_dir(root).glob("*.md"):
-        if path.name.endswith("-index.md") or ".bak." in path.name:
+_BACKUP = re.compile(r"\.bak(?:\.|$)", re.IGNORECASE)  # name.bak.<stamp>.md, name.BAK.md, ...
+_H1 = re.compile(r"^#[ \t]+(.+?)[ \t#]*$")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_PRIVATE_VALUES = {"true", "yes", "1"}
+
+
+def is_note_file(path: Path) -> bool:
+    """A user note: a regular ``*.md`` file directly in ``wiki/notes`` that is not
+    a generated index, a hidden/temporary file or a backup copy."""
+    name = path.name
+    return (
+        name.lower().endswith(".md")
+        and not name.startswith(".")
+        and not name.endswith("-index.md")
+        and not _BACKUP.search(name)
+        and not path.is_symlink()
+        and path.is_file()
+    )
+
+
+def _first_h1(body: str) -> str:
+    in_fence = False
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
             continue
-        text = path.read_text(encoding="utf-8")
-        match = _TITLE.search(text)
-        entries.append({
-            "path": path.relative_to(root).as_posix(),
-            "name": path.stem,
-            "title": match.group(1) if match else path.stem,
-            "date": path.stem.split("-")[0] if re.match(r"\d{4}-", path.stem) else "",
-        })
-    return sorted(entries, key=lambda e: e["name"], reverse=True)
+        if not in_fence:
+            match = _H1.match(line)
+            if match:
+                return match.group(1).strip()
+    return ""
+
+
+def _describe_note(root: Path, path: Path) -> dict:
+    text = path.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
+    front, body = frontmatter.split(text)
+    data = frontmatter.parse(text) if front is not None else {}
+    title = _first_h1(body) or frontmatter.scalar(data, "title").strip() or path.stem
+    created = frontmatter.scalar(data, "created").strip()
+    match = _DATE.match(created) or _DATE.match(path.stem)  # metadata first, then a date-prefixed file name
+    updated = _DATE.match(frontmatter.scalar(data, "updated").strip())
+    return {
+        "path": path.relative_to(root).as_posix(),
+        "name": path.stem,
+        "filename": path.name,
+        "title": title,
+        "created": match.group(0) if match else None,
+        "updated": updated.group(0) if updated else None,
+        "tags": frontmatter.tag_list(data),
+        "private": frontmatter.scalar(data, "private").strip().lower() in _PRIVATE_VALUES,
+    }
+
+
+def list_notes(root: Path, *, tags: Sequence[str] = (), visibility: str = "all") -> dict:
+    """Every user note in ``wiki/notes`` (indexed or not, private or not), read
+    from the folder itself and never from ``notes-index.md``. Read-only.
+
+    ``tags``: each must be present (case-insensitive). ``visibility``: ``all``,
+    ``private`` or ``public``. Order is deterministic: creation date (undated
+    first), then file name.
+    """
+    if visibility not in {"all", "private", "public"}:
+        raise ValueError(f"Unknown visibility {visibility!r}; choose all, private or public")
+    wanted = [tag.strip().lower() for tag in tags if tag and tag.strip()]
+    entries: List[dict] = []
+    warnings: List[str] = []
+    for path in sorted(notes_dir(root).glob("*")):
+        if not is_note_file(path):
+            continue
+        try:
+            entry = _describe_note(root, path)
+        except OSError as exc:
+            warnings.append(f"{path.relative_to(root).as_posix()}: unreadable ({exc.strerror or exc})")
+            continue
+        if visibility == "private" and not entry["private"]:
+            continue
+        if visibility == "public" and entry["private"]:
+            continue
+        have = {tag.lower() for tag in entry["tags"]}
+        if any(tag not in have for tag in wanted):
+            continue
+        entries.append(entry)
+    entries.sort(key=lambda e: (e["created"] or "", e["filename"].lower(), e["filename"]))
+    return {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "filter": {"tags": wanted, "visibility": visibility},
+        "location": NOTES_DIR + "/",
+        "count": len(entries),
+        "notes": entries,
+        "warnings": warnings,
+    }
 
 
 def _find_note(root: Path, query: str) -> Path:
     directory = notes_dir(root)
+    if query.lower().endswith(".md"):
+        query = query[:-3]  # the file name printed by `notes list` works as well as the bare name
     if not query or "/" in query or "\\" in query or ".." in query or "\x00" in query or os.path.isabs(query):
         raise ValueError(f"Invalid note name: {query!r} (use a note name, not a path)")
     exact = directory / f"{query}.md"
