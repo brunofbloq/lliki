@@ -210,6 +210,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
             path for path in folder.glob("*.md") if path != own and ".bak." not in path.name
         )
         already = _manual_links(existing_text)
+        listed = False
         for path in documents:
             target_rel = f"{prefix}{path.stem}"
             if target_rel in already or path.stem in already:
@@ -218,7 +219,12 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
             if _is_private_text(text):
                 continue  # private documents never appear in tracked indexes
             lines.append(link_line(target_rel, _label_from_text(text)) + _revision_suffix_text(text))
-        if documents:
+            listed = True
+        if listed:
+            # Only listed entries shape the region. Private or manually linked
+            # documents must leave it byte-identical to a folder without them:
+            # creating a private document refreshes nothing (it is not indexed),
+            # so the region could not otherwise match a full `lliki index`.
             lines.append("")
 
     lines.append(f"<!-- lliki:generated:end id={GENERATED_ID} -->")
