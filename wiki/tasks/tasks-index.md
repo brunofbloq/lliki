@@ -6,6 +6,7 @@
 
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
+- [[tasks/LLIKI-094-cleanup-legacy-backups|LLIKI-094 - lliki cleanup resolves lliki's own legacy backups instead of leaving them for manual review]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
 ## Blocked

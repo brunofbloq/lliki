@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fixed `lliki cleanup` leaving lliki's own older backups unresolved: backups
+  without an ownership sidecar whose name is lliki's exact historical pattern
+  `<name>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits or 6 hex>` (`bak` in any case) are now
+  removed once older than the retention period when they sit in a lliki backup
+  folder (`wiki/tasks/.backup/`, `.git/lliki/backups/`) or next to their existing
+  `<name>` file (reason shown per row; younger ones are skipped within retention).
+  Other `.bak` / `.BAK` files (`x.BAK`, `x.bak.1`, `x.bak.old`, a strict name
+  without its base file outside a backup folder) stay listed for manual review
+  and are never deleted. Dry-run, result lines, exit codes and `--json` shape are
+  unchanged; symlinks and junctions are still never followed.
 - Version reporting has one source: `pyproject.toml`. `lliki.__version__`,
   `lliki version`, `lliki --version` and the `lliki init` banner all read the
   installed distribution metadata (or `pyproject.toml` when running from a

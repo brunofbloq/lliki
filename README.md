@@ -576,6 +576,15 @@ Task files should keep stable intent, constraints, and final outcomes. Use
   appended when no marker exists.
 - Backups are created before managed updates; dashboard backups are kept in
   `wiki/tasks/.backup/`.
+- `lliki cleanup` removes lliki's own backups once they are older than the
+  retention period (`backups.retention_days`, default 7; `--retention-days`
+  overrides it). That includes older backups made before ownership metadata
+  existed, recognised by lliki's exact name
+  `<name>.bak.<YYYYMMDD>-<HHMMSS>-<6 digits or 6 hex>` (`.BAK` too) in a lliki
+  backup folder (`wiki/tasks/.backup/`, `.git/lliki/backups/`) or next to the
+  existing `<name>` file. Other `.bak` / `.BAK` files (`x.BAK`, `x.bak.1`) are
+  listed for manual review and never deleted. `lliki cleanup --dry-run` shows the
+  plan and changes nothing.
 - Decisions and lessons use append-only files.
 - Context-sensitive wiki files are created with explicit `Needs validation`
   markers for LLM or human initialization.
