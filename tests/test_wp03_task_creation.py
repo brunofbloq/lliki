@@ -173,10 +173,11 @@ class ExploratoryCreationTests(IsolatedHome):
         self.assertEqual(code, 2)
         self.assertIn("exploratory -n", err)
 
-    def test_notes_bare_command_explains(self):
-        code, _, err = self.make("note")
-        self.assertEqual(code, 2)
-        self.assertIn("note -n", err)
+    def test_notes_bare_command_lists_notes_and_explains_capture(self):
+        code, out, _ = self.make("note")  # LLIKI-093: a bare `note` shows the list plus a usage hint
+        self.assertEqual(code, 0)
+        self.assertIn("note(s) in wiki/notes/", out)
+        self.assertIn("note -n", out)
 
     def test_stdin_via_cli(self):
         stream = io.TextIOWrapper(io.BytesIO("# Piped exploration\n".encode()), encoding="utf-8")
