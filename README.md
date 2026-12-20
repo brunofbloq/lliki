@@ -56,15 +56,27 @@ lliki context --task TASK-001
 ## How it works
 
 ```mermaid
-flowchart TD
-  A["New work"] --> B["wiki-index.md"]
-  B --> C["Folder index"]
-  C --> D["Focused files"]
-  E["Resume work"] --> F["scratchpad.md"]
-  F --> G["Task file"]
-  G --> D
-  D --> H["Record decisions, lessons, docs"]
-  H --> I["Refresh indexes, reset scratchpad"]
+sequenceDiagram
+    autonumber
+    actor Dev
+    participant A as Claude Code (day 1)
+    participant L as lliki CLI
+    participant W as wiki/ in your repo
+    participant B as Codex (day 2)
+
+    Dev->>A: implement token refresh
+    A->>L: lliki task -n "Token refresh"
+    L->>W: TASK-042.md + tasks-index
+    A->>W: scratchpad: done, next step
+    A->>W: decisions.md: use a file lock
+    Note over A: context compacted, session ends
+    Dev->>B: continue
+    B->>W: read scratchpad.md
+    B->>L: lliki context --task TASK-042 --max-tokens 4000
+    L-->>B: task + linked decisions + lessons (ranked, within 4k tokens)
+    B->>B: verify with git, open only the focused files
+    B->>W: complete task, append lessons_learned.md
+    Note over L,W: CI runs lliki doctor --strict and index --check
 ```
 
 The wiki is plain Markdown. This is this repository's own `wiki/` rendered with the companion `lliki-graph` viewer:
