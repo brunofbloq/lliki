@@ -571,13 +571,16 @@ class InteractiveSetupTests(unittest.TestCase):
 
     def test_custom_mode_asks_agents_and_readme(self):
         with tempfile.TemporaryDirectory() as temp, redirect_stdout(io.StringIO()):
-            # integrations, agents, readme
-            with self._answers("", "claude, hermes", "y"):
+            # one numbered agent menu (1=claude, 3=hermes), claude hooks, readme
+            with self._answers("1, 3", "n", "y"):
                 config = _interactive_config(Path(temp), "custom", False)
-            self.assertEqual(config.agents, ("claude", "generic"))
+            self.assertEqual(config.integrations, ("claude", "hermes"))
+            self.assertIsNone(config.agents)  # contract files follow the integrations (resolve_agents)
+            self.assertFalse(config.claude_hooks)
             self.assertTrue(config.readme)
-            with self._answers("", "", ""):
+            with self._answers("", ""):  # Enter = AGENTS.md only, then the README question
                 config = _interactive_config(Path(temp), "custom", False)
+            self.assertEqual(config.integrations, ())
             self.assertIsNone(config.agents)
             self.assertFalse(config.readme)
 

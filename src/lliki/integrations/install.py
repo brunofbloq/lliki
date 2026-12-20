@@ -5,7 +5,14 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from lliki.core.agents import CLAUDE_HOOK_COMMANDS, CLAUDE_HOOK_EVENTS, NATIVE_READERS, PARTIAL_NATIVE
+from lliki.core.agents import (
+    CLAUDE_HOOK_COMMANDS,
+    CLAUDE_HOOK_EVENTS,
+    CLAUDE_SKILL,
+    NATIVE_READERS,
+    PARTIAL_NATIVE,
+    section_file_state,
+)
 from lliki.core.backups import create_backup, finish_backup, safe_update
 from lliki.core.fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
 from lliki.core.patching import append_section, locate_section, remove_section, replace_section
@@ -203,6 +210,22 @@ def install_selected(root: Path, selected: Iterable[str], claude_hooks: bool = F
             results.append(install_hermes(root))
         else:
             raise ValueError(f"Unknown integration: {name}")
+    return results
+
+
+def refresh_installed_integrations(root: Path, *, dry_run: bool = False) -> list[dict]:
+    """``lliki update``: re-sync lliki-managed integration files that already
+    exist, through the same installers as ``init`` and ``integration install``.
+    Nothing is created, enabled (hooks) or removed here: only an installed,
+    well-formed managed section is refreshed."""
+    results: list[dict] = []
+    if section_file_state(root / CLAUDE_SKILL, "claude-lliki-skill") == "managed":
+        if dry_run:
+            existing = read_text_exact(root / CLAUDE_SKILL)
+            _, changed = replace_section(existing, read_template("integrations/claude/SKILL.md"), "claude-lliki-skill")
+            results.append({"integration": "claude", "status": "would-update" if changed else "preserved", "files": [CLAUDE_SKILL], "backups": []})
+        else:
+            results.append(install_claude(root, hooks_enabled=False))
     return results
 
 

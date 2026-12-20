@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Interactive `lliki init` custom setup: one numbered agent menu (`1,3`; Enter =
+  `AGENTS.md` only; typed names still work; invalid input is re-asked) replaces
+  the two typed prompts. Choosing Claude Code, Gemini CLI or Hermes installs its
+  contract file and its repository-local integration together; `generic` is no
+  longer a menu entry (`AGENTS.md` is always created) and native `AGENTS.md`
+  readers are documented as compatible. Existing integrations are never removed,
+  `lliki update` refreshes an already-installed Claude skill, and the
+  `--integrate`/`--agent` flags are unchanged.
+- `lliki init` prints a setup summary (agent files with create/refresh actions,
+  README and hook options) before `Proceed with this setup? [Y/n]` in default
+  and custom mode, and for `--dry-run`; cancelling leaves the repository
+  unchanged.
+- `lliki init` and `lliki update` create the private `wiki/raw/` directory (no
+  placeholder file) and exclude it from Git locally. `doctor` checks its
+  structure and reports a missing one only where this checkout set it up; a
+  fresh clone without it still passes `doctor --strict`.
+
 - Packaging: the source distribution now includes `EXTENSIONS.md` and the
   `examples/` tree (including `examples/extension-integration/`), which
   `README.md` and the extension contract reference.

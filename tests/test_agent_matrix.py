@@ -302,12 +302,12 @@ class HelpAndPromptTests(unittest.TestCase):
             answers = iter(["1"])
             with mock.patch("builtins.input", lambda prompt="": next(answers)):
                 _interactive_config(Path(temp), None, False)
-            answers = iter(["", "", "n"])
+            answers = iter(["", "n"])  # agent menu (Enter), README
             with mock.patch("builtins.input", lambda prompt="": next(answers)):
                 _interactive_config(Path(temp), "custom", False)
         text = out.getvalue()
         self.assertIn("AGENTS.md (always created", text)
-        self.assertIn("AGENTS.md is ALWAYS created", text)
+        self.assertIn("AGENTS.md is always created", text)
         self.assertIn("GEMINI.md", text)
 
 

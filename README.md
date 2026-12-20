@@ -74,14 +74,19 @@ lliki init
 The TUI offers:
 
 ```text
-[1] Default - create/repair wiki and update CLAUDE.md
-[2] Custom  - repository-local integrations
+[1] Default - create or repair the wiki; AGENTS.md (always created)
+[2] Custom  - also set up agents (Claude Code, Gemini CLI, Hermes) and options
 ```
+
+Before anything is written, `init` prints a **setup summary** (mode, wiki
+directory, every agent file it will create or refresh, README and hook options)
+and asks `Proceed with this setup? [Y/n]`. Answering `n` leaves the repository
+unchanged. The same summary is printed by `init --dry-run`, which writes nothing.
 
 Default setup creates:
 
 ```text
-CLAUDE.md
+AGENTS.md
 wiki/
 |-- wiki-index.md
 |-- wiki-rules.md
@@ -94,15 +99,25 @@ wiki/
 |   `-- exploratory-index.md
 |-- notes/
 |   `-- notes-index.md
-`-- docs/
-    |-- docs-index.md
-    |-- project-overview.md
-    |-- development-workflow.md
-    `-- repository-rules.md
+|-- docs/
+|   |-- docs-index.md
+|   |-- project-overview.md
+|   |-- development-workflow.md
+|   `-- repository-rules.md
+`-- raw/                 (empty, private: excluded from Git locally)
 ```
 
 It also adds `/wiki/tasks/scratchpad.md` to `.gitignore`, then prints the LLM
 initialization prompt and its estimated token usage.
+
+`wiki/raw/` holds unprocessed local evidence such as imported agent sessions
+(`wiki/raw/sessions/`, created by `lliki sessions import`). `init` and `update`
+create it when missing and add `/wiki/raw` to `.git/info/exclude` (a local ignore
+file, so the path is never disclosed in a tracked `.gitignore`); no placeholder
+file is written. Because Git does not track empty directories, a fresh clone has
+no `wiki/raw/` and `doctor` does not require one; `lliki update` recreates it.
+Index generation, search and context export never read it. To share a raw file
+deliberately, use `git add -f`.
 
 Non-interactive equivalents (never prompt, never read stdin; safe in CI):
 
@@ -168,13 +183,25 @@ Linux, and Windows.
 ## Custom Setup
 
 Custom setup uses the same `wiki/` root and `wiki/tasks/scratchpad.md`
-handover file. It can opt into repository-local integrations:
+handover file. `AGENTS.md` is always created and maintained. One numbered menu
+selects the additional agents; type numbers separated by commas (`1,3`), or press
+Enter for `AGENTS.md` only (typed names such as `claude` also work):
 
-- generic `AGENTS.md` integration;
-- repository-local Claude skill and optional hooks;
-- repository-local Hermes context through `.hermes.md`.
+```text
+[1] Claude Code   CLAUDE.md + .claude/skills/lliki/ (optional hooks)
+[2] Gemini CLI    GEMINI.md (imports AGENTS.md)
+[3] Hermes Agent  .hermes.md (legacy adapter)
+```
 
-Example:
+Choosing an agent installs both its contract file and its repository-local
+integration; existing integrations are never removed when an agent is not
+selected, and user-written content in `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` is
+preserved (only the managed section is edited, with a backup). Codex, Cursor,
+OpenCode, Pi, JetBrains Junie and GitHub Copilot (partially) read `AGENTS.md`
+natively and need no extra files, so they are not menu entries.
+`lliki update` also refreshes an already-installed Claude skill.
+
+Scripts keep the non-interactive flags:
 
 ```bash
 lliki init --custom --integrate generic,claude,hermes --yes

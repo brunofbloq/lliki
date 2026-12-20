@@ -13,10 +13,12 @@ from .branding import banner_enabled, print_welcome, render_commands_panel
 from .core.agents import (
     CHOICES as AGENT_CHOICES,
     CLAUDE_SKILL,
+    MENU_AGENTS,
     NATIVE_READERS,
     agent_report,
     file_state,
     parse_agents,
+    parse_menu_selection,
     section_file_state,
     resolve_agents,
 )
@@ -31,6 +33,7 @@ from .core import lifecycle
 from .core.doctor import run_doctor
 from .core.inspection import find_legacy_locations, repository_signals
 from .core.models import SetupConfig
+from .core.setupplan import build_setup_plan, render_setup_summary
 from .core.patching import extract_section
 from .core.prompts import format_prompt, load_prompts
 from .core.readme import remove_readme_section, update_readme
@@ -122,6 +125,21 @@ def _parse_integrations(raw: Iterable[str]) -> tuple[str, ...]:
     return tuple(values)
 
 
+def _ask_agents() -> Tuple[str, ...]:
+    """Numbered multi-select (``1,3``); typed names also work. Re-asks on bad input."""
+    print("\nAGENTS.md is always created and maintained. Codex, Cursor, OpenCode, Pi, JetBrains Junie and")
+    print("GitHub Copilot read it natively and need no extra files.")
+    print("\nSelect additional agents to set up:")
+    for index, entry in enumerate(MENU_AGENTS, 1):
+        print(f"  [{index}] {entry.label:<13} {entry.detail}")
+    while True:
+        raw = input("\nSelect agents (e.g. 1,3), or press Enter for AGENTS.md only: ")
+        try:
+            return parse_menu_selection(raw)
+        except ValueError as exc:
+            print(exc)
+
+
 def _interactive_config(
     root: Path,
     force_mode: Optional[str],
@@ -129,14 +147,16 @@ def _interactive_config(
     ask_agents: bool = True,
     ask_readme: bool = True,
 ) -> SetupConfig:
+    # ``ask_agents`` is kept for compatibility: the single agent menu is always
+    # asked in custom mode (an explicit --agent adds contract files on top).
     if force_mode:
         mode = force_mode
     else:
         choice = _ask_choice(
             "\nChoose setup mode:",
             [
-                "Default — create/repair wiki and AGENTS.md (always created; CLAUDE.md/GEMINI.md only if selected)",
-                "Custom — repository-local agent integrations",
+                "Default — create or repair the wiki; AGENTS.md (always created)",
+                "Custom — also set up agents (Claude Code, Gemini CLI, Hermes) and options",
             ],
             default=1,
         )
@@ -145,12 +165,7 @@ def _interactive_config(
     if mode == "default":
         return SetupConfig(setup_mode="default")
 
-    print("\nRepository-local agent integrations (comma-separated):")
-    print("  generic  -> AGENTS.md")
-    print("  claude   -> .claude/skills/lliki/")
-    print("  hermes   -> .hermes.md")
-    raw = input("Select integrations, or leave empty: ").strip()
-    integrations = _parse_integrations([raw]) if raw else tuple()
+    integrations = _ask_agents()
     claude_hooks = False
     if "claude" in integrations:
         claude_hooks = _ask_yes_no(
@@ -161,15 +176,6 @@ def _interactive_config(
         "Also print the optional LLM prompt for reviewing legacy context?",
         default=False,
     )
-    agents: Optional[Tuple[str, ...]] = None
-    if ask_agents:
-        print("\nAgent contract files. AGENTS.md is ALWAYS created and is read natively by Codex, Cursor,")
-        print("OpenCode, Pi, JetBrains Junie and Hermes (no extra files for them), and by GitHub Copilot on")
-        print("cloud agent, CLI and VS Code chat only (other Copilot chat surfaces use .github/copilot-instructions.md).")
-        print("  claude  -> also CLAUDE.md")
-        print("  gemini  -> also GEMINI.md (imports AGENTS.md)")
-        raw_agents = input("Add agent files (comma-separated), or leave empty for AGENTS.md only: ").strip()
-        agents = parse_agents([raw_agents]) if raw_agents else None
     readme = ask_readme and _ask_yes_no(
         "Add a managed lliki section to README.md (opt-in; only that section is ever edited)?",
         default=False,
@@ -179,7 +185,7 @@ def _interactive_config(
         integrations=integrations,
         claude_hooks=claude_hooks,
         legacy_prompt=legacy_prompt,
-        agents=agents,
+        agents=None,
         readme=readme,
     )
 
@@ -264,18 +270,19 @@ def command_init(args: argparse.Namespace) -> int:
             ask_agents=agents is None,
             ask_readme=not args.readme,
         )
-        #print("\nSelected configuration:")
-        #print(f"  Setup: {config.setup_mode}")
-        #print(f"  Integrations: {', '.join(config.integrations) if config.integrations else 'none'}")
-        if not _ask_yes_no("Proceed with this setup?", default=True):
-            print("Cancelled.")
-            return 1
     else:
         config = _noninteractive_config(args)
     if agents is not None:
         config.agents = agents
     config.readme = config.readme or bool(args.readme)
     config.readme_path = args.readme_path
+    if interactive or args.dry_run:
+        # Built from the exact config executed below; nothing has been written yet.
+        plan = build_setup_plan(root, config, legacy_dirs=found["legacy_dirs"], dry_run=args.dry_run)
+        print(render_setup_summary(plan))
+    if interactive and not _ask_yes_no("\nProceed with this setup?", default=True):
+        print("Cancelled; nothing was changed.")
+        return 1
 
     data = initialize_repository(
         root,

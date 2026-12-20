@@ -26,6 +26,8 @@ already lliki-managed. None of this claims anything about agent runtime behavior
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -71,6 +73,70 @@ JETBRAINS_CHAT_RULES = ".aiassistant/rules"
 ALIASES = {name: "generic" for name in NATIVE_READERS}
 ALIASES["agents"] = "generic"
 CHOICES = ("auto", "none", "generic", "claude", "gemini") + tuple(NATIVE_READERS)
+
+
+@dataclass(frozen=True)
+class MenuAgent:
+    """One selectable entry of the interactive agent menu. Choosing it installs
+    BOTH the contract file and the repository-local integration artifacts."""
+
+    key: str
+    label: str
+    contract: Optional[str]  # agent contract file besides AGENTS.md
+    artifacts: Tuple[str, ...]  # repository-local integration files/directories
+    detail: str
+
+
+# Single registry behind the interactive menu, the setup summary and the
+# integration commands. AGENTS.md is always maintained and is not an entry.
+MENU_AGENTS: Tuple[MenuAgent, ...] = (
+    MenuAgent("claude", "Claude Code", "CLAUDE.md", (".claude/skills/lliki/",), "CLAUDE.md + .claude/skills/lliki/"),
+    MenuAgent("gemini", "Gemini CLI", "GEMINI.md", (), "GEMINI.md (imports AGENTS.md)"),
+    MenuAgent("hermes", "Hermes Agent", None, (".hermes.md",), ".hermes.md (legacy adapter)"),
+)
+MENU_KEYS = tuple(entry.key for entry in MENU_AGENTS)
+_MENU_NOOP = {"generic", "agents", "none"} | (set(NATIVE_READERS) - set(MENU_KEYS))
+
+
+def native_compatible_labels() -> List[str]:
+    """Agents that read AGENTS.md natively and need no extra file (menu-free)."""
+    labels: List[str] = []
+    for name, label in NATIVE_READERS.items():
+        if name in MENU_KEYS or name == "jetbrains":
+            continue
+        labels.append(label + (" (partial)" if name in PARTIAL_NATIVE else ""))
+    return sorted(labels)
+
+
+def parse_menu_selection(raw: str) -> Tuple[str, ...]:
+    """Parse the answer to the agent menu: numbers (``1,3`` / ``1, 3`` / ``1 3``)
+    and/or typed names, deduplicated and returned in menu order. An empty answer
+    selects nothing beyond AGENTS.md. Native AGENTS.md readers and ``generic``
+    are accepted and need no extra files. Raises ``ValueError`` on anything else."""
+    selected: Set[str] = set()
+    invalid: List[str] = []
+    for token in re.split(r"[,\s]+", raw.strip()):
+        if not token:
+            continue
+        lowered = token.lower()
+        if token.isascii() and token.isdigit():
+            number = int(token)
+            if 1 <= number <= len(MENU_AGENTS):
+                selected.add(MENU_AGENTS[number - 1].key)
+            else:
+                invalid.append(token)
+        elif lowered in MENU_KEYS:
+            selected.add(lowered)
+        elif lowered in _MENU_NOOP:
+            continue
+        else:
+            invalid.append(token)
+    if invalid:
+        raise ValueError(
+            f"Invalid selection: {', '.join(invalid)}. Enter numbers 1-{len(MENU_AGENTS)} "
+            "separated by commas (e.g. 1,3), or press Enter for AGENTS.md only."
+        )
+    return tuple(key for key in MENU_KEYS if key in selected)
 
 
 def parse_agents(raw: Iterable[str]) -> Tuple[str, ...]:

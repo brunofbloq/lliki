@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict
 
+from lliki.integrations.install import refresh_installed_integrations
+
 from .bootstrap import apply_template_pack
 from .doctor import run_doctor
 from .gitignore import ensure_scratchpad_ignored
@@ -52,6 +54,11 @@ def run_update(root: Path, *, dry_run: bool = False, max_depth: int = 6) -> Dict
         yes=True,
         dry_run=dry_run,
     )
+
+    for item in refresh_installed_integrations(root, dry_run=dry_run):  # same installers as init/integration install
+        if item["status"] in {"updated", "would-update"}:
+            result.updated.append(item["files"][0])
+            result.backups.extend(item.get("backups") or [])
 
     try:  # only an already-established README section is maintained
         readme = update_readme(root, dry_run=dry_run)
