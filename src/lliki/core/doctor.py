@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
+from . import records
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
@@ -151,6 +152,20 @@ def _check_agent_contracts(root: Path, issues: List[Dict[str, str]]) -> None:
                 issues.append(_issue("warning", "claude-settings-invalid", CLAUDE_SETTINGS, "invalid JSON; hooks not parsed"))
 
 
+def _check_record_ids(kind: records.RecordKind, text: str, issues: List[Dict[str, str]]) -> None:
+    scanned = records.scan(text)
+    if scanned.ends_in_comment or scanned.ends_in_fence:
+        reason = "unclosed HTML comment" if scanned.ends_in_comment else "unclosed code fence"
+        issues.append(_issue("warning", "incomplete-record-log", kind.path, reason))
+    lines: Dict[str, List[int]] = {}
+    for entry in records.parse_entries(kind, scanned):
+        lines.setdefault(entry.id, []).append(entry.start + 1)
+    for ident, locations in lines.items():
+        if len(locations) > 1:
+            detail = f"{ident} on lines {', '.join(map(str, locations))}"
+            issues.append(_issue("warning", "duplicate-record-id", kind.path, detail))
+
+
 def run_doctor(root: Path) -> Dict[str, Any]:
     pack = load_template_pack()
     issues: List[Dict[str, str]] = []
@@ -236,15 +251,23 @@ def run_doctor(root: Path) -> Dict[str, Any]:
     if wiki.exists():
         _check_index_contract(root, wiki, issues)
 
+        record_logs = {kind.path: kind for kind in records.KINDS.values()}
         for path in wiki.rglob("*.md"):
             if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
+            relative = path.relative_to(root).as_posix()
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
-                issues.append(_issue("warning", "non-utf8", path.relative_to(root).as_posix()))
+                issues.append(_issue("warning", "non-utf8", relative))
                 continue
-            relative = path.relative_to(root).as_posix()
+            except OSError as exc:
+                if relative not in record_logs:
+                    raise
+                issues.append(_issue("warning", "inaccessible-location", relative, str(exc)))
+                continue
+            if relative in record_logs:
+                _check_record_ids(record_logs[relative], text, issues)
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
             marker_ids = _MANAGED_MARKER.findall(text)

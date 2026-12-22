@@ -333,6 +333,12 @@ treat unknown codes generically. `ok` is `false` when any error exists, or
 when any warning exists under `--strict`; the exit code is `2` exactly then.
 A fresh `lliki init` repository exits `0` with `needs-context` warnings.
 
+For decision and lesson logs, `duplicate-record-id` identifies the log in
+`path` and the normalized ID and heading lines in `detail`.
+`incomplete-record-log` warns that the log ends inside an HTML comment or
+code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
+`inaccessible-location` issues distinguish missing or unreadable logs.
+
 ## 7. Safe file-modification interfaces
 
 ### 7.1 Use a lliki command whenever one exists

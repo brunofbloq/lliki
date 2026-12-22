@@ -290,6 +290,10 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   entries are never rewritten and no index is refreshed. `--dry-run` shows the
   exact entry and the id that would be assigned.
 - `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
+- `lliki doctor` warns about repeated numeric IDs within each log and lists
+  the file and heading lines. It ignores commented and fenced examples. Empty
+  logs are valid. Unclosed comments or code fences make the scan incomplete.
+  Warnings cause `doctor --strict` to exit 2. Doctor never edits the logs.
 - Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
   which still works (see below).
 

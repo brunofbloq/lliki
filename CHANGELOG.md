@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `doctor` warns about duplicate decision and lesson IDs with file and line
+  locations, and reports incomplete or unreadable logs without editing them.
+
 - Bare categories now print only their lists. Use `--help` for usage.
 - Project commands discover the current Git worktree or nearest initialized
   non-Git wiki. Explicit `--root` wins. Outside Git, `init` stays in the current directory.
