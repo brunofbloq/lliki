@@ -22,6 +22,7 @@ from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
 from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact, safe_join, safe_relative
 from .indexing import label_from_text, refresh_folder
+from .taskids import is_task_id
 from .tasks import load_tasks
 
 TARGETS = {
@@ -82,7 +83,7 @@ def _short_name(root: Path, name: str) -> Path:
     exact.extend(p for p in sorted(wiki.glob("*.md")) if _is_candidate(p) and p.stem.casefold() == wanted)
     exact = sorted(set(exact))
     matches = exact
-    if not matches:  # like `notes show`: part of a note or exploratory name
+    if not matches and wanted and not is_task_id(stem):  # unique note or exploratory substring
         matches = sorted({p for folder in SUBSTRING_FOLDERS for p in _walk_markdown(wiki / folder) if wanted in p.stem.casefold()})
     if len(matches) > 1:
         raise TargetError(f"Ambiguous target {name!r}; candidates: " + ", ".join(_rel(root, p) for p in matches))

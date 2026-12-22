@@ -6,7 +6,16 @@ Every `lliki` command, grouped as in `lliki --help`, with the forms and flags us
 
 Run `lliki` for a read-only overview, `lliki --help` for the grouped command
 list, and `lliki <command> --help` for options. Many commands accept
-`--root ROOT` and support `--json`.
+`--root ROOT` and support `--json`. Spell long options in full. Documented
+short flags such as `-n` still work.
+
+From a subdirectory, project commands use the current initialized Git worktree root.
+Outside Git they use the nearest ancestor (including the current directory)
+with `wiki/wiki-index.md` or legacy `wiki/index.md`. Discovery stops at nested
+Git boundaries. An explicit `--root` always wins, including `--root .`.
+`init` targets the current worktree root or, outside Git, the current directory.
+Use `init --root PATH` to choose another target. Global commands such as
+`version` and `config show` work without a project.
 
 ### Setup
 
@@ -136,7 +145,7 @@ an operation lliki refuses as unsafe; repeating it changes nothing.
 lliki doctor
 lliki context
 lliki index
-lliki tasks          # help + the task list (read-only; `lliki index tasks` refreshes the index)
+lliki tasks          # the task list (read-only; `lliki index tasks` refreshes the index)
 lliki update
 lliki templates diff
 ```
@@ -156,14 +165,13 @@ default (including `note new`) and the `LLIKI` task prefix. Use `--private`
 for local creation or `--dry-run` to preview. For configured visibility
 defaults use `-n`.
 
-## Bare commands show help and the list
+## Bare categories show the list
 
 `lliki notes`, `lliki tasks`, `lliki explore`, `lliki decisions` and `lliki lessons`
 (and their aliases `note`, `task`, `exploratory`, `decision`, `lesson`) with no
-subcommand and no `-n`/`--file`/`--stdin` print the command's help (the same text
-as `lliki <command> --help`), a blank line and the category's list (the output of
-its `list` command). They never write: no index is refreshed and no counter is
-touched. `--json` prints only the list as JSON, without the help. A missing wiki
+subcommand and no `-n`/`--file`/`--stdin` print the same list as `list`.
+Use `lliki <command> --help` for usage. Bare categories are read-only and
+`--json` returns the existing list format. A missing wiki
 folder is an error (`run lliki init/update first`, exit 2).
 
 > **Changed:** a bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md`.
@@ -178,7 +186,7 @@ backups and temporary files are skipped.
 
 ## List notes
 
-`lliki notes list` (a bare `lliki notes` prints the help first, then this list; `note` is an alias) lists every note
+`lliki notes list` (also `lliki notes` or `lliki note`) lists every note
 in `wiki/notes/`, in the same style as `lliki tasks list`: one line per note
 with file name, creation date and title, `[private]` marking Git-excluded notes,
 and a count footer. Notes are found by reading the folder, so notes that were
@@ -253,7 +261,7 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
 extend `wiki/decisions.md` and `wiki/lessons_learned.md`:
 
 ```bash
-lliki decisions                                  # help + the list (id, date, status, title)
+lliki decisions                                  # the list (id, date, status, title)
 lliki decisions list --status accepted --limit 10 [--json]
 lliki decisions search "file lock" [--limit N] [--json]   # lexical, only this file's entries
 lliki decisions show DEC-012                     # print one entry (also: 12)
@@ -299,7 +307,9 @@ lliki append wiki/docs/architecture.md "text" --dry-run [--json]
 adds text to the end of an **existing** Markdown file below `wiki/`. The target is
 a repository-relative path or a short name (note name, task id such as
 `TASK-001`, exploratory name, a document name in `wiki/docs`); an ambiguous name
-is refused with the list of candidates. The existing content is preserved byte for
+is refused with the list of candidates. A task ID requires an exact match.
+To disambiguate a task for lifecycle commands, use its full repository-relative
+path such as `wiki/tasks/TASK-001-first.md`. The existing content is preserved byte for
 byte and exactly one blank line separates it from the new text; `updated:` in the
 front matter is refreshed only if the file already has it. TEXT may be omitted only
 with `--file`/`--stdin` (or typed in an interactive terminal).

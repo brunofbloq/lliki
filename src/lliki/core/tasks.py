@@ -96,10 +96,14 @@ def find_task(root: Path, reference: str) -> TaskRecord:
     ref = (reference or "").strip().strip('"').replace("\\", "/")
     if not ref:
         raise TaskLookupError("Give a task id, e.g. TASK-042")
+    if "/" in ref:
+        for record in load_tasks(root):
+            if record.path.relative_to(root).as_posix() == ref:
+                return record
+        raise TaskLookupError(f"No such task path: {reference}")
     wanted = ref.lower()
     if wanted.endswith(".md"):
         wanted = wanted[:-3]
-    wanted = wanted.rsplit("/", 1)[-1]
     matches = [
         record for record in load_tasks(root)
         if record.task_id.lower() == wanted or record.path.stem.lower() == wanted

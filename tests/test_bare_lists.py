@@ -1,5 +1,4 @@
-"""LLIKI-095 item 1: a bare `notes` / `tasks` / `explore` prints the command help,
-a blank line and the category list, and never writes anything."""
+"""Bare categories list without help or writes."""
 from __future__ import annotations
 
 import hashlib
@@ -72,7 +71,7 @@ class BareHelpAndListTests(BareBase):
         (("exploratory",), ("explore", "list"), "usage: lliki explore"),
     )
 
-    def test_bare_output_is_help_then_blank_line_then_the_list(self):
+    def test_bare_output_is_only_the_list(self):
         self.seed()
         for bare, listing, usage in self.CASES:
             with self.subTest(bare=bare):
@@ -81,7 +80,7 @@ class BareHelpAndListTests(BareBase):
                 help_text = cli(bare[0], "--help")[1]
                 list_text = cli(*listing, *self.r)[1]
                 self.assertTrue(help_text.startswith(usage), help_text[:60])
-                self.assertEqual(out, help_text + "\n" + list_text)  # exactly: help, blank line, list
+                self.assertEqual(out, list_text)
 
     def test_the_list_part_is_the_category_list_output(self):
         self.seed()
@@ -105,11 +104,11 @@ class BareHelpAndListTests(BareBase):
             with self.subTest(argv=argv):
                 code, out, err = cli(*argv, *self.r)
                 self.assertEqual((code, err), (0, ""))
-                self.assertTrue(out.startswith("usage: lliki " + argv[0]))
+                self.assertNotIn("usage:", out)
                 if empty:
-                    self.assertIn("\n\n" + empty + "\n" + footer + "\n", out)
+                    self.assertEqual(empty + "\n" + footer + "\n", out)
                 else:
-                    self.assertTrue(out.endswith("\n\n" + footer + "\n"))
+                    self.assertEqual(out, footer + "\n")
 
     def test_json_prints_only_the_list(self):
         self.seed()

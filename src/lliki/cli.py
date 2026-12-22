@@ -22,6 +22,8 @@ from .core.agents import (
     section_file_state,
     resolve_agents,
 )
+from .core.gitinfo import git_info
+from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
 from .core.append import append_text, compose_block
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
@@ -61,8 +63,24 @@ from .hooks import run_hook
 from .integrations.install import install_selected, remove_selected
 
 
-def _root(value: str) -> Path:
-    return Path(value).expanduser().resolve()
+def _root(value: Optional[str], *, init: bool = False) -> Path:
+    if value is not None:
+        return Path(value).expanduser().resolve()
+    cwd = Path.cwd()
+    info = git_info(cwd)
+    for candidate in (cwd, *cwd.parents):
+        worktree = info is not None and candidate == info.toplevel
+        if init and worktree:
+            return candidate
+        if not init and (worktree or info is None) and any(
+            (candidate / marker).is_file()
+            for marker in (WIKI_INDEX_RELATIVE_PATH, LEGACY_WIKI_INDEX_RELATIVE_PATH)
+        ):
+            return candidate
+        # A broken or inaccessible nested checkout must still stop discovery.
+        if worktree or os.path.lexists(candidate / ".git"):
+            break
+    return cwd
 
 
 def _print_inspection(root: Path, max_depth: int) -> dict:
@@ -248,7 +266,7 @@ def _show_init_result(data: dict) -> None:
 
 
 def command_init(args: argparse.Namespace) -> int:
-    root = _root(args.root)
+    root = _root(args.root, init=True)
     if args.template_dir:
         os.environ["LLIKI_TEMPLATE_DIR"] = str(_root(args.template_dir))
     # --yes and --non-interactive both guarantee no prompt, no banner and no stdin read.
@@ -783,17 +801,10 @@ def _wants_creation(args: argparse.Namespace, subcommand: str) -> bool:
     return getattr(args, subcommand, None) is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
 
 
-def _bare_help_and_list(args: argparse.Namespace, data: dict, render) -> int:
-    """A bare category command (no subcommand, no ``-n``/``--file``/``--stdin``):
-    the command's own help text, a blank line, then the category's list. Strictly
-    read-only (no index refresh, no counter). ``--json`` prints only the list.
-    ``data`` is loaded by the caller first, so a missing wiki folder is an error
-    with nothing printed on stdout."""
+def _render_list(args: argparse.Namespace, data: dict, render) -> int:
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
         return 0
-    sys.stdout.write(args.command_parser.format_help())
-    print()
     render(data)
     return 0
 
@@ -809,12 +820,12 @@ def command_tasks(args: argparse.Namespace) -> int:
         return _command_counter(args)
     if getattr(args, "tasks_command", None) == "new":
         return _create_title(args, "task")
-    # A bare `tasks` shows its help and the task list; it never refreshes the
+    # A bare `tasks` shows the task list; it never refreshes the
     # index (use `lliki index tasks` for that).
     root = _root(args.root)
     if not (root / "wiki" / "tasks").is_dir():
         raise FileNotFoundError("Missing wiki/tasks (run lliki init/update first)")
-    return _bare_help_and_list(args, lifecycle.list_tasks(root, None), _print_task_list)
+    return _render_list(args, lifecycle.list_tasks(root, None), _print_task_list)
 
 
 def command_index(args: argparse.Namespace) -> int:
@@ -932,30 +943,18 @@ def command_explore(args: argparse.Namespace) -> int:
     if command == "new":
         return _create_title(args, "exploratory")
     data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
-    if command is None:  # a bare `explore` shows its help and the list
-        return _bare_help_and_list(args, data, _print_exploratory)
-    if args.json:
-        print(json.dumps(data, indent=2, ensure_ascii=False))
-    else:
-        _print_exploratory(data)
-    return 0
+    return _render_list(args, data, _print_exploratory)
 
 
 def command_notes(args: argparse.Namespace) -> int:
     if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
+    if args.notes_command == "new":
+        return _create_title(args, "note")
     root = _root(args.root)
     if args.notes_command in {None, "list"}:
         data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
-        if args.notes_command is None:  # a bare `notes` shows its help and the list
-            return _bare_help_and_list(args, data, _print_notes)
-        if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
-        else:
-            _print_notes(data)
-        return 0
-    if args.notes_command == "new":
-        return _create_title(args, "note")
+        return _render_list(args, data, _print_notes)
     if args.notes_command == "show":
         print(show_note(root, args.name))
         return 0
@@ -1033,15 +1032,9 @@ def command_records(args: argparse.Namespace) -> int:
     kind = records.KINDS[args.record_kind]
     root = _root(args.root)
     command = getattr(args, "records_command", None)
-    if command is None:  # a bare command shows its help and the list
-        return _bare_help_and_list(args, records.list_records(root, kind), lambda data: _print_records(kind, data))
-    if command == "list":
-        data = records.list_records(root, kind, status=args.status or (), limit=args.limit)
-        if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
-        else:
-            _print_records(kind, data)
-        return 0
+    if command in {None, "list"}:
+        data = records.list_records(root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0))
+        return _render_list(args, data, lambda items: _print_records(kind, items))
     if command == "search":
         data = records.search_records(root, kind, " ".join(args.terms), limit=args.limit)
         if args.json:
@@ -1418,7 +1411,12 @@ COMMAND_GROUPS = (
 TOP_LEVEL_USAGE = "lliki [-h] [--version] COMMAND ..."
 
 
-class _GroupedHelpParser(argparse.ArgumentParser):
+class _StrictParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
+
+class _GroupedHelpParser(_StrictParser):
     """Top-level parser whose ``--help`` lists the registered commands by group.
 
     The text is generated from the registered sub-commands (their one-line help
@@ -1466,19 +1464,19 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
         kind.plural,
         aliases=[kind.name],
         help=f"Record and list {'architecture decisions' if kind is records.DECISION else 'lessons learned'} ({file_label})",
-        description=f"Record and read {file_label}. A bare `{kind.plural}` shows this help and the list of existing entries "
+        description=f"Record and read {file_label}. A bare `{kind.plural}` shows the list of existing entries "
         f"(id, date, {'status, ' if kind.has_status else ''}title). `new` appends an entry with the next "
         f"{kind.prefix}-nnn id under the file lock and never rewrites existing entries; fields that are not supplied are "
         "written as TBD. list, search and show are read-only. Exit codes: 0 success (also with no matches), 2 error.",
     )
-    parser.add_argument("--root", default=".")
+    parser.add_argument("--root", default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help=f"Without a subcommand: the {noun} list as JSON")
-    parser.set_defaults(func=command_records, record_kind=kind.name, command_parser=parser)
+    parser.set_defaults(func=command_records, record_kind=kind.name)
     commands = parser.add_subparsers(dest="records_command")
 
     listing = commands.add_parser("list", help=f"List the {noun} entries (also what the bare command does)",
                                   description=f"List every entry of {file_label}, ascending by numeric id. Read-only.")
-    listing.add_argument("--root", default=".")
+    listing.add_argument("--root", default=argparse.SUPPRESS)
     listing.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     listing.add_argument("--limit", type=int, default=0, help="Maximum entries (default: all)")
     if kind.has_status:
@@ -1492,14 +1490,14 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
                                  "scoring and normalization of `lliki search` (all terms must occur). Read-only. "
                                  "Exit codes: 0 success (also with no matches), 2 invalid usage or error.")
     search.add_argument("terms", nargs="+", help="Search terms")
-    search.add_argument("--root", default=".")
+    search.add_argument("--root", default=argparse.SUPPRESS)
     search.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     search.add_argument("--limit", type=int, default=knowledge_search.DEFAULT_LIMIT, help="Maximum results (default 20; 0 = all)")
     search.set_defaults(func=command_records, record_kind=kind.name)
 
     show = commands.add_parser("show", help=f"Print one {noun} entry", description=f"Print one entry of {file_label}. Read-only.")
     show.add_argument("ref", help=f"Entry id, e.g. {kind.format_id(12)} (or just 12)")
-    show.add_argument("--root", default=".")
+    show.add_argument("--root", default=argparse.SUPPRESS)
     show.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     show.set_defaults(func=command_records, record_kind=kind.name)
 
@@ -1527,7 +1525,7 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     new.add_argument("--stdin", action="store_true", help="Read the field bullets from standard input")
     new.add_argument("--dry-run", action="store_true", help="Show the exact entry and the id that would be assigned; write nothing")
     new.add_argument("--json", action="store_true", help="Machine-readable result")
-    new.add_argument("--root", default=".")
+    new.add_argument("--root", default=argparse.SUPPRESS)
     new.set_defaults(func=command_records, record_kind=kind.name)
 
 
@@ -1561,11 +1559,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS, help="Show this help message and exit")
     parser.add_argument("--version", action="version", version=f"lliki {__version__}", help="Show the installed version and exit")
+    # Suppressed child defaults preserve --root supplied before a subcommand.
+    parser.set_defaults(root=None)
     parser.command_groups = COMMAND_GROUPS
-    sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki", parser_class=argparse.ArgumentParser)
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki", parser_class=_StrictParser)
 
     init = sub.add_parser("init", help="Create or repair the wiki using the default/custom TUI")
-    init.add_argument("--root", default=".")
+    init.add_argument("--root", default=argparse.SUPPRESS)
     modes = init.add_mutually_exclusive_group()
     modes.add_argument("--default", action="store_true", help="Use simple default setup")
     modes.add_argument("--custom", action="store_true", help="Use custom setup")
@@ -1603,7 +1603,7 @@ def build_parser() -> argparse.ArgumentParser:
     init.set_defaults(func=command_init)
 
     doctor = sub.add_parser("doctor", help="Structural wiki health checks plus legacy-location inspection")
-    doctor.add_argument("--root", default=".")
+    doctor.add_argument("--root", default=argparse.SUPPRESS)
     doctor.add_argument("--max-depth", type=int, default=6)
     doctor.add_argument("--json", action="store_true")
     doctor.add_argument("--strict", action="store_true", help="Treat warnings as failures (exit 2)")
@@ -1626,16 +1626,16 @@ def build_parser() -> argparse.ArgumentParser:
     export.set_defaults(func=command_templates)
     validate = template_sub.add_parser("validate", help="Validate the template pack, user/repository templates and config")
     validate.add_argument("--template-dir")
-    validate.add_argument("--root", default=".")
+    validate.add_argument("--root", default=argparse.SUPPRESS)
     validate.set_defaults(func=command_templates)
     tpl_path = template_sub.add_parser("path", help="Print the user (or --repo) templates directory")
     tpl_path.add_argument("type", nargs="?", help="note, task, exploratory or doc")
     tpl_path.add_argument("--repo", action="store_true", help="Repository templates (wiki/templates) instead of user templates")
-    tpl_path.add_argument("--root", default=".")
+    tpl_path.add_argument("--root", default=argparse.SUPPRESS)
     tpl_path.set_defaults(func=command_templates)
     tpl_list = template_sub.add_parser("list", help="List repository, user and built-in document templates")
     tpl_list.add_argument("type", nargs="?", help="note, task, exploratory or doc")
-    tpl_list.add_argument("--root", default=".")
+    tpl_list.add_argument("--root", default=argparse.SUPPRESS)
     tpl_list.add_argument("--json", action="store_true")
     tpl_list.set_defaults(func=command_templates)
     for name, text in (("new", "Create a document template (scaffold, --file or --stdin)"), ("import", "Import a Markdown file as a document template")):
@@ -1649,16 +1649,16 @@ def build_parser() -> argparse.ArgumentParser:
             tpl_p.add_argument("--stdin", action="store_true")
             tpl_p.add_argument("--paste", action="store_true", help="Read the content from the terminal until end of input")
         tpl_p.add_argument("--repo", action="store_true", help="Store as a repository template (wiki/templates)")
-        tpl_p.add_argument("--root", default=".")
+        tpl_p.add_argument("--root", default=argparse.SUPPRESS)
         tpl_p.set_defaults(func=command_templates)
     tpl_default = template_sub.add_parser("set-default", help="Set the user default template for a document type")
     tpl_default.add_argument("type", help="note, task, exploratory or doc")
     tpl_default.add_argument("name")
-    tpl_default.add_argument("--root", default=".")
+    tpl_default.add_argument("--root", default=argparse.SUPPRESS)
     tpl_default.set_defaults(func=command_templates)
     for name in ("diff", "sync"):
         p = template_sub.add_parser(name)
-        p.add_argument("--root", default=".")
+        p.add_argument("--root", default=argparse.SUPPRESS)
         p.add_argument("--template-dir")
         p.add_argument("--json", action="store_true")
         if name == "sync":
@@ -1679,19 +1679,19 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("value", help="JSON value (true, 3, null, \"x\") or a plain string")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows this help and the task list (read-only; refresh the index with `lliki index tasks`)")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document from the task template")
     _add_title_args(task_new)
     task_new.set_defaults(func=command_tasks)
     task_counter = task_sub.add_parser("counter", help="Show the task id counter, or 'counter rebuild' it from existing tasks")
-    task_counter.add_argument("--root", default=".")
+    task_counter.add_argument("--root", default=argparse.SUPPRESS)
     task_counter.add_argument("--json", action="store_true")
     task_counter.add_argument("--dry-run", action="store_true")
     task_counter.set_defaults(func=command_tasks, counter_command="show")
     counter_sub = task_counter.add_subparsers(dest="counter_sub")
     counter_rebuild = counter_sub.add_parser("rebuild", help="Recompute the counter from existing tasks (may lower it)")
-    counter_rebuild.add_argument("--root", default=".")
+    counter_rebuild.add_argument("--root", default=argparse.SUPPRESS)
     counter_rebuild.add_argument("--json", action="store_true")
     counter_rebuild.add_argument("--dry-run", action="store_true")
     counter_rebuild.set_defaults(func=command_tasks, counter_command="rebuild")
@@ -1700,7 +1700,7 @@ def build_parser() -> argparse.ArgumentParser:
     task_show = task_sub.add_parser("show", help="Show one task: status, reason, allowed commands, handover")
     task_show.add_argument("task", help="Task id, e.g. TASK-042")
     for parser_ in (task_list, task_show):
-        parser_.add_argument("--root", default=".")
+        parser_.add_argument("--root", default=argparse.SUPPRESS)
         parser_.add_argument("--json", action="store_true")
         parser_.set_defaults(func=command_tasks)
     lifecycle_help = {
@@ -1720,7 +1720,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name in {"start", "resume", "reopen"}:
             lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
         lc.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
-        lc.add_argument("--root", default=".")
+        lc.add_argument("--root", default=argparse.SUPPRESS)
         lc.add_argument("--json", action="store_true")
         lc.set_defaults(func=command_tasks)
     task_evidence_p = task_sub.add_parser(
@@ -1745,21 +1745,21 @@ def build_parser() -> argparse.ArgumentParser:
             ev.add_argument("--shared", action="store_true", help="Record in the task file (default: private, local only)")
         if name == "list":
             ev.add_argument("--check", action="store_true", help="Exit 1 when a referenced file is missing")
-        ev.add_argument("--root", default=".")
+        ev.add_argument("--root", default=argparse.SUPPRESS)
         ev.add_argument("--json", action="store_true")
         ev.set_defaults(func=command_tasks)
-    tasks.set_defaults(func=command_tasks, command_parser=tasks)
-    tasks.add_argument("--root", default=".")
+    tasks.set_defaults(func=command_tasks)
+    tasks.add_argument("--root", default=argparse.SUPPRESS)
     tasks.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     tasks.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the task list as JSON")
     _add_creation_args(tasks, "task")
 
-    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (note -n) and work with wiki/notes; a bare `notes` shows this help and the note list")
-    notes.add_argument("--root", default=".")
+    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (notes -n) and work with wiki/notes; a bare `notes` shows the note list")
+    notes.add_argument("--root", default=argparse.SUPPRESS)
     notes.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     notes.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the note list as JSON")
     _add_creation_args(notes, "note")
-    notes.set_defaults(func=command_notes, command_parser=notes)
+    notes.set_defaults(func=command_notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
     notes_new = notes_sub.add_parser("new")
     _add_title_args(notes_new)
@@ -1771,7 +1771,7 @@ def build_parser() -> argparse.ArgumentParser:
         "are marked [private]. Generated indexes, temporary files and backups are skipped. Read-only; the order is "
         "deterministic (creation date, then file name). Exit codes: 0 success (also with no notes), 2 error.",
     )
-    notes_list.add_argument("--root", default=".")
+    notes_list.add_argument("--root", default=argparse.SUPPRESS)
     notes_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     notes_list.add_argument("--tag", dest="tags", action="append", help="Only notes with this tag (repeatable: all must match)")
     visibility = notes_list.add_mutually_exclusive_group()
@@ -1780,17 +1780,17 @@ def build_parser() -> argparse.ArgumentParser:
     notes_list.set_defaults(func=command_notes)
     notes_show = notes_sub.add_parser("show")
     notes_show.add_argument("name")
-    notes_show.add_argument("--root", default=".")
+    notes_show.add_argument("--root", default=argparse.SUPPRESS)
     notes_show.set_defaults(func=command_notes)
     notes_append = notes_sub.add_parser("append")
     notes_append.add_argument("name")
     notes_append.add_argument("--file")
     notes_append.add_argument("--heading")
-    notes_append.add_argument("--root", default=".")
+    notes_append.add_argument("--root", default=argparse.SUPPRESS)
     notes_append.set_defaults(func=command_notes)
     notes_search = notes_sub.add_parser("search")
     notes_search.add_argument("term")
-    notes_search.add_argument("--root", default=".")
+    notes_search.add_argument("--root", default=argparse.SUPPRESS)
     notes_search.add_argument("--json", action="store_true")
     notes_search.set_defaults(func=command_notes)
 
@@ -1802,16 +1802,16 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_import.add_argument("--source", help="Explicit session file or directory (destination manual/ without --agent)")
     sessions_import.add_argument("--dry-run", action="store_true", help="Report only; create no files, folders or ignore entries")
     sessions_import.add_argument("--json", action="store_true")
-    sessions_import.add_argument("--root", default=".")
+    sessions_import.add_argument("--root", default=argparse.SUPPRESS)
     sessions_import.set_defaults(func=command_sessions)
     sessions_p.set_defaults(func=command_sessions)
 
-    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (exploratory -n); a bare `explore` shows this help and the document list")
-    explore.add_argument("--root", default=".")
+    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (explore -n); a bare `explore` shows the document list")
+    explore.add_argument("--root", default=argparse.SUPPRESS)
     explore.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     explore.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the exploratory list as JSON")
     _add_creation_args(explore, "exploratory")
-    explore.set_defaults(func=command_explore, command_parser=explore)
+    explore.set_defaults(func=command_explore)
     explore_sub = explore.add_subparsers(dest="explore_command")
     explore_new = explore_sub.add_parser("new")
     _add_title_args(explore_new)
@@ -1824,7 +1824,7 @@ def build_parser() -> argparse.ArgumentParser:
         "skipped. Read-only; the order is deterministic (creation date, then file name). Exit codes: 0 success "
         "(also with no documents), 2 error.",
     )
-    explore_list.add_argument("--root", default=".")
+    explore_list.add_argument("--root", default=argparse.SUPPRESS)
     explore_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     explore_list.add_argument("--tag", dest="tags", action="append", help="Only documents with this tag (repeatable: all must match)")
     explore_visibility = explore_list.add_mutually_exclusive_group()
@@ -1850,7 +1850,7 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--include-private", action="store_true", help="Also search private documents (local use only; never in tracked output)")
     search.add_argument("--limit", type=int, default=knowledge_search.DEFAULT_LIMIT, help="Maximum results (default 20; 0 = all)")
     search.add_argument("--json", action="store_true", help="Stable machine-readable output (schema_version 1)")
-    search.add_argument("--root", default=".")
+    search.add_argument("--root", default=argparse.SUPPRESS)
     search.set_defaults(func=command_search)
 
     doc = sub.add_parser(
@@ -1860,7 +1860,7 @@ def build_parser() -> argparse.ArgumentParser:
         "revision_reason, last_reviewed). Content and other metadata are preserved; files without front matter "
         "get a minimal block. Exit codes: 0 success (also when nothing changed), 2 error.",
     )
-    doc.add_argument("--root", default=".")
+    doc.add_argument("--root", default=argparse.SUPPRESS)
     doc.add_argument("--dry-run", action="store_true")
     doc.add_argument("--json", action="store_true")
     _add_creation_args(doc, "doc")
@@ -1876,26 +1876,26 @@ def build_parser() -> argparse.ArgumentParser:
             doc_p.add_argument("--date", help="Review date YYYY-MM-DD (default: today)")
         else:
             doc_p.add_argument("--reason", help="Why the document is outdated (single line)")
-        doc_p.add_argument("--root", default=".")
+        doc_p.add_argument("--root", default=argparse.SUPPRESS)
         doc_p.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
         doc_p.add_argument("--json", action="store_true")
         doc_p.set_defaults(func=command_doc)
-    doc.set_defaults(func=command_doc, dry_run=False, json=False, root=".")
+    doc.set_defaults(func=command_doc, dry_run=False, json=False)
 
     index = sub.add_parser("index", help="Refresh named folder indexes")
     index.add_argument("folder", nargs="?", help="wiki subfolder name; omit for all")
     index.add_argument("--all", action="store_true")
-    index.add_argument("--root", default=".")
+    index.add_argument("--root", default=argparse.SUPPRESS)
     index.add_argument("--json", action="store_true")
     index.add_argument("--check", action="store_true", help="Read-only (writes nothing): exit 1 if an index is missing or stale or a knowledge link is broken; add --json for a machine-readable report")
     index.set_defaults(func=command_index)
 
     integration = sub.add_parser("integration", help="Repository-local agent integration management")
-    integration.add_argument("--root", default=".")
+    integration.add_argument("--root", default=argparse.SUPPRESS)
     integration.add_argument("--json", action="store_true")
     integration_sub = integration.add_subparsers(dest="integration_command")
     integration_status = integration_sub.add_parser("status")
-    integration_status.add_argument("--root", default=".")
+    integration_status.add_argument("--root", default=argparse.SUPPRESS)
     integration_status.add_argument("--json", action="store_true")
     integration_status.set_defaults(func=command_integration)
     for name in ("install", "remove"):
@@ -1903,14 +1903,14 @@ def build_parser() -> argparse.ArgumentParser:
         sub_p.add_argument(
             "names", nargs="+", help="generic, claude, gemini, hermes, or a native AGENTS.md reader (no adapter)"
         )
-        sub_p.add_argument("--root", default=".")
+        sub_p.add_argument("--root", default=argparse.SUPPRESS)
         sub_p.add_argument("--json", action="store_true")
         if name == "install":
             sub_p.add_argument("--claude-hooks", action="store_true", help="Also merge lliki hooks (opt-in)")
         sub_p.set_defaults(func=command_integration)
     integration_hook = integration_sub.add_parser("hook", help="Internal lifecycle hook invoked by agent settings")
     integration_hook.add_argument("event", choices=["claude-session-start", "claude-task-completed", "claude-stop"])
-    integration_hook.add_argument("--root", default=".")
+    integration_hook.add_argument("--root", default=argparse.SUPPRESS)
     integration_hook.set_defaults(func=command_hook)
     integration.set_defaults(func=command_integration)
 
@@ -1918,7 +1918,7 @@ def build_parser() -> argparse.ArgumentParser:
     readme_sub = readme.add_subparsers(dest="readme_command", required=True)
     for name, text in (("update", "Refresh an established README section"), ("remove", "Remove only the managed section")):
         readme_p = readme_sub.add_parser(name, help=text)
-        readme_p.add_argument("--root", default=".")
+        readme_p.add_argument("--root", default=argparse.SUPPRESS)
         readme_p.add_argument("--path", help="README to manage, relative to --root (disambiguates several candidates)")
         readme_p.add_argument("--dry-run", action="store_true")
         readme_p.add_argument("--json", action="store_true")
@@ -1937,7 +1937,7 @@ def build_parser() -> argparse.ArgumentParser:
         "With --task, --format, --max-tokens or --include*: print a deterministic, agent-independent context export "
         "for a task on stdout (Markdown or JSON). Private content is excluded by default. Exit codes: 0 success, 2 error.",
     )
-    context.add_argument("--root", default=".")
+    context.add_argument("--root", default=argparse.SUPPRESS)
     context.add_argument("--json", action="store_true", help="Routing view as JSON (or the JSON export when an export option is given)")
     context.add_argument("--task", help="Task id (or file name); default: the scratchpad's active task")
     context.add_argument("--format", choices=["markdown", "json"], help="Export format (default markdown)")
@@ -1949,7 +1949,7 @@ def build_parser() -> argparse.ArgumentParser:
     context.set_defaults(func=command_context)
 
     update = sub.add_parser("update", help="Safely update an existing wiki to the installed Lliki model")
-    update.add_argument("--root", default=".")
+    update.add_argument("--root", default=argparse.SUPPRESS)
     update.add_argument("--dry-run", action="store_true")
     update.add_argument("--json", action="store_true")
     update.add_argument("--max-depth", type=int, default=6)
@@ -1957,7 +1957,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
     cleanup = sub.add_parser("cleanup", help="Remove expired lliki-owned backups and abandoned temporary files")
-    cleanup.add_argument("--root", default=".")
+    cleanup.add_argument("--root", default=argparse.SUPPRESS)
     cleanup.add_argument("--dry-run", action="store_true", help="Report what would be removed; change nothing")
     cleanup.add_argument("--backups", action="store_true", help="Only consider recovery backups")
     cleanup.add_argument("--temporary", action="store_true", help="Only consider temporary files and stale locks")
@@ -1984,7 +1984,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     append.add_argument("target", help="Path below wiki/, note name, task id, exploratory name (or decision/lesson for an entry)")
     append.add_argument("text", nargs="?", metavar="TEXT", help="Text to append (Markdown ok)")
-    append.add_argument("--root", default=".")
+    append.add_argument("--root", default=argparse.SUPPRESS)
     append.add_argument("--file", help="Read the text from this UTF-8 file")
     append.add_argument("--stdin", action="store_true", help="Read the text from standard input")
     append.add_argument("--heading", help="Add this heading line before the text")
@@ -2035,8 +2035,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         argv = ["integration", "hook"] + argv[1:]
     parser = build_parser()
     args = parser.parse_args(argv)
+    # The interactive update check writes a launch counter even when offline.
+    bare_list = any(
+        getattr(args, key, "") is None and not _wants_creation(args, key)
+        for key in ("notes_command", "tasks_command", "explore_command", "records_command")
+    )
     if (
         args.command not in {"version", "init", "update", "doctor", "search"}
+        and not bare_list
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline
         and sys.stdout.isatty()

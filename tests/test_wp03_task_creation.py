@@ -131,9 +131,9 @@ class TaskCreationTests(IsolatedHome):
     def test_existing_task_commands_are_unchanged(self):
         self.assertEqual(self.make("tasks", "new", "Legacy way")[0], 0)
         self.assertTrue((self.root / "wiki/tasks/LLIKI-001-legacy-way.md").exists())
-        code, out, _ = self.make("tasks")  # item 1 of LLIKI-095: help + the task list, no index refresh
+        code, out, _ = self.make("tasks")
         self.assertEqual(code, 0)
-        self.assertTrue(out.startswith("usage: lliki tasks"))
+        self.assertFalse(out.startswith("usage: lliki tasks"))
         self.assertIn("LLIKI-001  planned  normal  Legacy way\n1 task(s)\n", out)
         self.assertEqual(self.make("task", "--json")[0], 0)
 
@@ -167,21 +167,21 @@ class ExploratoryCreationTests(IsolatedHome):
         self.assertEqual(code, 2)
         self.assertIn("Refusing to overwrite", err)
 
-    def test_legacy_explore_new_still_works_and_bare_command_explains(self):
+    def test_legacy_explore_new_still_works_and_bare_command_lists(self):
         self.assertEqual(self.make("explore", "new", "Legacy exploration")[0], 0)
         self.assertTrue((self.root / "wiki/exploratory/legacy-exploration.md").exists())
-        code, out, _ = self.make("explore")  # item 1 of LLIKI-095: help + the exploratory list
+        code, out, _ = self.make("explore")
         self.assertEqual(code, 0)
-        self.assertTrue(out.startswith("usage: lliki explore"))
-        self.assertIn("-n, --new [TEXT]", out)  # the help explains capture
+        self.assertFalse(out.startswith("usage: lliki explore"))
+        self.assertNotIn("--new", out)
         self.assertIn("legacy-exploration.md", out)
         self.assertIn("exploratory document(s) in wiki/exploratory/", out)
 
-    def test_notes_bare_command_lists_notes_and_explains_capture(self):
-        code, out, _ = self.make("note")  # a bare `note` shows its help (which explains capture) and the list
+    def test_notes_bare_command_lists_notes_without_help(self):
+        code, out, _ = self.make("note")
         self.assertEqual(code, 0)
         self.assertIn("note(s) in wiki/notes/", out)
-        self.assertIn("-n, --new [TEXT]", out)
+        self.assertNotIn("--new", out)
 
     def test_stdin_via_cli(self):
         stream = io.TextIOWrapper(io.BytesIO("# Piped exploration\n".encode()), encoding="utf-8")

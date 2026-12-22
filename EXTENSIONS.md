@@ -98,8 +98,10 @@ and are **linked, not repeated**, here:
 
 ## 3. Knowledge directory structure
 
-All paths are relative to the repository root (the directory given with
-`--root`, default `.`). Paths in JSON always use `/`.
+Paths are relative to the project root. Explicit `--root` (including `.`)
+takes precedence. Otherwise project commands use the current initialized Git worktree
+root or the nearest initialized non-Git wiki root. Outside Git, `init` defaults
+to the current directory. Paths in JSON always use `/`.
 
 ```text
 AGENTS.md                      generic agent contract (managed section, always)

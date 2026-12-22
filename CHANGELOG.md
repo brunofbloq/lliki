@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Bare categories now print only their lists. Use `--help` for usage.
+- Project commands discover the current Git worktree or nearest initialized
+  non-Git wiki. Explicit `--root` wins. Outside Git, `init` stays in the current directory.
+- Long options require their full spelling. Documented aliases and `-n` still work.
+  Task paths must match exactly. Append refuses empty names, partial matches
+  for missing task IDs and writes to generated note indexes.
+
 - Added `doc -n` for maintained Markdown in `wiki/docs/` with the existing
   capture, template, privacy and indexing options.
 - Routed title-only `new` through the capture engine and shared task counter.

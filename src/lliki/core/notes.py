@@ -164,6 +164,8 @@ def show_note(root: Path, query: str) -> str:
 
 def append_to_note(root: Path, query: str, content: str, *, heading: Optional[str] = None) -> str:
     path = _find_note(root, query)
+    if path.name.lower().endswith("-index.md"):
+        raise ValueError(f"Refusing to append to a generated index: {path.name}")
     content = content.strip()
     with file_lock(path):
         _append_locked(path, content, heading)
