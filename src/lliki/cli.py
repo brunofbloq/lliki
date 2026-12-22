@@ -53,7 +53,7 @@ from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core.exploratory import list_exploratory
-from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
+from .core.notes import append_to_note, list_notes, search_notes, show_note
 from .core import sessions as session_import
 from .core.update import run_update
 from .core.updatecheck import force_check, update_notice
@@ -545,8 +545,37 @@ def _result_text(result) -> str:
     return "\n".join(lines) or "No changes."
 
 
+def _add_title_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("title")
+    parser.add_argument("--root", default=argparse.SUPPRESS)
+    parser.add_argument("--tag", dest="tags", action="append", default=argparse.SUPPRESS)
+    parser.add_argument("--private", action="store_true", default=argparse.SUPPRESS)
+    parser.add_argument("--index", action="store_true", default=argparse.SUPPRESS)
+    parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
+
+
+def _create_title(args: argparse.Namespace, kind: str) -> int:
+    result = create_document(
+        _root(args.root), kind, args.title, tags=args.tags,
+        private=args.private, index=args.index, dry_run=args.dry_run,
+    )
+    verb = "Would create" if args.dry_run else "Created"
+    ident = f" (id {result['id']})" if kind == "task" else ""
+    message = f"{verb} {result['path']}{ident}"
+    if result["indexed"] and not args.dry_run:
+        folder = result["index_refreshed"]
+        label = "notes index" if kind == "note" else f"wiki/{folder}/{folder}-index.md"
+        message += f"; {label} refreshed"
+    if kind == "note" and not result["private"]:
+        print("WARNING: note new creates a shared note by default. Use --private for local notes.", file=sys.stderr)
+    for warning in result["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    print(message + ".")
+    return 0
+
+
 def _create_from_args(args: argparse.Namespace, kind: str) -> int:
-    """Shared ``-n`` handler for note, task and exploratory creation."""
+    """Shared Markdown capture handler."""
     options = CreateOptions(
         kind=kind,
         text=args.new or None,
@@ -779,9 +808,7 @@ def command_tasks(args: argparse.Namespace) -> int:
     if getattr(args, "tasks_command", None) == "counter":
         return _command_counter(args)
     if getattr(args, "tasks_command", None) == "new":
-        result = create_document(_root(args.root), "task", args.title, tags=args.tags)
-        print(f"Created {result['path']} (id {result['id']}); wiki/tasks/tasks-index.md refreshed.")
-        return 0
+        return _create_title(args, "task")
     # A bare `tasks` shows its help and the task list; it never refreshes the
     # index (use `lliki index tasks` for that).
     root = _root(args.root)
@@ -845,8 +872,10 @@ def command_search(args: argparse.Namespace) -> int:
 
 
 def command_doc(args: argparse.Namespace) -> int:
+    if _wants_creation(args, "doc_command"):
+        return _create_from_args(args, "doc")
     if not getattr(args, "doc_command", None):
-        raise ValueError("Use: lliki doc stale|revision-needed|reviewed PATH [--reason TEXT]")
+        raise ValueError("Use: lliki doc -n TEXT or lliki doc stale|revision-needed|reviewed PATH [--reason TEXT]")
     result = doc_revision.set_revision(
         _root(args.root),
         args.path,
@@ -901,9 +930,7 @@ def command_explore(args: argparse.Namespace) -> int:
         return _create_from_args(args, "exploratory")
     command = getattr(args, "explore_command", None)
     if command == "new":
-        result = create_document(_root(args.root), "exploratory", args.title, tags=args.tags)
-        print(f"Created {result['path']}; wiki/exploratory/exploratory-index.md refreshed.")
-        return 0
+        return _create_title(args, "exploratory")
     data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
     if command is None:  # a bare `explore` shows its help and the list
         return _bare_help_and_list(args, data, _print_exploratory)
@@ -928,9 +955,7 @@ def command_notes(args: argparse.Namespace) -> int:
             _print_notes(data)
         return 0
     if args.notes_command == "new":
-        result = new_note(root, args.title, tags=args.tags)
-        print(f"Created {result['path']}; {result['index_refreshed']} index refreshed.")
-        return 0
+        return _create_title(args, "note")
     if args.notes_command == "show":
         print(show_note(root, args.name))
         return 0
@@ -1376,7 +1401,7 @@ COMMAND_GROUPS = (
     )),
     ("Maintain", (
         ("search", "Search repository knowledge"),
-        ("doc", "Mark documents stale, revision-needed or reviewed"),
+        ("doc", "Create maintained docs or mark documents stale, revision-needed or reviewed"),
         ("index", "Refresh named folder indexes"),
         ("context", "Show routing state or export task context"),
         ("append", "Append text to a wiki document"),
@@ -1604,18 +1629,18 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--root", default=".")
     validate.set_defaults(func=command_templates)
     tpl_path = template_sub.add_parser("path", help="Print the user (or --repo) templates directory")
-    tpl_path.add_argument("type", nargs="?", help="note, task or exploratory")
+    tpl_path.add_argument("type", nargs="?", help="note, task, exploratory or doc")
     tpl_path.add_argument("--repo", action="store_true", help="Repository templates (wiki/templates) instead of user templates")
     tpl_path.add_argument("--root", default=".")
     tpl_path.set_defaults(func=command_templates)
     tpl_list = template_sub.add_parser("list", help="List repository, user and built-in document templates")
-    tpl_list.add_argument("type", nargs="?", help="note, task or exploratory")
+    tpl_list.add_argument("type", nargs="?", help="note, task, exploratory or doc")
     tpl_list.add_argument("--root", default=".")
     tpl_list.add_argument("--json", action="store_true")
     tpl_list.set_defaults(func=command_templates)
     for name, text in (("new", "Create a document template (scaffold, --file or --stdin)"), ("import", "Import a Markdown file as a document template")):
         tpl_p = template_sub.add_parser(name, help=text)
-        tpl_p.add_argument("type", help="note, task or exploratory")
+        tpl_p.add_argument("type", help="note, task, exploratory or doc")
         tpl_p.add_argument("name")
         if name == "import":
             tpl_p.add_argument("path")
@@ -1627,7 +1652,7 @@ def build_parser() -> argparse.ArgumentParser:
         tpl_p.add_argument("--root", default=".")
         tpl_p.set_defaults(func=command_templates)
     tpl_default = template_sub.add_parser("set-default", help="Set the user default template for a document type")
-    tpl_default.add_argument("type", help="note, task or exploratory")
+    tpl_default.add_argument("type", help="note, task, exploratory or doc")
     tpl_default.add_argument("name")
     tpl_default.add_argument("--root", default=".")
     tpl_default.set_defaults(func=command_templates)
@@ -1657,9 +1682,7 @@ def build_parser() -> argparse.ArgumentParser:
     tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows this help and the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document from the task template")
-    task_new.add_argument("title")
-    task_new.add_argument("--root", default=".")
-    task_new.add_argument("--tag", dest="tags", action="append")
+    _add_title_args(task_new)
     task_new.set_defaults(func=command_tasks)
     task_counter = task_sub.add_parser("counter", help="Show the task id counter, or 'counter rebuild' it from existing tasks")
     task_counter.add_argument("--root", default=".")
@@ -1739,9 +1762,7 @@ def build_parser() -> argparse.ArgumentParser:
     notes.set_defaults(func=command_notes, command_parser=notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
     notes_new = notes_sub.add_parser("new")
-    notes_new.add_argument("title")
-    notes_new.add_argument("--root", default=".")
-    notes_new.add_argument("--tag", dest="tags", action="append")
+    _add_title_args(notes_new)
     notes_new.set_defaults(func=command_notes)
     notes_list = notes_sub.add_parser(
         "list",
@@ -1793,9 +1814,7 @@ def build_parser() -> argparse.ArgumentParser:
     explore.set_defaults(func=command_explore, command_parser=explore)
     explore_sub = explore.add_subparsers(dest="explore_command")
     explore_new = explore_sub.add_parser("new")
-    explore_new.add_argument("title")
-    explore_new.add_argument("--root", default=".")
-    explore_new.add_argument("--tag", dest="tags", action="append")
+    _add_title_args(explore_new)
     explore_new.set_defaults(func=command_explore)
     explore_list = explore_sub.add_parser(
         "list",
@@ -1836,11 +1855,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     doc = sub.add_parser(
         "doc",
-        help="Mark existing documents stale, revision-needed or reviewed",
-        description="Record the validity of an EXISTING wiki document in front matter (revision_status, "
+        help="Create maintained docs or mark existing documents stale, revision-needed or reviewed",
+        description="Create a maintained document in wiki/docs with -n, or record the validity of an EXISTING wiki document in front matter (revision_status, "
         "revision_reason, last_reviewed). Content and other metadata are preserved; files without front matter "
         "get a minimal block. Exit codes: 0 success (also when nothing changed), 2 error.",
     )
+    doc.add_argument("--root", default=".")
+    doc.add_argument("--dry-run", action="store_true")
+    doc.add_argument("--json", action="store_true")
+    _add_creation_args(doc, "doc")
     doc_sub = doc.add_subparsers(dest="doc_command")
     for name, text in (
         ("stale", "Mark outdated: excluded from automatic context selection"),

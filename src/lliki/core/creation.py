@@ -1,4 +1,4 @@
-"""Shared Markdown document-creation engine (notes, tasks, exploratory).
+"""Shared Markdown document-creation engine.
 
 This module owns input capture (inline, file, stdin, terminal), title
 resolution, filename generation, rendering, privacy and indexing policy.
@@ -62,8 +62,8 @@ def read_tty_text(prompt: str, stream: Optional[TextIO] = None) -> str:
 
 # ====================================================================== engine
 
-KIND_FOLDER = {"note": "notes", "task": "tasks", "exploratory": "exploratory"}
-KIND_STATUS = {"note": "", "task": "planned", "exploratory": "active"}
+KIND_FOLDER = cfg.SECTION_FOR_KIND
+KIND_STATUS = {"note": "", "task": "planned", "exploratory": "active", "doc": ""}
 MAX_TITLE = 120
 MAX_SLUG = 60
 MAX_FILENAME = 140
@@ -93,6 +93,8 @@ class CreateOptions:
     index: Optional[bool] = None
     private: Optional[bool] = None
     dry_run: bool = False
+    title_only: bool = False
+    task_id: Optional[str] = None
 
 
 @dataclass
@@ -111,6 +113,10 @@ def capture_input(options: CreateOptions, *, stdin: Optional[TextIO] = None, int
     Exactly one source is used: inline text, ``--file``, ``--stdin`` or, for a
     bare ``-n`` in a terminal, multiline input. A bare ``-n`` without a
     terminal is refused instead of waiting for input that may never come."""
+    if options.title_only:
+        if not (options.title or "").strip():
+            raise ValueError("A title is required")
+        return "", None
     sources = [bool(options.text), bool(options.file), options.use_stdin]
     if sum(sources) > 1:
         raise ValueError("Use only one input source: inline text, --file or --stdin")
@@ -380,7 +386,7 @@ def create(
         values = dict(base_values)
         ident = ""
         if kind == "task":
-            ident = taskids.format_id(prefix, number, width)
+            ident = options.task_id or taskids.format_id(prefix, number, width)
             values.update(id=ident, prefix=prefix, number=f"{number:0{width}d}")
         else:
             values.update(id="", prefix="", number="")
@@ -389,7 +395,7 @@ def create(
         name = forced_name or build_filename(pattern, values, fallback_slug)
         text = compose(template.text, values, body, title)
         if private:
-            text = _set_frontmatter_key(text, "private", "true", replace=False)
+            text = _set_frontmatter_key(text, "private", "true", replace=True)
         if priority:
             text = _set_frontmatter_key(text, "priority", priority, replace=True)
         return folder / name, ident or Path(name).stem, text

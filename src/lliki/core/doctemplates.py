@@ -53,6 +53,7 @@ _BUILTIN_NAMED: Dict[str, Dict[str, str]] = {
         ),
     },
     "exploratory": {},
+    "doc": {},
 }
 
 

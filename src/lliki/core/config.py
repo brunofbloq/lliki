@@ -21,8 +21,8 @@ SCHEMA_VERSION = 1
 CONFIG_NAME = "config.json"
 
 # Document types and their configuration section / wiki folder / template folder.
-DOC_KINDS = ("note", "task", "exploratory")
-SECTION_FOR_KIND = {"note": "notes", "task": "tasks", "exploratory": "exploratory"}
+DOC_KINDS = ("note", "task", "exploratory", "doc")
+SECTION_FOR_KIND = {"note": "notes", "task": "tasks", "exploratory": "exploratory", "doc": "docs"}
 KIND_ALIASES = {
     "note": "note",
     "notes": "note",
@@ -30,6 +30,7 @@ KIND_ALIASES = {
     "tasks": "task",
     "exploratory": "exploratory",
     "explore": "exploratory",
+    "doc": "doc",
 }
 
 FILENAME_PLACEHOLDERS = ("date", "time", "slug", "id", "prefix", "number")
@@ -54,6 +55,12 @@ DEFAULTS: Dict[str, Any] = {
             "private": False,
             "auto_index": True,
         },
+        "docs": {
+            "filename_pattern": "{slug}.md",
+            "default_template": None,
+            "private": False,
+            "auto_index": True,
+        },
         "exploratory": {
             "filename_pattern": "{slug}.md",
             "default_template": None,
@@ -74,7 +81,7 @@ class ConfigError(ValueError):
 def normalize_kind(value: str) -> str:
     kind = KIND_ALIASES.get(str(value).strip().lower())
     if kind is None:
-        raise ValueError(f"Unknown document type {value!r}; use note, task or exploratory")
+        raise ValueError(f"Unknown document type {value!r}; use note, task, exploratory or doc")
     return kind
 
 

@@ -33,7 +33,7 @@ list, and `lliki <command> --help` for options. Many commands accept
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
 | `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
-| `lliki doc` | `stale`, `revision-needed`, `reviewed` | Mark an existing wiki document's validity in front matter |
+| `lliki doc` | `-n`, `stale`, `revision-needed`, `reviewed` | Create maintained docs or mark an existing wiki document's validity in front matter |
 | `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
 | `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content` | Show routing state or export task context |
 | `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
@@ -151,6 +151,11 @@ lliki notes list
 lliki notes search modem
 ```
 
+Title-only `new` never reads stdin. It keeps the legacy shared, indexed
+default (including `note new`) and the `LLIKI` task prefix. Use `--private`
+for local creation or `--dry-run` to preview. For configured visibility
+defaults use `-n`.
+
 ## Bare commands show help and the list
 
 `lliki notes`, `lliki tasks`, `lliki explore`, `lliki decisions` and `lliki lessons`
@@ -195,7 +200,7 @@ meeting-notes.md     2026-12-20  Meeting notes [private]
 2 note(s) in wiki/notes/
 ```
 
-## Capture notes, tasks and explorations
+## Capture notes, tasks, explorations and maintained docs
 
 `-n` creates a complete Markdown document in one command, with no title or
 file name needed:
@@ -208,6 +213,10 @@ lliki note -n "# Meeting" --template meeting
 lliki task -n "# Fix parser" --template bug --priority high
 lliki task -n "# Implement API" --prefix FEAT --filename custom-task.md
 lliki exploratory -n "# Investigate semantic search"
+lliki doc -n "# CAN architecture"
+lliki doc -n --file design.md
+lliki search architecture --scope docs
+lliki append wiki/docs/can-architecture.md "Bus topology"
 ```
 
 - Content comes from inline text, `--file`, `--stdin` (these two imply `-n`), or multiline terminal
@@ -217,17 +226,20 @@ lliki exploratory -n "# Investigate semantic search"
   stem (or the `--file` name), else the first text line, else a generated name. An H1 that
   became the title is not repeated when the template prints `# {title}`.
 - File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
-  for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory) or
+  for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory and docs) or
   `--filename`. An existing file is never overwritten; the conflict is
   reported. `--dry-run` shows the result and writes nothing; `--json` is
   machine-readable.
 - Notes are private by default: front matter `private: true`, a local
   `.git/info/exclude` entry (no tracked file is touched), and they never appear
   in generated indexes. `--index` shares and lists the note (not private).
-  Tasks and exploratory documents are shared and indexed automatically
+  Tasks, exploratory documents and maintained docs are shared and indexed automatically
   (`--no-index` skips the refresh, `--private` keeps one out of the indexes).
   `lliki doctor` warns about private documents Git already tracks; it never
   untracks them.
+- Maintained docs go in `wiki/docs/`. Configure `documents.docs` or add
+  templates in `wiki/templates/docs/`. The default template leaves review
+  status unspecified. Explicit `--private --index` is refused for all kinds.
 - Task ids are `PREFIX-NNN` (default `TASK-001`). One counter is shared by all
   prefixes, allocated under a lock from `.git/lliki/task-counter.json`; outside
   a Git repository root the next number is derived from existing tasks.

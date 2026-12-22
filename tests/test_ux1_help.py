@@ -44,7 +44,7 @@ Knowledge:
 
 Maintain:
   search       Search repository knowledge
-  doc          Mark documents stale, revision-needed or reviewed
+  doc          Create maintained docs or mark documents stale, revision-needed or reviewed
   index        Refresh named folder indexes
   context      Show routing state or export task context
   append       Append text to a wiki document

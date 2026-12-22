@@ -114,7 +114,7 @@ wiki/
                scratchpad.md   local, git-ignored handover for ONE active task
   notes/       notes-index.md  working notes (private by default)
   exploratory/ exploratory-index.md   unresolved research
-  templates/{notes,tasks,exploratory}/   repository document templates
+  templates/{notes,tasks,exploratory,docs}/   repository document templates
   raw/                         unprocessed evidence, e.g. raw/sessions/<agent>/
 ```
 
@@ -191,8 +191,9 @@ Implementation, Validation, Result. Task bodies may also contain the managed
 ### 4.3 Notes and exploratory documents
 
 `type: note` / `type: exploratory`, plus the common fields. Notes are private
-by default (`config show`: `documents.notes.private`); exploratory documents
-are shared by default. File names follow `documents.<kind>.filename_pattern`.
+by default for `-n` (`documents.notes.private`). Legacy `note new` defaults
+to shared and indexed. Exploratory documents and maintained docs are shared
+by default. File names follow `documents.<kind>.filename_pattern`.
 
 ### 4.4 Document revision fields (any document under `wiki/`)
 

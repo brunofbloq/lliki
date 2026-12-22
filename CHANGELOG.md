@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added `doc -n` for maintained Markdown in `wiki/docs/` with the existing
+  capture, template, privacy and indexing options.
+- Routed title-only `new` through the capture engine and shared task counter.
+  It retains shared, indexed defaults and supports `--private` and `--dry-run`.
+  `note new` warns about sharing. `note -n` remains private by default.
+
 ## 1.0.0 - 2026-12-20
 
 First stable release. Versions 0.5 to 0.9 were never published, so this entry
