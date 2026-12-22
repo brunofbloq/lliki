@@ -20,7 +20,12 @@ _START = "<!-- lliki:shared-learning:start -->"
 _END = "<!-- lliki:shared-learning:end -->"
 # Conservative rejection of recognizable references, never a secret detector.
 _UNSAFE = re.compile(
-    r"(?m)^[ \t]*(?:[-*][ \t]+)?\*{0,2}(?:evidence|related tasks|private|raw sessions?)\b[ *]*:|"
+    # A nested bullet inside a value may embed another field (or look like one).
+    r"(?m)^[ \t>]*(?:[-*+]|\d+[.)])(?:[ \t]|$)|"
+    # Sensitive labels, including parenthetical/bracket qualifiers and emphasis.
+    r"^[ \t>]*[*_]*(?:evidence|related[ \t_-]+tasks?|"
+    r"private(?:[ \t_-]+(?:content|notes?))?|raw[ \t_-]+sessions?)"
+    r"[ \t*_]*(?:\(|\[|:)|"
     r"\[\[|\]\(|[/\\]|<!--|-->|\x00|\b(?:file:|data:|mailto:|www\.|bearer\s+|"
     r"(?:[a-z0-9_-]*?(?:password|passwd|secret|token|credentials?|api[_-]?key)|authorization)\s*[:=]|"
     r"gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|sk-[a-z0-9]{12,}|BEGIN .*PRIVATE KEY)",

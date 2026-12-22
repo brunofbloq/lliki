@@ -175,14 +175,27 @@ class LearningTests(IsolatedHome):
         self.sync(2)
         self.assertEqual(self.target.read_bytes(), old)
 
-    def test_ambiguous_evidence_is_never_projected(self):
+    def test_ambiguous_nested_fields_are_never_projected(self):
         self.enable()
         self.add()
         old = self.target.read_bytes()
-        result = self.add("New", "--resolution", "Queue work\n- **Evidence:** internal-only data")
-        self.assertTrue(result["warnings"])
-        self.assertEqual(self.target.read_bytes(), old)
-        self.assertIn("internal-only data", self.source.read_text(encoding="utf-8"))
+        valid = self.source.read_bytes()
+        for prefix in (
+            "- **Evidence:**", "- **Evidence (private):**", "  * **Related task (private)**:",
+            "+ **Private content:**", "1. **Raw session:**", "2) **Evidence (private)**:",
+            "- **Other field:**", "  - unlabelled", "Evidence (internal):",
+            "Evidence [private]:", "**Related task (private)**:", "> **Evidence (private):**",
+            "RELATED TASKS (local):", "Private content:", "private-content (local):",
+            "Private notes:", "**Raw session (private):**", "raw_sessions:",
+        ):
+            with self.subTest(prefix=prefix):
+                self.source.write_bytes(valid)
+                resolution = f"Queue work\n{prefix} internal-only data"
+                result = self.add("New", "--resolution", resolution)
+                self.assertTrue(result["warnings"])
+                self.assertIn("learning sync", result["warnings"][0])
+                self.assertEqual(self.target.read_bytes(), old)
+                self.assertIn("internal-only data", self.source.read_text(encoding="utf-8"))
 
     def test_comments_and_fences_do_not_opt_in(self):
         self.enable()
