@@ -199,6 +199,7 @@ lliki update
 - [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/docs/INTEGRATIONS.md): setup per agent and building your own.
 - [Safety and updates](https://github.com/brunofbloq/lliki/blob/main/docs/SAFETY.md): backups, managed sections, cleanup.
 - [Obsidian and graph](https://github.com/brunofbloq/lliki/blob/main/docs/OBSIDIAN.md): browsing the wiki.
+- [Trial evidence](https://github.com/brunofbloq/lliki/blob/main/docs/TRIAL_EVIDENCE.md): recorded handover and shared-learning exercises.
 - [Extension contract](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md) and [changelog](https://github.com/brunofbloq/lliki/blob/main/CHANGELOG.md).
 
 ## Contributing

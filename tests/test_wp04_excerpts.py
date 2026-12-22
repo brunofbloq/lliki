@@ -1,5 +1,8 @@
 """Private, verbatim excerpts in context exports."""
 import json
+from unittest import mock
+
+from lliki.cli import main
 
 try:
     from wp03_support import IsolatedHome, snapshot
@@ -80,3 +83,27 @@ class ExcerptTests(IsolatedHome):
             self.assertNotIn("excerpt", baseline[1])
             self.assertEqual(self.make(*self.args, "--format", fmt)[0], 0)
             self.assertEqual(self.make(*args), baseline)
+
+    def test_excerpt_export_skips_interactive_update_notice(self):
+        args = (*self.args, "--root", str(self.root))
+        with mock.patch("lliki.cli.update_notice") as notice, mock.patch("sys.stdout") as out:
+            out.isatty.return_value = True
+            self.assertEqual(main(list(args)), 0)
+        notice.assert_not_called()
+
+    def test_selected_external_text_needs_excerpt_and_is_absent_without_it(self):
+        sentinel = "WATCHDOG_LIMIT_3"
+        self.source.write_text(f"constraint_id: {sentinel}\n", encoding="utf-8")
+        code, out, err = self.make("context", "--include-private")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(sentinel, out)
+        code, out, err = self.make(*self.args)
+        self.assertEqual(code, 0, err)
+        self.assertIn(sentinel, out)
+
+    def test_context_export_without_excerpts_still_checks_for_updates(self):
+        args = ("context", "--format", "json", "--root", str(self.root))
+        with mock.patch("lliki.cli.update_notice", return_value=None) as notice, mock.patch("sys.stdout") as out:
+            out.isatty.return_value = True
+            self.assertEqual(main(list(args)), 0)
+        notice.assert_called_once()

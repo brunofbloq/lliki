@@ -336,7 +336,8 @@ An authorized reader can search the folder directly, for example with
 applicability locally and treat historical text as evidence only. Use existing
 review workflows for skill proposals with their scope and supporting IDs.
 Global changes require explicit approval. Lliki never modifies skills to
-apply a lesson or automatically commits or pushes the snapshot.
+apply a lesson or automatically commits or pushes the snapshot. See the
+recorded [receiving-agent exercise](TRIAL_EVIDENCE.md).
 
 ## Append to a wiki document
 
@@ -453,7 +454,11 @@ Use direct absolute paths or paths relative to the working directory. Avoid
 `..`, symlinks, junctions and network paths. Binary controls are rejected.
 The exporter labels selections by position and basename, preserves text
 verbatim in argument order, and saves nothing to the wiki or shared learning.
-File contents may themselves contain sensitive paths or other private data.
+Excerpt exports stay offline: the interactive update check is skipped, so no
+launch cache is written and no PyPI request is made. File contents may
+themselves contain sensitive paths or other private data.
+
+Recorded trial evidence: [handover and shared-learning trials](TRIAL_EVIDENCE.md).
 
 With excerpts, all non-ranked items must fit, including the selected task
 and a 400-token allowance for export overhead. Ranked items that do not fit

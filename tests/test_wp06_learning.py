@@ -349,3 +349,35 @@ class LearningTests(IsolatedHome):
         config.set_value("shared_learning.directory", None)
         self.assertEqual(self.make("update")[0], 0)
         self.assertNotIn("--share-learning", self.read("AGENTS.md"))
+
+    def test_receiving_project_finds_shared_lesson_without_auto_injection(self):
+        receiver = self.root.parent / "bms"
+        receiver.mkdir()
+        git(receiver, "init", "-q")
+        initialize_repository(receiver, SetupConfig(), interactive=False, yes=True)
+        self.enable(**{str(receiver): "bms"})
+        self.add("Avoid blocking DMA callbacks", "--observed", "Samples were missed during lengthy callback processing.",
+                 "--root-cause", "Processing was performed in interrupt context.",
+                 "--resolution", "Move processing outside the callback.",
+                 "--prevention", "Keep interrupt callbacks short.")
+        lesson, = consume(self.target.read_text(encoding="utf-8"))
+        self.assertEqual((lesson["key"], lesson["project_id"], lesson["lesson_id"]),
+                         ("sentry:LL-001", "sentry", "LL-001"))
+        matches = [p.name for p in sorted(self.shared.glob("*.md")) if "Avoid blocking DMA" in p.read_text(encoding="utf-8")]
+        self.assertEqual(matches, ["sentry.md"])
+
+        self.assertEqual(run("task", "-n", "# Battery ADC sampler drops readings", "--root", str(receiver))[0], 0)
+        self.assertEqual(run("update", "--root", str(receiver))[0], 0)
+        agents = (receiver / "AGENTS.md").read_text(encoding="utf-8")
+        for phrase in ("--share-learning", "rg", "applicability"):
+            self.assertIn(phrase, agents)
+        for leaked in ("Avoid blocking DMA", "sentry", "LL-001", str(self.shared)):
+            self.assertNotIn(leaked, agents)
+        code, out, err = run("context", "--root", str(receiver), "--task", "TASK-001", "--format", "markdown")
+        self.assertEqual(code, 0, err)
+        for leaked in ("Avoid blocking DMA", "sentry", "LL-001", "Move processing outside", str(self.shared)):
+            self.assertNotIn(leaked, out)
+        lessons = (receiver / "wiki/lessons_learned.md").read_text(encoding="utf-8")
+        self.assertNotIn("Avoid blocking DMA", lessons)
+        self.assertNotIn("sentry", lessons)
+        self.assertEqual(sorted(p.name for p in self.shared.iterdir() if p.is_file()), ["sentry.md"])

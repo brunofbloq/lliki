@@ -2081,6 +2081,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         and not bare_list
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline
+        and not getattr(args, "excerpt", None)  # excerpt exports stay offline
         and sys.stdout.isatty()
     ):
         try:

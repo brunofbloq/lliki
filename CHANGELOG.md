@@ -5,6 +5,12 @@
 - Added repeatable `context --excerpt FILE` for local UTF-8 selections with
   `--include-private`. Exports with excerpts drop optional ranked items
   first and refuse oversized mandatory context without truncating selections.
+  Excerpt exports stay offline: the interactive update check is skipped, so
+  no launch cache is written and no PyPI request is made.
+
+- Recorded representative cross-agent handover and shared-learning
+  receiving-agent trial evidence in
+  [docs/TRIAL_EVIDENCE.md](docs/TRIAL_EVIDENCE.md).
 
 - Added optional user-local sharing for approved lessons. `lesson new
   --share-learning` marks a reusable lesson and `learning sync` reconciles
