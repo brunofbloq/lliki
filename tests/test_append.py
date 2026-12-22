@@ -17,6 +17,7 @@ from unittest import mock
 
 from lliki.cli import main
 from lliki.core import append as append_core
+from lliki.core import notes as notes_core
 from lliki.core import records
 from lliki.core.bootstrap import initialize_repository
 from lliki.core.models import SetupConfig
@@ -72,6 +73,9 @@ class AppendBase(unittest.TestCase):
             clock = mock.patch.object(target, "_today", return_value=TODAY)
             clock.start()
             self.addCleanup(clock.stop)
+        clock = mock.patch.object(notes_core, "date", mock.Mock(today=lambda: TODAY))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.r = ("--root", str(self.root))
         self.wiki = self.root / "wiki"
 
