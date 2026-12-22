@@ -156,7 +156,10 @@ class LearningTests(IsolatedHome):
         self.add()
         old = self.target.read_bytes()
         valid = self.source.read_text(encoding="utf-8")
-        for bad in ("", "broken", valid + "\n## LL-1: Duplicate\n", valid + "\n## LL-bad\n",
+        for bad in ("", "broken", "# Lessons Learned\nLL-001: lost\n",
+                    "# Lessons Learned\n### Notes\n", "# Lessons Learned\nSetext\n====\n",
+                    "# Lessons Learned\n# Other\n", valid + "\nLL-002: lost\n",
+                    valid + "\n## LL-1: Duplicate\n", valid + "\n## LL-bad\n",
                     valid.replace("## LL-001", "### LL-001"), valid.replace("true", "tr<!-- -->ue"),
                     valid + "\n<!--", valid + "\n~~~", valid + "\n<<<<<<< HEAD",
                     "---\nprivate: true\n---\n" + valid, valid.replace("Avoid stalls", "token=abc"),
@@ -174,6 +177,39 @@ class LearningTests(IsolatedHome):
         self.source.unlink()
         self.sync(2)
         self.assertEqual(self.target.read_bytes(), old)
+
+    def test_damaged_structure_warns_preserves_snapshot_and_keeps_local_write(self):
+        self.enable()
+        self.add()
+        old = self.target.read_bytes()
+        valid = self.source.read_text(encoding="utf-8")
+        self.source.write_text("# Lessons Learned\nLL-001: lost\n", encoding="utf-8")
+        code, out, err = self.make("learning", "sync")
+        self.assertEqual(code, 2)
+        self.assertIn("orphan", err.casefold())
+        self.assertEqual(self.target.read_bytes(), old)
+
+        self.source.write_text(valid + "\nLL-002: lost\n", encoding="utf-8")
+        result = self.add("Still local")
+        self.assertEqual(self.target.read_bytes(), old)
+        self.assertIn("learning sync", result["warnings"][0])
+        self.assertIn("orphan", result["warnings"][0].casefold())
+        self.assertIn("Still local", self.source.read_text(encoding="utf-8"))
+
+        # Legitimate empty sources and marker-based withdrawal still clear the view.
+        self.source.write_text(
+            "# Lessons Learned\n\nRecord only confirmed, reusable, and non-obvious findings.\n", encoding="utf-8"
+        )
+        self.sync()
+        self.assertEqual(consume(self.target.read_text(encoding="utf-8")), [])
+        self.source.write_text(valid, encoding="utf-8")
+        self.sync()
+        self.assertEqual(len(consume(self.target.read_text(encoding="utf-8"))), 1)
+        self.source.write_text(
+            valid.replace("- **Share learning:** true", "- **Share learning:** false"), encoding="utf-8"
+        )
+        self.sync()
+        self.assertEqual(consume(self.target.read_text(encoding="utf-8")), [])
 
     def test_ambiguous_nested_fields_are_never_projected(self):
         self.enable()

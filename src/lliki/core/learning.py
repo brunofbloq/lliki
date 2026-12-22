@@ -32,6 +32,15 @@ _UNSAFE = re.compile(
     re.IGNORECASE,
 )
 _MARKER = re.compile(r"^[-*]\s+\*\*Share learning(?::\*\*|\*\*:)[ \t]+(true|false)[ \t]*$", re.I)
+# A record identifier is only structural on a recognized heading; elsewhere it
+# means a damaged or unsupported log. Heading/separator lines are similarly
+# recognized only at their supported positions.
+_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]|$)")
+_SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+_ORPHAN = re.compile(
+    r"^(?:>[ \t]*)?(?:(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*)?[*_]{0,2}(?:LL|DEC)-[0-9]+\b",
+    re.I,
+)
 
 
 def select_lessons(text: str) -> list:
@@ -50,24 +59,34 @@ def select_lessons(text: str) -> list:
         raise ValueError("Incomplete lesson log")
     entries = records.parse_entries(records.LESSON, scanned)
     starts = {entry.start for entry in entries}
+    first_content = next(
+        (i for i, line in enumerate(scanned.visible) if scanned.structural[i] and line.strip()), None
+    )
     marked = {}
     for i, line in enumerate(scanned.visible):
         if not scanned.structural[i]:
             continue
-        if line.startswith(("<<<<<<<", "=======", ">>>>>>>")):
+        if line.lstrip().startswith(("<<<<<<<", "=======", ">>>>>>>")):
             raise ValueError("Unresolved lesson log conflict")
-        if i not in starts and re.match(r"^\s*##(?:[ \t]|$)|^\s*#+\s*LL-", line, re.I):
-            raise ValueError("Malformed lesson heading")
+        if i not in starts:
+            if re.match(r"^\s*##(?:[ \t]|$)|^\s*#+\s*LL-", line, re.I):
+                raise ValueError("Malformed lesson heading")
+            if _ORPHAN.match(line):
+                raise ValueError("Orphaned lesson identifier outside a standard entry heading")
+            if _SETEXT.match(line):
+                raise ValueError("Unsupported lesson log heading or separator")
+            heading = _HEADING.match(line)
+            if heading and (heading.group(1) != "#" or i != first_content):
+                raise ValueError("Unsupported lesson log heading")
         marker = _MARKER.fullmatch(scanned.raw[i])
         if marker and line == scanned.raw[i]:
             marked[i] = marker.group(1).lower()
         elif re.match(r"^\s*[-*]\s*\**share learning\b", line, re.I):
             raise ValueError("Malformed Share learning field")
-    if not entries and not any(
-        visible and line.strip().casefold() == "# lessons learned"
-        for visible, line in zip(scanned.structural, scanned.visible)
-    ):
-        raise ValueError("Unrecognized or truncated lesson log")
+    if not entries:
+        title = scanned.visible[first_content].strip().casefold() if first_content is not None else ""
+        if title != "# lessons learned":
+            raise ValueError("Unrecognized or truncated lesson log: expected '# Lessons Learned' or valid entries")
 
     result = []
     seen = set()
