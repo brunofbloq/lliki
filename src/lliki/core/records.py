@@ -36,6 +36,7 @@ from .patching import append_block
 from .tasks import TaskLookupError, find_task
 
 TBD = "TBD"
+SHARE_FIELD = "Share learning"
 DEFAULT_SEARCH_LIMIT = knowledge_search.DEFAULT_LIMIT
 ID_WIDTH = 3
 
@@ -507,7 +508,20 @@ def _commit(root: Path, kind: RecordKind, build, *, dry_run: bool) -> Dict[str, 
     if dry_run:
         return run()
     with file_lock(path):
-        return run()
+        result = run()
+    if kind == LESSON:
+        project_lessons(root, result)
+    return result
+
+
+def project_lessons(root: Path, result: dict) -> None:
+    """The local write has committed. Sharing is a recoverable side effect."""
+    from .learning import sync
+
+    try:
+        sync(root)
+    except (OSError, ValueError, RuntimeError) as exc:
+        result["warnings"] = [f"Lesson saved locally. Shared learning failed: {exc}. Retry with lliki learning sync."]
 
 
 def create_record(
@@ -520,6 +534,7 @@ def create_record(
     tasks: Sequence[str] = (),
     date: Optional[str] = None,
     dry_run: bool = False,
+    share_learning: bool = False,
     today: Optional[_date] = None,
 ) -> Dict[str, object]:
     """Append a new entry with the next id. ``values`` are the per-field flag
@@ -533,6 +548,12 @@ def create_record(
     written: Dict[str, str] = {}
     if body is not None and body.strip():
         merged, extras, written = parse_body(kind, body)
+    if kind == LESSON and any(name.casefold() == SHARE_FIELD.casefold() for name, _ in extras):
+        raise RecordError("Use --share-learning to mark a lesson for sharing")
+    if share_learning:
+        if kind != LESSON:
+            raise RecordError("Only lessons can be shared")
+        extras.append((SHARE_FIELD, "true"))
     for label, value in (values or {}).items():
         if value is not None and str(value).strip():
             merged[label] = str(value).strip()

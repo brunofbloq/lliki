@@ -42,7 +42,7 @@ from .core.readme import remove_readme_section, update_readme
 from .core.resources import (
     export_built_in_templates,
     load_template_pack,
-    read_template,
+    managed_template,
     validate_template_pack,
 )
 from .core import config as cfg
@@ -389,7 +389,7 @@ def _template_diff(root: Path) -> list[dict]:
             continue
         if item.strategy == "managed-section" and item.section_id:
             existing = target.read_text(encoding="utf-8")
-            template = read_template(item.template)
+            template = managed_template(root, item.template, item.section_id)
             try:
                 old = extract_section(existing, item.section_id)
             except ValueError:
@@ -1050,6 +1050,7 @@ def command_records(args: argparse.Namespace) -> int:
     result = records.create_record(
         root, kind, title=args.title, values=_record_values(kind, args), body=body,
         tasks=args.tasks or (), date=args.date, dry_run=args.dry_run,
+        share_learning=getattr(args, "share_learning", False),
     )
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -1059,8 +1060,23 @@ def command_records(args: argparse.Namespace) -> int:
         print(result["entry"], end="")
     else:
         print(f"Recorded {result['id']} in {result['path']}")
+    for warning in result["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
     if result["tbd"]:
         print(f"WARNING: left as TBD (not supplied): {', '.join(result['tbd'])}", file=sys.stderr)
+    return 0
+
+
+def command_learning(args: argparse.Namespace) -> int:
+    from .core.learning import sync
+
+    if args.dry_run:
+        print("Dry run: shared learning was not accessed.")
+        return 0
+    target = sync(_root(args.root))
+    if target is None:
+        raise ValueError("Shared learning is disabled or this project root is not configured")
+    print(f"Synchronized {target.name}")
     return 0
 
 
@@ -1321,6 +1337,8 @@ def command_append(args: argparse.Namespace) -> int:
             print(f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n")
             print(result["entry"], end="")
         else:
+            for warning in result["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
             print(f"Appended {kind.name} entry {result['id']} to {result['path']}")
         return 0
     result = append_text(
@@ -1333,6 +1351,8 @@ def command_append(args: argparse.Namespace) -> int:
         print(f"Would append to {result['path']} (dry run; nothing was written):\n")
         print(result["appended"])
     else:
+        for warning in result.get("warnings", []):
+            print(f"WARNING: {warning}", file=sys.stderr)
         print(f"Appended to {result['path']}" + (" (its folder index was refreshed: the document's label changed)" if result["index_refreshed"] else ""))
     return 0
 
@@ -1391,6 +1411,7 @@ COMMAND_GROUPS = (
         ("explore", "Manage exploratory documents"),
         ("decisions", "Record and list architecture decisions"),
         ("lessons", "Record and list lessons learned"),
+        ("learning", "Sync approved lessons to the configured local folder"),
     )),
     ("Maintain", (
         ("search", "Search repository knowledge"),
@@ -1512,6 +1533,8 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     )
     new.add_argument("--title", required=True, help="Entry title (single line)")
     new.add_argument("--date", help="Entry date YYYY-MM-DD (default: today)")
+    if kind == records.LESSON:
+        new.add_argument("--share-learning", action="store_true", help="Mark this reviewed, generalized lesson for sharing when configured")
     for label, dest in kind.flags:
         flag = "--" + dest.replace("_", "-")
         if dest == "options":
@@ -1835,6 +1858,12 @@ def build_parser() -> argparse.ArgumentParser:
     for record_kind in (records.DECISION, records.LESSON):
         _add_records_parser(sub, record_kind)
 
+    learning = sub.add_parser("learning", help="Sync approved lessons to the configured local folder")
+    sync = learning.add_subparsers(required=True).add_parser("sync", help="Reconcile the complete shared snapshot")
+    sync.add_argument("--root", default=argparse.SUPPRESS)
+    sync.add_argument("--dry-run", action="store_true", help="Skip all shared folder access")
+    sync.set_defaults(func=command_learning)
+
     search = sub.add_parser(
         "search",
         help="Deterministic lexical search over wiki knowledge (no AI, no index files)",
@@ -2041,7 +2070,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for key in ("notes_command", "tasks_command", "explore_command", "records_command")
     )
     if (
-        args.command not in {"version", "init", "update", "doctor", "search"}
+        args.command not in {"version", "init", "update", "doctor", "search", "learning"}
         and not bare_list
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline

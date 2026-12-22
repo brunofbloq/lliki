@@ -57,6 +57,45 @@ built-in templates (`meeting` for notes, `bug` and `feature` for tasks). A
 template without `{body}` receives the supplied content after its front matter
 and `# {title}` line; sections that are only empty headings are then omitted.
 
+## Optional shared learning
+
+Sharing is off by default. Merge a `shared_learning` section into the user
+file shown by `lliki config path`. Only enroll projects and a destination
+the owner has authorized. Use the actual absolute paths on this machine.
+
+```json
+{
+  "shared_learning": {
+    "directory": "~/lliki-learning",
+    "projects": {
+      "/home/bruno/projects/sentry": "sentry",
+      "/home/bruno/projects/bms": "bms"
+    }
+  }
+}
+```
+
+- Use canonical local project roots. Paths must be absolute after `~`
+  expansion and contain no `..` components. Only an exact root match
+  contributes. Enrolling one checkout does not enroll its linked worktrees.
+- Choose unique stable IDs of up to 64 lowercase ASCII letters or digits
+  in groups separated by single hyphens. Windows device names are reserved.
+  When moving a project, update its path and retain its ID. Never reuse
+  that ID for an unrelated project.
+- Choose a dedicated directory outside project wikis and Git metadata.
+  It may itself be a Git working tree. Avoid symlinks and junctions.
+  Lliki creates the directory on first synchronization and manages only
+  `<project_id>.md` plus transient locks and temporary files.
+- Run `lliki config validate` for configuration checks. Review the existing
+  eligibility markers in the local log before enabling sharing. Run
+  `lliki learning sync` to reconcile existing lessons. See
+  [sharing lessons](COMMANDS.md#sharing-lessons) for the approval workflow.
+- Missing directory configuration, an empty mapping or an unmapped root
+  disables sharing. Remove a mapping to stop future access for that root.
+  Remove the old snapshot manually if desired. Prior copies and Git history
+  can persist. Use `lliki update` after enabling or disabling to refresh the
+  short managed agent guidance. It contains no local folder path or lessons.
+
 ## Managed README section
 
 `lliki init --readme` opts in to a managed section in `README.md` (use

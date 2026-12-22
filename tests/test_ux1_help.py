@@ -41,6 +41,7 @@ Knowledge:
   explore      Manage exploratory documents (alias: exploratory)
   decisions    Record and list architecture decisions (alias: decision)
   lessons      Record and list lessons learned (alias: lesson)
+  learning     Sync approved lessons to the configured local folder
 
 Maintain:
   search       Search repository knowledge

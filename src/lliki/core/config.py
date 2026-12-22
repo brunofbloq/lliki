@@ -70,6 +70,7 @@ DEFAULTS: Dict[str, Any] = {
     },
     "tasks": {"prefix": "TASK", "index_width": 3},
     "sessions": {"source_overrides": {}},
+    "shared_learning": {"directory": None, "projects": {}},
     "backups": {"retention_days": 7},
 }
 
@@ -148,6 +149,46 @@ def read_raw(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     return parsed
 
 
+def _learning_path(value: str) -> Path:
+    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
+        raise ConfigError("shared_learning paths must be nonempty strings")
+    try:
+        path = Path(value).expanduser()
+    except RuntimeError as exc:
+        raise ConfigError("Cannot expand shared_learning path") from exc
+    if not path.is_absolute() or ".." in path.parts or str(path).startswith(("//", "\\\\")):
+        raise ConfigError("shared_learning paths must be absolute local paths without '..'")
+    return path
+
+
+def learning_settings(section: dict) -> tuple:
+    """Validate without probing the shared directory, even for an unmapped project."""
+    if not isinstance(section, dict) or not isinstance(section.get("projects", {}), dict):
+        raise ConfigError("shared_learning and shared_learning.projects must be objects")
+    directory = section.get("directory")
+    folder = _learning_path(directory) if directory is not None else None
+    projects = {}
+    for value, slug in section.get("projects", {}).items():
+        path = _learning_path(value)
+        if (not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug)
+                or len(slug) > 64 or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", slug)):
+            raise ConfigError("shared_learning requires safe lowercase project slugs")
+        if path in projects or slug in projects.values():
+            raise ConfigError("shared_learning project roots and slugs must be unique")
+        if folder and (folder.is_relative_to(path / "wiki") or ".git" in folder.parts):
+            raise ConfigError("shared_learning.directory cannot be inside a project's wiki or Git metadata")
+        projects[path] = slug
+    return folder, projects
+
+
+def learning_target(root: Path) -> Optional[Path]:
+    folder, projects = learning_settings(load_config()["shared_learning"])
+    if not folder or not projects:
+        return None
+    slug = projects.get(root.resolve())
+    return folder / f"{slug}.md" if slug else None
+
+
 def validate_config(data: Mapping[str, Any]) -> tuple:
     """Return ``(errors, warnings)`` for a parsed config document."""
     errors: List[str] = []
@@ -212,6 +253,11 @@ def validate_config(data: Mapping[str, Any]) -> tuple:
             isinstance(k, str) and isinstance(v, str) for k, v in overrides.items()
         ):
             errors.append("sessions.source_overrides must map source names to path strings")
+
+    try:
+        learning_settings(data.get("shared_learning", {}))
+    except ConfigError as exc:
+        errors.append(str(exc))
 
     backups = data.get("backups", {})
     if not isinstance(backups, dict):

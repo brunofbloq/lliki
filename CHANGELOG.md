@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added optional user-local sharing for approved lessons. `lesson new
+  --share-learning` marks a reusable lesson and `learning sync` reconciles
+  edits or withdrawals. [Snapshot v1](EXTENSIONS.md#47-shared-learning-snapshot-v1)
+  defines the portable Markdown format. Sharing defaults to off.
+
 - `doctor` warns about duplicate decision and lesson IDs with file and line
   locations, and reports incomplete or unreadable logs without editing them.
 

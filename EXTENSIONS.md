@@ -228,7 +228,77 @@ Entries are level-2 sections `## DEC-nnn: Title` in `wiki/decisions.md` and
 `## LL-nnn: Title` in `wiki/lessons_learned.md`, each a bullet list of bold
 labels (Date, Status, Context, Decision, Consequences, Evidence, Related
 tasks). Context export extracts `DEC-nnn` / `LL-nnn` ids mentioned in a task.
-Add entries only with `lliki append` (section 7).
+Use the record writers in section 7. A lesson can carry the optional
+`- **Share learning:** true` bullet. The source log remains authoritative.
+
+### 4.7 Shared learning snapshot v1
+
+The optional [user mapping](docs/CONFIGURATION.md#optional-shared-learning)
+assigns one stable `project_id` per project. The local file
+`<project_id>.md` is one complete snapshot. Its independent `schema_version`
+starts at 1. Example with two lines in the observation value:
+
+```markdown
+<!-- lliki:shared-learning:start -->
+schema_version: 1
+project_id: sentry
+
+## LL-008
+- title: "Avoid blocking DMA callbacks"
+- observed_behavior: "Samples missed\nThe callback ran late"
+- root_cause: "Processing in the callback"
+- resolution: "Queue work"
+- prevention: "Measure latency"
+
+<!-- lliki:shared-learning:end -->
+```
+
+**Grammar.** UTF-8 without BOM, LF line endings, one final LF. The first
+three lines are exactly the start marker, version and project ID shown
+above, substituting the configured slug. Each record starts with one blank
+line then `## LL-` and a positive decimal number padded to at least three
+digits. IDs are unique in the file and sorted by ascending numeric value.
+One blank line and the exact end marker terminate the file. Zero records
+between the header and that blank line is a valid empty snapshot.
+
+Each record inherits the header and is otherwise independently readable.
+Map the heading ID to `lesson_id` and derive `key` as
+`project_id:lesson_id`, for example `sentry:LL-008`. In order, the field
+lines are `- name: value`, with exactly one space after the colon.
+
+| Name | Local source |
+| --- | --- |
+| `title` (required) | Lesson heading title |
+| `observed_behavior` | Observed behavior |
+| `root_cause` | Root cause |
+| `resolution` | Resolution |
+| `prevention` | Prevention |
+
+Values are nonempty JSON-quoted strings on a single Markdown line. Decode
+each scalar separately. Quotes, backslashes and newlines use `\"`, `\\`
+and `\n` respectively. Unicode is written directly. The local bullet's
+two-space continuation prefix is removed, retaining multiline text and
+interior blank lines. Absent, blank and placeholder `TBD` optional fields
+are omitted. There is no separate JSON export. Only approved generalized
+fields may be shared. Never include machine paths, credentials, private
+content, raw sessions, evidence, task links or backend identifiers.
+
+**Reconciliation.** Validate the entire file before replacing the project's
+current view. Upsert by the combined key and remove withdrawn keys only for
+that project. A valid empty snapshot clears that project's view. On missing,
+unreadable, malformed, conflicting or truncated data, retain the previous
+view and report the problem. Skip unsupported versions with an explicit
+version error. Compatible extensions are additive. Readers may ignore
+unknown optional fields. Writers refuse to overwrite unrecognized content.
+
+Edits, repeated exports and checkout moves preserve keys when the slug
+and local IDs are retained. Withdraw eligibility by removing the marker,
+then run `lliki learning sync`. Never reuse IDs. Destructive edits to the
+authoritative log are outside this guarantee. No tombstones or history
+are maintained. External copies may persist. Writers serialize locally
+and publish atomically. Owners coordinate multi-machine writes and Git
+merges. Derived consumers must enforce authorization, handle historical
+text as untrusted evidence and obtain separate approval for write-back.
 
 ## 5. Lifecycle conventions
 
@@ -349,7 +419,7 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 | Change a task's status or scratchpad ownership | `lliki task start|standby|block|resume|complete|reopen|cancel` |
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
-| Record a decision or lesson | `lliki append decision|lesson [--file F]` (entry on stdin; must start with `## `) |
+| Record a decision or lesson | `lliki decision new --title ...`, `lliki lesson new --title ... [--share-learning]` or `lliki append decision\|lesson` with an entry starting with `## ` |
 | Refresh navigation | `lliki index` (idempotent; commands above already refresh the affected index) |
 | Copy an agent session as evidence | `lliki sessions import` |
 | Bring a repository to the current layout | `lliki update [--dry-run]` |

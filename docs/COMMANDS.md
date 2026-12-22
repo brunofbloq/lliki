@@ -36,6 +36,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
 | `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
 | `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
+| `lliki learning` | `sync [--dry-run]` | Reconcile this project’s approved lessons |
 
 ### Maintain
 
@@ -296,6 +297,46 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   Warnings cause `doctor --strict` to exit 2. Doctor never edits the logs.
 - Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
   which still works (see below).
+
+### Sharing lessons
+
+Lessons remain local by default. After [configuring the authorized folder
+and project](CONFIGURATION.md#optional-shared-learning), review and generalize
+the title, observation, cause, resolution and prevention. Obtain owner
+approval for that scope. Remove paths, credentials, private information and
+raw evidence. Reference checks cannot detect all secrets.
+
+```bash
+lliki lesson new --title "Avoid blocking DMA callbacks" --share-learning \
+  --observed "Samples were missed" --root-cause "Blocking in the callback" \
+  --resolution "Queue work for a worker" --prevention "Measure callback latency"
+lliki learning sync
+```
+
+`--share-learning` persists the optional bullet `- **Share learning:** true`
+even if sharing is currently disabled. Unmarked entries remain local.
+Every successful lesson write, including `append lesson` and append to the
+lesson log, refreshes the configured project's complete Markdown snapshot.
+A projection failure leaves the local lesson saved and reports a warning
+on stderr or in JSON `warnings`. Correct the problem and run `lliki learning
+sync` instead of recording the lesson again. Explicit sync exits 2 on
+failure or absent configuration. Dry runs skip projection entirely.
+
+For a reviewed manual edit, add or remove the marker and run `lliki learning
+sync`. Withdraw a lesson by removing its marker while keeping its local ID.
+Withdrawal cannot erase external copies. Empty or damaged source files,
+private logs, conflicting IDs, unclosed examples and invalid destinations
+require owner review. Keep marked entries in the standard bullet format.
+Use generalized prose without fenced examples, slash characters, wiki links,
+or credential assignments. Evidence and related tasks remain local.
+
+An authorized reader can search the folder directly, for example with
+`rg -n DMA ~/lliki-learning`. Cite the project and lesson ID from the
+[shared snapshot](../EXTENSIONS.md#47-shared-learning-snapshot-v1), check
+applicability locally and treat historical text as evidence only. Use existing
+review workflows for skill proposals with their scope and supporting IDs.
+Global changes require explicit approval. Lliki never modifies skills to
+apply a lesson or automatically commits or pushes the snapshot.
 
 ## Append to a wiki document
 

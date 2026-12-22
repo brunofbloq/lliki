@@ -1,0 +1,156 @@
+"""One local, complete Markdown snapshot of explicitly approved lessons."""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+from typing import Optional
+
+from . import config, frontmatter, records
+from .fsutil import atomic_write, file_lock, is_link_like, lock_path_for, read_text_exact, safe_join
+
+_FIELDS = {
+    "Observed behavior": "observed_behavior",
+    "Root cause": "root_cause",
+    "Resolution": "resolution",
+    "Prevention": "prevention",
+}
+_START = "<!-- lliki:shared-learning:start -->"
+_END = "<!-- lliki:shared-learning:end -->"
+# Conservative rejection of recognizable references, never a secret detector.
+_UNSAFE = re.compile(
+    r"(?m)^[ \t]*(?:[-*][ \t]+)?\*{0,2}(?:evidence|related tasks|private|raw sessions?)\b[ *]*:|"
+    r"\[\[|\]\(|[/\\]|<!--|-->|\x00|\b(?:file:|data:|mailto:|www\.|bearer\s+|"
+    r"(?:[a-z0-9_-]*?(?:password|passwd|secret|token|credentials?|api[_-]?key)|authorization)\s*[:=]|"
+    r"gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|sk-[a-z0-9]{12,}|BEGIN .*PRIVATE KEY)",
+    re.IGNORECASE,
+)
+_MARKER = re.compile(r"^[-*]\s+\*\*Share learning(?::\*\*|\*\*:)[ \t]+(true|false)[ \t]*$", re.I)
+
+
+def select_lessons(text: str) -> list:
+    """Return normalized records in numeric order, or reject the entire source."""
+    front, body = frontmatter.split(text)
+    if front:
+        for line in front.lines:
+            name, _, value = line.partition(":")
+            private = name.strip().strip("\"'").casefold() == "private"
+            if private and value.strip().strip("\"'").lower() not in ("false", "no", "0"):
+                raise ValueError("Cannot share a private lesson log")
+    elif text.lstrip("\ufeff").startswith("---"):
+        raise ValueError("Invalid lesson front matter")
+    scanned = records.scan(body)
+    if scanned.ends_in_comment or scanned.ends_in_fence:
+        raise ValueError("Incomplete lesson log")
+    entries = records.parse_entries(records.LESSON, scanned)
+    starts = {entry.start for entry in entries}
+    marked = {}
+    for i, line in enumerate(scanned.visible):
+        if not scanned.structural[i]:
+            continue
+        if line.startswith(("<<<<<<<", "=======", ">>>>>>>")):
+            raise ValueError("Unresolved lesson log conflict")
+        if i not in starts and re.match(r"^\s*##(?:[ \t]|$)|^\s*#+\s*LL-", line, re.I):
+            raise ValueError("Malformed lesson heading")
+        marker = _MARKER.fullmatch(scanned.raw[i])
+        if marker and line == scanned.raw[i]:
+            marked[i] = marker.group(1).lower()
+        elif re.match(r"^\s*[-*]\s*\**share learning\b", line, re.I):
+            raise ValueError("Malformed Share learning field")
+    if not entries and not any(
+        visible and line.strip().casefold() == "# lessons learned"
+        for visible, line in zip(scanned.structural, scanned.visible)
+    ):
+        raise ValueError("Unrecognized or truncated lesson log")
+
+    result = []
+    seen = set()
+    for entry in entries:
+        if entry.number == 0 or entry.id in seen or not entry.title:
+            raise ValueError(f"Duplicate or incomplete lesson {entry.id}")
+        seen.add(entry.id)
+        flags = [marked.pop(i) for i in range(entry.start + 1, entry.end) if i in marked]
+        if not flags:
+            continue
+        if len(flags) != 1:
+            raise ValueError(f"Conflicting sharing fields in {entry.id}")
+        if flags[0] == "false":
+            continue
+        lines = scanned.visible[entry.start + 1:entry.end]
+        if not all(scanned.structural[entry.start + 1:entry.end]):
+            raise ValueError(f"Generalize fenced examples before sharing {entry.id}")
+        values, extras, written = records.parse_body(records.LESSON, "\n".join(lines))
+        if any(label in _FIELDS and name.casefold() != label.casefold() for label, name in written.items()):
+            raise ValueError(f"Use unqualified shared field labels in {entry.id}")
+        extra_fields = {label.casefold(): value.casefold() for label, value in extras}
+        if "private" in extra_fields:
+            raise ValueError(f"Private lesson {entry.id}")
+        if extra_fields.get(records.SHARE_FIELD.casefold()) != "true":
+            raise ValueError(f"Invalid sharing field in {entry.id}")
+        item = {"lesson_id": entry.id, "title": entry.title}
+        for label, key in _FIELDS.items():
+            value = values.get(label)
+            if value and value != records.TBD:
+                item[key] = value
+        if any(_UNSAFE.search(value) for value in item.values()):
+            raise ValueError(f"Unsafe reference or credential in {entry.id}")
+        result.append(item)
+    if marked:
+        raise ValueError("Sharing field outside a lesson")
+    return result
+
+
+def render(project_id: str, items: list) -> str:
+    lines = [_START, "schema_version: 1", f"project_id: {project_id}"]
+    for item in items:
+        lines.extend(["", f"## {item['lesson_id']}"])
+        for key in ("title", *_FIELDS.values()):
+            if key in item:
+                lines.append(f"- {key}: {json.dumps(item[key], ensure_ascii=False)}")
+    return "\n".join([*lines, "", _END, ""])
+
+
+def _validate_existing(text: str, project_id: str) -> None:
+    """Only replace a canonical v1 snapshot for this project, never a partial file."""
+    items = []
+    previous = 0
+    for line in text.split("\n")[3:]:
+        heading = re.fullmatch(r"## LL-([0-9]+)", line)
+        if heading:
+            number = int(heading.group(1))
+            if number <= previous:
+                raise ValueError("Conflicting shared lesson IDs")
+            items.append({"lesson_id": records.LESSON.format_id(number)})
+            previous = number
+        elif items and line.startswith("- "):
+            key, _, encoded = line[2:].partition(": ")
+            value = json.loads(encoded)
+            if not isinstance(value, str) or not value or key in items[-1]:
+                raise ValueError("Invalid shared lesson field")
+            items[-1][key] = value
+    if any("title" not in item for item in items) or text != render(project_id, items):
+        raise ValueError("Refusing to overwrite an unmanaged, malformed or unsupported shared snapshot")
+
+
+def sync(root: Path) -> Optional[Path]:
+    target = config.learning_target(root)
+    if target is None:
+        return None
+    if any(is_link_like(path) for path in (*reversed(target.parents), target, lock_path_for(target))):
+        raise ValueError("Shared learning paths must not traverse symlinks or junctions")
+    with file_lock(target):
+        source = safe_join(root, records.LESSON.path, label="lesson log")
+        if not source.is_file():
+            raise ValueError(f"Missing lesson log: {records.LESSON.path}")
+        content = render(target.stem, select_lessons(read_text_exact(source)))
+        exists = os.path.lexists(target)
+        if exists:
+            if is_link_like(target) or not target.is_file():
+                raise ValueError("Invalid shared learning target")
+            old = read_text_exact(target)
+            if old == content:
+                return target
+            _validate_existing(old, target.stem)
+        atomic_write(target, content, exclusive=not exists)
+    return target

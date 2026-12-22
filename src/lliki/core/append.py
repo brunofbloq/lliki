@@ -188,6 +188,7 @@ def append_text(
             "schema_version": JSON_SCHEMA_VERSION, "path": rel, "dry_run": dry_run, "changed": not dry_run,
             "heading": heading, "level": level, "front_matter_updated": False, "index_refreshed": False,
             "appended": result["entry"], "record": result["id"],
+            **({"warnings": result["warnings"]} if result["warnings"] else {}),
         }
     result: Dict[str, Any] = {
         "schema_version": JSON_SCHEMA_VERSION, "path": rel, "dry_run": dry_run, "changed": False,
@@ -213,6 +214,8 @@ def append_text(
     else:
         with file_lock(path):
             run()
+        if kind == records.LESSON:
+            records.project_lessons(root, result)
     return result
 
 
