@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import frontmatter
+from .fsutil import is_link_like
 from .knowledge import KnowledgeDocument, discover, selection_policy
 from .search import fold, tokenize
 from .tasks import TaskRecord, canonical_status, find_task
@@ -82,7 +83,7 @@ def estimate_tokens(text: str) -> int:
 
 @dataclass
 class Item:
-    kind: str  # task | document | decision | lesson | instructions | evidence
+    kind: str  # task | document | decision | lesson | instructions | evidence | excerpt
     path: str
     title: str
     selection: List[str]  # why it is here (several reasons possible)
@@ -294,6 +295,37 @@ class ContextOptions:
     include_stale: bool = False
     include_private: bool = False
     evidence_content: bool = False
+    excerpts: Sequence[str] = ()
+
+
+def _excerpt(value: str, index: int) -> Item:
+    """Read an explicit local selection without normalizing BOM, whitespace or newlines."""
+    source = Path(value)
+    label = f"--excerpt #{index}"
+    portable = value.replace("\\", "/")
+    if (portable.startswith("//") or ".." in portable.split("/")
+            or any(ord(c) < 32 for c in value) or ":" in value[len(source.drive):]):
+        raise ContextError(f"{label}: unsafe path, use a direct local file path")
+    try:
+        if any(is_link_like(part) for part in (*source.parents, source)):
+            raise ContextError(f"{label}: symlinks and junctions are not allowed")
+        if not source.is_file():
+            raise ContextError(f"{label}: expected an existing regular file")
+        with source.open("rb") as stream:
+            raw = stream.read(MAX_EVIDENCE_CONTENT_BYTES + 1)
+    except OSError:
+        raise ContextError(f"{label}: cannot read file") from None
+    if len(raw) > MAX_EVIDENCE_CONTENT_BYTES:
+        raise ContextError(f"{label}: file exceeds {MAX_EVIDENCE_CONTENT_BYTES // 1024} KiB")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ContextError(f"{label}: expected UTF-8 text") from None
+    if not text.strip() or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text):
+        raise ContextError(f"{label}: expected non-empty UTF-8 text without binary controls")
+    return Item(kind="excerpt", path=source.name, title=f"{index}. {source.name}",
+                selection=["excerpt"], priority=PRIORITY["explicit"], content=text,
+                extra={"visibility": "private"})
 
 
 def _normalise_include(root: Path, value: str) -> str:
@@ -313,6 +345,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
     if options.max_tokens < 0:
         raise ContextError("--max-tokens must be 0 (unlimited) or positive")
+    if options.excerpts and not options.include_private:
+        raise ContextError("--excerpt requires --include-private (local use only)")
+    excerpts = [_excerpt(value, i) for i, value in enumerate(options.excerpts, 1)]
     routes = context_routes(root)
     warnings: List[str] = []
     omitted: List[Dict[str, Any]] = []
@@ -540,12 +575,22 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
     # ----------------------------------------------------------- budget
     ordered = sorted(items.values(), key=lambda it: (it.priority, it.path, it.id))
+    # Keep repeated excerpts separate from the path-deduplicated wiki items.
+    if excerpts:
+        ordered = sorted(ordered + excerpts, key=lambda item: item.priority)
     for item in ordered:
         item.full_tokens = estimate_tokens(item.content) + estimate_tokens(item.title) + 20
         item.tokens = item.full_tokens
     budget = options.max_tokens
     included: List[Item] = []
     reserve = 400 if budget else 0  # headers, warnings and the omitted report
+    if excerpts and budget:
+        required = reserve + sum(i.full_tokens for i in ordered if i.priority != PRIORITY["ranked"])
+        if required > budget:
+            raise ContextError(
+                f"Mandatory context needs about {required} estimated tokens including overhead "
+                f"(budget {budget}). Reduce the selection or increase --max-tokens."
+            )
     remaining = budget - reserve if budget else None
     for item in ordered:
         if remaining is None or item.full_tokens <= remaining:
@@ -553,7 +598,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if remaining is not None:
                 remaining -= item.full_tokens
             continue
-        if item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
+        if not excerpts and item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
                 and remaining is not None and remaining >= MIN_TRUNCATE_TOKENS:
             keep_chars = max(0, (remaining - 30) * 4)
             cut = item.content[:keep_chars].rstrip()

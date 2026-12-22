@@ -1,0 +1,82 @@
+"""Private, verbatim excerpts in context exports."""
+import json
+
+try:
+    from wp03_support import IsolatedHome, snapshot
+except ImportError:
+    from tests.wp03_support import IsolatedHome, snapshot
+
+
+class ExcerptTests(IsolatedHome):
+    def setUp(self):
+        super().setUp()
+        self.source = self.root.parent.resolve() / "session.md"
+        self.source.write_bytes("\ufeff  café\r\n~~~~\nlast  \n\n".encode())
+        self.args = ("context", "--include-private", "--excerpt", str(self.source))
+
+    def test_exact_order_private_and_read_only(self):
+        diff = self.root.resolve() / self.source.name
+        diff.write_bytes(b"@@ -1 +1 @@\n-old\n+new  ")
+        before = snapshot(self.root.parent)
+        args = (*self.args, "--excerpt", str(diff), "--max-tokens", "0")
+        code, out, err = self.make(*args, "--format", "json")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(str(self.source.parent), out)
+        items = [i for i in json.loads(out)["items"] if i["kind"] == "excerpt"]
+        originals = [p.read_bytes().decode() for p in (self.source, diff)]
+        self.assertEqual([i["content"] for i in items], originals)
+        self.assertEqual([i["title"] for i in items], ["1. session.md", "2. session.md"])
+        code, out, err = self.make(*args)
+        self.assertEqual(code, 0, err)
+        for text in originals:
+            self.assertIn(text, out)
+        self.assertEqual(snapshot(self.root.parent), before)
+
+    def test_ranked_items_yield_then_mandatory_overflow_refuses(self):
+        self.assertEqual(self.make("task", "-n", "Driver retry")[0], 0)
+        self.assertEqual(self.make("decisions", "new", "--title", "Driver retry")[0], 0)
+        args = (*self.args, "--task", "TASK-001", "--format", "json")
+        code, out, err = self.make(*args)
+        self.assertEqual(code, 0, err)
+        items = json.loads(out)["items"]
+        mandatory = [i for i in items if "ranked" not in i["selection"]]
+        self.assertLess(len(mandatory), len(items))
+        limit = 400 + sum(i["tokens"] for i in mandatory)
+        code, out, err = self.make(*args, "--max-tokens", str(limit))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["items"], mandatory)
+        code, out, err = self.make(*args, "--max-tokens", str(limit - 1))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn(str(limit), err)
+        self.assertIn("increase --max-tokens", err)
+
+    def test_requires_consent_before_reading(self):
+        code, out, err = self.make("context", "--excerpt", "missing")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--include-private", err)
+
+    def test_invalid_inputs(self):
+        for path in (self.root, self.root / "missing", self.root / ".." / self.source.name):
+            with self.subTest(path=path):
+                self.assertEqual(self.make(*self.args, "--excerpt", str(path))[:2], (2, ""))
+        for raw in (b"", b"\xff", b"abc\0", b"\x01", b"a" * 65537):
+            with self.subTest(size=len(raw)):
+                self.source.write_bytes(raw)
+                self.assertEqual(self.make(*self.args)[:2], (2, ""))
+
+    def test_symlink(self):
+        link = self.root.resolve() / "link"
+        try:
+            link.symlink_to(self.source)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.assertEqual(self.make(*self.args, "--excerpt", str(link))[:2], (2, ""))
+
+    def test_without_excerpts(self):
+        for fmt in ("markdown", "json"):
+            args = ("context", "--include-private", "--format", fmt)
+            baseline = self.make(*args)
+            self.assertEqual(baseline[0], 0)
+            self.assertNotIn("excerpt", baseline[1])
+            self.assertEqual(self.make(*self.args, "--format", fmt)[0], 0)
+            self.assertEqual(self.make(*args), baseline)

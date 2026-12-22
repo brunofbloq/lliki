@@ -1228,7 +1228,7 @@ def _mapping_text(data: dict) -> str:
 def command_context(args: argparse.Namespace) -> int:
     export = (
         args.task is not None or args.format is not None or args.max_tokens is not None
-        or args.include or args.include_stale or args.include_private or args.evidence_content
+        or args.excerpt or args.include or args.include_stale or args.include_private or args.evidence_content
     )
     if not export:  # routing view, unchanged
         data = context_routes(_root(args.root))
@@ -1242,12 +1242,16 @@ def command_context(args: argparse.Namespace) -> int:
         include_stale=args.include_stale,
         include_private=args.include_private,
         evidence_content=args.evidence_content,
+        excerpts=args.excerpt or (),
     )
     data = context_export.build(_root(args.root), options)
-    if fmt == "json":
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+    output = (json.dumps(data, indent=2, ensure_ascii=False) + "\n" if fmt == "json"
+              else context_export.render_markdown(data))
+    if options.excerpts and hasattr(sys.stdout, "buffer"):
+        # Avoid newline conversion and legacy console encodings for verbatim input.
+        sys.stdout.buffer.write(output.encode("utf-8"))
     else:
-        sys.stdout.write(context_export.render_markdown(data))
+        sys.stdout.write(output)
     return 0
 
 
@@ -1974,6 +1978,8 @@ def build_parser() -> argparse.ArgumentParser:
     context.add_argument("--include", action="append", help="Also include this document (repeatable); a stale document is included with a warning")
     context.add_argument("--include-stale", action="store_true", help="Include stale documents that automatic selection finds, with a warning")
     context.add_argument("--include-private", action="store_true", help="Include private documents and evidence (local use only; never share the result)")
+    context.add_argument("--excerpt", action="append", metavar="FILE",
+                         help="Include a local UTF-8 file verbatim (repeatable, 64 KiB each, requires --include-private)")
     context.add_argument("--evidence-content", action="store_true", help="Include the text of available text evidence files (default: references only)")
     context.set_defaults(func=command_context)
 

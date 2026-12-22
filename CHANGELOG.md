@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added repeatable `context --excerpt FILE` for local UTF-8 selections with
+  `--include-private`. Exports with excerpts drop optional ranked items
+  first and refuse oversized mandatory context without truncating selections.
+
 - Added optional user-local sharing for approved lessons. `lesson new
   --share-learning` marks a reusable lesson and `learning sync` reconciles
   edits or withdrawals. [Snapshot v1](EXTENSIONS.md#47-shared-learning-snapshot-v1)

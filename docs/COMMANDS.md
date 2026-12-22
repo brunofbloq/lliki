@@ -45,7 +45,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
 | `lliki doc` | `-n`, `stale`, `revision-needed`, `reviewed` | Create maintained docs or mark an existing wiki document's validity in front matter |
 | `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
-| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content` | Show routing state or export task context |
+| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--excerpt FILE` | Show routing state or export task context |
 | `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
 
 ### Config
@@ -431,6 +431,36 @@ Markdown or JSON, within an estimated token budget (`chars / 4`). Stale
 documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
+
+### Private handover with selected text
+
+Select the conversation paragraphs or complete diff hunks yourself. Include
+the base revision and whether each change was staged. From a private directory
+with the selected files, use a fresh output name outside the tracked project.
+
+```bash
+lliki context --root /path/to/project --task TASK-042 --include-private \
+  --excerpt session.md --excerpt changes.diff --max-tokens 4000 \
+  --format markdown > handover.md
+```
+
+The shell creates or overwrites the output even if the command fails. Check
+the exit status before using it. Keep it local, since `--include-private`
+also enables private wiki context and evidence references.
+
+Each `--excerpt` reads a non-empty local UTF-8 regular file up to 64 KiB.
+Use direct absolute paths or paths relative to the working directory. Avoid
+`..`, symlinks, junctions and network paths. Binary controls are rejected.
+The exporter labels selections by position and basename, preserves text
+verbatim in argument order, and saves nothing to the wiki or shared learning.
+File contents may themselves contain sensitive paths or other private data.
+
+With excerpts, all non-ranked items must fit, including the selected task
+and a 400-token allowance for export overhead. Ranked items that do not fit
+are omitted. If mandatory context exceeds the estimate, the command exits
+2 with no export and reports the estimated requirement. Select less text or
+raise `--max-tokens` (0 disables the budget). Without excerpts the usual
+truncation policy applies.
 
 `lliki task` changes a task's status and keeps the single active scratchpad in
 step: `standby` and `block` save the handover locally and clear the active
