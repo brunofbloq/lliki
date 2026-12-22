@@ -133,8 +133,10 @@ class RecordsBase(unittest.TestCase):
         self.lessons = self.root / "wiki" / "lessons_learned.md"
 
     def seed(self, decisions: str = DECISIONS, lessons: str = LESSONS):
-        self.decisions.write_text(decisions, encoding="utf-8", newline="")
-        self.lessons.write_text(lessons, encoding="utf-8", newline="")
+        with self.decisions.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(decisions)
+        with self.lessons.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(lessons)
 
     def run_cli(self, *argv, stdin=None):
         return cli(*argv, *self.r, stdin=stdin)

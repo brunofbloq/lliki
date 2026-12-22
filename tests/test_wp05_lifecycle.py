@@ -121,7 +121,8 @@ class CrashRecoveryFlowTests(LifecycleBase):
         before = self.t1.read_bytes()
         for command in (("start", "TASK-001"), ("standby", "--reason", "r"), ("resume", "TASK-001"), ("complete",)):
             self.assertEqual(self.task(*command)[0], 0, command)
-        after = self.t1.read_text(encoding="utf-8", newline="")
+        with self.t1.open("r", encoding="utf-8", newline="") as handle:
+            after = handle.read()
         self.assertIn("IMPLEMENTATION-NOTES", after)
         self.assertIn("VALIDATION-NOTES", after)
         self.assertIn("# keep me\r\nowner: Alice", after)

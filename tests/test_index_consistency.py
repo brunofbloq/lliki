@@ -118,7 +118,9 @@ class NotesIndexConsistencyTests(FolderIndexScenarios, IsolatedHome):
     def test_hand_linked_public_document_keeps_the_historical_region(self):
         """A public document linked by hand is not listed but still counts, so
         indexes generated before the private-document fix stay current."""
-        (self.root / "wiki" / "notes" / "hand-linked.md").write_text("# Hand linked\n", encoding="utf-8", newline="\n")
+        hand_linked = self.root / "wiki" / "notes" / "hand-linked.md"
+        with hand_linked.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write("# Hand linked\n")
         with self.index_file.open("ab") as handle:
             handle.write(b"\nSee [[hand-linked]].\n")
         code, _, err = self.make("index", "notes")
@@ -130,9 +132,9 @@ class NotesIndexConsistencyTests(FolderIndexScenarios, IsolatedHome):
         )
 
     def test_hand_linked_private_document_does_not_count(self):
-        (self.root / "wiki" / "notes" / "hand-private.md").write_text(
-            "---\nprivate: true\n---\n# Hand private\n", encoding="utf-8", newline="\n"
-        )
+        hand_private = self.root / "wiki" / "notes" / "hand-private.md"
+        with hand_private.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write("---\nprivate: true\n---\n# Hand private\n")
         with self.index_file.open("ab") as handle:
             handle.write(b"\nSee [[hand-private]].\n")
         self.assert_check_and_idempotent()

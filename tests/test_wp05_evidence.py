@@ -182,7 +182,8 @@ class EvidenceLifecycleTests(EvidenceBase):
         text = self.task_path.read_text(encoding="utf-8").rstrip("\n") + "\n\n# Validation\n\nVALIDATION-NOTES\n"
         self.task_path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
         self.ev("add", "TASK-001", "wiki/raw/tests/results.log", "--shared")
-        after = self.task_path.read_text(encoding="utf-8", newline="")
+        with self.task_path.open("r", encoding="utf-8", newline="") as handle:
+            after = handle.read()
         self.assertIn("VALIDATION-NOTES", after)
         self.assertNotIn("\n", after.replace("\r\n", ""))
         self.assertTrue(after.startswith(text.replace("\n", "\r\n").rstrip("\r\n")))
