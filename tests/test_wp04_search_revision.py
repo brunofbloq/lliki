@@ -312,6 +312,36 @@ class RevisionTests(Base):
         self.assertTrue(json.loads(out)["dry_run"])
         self.assertEqual(snapshot(self.root), before)
 
+    def test_dry_run_option_positions_preserve_filesystem(self):
+        before = snapshot(self.root)
+        for operation in ("stale", "revision-needed", "reviewed"):
+            for position in ("parent", "subcommand"):
+                with self.subTest(operation=operation, position=position):
+                    if position == "parent":
+                        args = ("doc", "--root", str(self.root), "--dry-run", operation, "wiki/docs/architecture.md")
+                    else:
+                        args = ("doc", operation, "wiki/docs/architecture.md", "--dry-run", "--root", str(self.root))
+                    code, out, err = run(*args)
+                    self.assertEqual(code, 0, err)
+                    self.assertIn("Would mark", out)
+                    self.assertEqual(snapshot(self.root), before)
+
+    def test_json_option_positions_preserve_filesystem_on_dry_run(self):
+        before = snapshot(self.root)
+        for operation in ("stale", "revision-needed", "reviewed"):
+            for position in ("parent", "subcommand"):
+                with self.subTest(operation=operation, position=position):
+                    if position == "parent":
+                        args = ("doc", "--root", str(self.root), "--dry-run", "--json", operation, "wiki/docs/architecture.md")
+                    else:
+                        args = ("doc", operation, "wiki/docs/architecture.md", "--dry-run", "--json", "--root", str(self.root))
+                    code, out, err = run(*args)
+                    self.assertEqual(code, 0, err)
+                    result = json.loads(out)
+                    self.assertTrue(result["dry_run"], out)
+                    self.assertTrue(result["changed"], out)
+                    self.assertEqual(snapshot(self.root), before)
+
     def test_search_and_index_reflect_revision_state(self):
         self.doc("stale", "wiki/docs/architecture.md", "--reason", "Architecture changed")
         self.doc("revision-needed", "wiki/docs/plain.md")

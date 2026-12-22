@@ -1910,8 +1910,9 @@ def build_parser() -> argparse.ArgumentParser:
         else:
             doc_p.add_argument("--reason", help="Why the document is outdated (single line)")
         doc_p.add_argument("--root", default=argparse.SUPPRESS)
-        doc_p.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
-        doc_p.add_argument("--json", action="store_true")
+        # Suppressed defaults keep --dry-run/--json supplied before the revision subcommand.
+        doc_p.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="Report only; write nothing")
+        doc_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         doc_p.set_defaults(func=command_doc)
     doc.set_defaults(func=command_doc, dry_run=False, json=False)
 
