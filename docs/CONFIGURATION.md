@@ -23,10 +23,12 @@ lliki config set documents.notes.private false
   "documents": {
     "notes":       {"filename_pattern": "{date}-{slug}.md", "default_template": null, "private": true,  "auto_index": false},
     "tasks":       {"filename_pattern": "{id}-{slug}.md",   "default_template": null, "private": false, "auto_index": true},
+    "docs":        {"filename_pattern": "{slug}.md",        "default_template": null, "private": false, "auto_index": true},
     "exploratory": {"filename_pattern": "{slug}.md",        "default_template": null, "private": false, "auto_index": true}
   },
   "tasks": {"prefix": "TASK", "index_width": 3},
   "sessions": {"source_overrides": {}},
+  "shared_learning": {"directory": null, "projects": {}},
   "backups": {"retention_days": 7}
 }
 ```

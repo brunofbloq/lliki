@@ -11,6 +11,11 @@ from lliki.core.models import SetupConfig
 from wp03_support import IsolatedHome, git, run, snapshot
 
 
+def documented_snapshot():
+    spec = (Path(__file__).resolve().parents[1] / "EXTENSIONS.md").read_text(encoding="utf-8")
+    return spec.split("### 4.7 Shared learning snapshot v1")[1].split("```markdown\n")[1].split("```")[0]
+
+
 def consume(text):
     """Read the v1 grammar in EXTENSIONS.md using only the standard library."""
     lines = text.split("\n")
@@ -24,6 +29,7 @@ def consume(text):
     if not project:
         raise ValueError("Missing project")
     slug = project[1]
+    known = ("title", "observed_behavior", "root_cause", "resolution", "prevention")
     result = []
     previous = 0
     i = 3
@@ -34,14 +40,27 @@ def consume(text):
         previous = int(heading[2])
         item = dict(schema_version=1, project_id=slug, lesson_id=heading[1], key=f"{slug}:{heading[1]}")
         i += 2
+        seen = set()
+        order = -1
         while lines[i]:
             field = re.fullmatch(r"- ([a-z_]+): (.*)", lines[i])
-            if not field or field[1] in item:
+            if not field or field[1] in seen:
                 raise ValueError("Invalid field")
-            value = json.loads(field[2])
-            if not isinstance(value, str):
-                raise ValueError("Expected text")
-            item[field[1]] = value
+            name = field[1]
+            try:
+                value = json.loads(field[2])
+            except ValueError:
+                raise ValueError("Invalid value") from None
+            if not isinstance(value, str) or not value:
+                raise ValueError("Expected nonempty text")
+            seen.add(name)
+            if name in known:
+                position = known.index(name)
+                if position <= order:
+                    raise ValueError("Out-of-order field")
+                order = position
+                item[name] = value
+            # Unknown optional fields are additive and ignored by readers.
             i += 1
         if not item.get("title"):
             raise ValueError("Missing title")
@@ -72,11 +91,41 @@ class LearningTests(IsolatedHome):
         self.assertEqual(code, expected, (out, err))
 
     def test_documented_example_is_readable(self):
-        spec = (Path(__file__).resolve().parents[1] / "EXTENSIONS.md").read_text(encoding="utf-8")
-        example = spec.split("### 4.7 Shared learning snapshot v1")[1].split("```markdown\n")[1].split("```")[0]
-        item, = consume(example)
+        item, = consume(documented_snapshot())
         self.assertEqual(item["key"], "sentry:LL-008")
         self.assertEqual(item["observed_behavior"], "Samples missed\nThe callback ran late")
+
+    def test_independent_reader_rejects_documented_grammar_violations(self):
+        example = documented_snapshot()
+        observed = '- observed_behavior: "Samples missed\\nThe callback ran late"'
+        root = '- root_cause: "Processing in the callback"'
+        self.assertIn(observed, example)
+        self.assertIn(root, example)
+        variants = {
+            "empty optional": example.replace(observed, '- observed_behavior: ""'),
+            "empty title": example.replace('- title: "Avoid blocking DMA callbacks"', '- title: ""'),
+            "out-of-order fields": example.replace(f"{observed}\n{root}", f"{root}\n{observed}"),
+            "duplicate field": example.replace(root, f"{root}\n{root}"),
+            "non-string value": example.replace(observed, "- observed_behavior: 3"),
+            "unquoted value": example.replace(observed, "- observed_behavior: Samples"),
+        }
+        for label, bad in variants.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(bad, example)
+                with self.assertRaises(ValueError):
+                    consume(bad)
+
+    def test_independent_reader_ignores_unknown_optional_fields(self):
+        example = documented_snapshot()
+        augmented = example.replace(
+            '- prevention: "Measure latency"\n',
+            '- prevention: "Measure latency"\n- future_field: "extension value"\n',
+        )
+        self.assertNotEqual(augmented, example)
+        item, = consume(augmented)
+        self.assertEqual(item["key"], "sentry:LL-008")
+        self.assertEqual(item["title"], "Avoid blocking DMA callbacks")
+        self.assertNotIn("future_field", item)
 
     def test_disabled_unmapped_and_dry_run_never_probe_shared_folder(self):
         with mock.patch.object(learning, "is_link_like", side_effect=AssertionError("access")):
@@ -265,6 +314,29 @@ class LearningTests(IsolatedHome):
         self.assertEqual(self.target.read_bytes(), good)
         self.sync()
         self.assertEqual(len(consume(self.target.read_text(encoding="utf-8"))), 2)
+
+    def test_writer_refuses_noncanonical_existing_snapshot(self):
+        self.enable()
+        self.add("DMA", "--observed", "Late", "--root-cause", "Blocking")
+        good = self.target.read_text(encoding="utf-8")
+        observed = '- observed_behavior: "Late"'
+        root = '- root_cause: "Blocking"'
+        self.assertIn(observed, good)
+        self.assertIn(root, good)
+        variants = {
+            "empty optional": good.replace(observed, '- observed_behavior: ""'),
+            "out-of-order fields": good.replace(f"{observed}\n{root}", f"{root}\n{observed}"),
+            "unknown optional": good.replace(f"{root}\n", f'{root}\n- future_field: "x"\n'),
+        }
+        for label, bad in variants.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(bad, good)
+                self.target.write_text(bad, encoding="utf-8")
+                self.sync(2)
+                self.assertEqual(self.target.read_text(encoding="utf-8"), bad)
+                self.target.write_text(good, encoding="utf-8")
+        self.sync()
+        self.assertEqual(consume(self.target.read_text(encoding="utf-8"))[0]["title"], "DMA")
 
     def test_append_failure_warns_and_configuration_collisions_keep_local_lesson(self):
         self.enable()

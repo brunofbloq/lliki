@@ -29,6 +29,9 @@ class ExcerptTests(IsolatedHome):
         originals = [p.read_bytes().decode() for p in (self.source, diff)]
         self.assertEqual([i["content"] for i in items], originals)
         self.assertEqual([i["title"] for i in items], ["1. session.md", "2. session.md"])
+        self.assertEqual([i["path"] for i in items], ["session.md", "session.md"])
+        self.assertEqual([i["selection"] for i in items], [["excerpt"], ["excerpt"]])
+        self.assertEqual([i["visibility"] for i in items], ["private", "private"])
         code, out, err = self.make(*args)
         self.assertEqual(code, 0, err)
         for text in originals:

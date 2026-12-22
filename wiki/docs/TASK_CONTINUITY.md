@@ -14,11 +14,12 @@ lliki context                                   # routing view, unchanged (--jso
 lliki context --task TASK-042 [--format markdown|json] [--max-tokens N]
 lliki context --task TASK-042 --include wiki/docs/old.md --include-stale
 lliki context --task TASK-042 --evidence-content --include-private
+lliki context --task TASK-042 --include-private --excerpt session.md --excerpt changes.diff
 lliki context --format markdown > context.md    # active task from the scratchpad
 ```
 
 The export mode starts when `--task`, `--format`, `--max-tokens`, `--include`,
-`--include-stale`, `--include-private` or `--evidence-content` is given. Output
+`--include-stale`, `--include-private`, `--excerpt` or `--evidence-content` is given. Output
 goes to stdout (Markdown by default; `--format json`, or `--json` in export
 mode). Without `--task` the scratchpad's active task is used; without either
 the export holds repository-level context and a warning. No timestamps, `\n`
@@ -30,12 +31,14 @@ Selection, in priority order (details: DEC-029):
 1. the task document;
 2. documents named with `--include` (repository path, `/` or `\`, or relative
    to `wiki/`);
-3. documents the task links to (`[[wikilinks]]`, Markdown links, backticked
+3. local files named with `--excerpt` (`excerpt` items, in argument order,
+   never deduplicated by path; see below);
+4. documents the task links to (`[[wikilinks]]`, Markdown links, backticked
    paths) and decision/lesson ids it mentions (`DEC-012`, `LL-003`); linked
    repository files outside `wiki/` are listed as references only;
-4. evidence references (shared; private only with `--include-private`);
-5. `AGENTS.md` and `CLAUDE.md`;
-6. up to four lexically ranked decision/lesson entries and four `docs`
+5. evidence references (shared; private only with `--include-private`);
+6. `AGENTS.md` and `CLAUDE.md`;
+7. up to four lexically ranked decision/lesson entries and four `docs`
    documents (task title and tag terms; weights title 10, tags 6, path 5,
    headings 4, body 1 up to 5; two distinct matching terms or one tag needed).
 
@@ -50,6 +53,23 @@ Privacy: documents with `private: true`, `wiki/raw/` and private tasks are
 excluded by default and reported only as a count (`"reason": "private"`,
 `"path": null`), never by name; `--include-private` is for local use and the
 result must not be shared. A private task needs `--include-private`.
+`--excerpt` also requires `--include-private`.
+
+Selected private excerpts: `--excerpt FILE` (repeatable) includes a local
+UTF-8 regular file verbatim and requires `--include-private`, checked before
+any file is read. `FILE` is a direct local path: parent traversal (`..`),
+leading `//`, colons (other than a leading drive letter on Windows), symlinks,
+junctions and non-regular files are refused, as are unreadable, empty or
+whitespace-only, non-UTF-8 files, binary control characters and files over
+64 KiB. Text is not normalized: BOM, whitespace and line endings are
+preserved. Each selection is a separate `excerpt` item in argument order
+(never deduplicated): `kind` is `"excerpt"`, `path` is the source basename only
+(never a directory or absolute path), `title` is `"<position>. <basename>"`
+counting excerpts from 1 in argument order, `selection` is `["excerpt"]`,
+`visibility` is `"private"`, `id` and `revision` are empty, and `content` is
+the verbatim text. Excerpt exports skip the interactive update check, write no
+launch cache and make no network request. Source directories are never echoed;
+only the basename appears in `path` and `title`.
 
 Budget: `--max-tokens` is an **estimate**, `ceil(characters / 4)` over Unicode
 characters (default 6000, `0` = unlimited). It is stable and needs no
@@ -57,10 +77,17 @@ dependency; it does not match any model's tokenizer. Items are added in
 priority order; the first oversized item is cut and marked truncated; items
 that do not fit are listed under `omitted` with reason `token-budget`.
 Evidence file text is included only with `--evidence-content` (UTF-8 text up
-to 64 KiB; others are reported with reason `not-text`).
+to 64 KiB; others are reported with reason `not-text`). When any `--excerpt`
+is given, every non-ranked item is mandatory and 400 estimated tokens are
+reserved for export overhead: no item is truncated, ranked entries are
+included only while they fit (others are reported under `omitted` with reason
+`token-budget`), and if the mandatory items plus the reserve exceed the budget
+the command exits `2` with no export and reports the estimated requirement.
+`--max-tokens 0` disables the budget.
 
-Exit codes: `0` success, `2` error (unknown or ambiguous task, private task
-without `--include-private`, negative budget).
+Exit codes: `0` success, `2` error (unknown or ambiguous task, private task or
+excerpt without `--include-private`, invalid excerpt path or input, mandatory
+excerpt context over budget, negative budget).
 
 JSON (`--format json`):
 
@@ -70,8 +97,8 @@ JSON (`--format json`):
   "task": {"id": "", "title": "", "status": "active", "path": "wiki/tasks/x.md", "selected_by": "explicit|scratchpad"},
   "options": {"max_tokens": 6000, "include": [], "include_stale": false, "include_private": false, "evidence_content": false},
   "budget": {"max_tokens": 6000, "estimated_tokens": 0, "approximation": "ceil(characters / 4); ...", "truncated": false},
-  "items": [{"kind": "task|document|decision|lesson|instructions|evidence", "path": "", "title": "", "id": "",
-             "selection": ["task|explicit|linked|ranked|instructions|evidence-content"], "score": 0,
+  "items": [{"kind": "task|document|decision|lesson|instructions|evidence|excerpt", "path": "", "title": "", "id": "",
+             "selection": ["task|explicit|linked|ranked|instructions|evidence-content|excerpt"], "score": 0,
              "revision": {"status": "unspecified", "reason": "", "last_reviewed": "", "updated": ""},
              "warnings": [], "truncated": false, "tokens": 0, "content": ""}],
   "references": {"files": [], "evidence": [{"path": "", "type": "general", "description": "", "visibility": "shared",
@@ -81,7 +108,9 @@ JSON (`--format json`):
 }
 ```
 
-`task` is `null` without a task; the `task` item also has `status`.
+`task` is `null` without a task; the `task` item also has `status`. An
+`excerpt` item also has `visibility: "private"`, uses only the basename in
+`path`, and has an empty `revision` object.
 
 ## Task lifecycle (F12)
 
