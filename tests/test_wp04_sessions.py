@@ -209,6 +209,32 @@ class SessionContextTests(IsolatedHome):
         self.assertEqual(session["content"], SESSION_TEXT)
         self.assertFalse(session["truncated"])
 
+    def test_optional_max_tokens_defaults_to_6000_without_flag(self):
+        self.assertEqual(self.make("task", "-n", "Session default budget")[0], 0)
+        code, out, err = self.make(*self.args, "--task", "TASK-001", "--format", "json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["budget"]["max_tokens"], contextexport.DEFAULT_MAX_TOKENS)
+        self.assertEqual(data["budget"]["max_tokens"], 6000)
+        session = self.session_item(out)
+        self.assertEqual(session["content"], SESSION_TEXT)
+        self.assertFalse(session["truncated"])
+        code, out, err = self.make(
+            *self.args, "--task", "TASK-001", "-b", "GAMMA_TEXT", "--format", "json"
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.session_item(out)["content"], "".join(SESSION_LINES[2:]))
+        self.assertEqual(
+            json.loads(out)["budget"]["max_tokens"], contextexport.DEFAULT_MAX_TOKENS
+        )
+
+    def test_default_budget_refuses_session_over_estimate(self):
+        self.source.write_text("x" * (contextexport.DEFAULT_MAX_TOKENS * 4 + 1000), encoding="utf-8")
+        code, out, err = self.make(*self.args)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("Mandatory context needs about", err)
+        self.assertIn("increase --max-tokens", err)
+
     def test_context_without_session_is_unchanged_and_has_no_session_item(self):
         self.assertEqual(self.make("task", "-n", "Driver retry")[0], 0)
         for fmt in ("markdown", "json"):

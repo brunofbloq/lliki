@@ -9,9 +9,10 @@
   `--include-private`; it never opts private wiki content in. Session exports
   label the file by basename only, write nothing to the wiki or shared
   learning, and stay offline (no update check or launch cache). Mandatory
-  context including the session must fit `--max-tokens` (optional ranked items
-  yield first; overflow exits 2 with no export). The previous per-file local
-  selection option is removed.
+  context including the session must fit the optional `--max-tokens` budget
+  (default 6000; 0 disables it; optional ranked items yield first; overflow
+  exits 2 with no export). The previous per-file local selection option is
+  removed.
 
 - Recorded representative cross-agent handover and shared-learning
   receiving-agent trial evidence in

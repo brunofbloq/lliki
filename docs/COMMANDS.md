@@ -444,11 +444,11 @@ text may itself contain sensitive paths or other private data.
 
 ```bash
 lliki context --root /path/to/project --task TASK-042 \
-  --session /path/to/private/session.jsonl --max-tokens 12000 \
+  --session /path/to/private/session.jsonl \
   --format markdown > handover.md
 lliki context --root /path/to/project --task TASK-042 \
   --session /path/to/private/session.jsonl -b 11111111-2222-3333-4444-555555555555 \
-  --max-tokens 12000 --format markdown > handover-tail.md
+  --format markdown > handover-tail.md
 ```
 
 `--session` accepts a single existing regular local UTF-8 file up to 64 MiB and
@@ -483,9 +483,9 @@ estimated tokens are reserved for export overhead. Optional ranked items are
 included only while they fit (others are reported under `omitted` with reason
 `token-budget`), and no item is truncated or summarized. If mandatory context
 exceeds the estimate, the command exits 2 with no export and reports the
-estimated requirement. Select less text, move `-b`, or raise `--max-tokens`
-(0 disables the budget). Without `--session` the usual truncation policy
-applies.
+estimated requirement. `--max-tokens` stays optional with its default 6000
+(0 disables the budget); raise it or pass 0 when session content is large.
+Without `--session` the usual truncation policy applies.
 
 `lliki task` changes a task's status and keeps the single active scratchpad in
 step: `standby` and `block` save the handover locally and clear the active

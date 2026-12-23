@@ -22,10 +22,10 @@ into the context export, optionally starting at a prompt or line selected with
 
 ```bash
 lliki context --root "$PROJECT" --task TASK-001 \
-  --session "$PRIVATE/session.jsonl" --max-tokens 4000 --format markdown
+  --session "$PRIVATE/session.jsonl" --format markdown
 lliki context --root "$PROJECT" --task TASK-001 \
   --session "$PRIVATE/session.jsonl" -b <prompt-id-or-text> \
-  --max-tokens 4000 --format markdown
+  --format markdown
 ```
 
 Behavior now verified by focused regression tests
@@ -45,8 +45,9 @@ Behavior now verified by focused regression tests
   directories, traversal, symlinks, non-UTF-8, binary, empty and oversized
   files;
 - with session content, optional ranked items yield first and mandatory
-  context over budget exits 2 with no export; `--max-tokens 0` disables the
-  budget and session content is never truncated or summarized.
+  context over the default budget exits 2 with no export; `--max-tokens` stays
+  optional (default 6000; 0 disables the budget) and session content is never
+  truncated or summarized.
 
 The original receiving-agent handover exercise (a fresh Claude Code subagent
 asked to continue a pending change from an export plus the trial project) was
