@@ -30,7 +30,8 @@ class TaskCreationTests(IsolatedHome):
         text = self.read(result["path"])
         for line in ('id: "TASK-001"', "type: task", 'title: "Improve indexing"', "status: planned", "priority: normal"):
             self.assertIn(line, text)
-        self.assertIn("# Improve indexing\nMake it fast.", text)
+        self.assertIn("Make it fast.", text)
+        self.assertNotIn("# Improve indexing", text)  # the inferred title line is not repeated
         self.assertEqual(text.count("# Goal"), 0)  # empty skeleton sections are omitted when content is supplied
         self.assertIn("[[tasks/TASK-001-improve-indexing|TASK-001 - Improve indexing]]", self.read("wiki/tasks/tasks-index.md"))
         self.assertTrue(result["indexed"])
@@ -115,7 +116,7 @@ class TaskCreationTests(IsolatedHome):
         first = self.task("# One", filename="shared-name.md")
         with self.assertRaises(FileExistsError):
             self.task("# Two", filename="shared-name.md")
-        self.assertIn("# One", self.read(first["path"]))
+        self.assertIn('title: "One"', self.read(first["path"]))
         self.assertEqual(first["path"], "wiki/tasks/shared-name.md")
         self.assertEqual(first["id"], "TASK-001")
 
@@ -130,11 +131,11 @@ class TaskCreationTests(IsolatedHome):
 
     def test_existing_task_commands_are_unchanged(self):
         self.assertEqual(self.make("tasks", "new", "Legacy way")[0], 0)
-        self.assertTrue((self.root / "wiki/tasks/LLIKI-001-legacy-way.md").exists())
+        self.assertTrue((self.root / "wiki/tasks/TASK-001-legacy-way.md").exists())
         code, out, _ = self.make("tasks")
         self.assertEqual(code, 0)
         self.assertFalse(out.startswith("usage: lliki tasks"))
-        self.assertIn("LLIKI-001  planned  normal  Legacy way\n1 task(s)\n", out)
+        self.assertIn("TASK-001  planned  normal  Legacy way\n1 task(s)\n", out)
         self.assertEqual(self.make("task", "--json")[0], 0)
 
     def test_existing_llikis_ids_are_preserved_and_numbering_continues_after_them(self):

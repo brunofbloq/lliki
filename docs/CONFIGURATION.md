@@ -57,7 +57,12 @@ Template choice: `--template NAME` (repository > user > built-in) beats
 `default_template`, which beats the `LLIKI_TEMPLATE_DIR` pack, which beats the
 built-in templates (`meeting` for notes, `bug` and `feature` for tasks). A
 template without `{body}` receives the supplied content after its front matter
-and `# {title}` line; sections that are only empty headings are then omitted.
+and `# {title}` line; the title line inferred from the first content line is
+removed and sections that are only empty headings are then omitted. With an
+explicit `--template NAME` and no content in a terminal, creation prompts for
+the title and each template section heading as plain-text line prompts instead
+(see [COMMANDS.md](COMMANDS.md#capture-notes-tasks-explorations-and-maintained-docs)).
+These configured defaults apply equally to `-n` and `new`.
 
 ## Optional shared learning
 

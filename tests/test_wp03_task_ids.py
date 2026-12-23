@@ -267,9 +267,17 @@ class MigrationTests(IsolatedHome):
     use_git = True
 
     def test_v041_style_repository_keeps_ids_links_and_tracked_files(self):
-        for title in ("First legacy", "Second legacy"):
-            self.assertEqual(self.make("tasks", "new", title)[0], 0)
-        self.assertEqual(self.make("notes", "new", "Tracked legacy note")[0], 0)
+        for number, title in ((1, "First legacy"), (2, "Second legacy")):
+            (self.root / f"wiki/tasks/LLIKI-{number:03d}-{title.lower().replace(' ', '-')}.md").write_text(
+                f'---\nid: LLIKI-{number:03d}\ntype: task\ntitle: "{title}"\nstatus: planned\npriority: normal\n'
+                'created: "2026-01-01"\nupdated: "2026-01-01"\ntags: []\n---\n\n# Goal\n',
+                encoding="utf-8",
+            )
+        (self.root / "wiki/notes/2026-01-01-tracked-legacy-note.md").write_text(
+            '---\ntype: note\ntitle: "Tracked legacy note"\ncreated: "2026-01-01"\nupdated: "2026-01-01"\n'
+            'tags: []\n---\n\n# Tracked legacy note\n',
+            encoding="utf-8",
+        )
         private_tracked = self.root / "wiki/notes/2026-01-01-old-private.md"
         private_tracked.write_text('---\ntype: note\ntitle: "Old private"\nprivate: true\n---\n# Old private\n', encoding="utf-8")
         git(self.root, "add", "-A")

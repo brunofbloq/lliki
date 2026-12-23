@@ -49,7 +49,6 @@ from .core import config as cfg
 from .core import doctemplates as dtpl
 from .core import taskids
 from .core.creation import CreateOptions, create as create_markdown
-from .core.documents import create_document
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
@@ -563,40 +562,11 @@ def _result_text(result) -> str:
     return "\n".join(lines) or "No changes."
 
 
-def _add_title_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("title")
-    parser.add_argument("--root", default=argparse.SUPPRESS)
-    parser.add_argument("--tag", dest="tags", action="append", default=argparse.SUPPRESS)
-    parser.add_argument("--private", action="store_true", default=argparse.SUPPRESS)
-    parser.add_argument("--index", action="store_true", default=argparse.SUPPRESS)
-    parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
-
-
-def _create_title(args: argparse.Namespace, kind: str) -> int:
-    result = create_document(
-        _root(args.root), kind, args.title, tags=args.tags,
-        private=args.private, index=args.index, dry_run=args.dry_run,
-    )
-    verb = "Would create" if args.dry_run else "Created"
-    ident = f" (id {result['id']})" if kind == "task" else ""
-    message = f"{verb} {result['path']}{ident}"
-    if result["indexed"] and not args.dry_run:
-        folder = result["index_refreshed"]
-        label = "notes index" if kind == "note" else f"wiki/{folder}/{folder}-index.md"
-        message += f"; {label} refreshed"
-    if kind == "note" and not result["private"]:
-        print("WARNING: note new creates a shared note by default. Use --private for local notes.", file=sys.stderr)
-    for warning in result["warnings"]:
-        print(f"WARNING: {warning}", file=sys.stderr)
-    print(message + ".")
-    return 0
-
-
 def _create_from_args(args: argparse.Namespace, kind: str) -> int:
-    """Shared Markdown capture handler."""
+    """Shared Markdown capture handler for `-n` and the `new` subcommand."""
     options = CreateOptions(
         kind=kind,
-        text=args.new or None,
+        text=getattr(args, "new", None) or None,
         file=args.file,
         use_stdin=args.stdin,
         title=args.title,
@@ -626,28 +596,56 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
     return 0
 
 
-def _add_creation_args(parser: argparse.ArgumentParser, kind: str) -> None:
+def _add_creation_args(parser: argparse.ArgumentParser, kind: str, *, suppress: bool = False, include_new: bool = True) -> None:
+    default = argparse.SUPPRESS if suppress else None
+    if include_new:
+        parser.add_argument(
+            "-n", "--new", nargs="?", const="", default=default, metavar="TEXT",
+            help=f"Create a {kind} from TEXT (Markdown ok), --file, --stdin, or multiline terminal input when TEXT is omitted",
+        )
+    parser.add_argument("--file", default=default, help="Read the content from this UTF-8 file")
     parser.add_argument(
-        "-n", "--new", nargs="?", const="", default=None, metavar="TEXT",
-        help=f"Create a {kind} from TEXT (Markdown ok), --file, --stdin, or multiline terminal input when TEXT is omitted",
+        "--stdin", action="store_true", default=argparse.SUPPRESS if suppress else False,
+        help="Read the content from standard input",
     )
-    parser.add_argument("--file", help="Read the content from this UTF-8 file (implies -n)")
-    parser.add_argument("--stdin", action="store_true", help="Read the content from standard input (implies -n)")
-    parser.add_argument("--title", help="With -n: explicit title (otherwise first H1, --filename stem or --file name, first line)")
-    parser.add_argument("--template", help="With -n: named template (repository > user > built-in)")
-    parser.add_argument("--tag", dest="tags", action="append", help="Tag to add with -n (repeatable); without -n, only list items with this tag")
-    parser.add_argument("--filename", help="With -n: override the generated file name (must end in .md)")
-    parser.add_argument("--index", dest="index", action="store_const", const=True, default=None,
-                        help="With -n: list the document in its folder index")
-    parser.add_argument("--no-index", dest="index", action="store_const", const=False,
-                        help="With -n: do not refresh the folder index")
-    parser.add_argument("--private", dest="private", action="store_const", const=True, default=None,
-                        help="With -n: keep the document out of tracked indexes and the Git index")
-    parser.add_argument("--public", dest="private", action="store_const", const=False,
-                        help="With -n: share the document (not private)")
+    parser.add_argument(
+        "--title", default=default,
+        help="Explicit title (otherwise first H1, --filename stem or --file name, first line)",
+    )
+    parser.add_argument(
+        "--template", default=default,
+        help="Named template (repository > user > built-in); with no content in a terminal, prompts for its sections",
+    )
+    parser.add_argument(
+        "--tag", dest="tags", action="append", default=default,
+        help="Tag to add when creating (repeatable); with `list`, only items with this tag",
+    )
+    parser.add_argument("--filename", default=default, help="Override the generated file name (must end in .md)")
+    parser.add_argument("--index", dest="index", action="store_const", const=True, default=default,
+                        help="List the document in its folder index")
+    parser.add_argument("--no-index", dest="index", action="store_const", const=False, default=default,
+                        help="Do not refresh the folder index")
+    parser.add_argument("--private", dest="private", action="store_const", const=True, default=default,
+                        help="Keep the document out of tracked indexes and the Git index")
+    parser.add_argument("--public", dest="private", action="store_const", const=False, default=default,
+                        help="Share the document (not private)")
     if kind == "task":
-        parser.add_argument("--priority", help="With -n: critical, high, normal or low")
-        parser.add_argument("--prefix", help="With -n: task id prefix (default from config, TASK)")
+        parser.add_argument("--priority", default=default, help="critical, high, normal or low")
+        parser.add_argument("--prefix", default=default, help="Task id prefix (default from config, TASK)")
+
+
+def _add_new_subcommand_args(parser: argparse.ArgumentParser, kind: str) -> None:
+    """`new` takes the same capture options as `-n`, plus optional inline TEXT."""
+    parser.add_argument(
+        "new", nargs="?", metavar="TEXT", default=argparse.SUPPRESS,
+        help="Content for the new document (Markdown ok); omit for --file, --stdin or terminal input",
+    )
+    parser.add_argument("--root", default=argparse.SUPPRESS)
+    parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS,
+                        help="Show what would be created; write nothing")
+    parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                        help="Machine-readable result")
+    _add_creation_args(parser, kind, suppress=True, include_new=False)
 
 
 def _command_counter(args: argparse.Namespace) -> int:
@@ -793,12 +791,15 @@ def _evidence(args: argparse.Namespace) -> int:
 
 
 def _wants_creation(args: argparse.Namespace, subcommand: str) -> bool:
-    """A bare category command creates a document when ``-n`` was given, or when
-    ``--file``/``--stdin`` supplies the content (they imply ``-n``). A subcommand
+    """A category command creates a document with ``-n``, with the ``new``
+    subcommand, or when ``--file``/``--stdin`` supplies the content. A subcommand
     owns its own ``--file``."""
+    command = getattr(args, subcommand, None)
+    if command == "new":
+        return True
     if getattr(args, "new", None) is not None:
         return True
-    return getattr(args, subcommand, None) is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
+    return command is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
 
 
 def _render_list(args: argparse.Namespace, data: dict, render) -> int:
@@ -818,8 +819,6 @@ def command_tasks(args: argparse.Namespace) -> int:
         return _create_from_args(args, "task")
     if getattr(args, "tasks_command", None) == "counter":
         return _command_counter(args)
-    if getattr(args, "tasks_command", None) == "new":
-        return _create_title(args, "task")
     # A bare `tasks` shows the task list; it never refreshes the
     # index (use `lliki index tasks` for that).
     root = _root(args.root)
@@ -939,9 +938,6 @@ def _print_exploratory(data: dict) -> None:
 def command_explore(args: argparse.Namespace) -> int:
     if _wants_creation(args, "explore_command"):
         return _create_from_args(args, "exploratory")
-    command = getattr(args, "explore_command", None)
-    if command == "new":
-        return _create_title(args, "exploratory")
     data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
     return _render_list(args, data, _print_exploratory)
 
@@ -949,8 +945,6 @@ def command_explore(args: argparse.Namespace) -> int:
 def command_notes(args: argparse.Namespace) -> int:
     if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
-    if args.notes_command == "new":
-        return _create_title(args, "note")
     root = _root(args.root)
     if args.notes_command in {None, "list"}:
         data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
@@ -1710,8 +1704,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
-    task_new = task_sub.add_parser("new", help="Create a task document from the task template")
-    _add_title_args(task_new)
+    task_new = task_sub.add_parser("new", help="Create a task document (same options and defaults as `task -n`)")
+    _add_new_subcommand_args(task_new, "task")
     task_new.set_defaults(func=command_tasks)
     task_counter = task_sub.add_parser("counter", help="Show the task id counter, or 'counter rebuild' it from existing tasks")
     task_counter.add_argument("--root", default=argparse.SUPPRESS)
@@ -1790,8 +1784,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_creation_args(notes, "note")
     notes.set_defaults(func=command_notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
-    notes_new = notes_sub.add_parser("new")
-    _add_title_args(notes_new)
+    notes_new = notes_sub.add_parser("new", help="Create a note document (same options and defaults as `note -n`)")
+    _add_new_subcommand_args(notes_new, "note")
     notes_new.set_defaults(func=command_notes)
     notes_list = notes_sub.add_parser(
         "list",
@@ -1842,8 +1836,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_creation_args(explore, "exploratory")
     explore.set_defaults(func=command_explore)
     explore_sub = explore.add_subparsers(dest="explore_command")
-    explore_new = explore_sub.add_parser("new")
-    _add_title_args(explore_new)
+    explore_new = explore_sub.add_parser("new", help="Create an exploratory document (same options and defaults as `explore -n`)")
+    _add_new_subcommand_args(explore_new, "exploratory")
     explore_new.set_defaults(func=command_explore)
     explore_list = explore_sub.add_parser(
         "list",

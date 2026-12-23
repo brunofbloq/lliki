@@ -193,9 +193,10 @@ Implementation, Validation, Result. Task bodies may also contain the managed
 ### 4.3 Notes and exploratory documents
 
 `type: note` / `type: exploratory`, plus the common fields. Notes are private
-by default for `-n` (`documents.notes.private`). Legacy `note new` defaults
-to shared and indexed. Exploratory documents and maintained docs are shared
-by default. File names follow `documents.<kind>.filename_pattern`.
+by default for `-n` and `new` (`documents.notes.private`); the two forms share
+one creation engine and the same defaults. Exploratory documents and
+maintained docs are shared by default. File names follow
+`documents.<kind>.filename_pattern`.
 
 ### 4.4 Document revision fields (any document under `wiki/`)
 
@@ -403,8 +404,9 @@ agent should start reading); with `--task`, `--format`, `--max-tokens`,
 
 ### 6.3 Provisional outputs
 
-`note -n|task -n|exploratory -n|doc -n --json` (creation result: `kind`, `title`,
-`path`, `id`, `private`, `indexed`, `dry_run`, `warnings`, ...),
+`note -n|note new|task -n|task new|exploratory -n|exploratory new|doc -n --json`
+(creation result: `kind`, `title`, `path`, `id`, `private`, `indexed`,
+`dry_run`, `warnings`, ...),
 `integration status --json`, `update --json`, `tasks counter`,
 `readme update|remove --json`, `templates ... --json`, `version --check --json`,
 `index --json`. They exit `0`/`2` (and `1` where noted in `--help`) but carry
@@ -433,7 +435,7 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 
 | Goal | Interface |
 | --- | --- |
-| Create a note, task, exploratory or maintained document | `lliki note -n ...`, `lliki task -n ...` (allocates the id from the shared counter), `lliki exploratory -n ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private/--public`, `--index/--no-index`, `--dry-run`, `--json` |
+| Create a note, task, exploratory or maintained document | `lliki note -n ...` / `note new ...`, `lliki task -n ...` / `task new ...` (allocates the id from the shared counter), `lliki exploratory -n ...` / `exploratory new ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private/--public`, `--index/--no-index`, `--dry-run`, `--json` |
 | Change a task's status or scratchpad ownership | `lliki task start|standby|block|resume|complete|reopen|cancel` |
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |

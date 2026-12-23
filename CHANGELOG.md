@@ -35,9 +35,22 @@
 
 - Added `doc -n` for maintained Markdown in `wiki/docs/` with the existing
   capture, template, privacy and indexing options.
-- Routed title-only `new` through the capture engine and shared task counter.
-  It retains shared, indexed defaults and supports `--private` and `--dry-run`.
-  `note new` warns about sharing. `note -n` remains private by default.
+- `new` and `-n` are now one creation path for notes, tasks, exploratory
+  documents and (with `-n`) maintained docs: the same inline/`--file`/`--stdin`/
+  terminal input sources, options, configured defaults, privacy, task prefix
+  and index behavior. The legacy title-only `new` path, its shared/indexed
+  overrides, its `LLIKI` task prefix and the `note new` sharing warning are
+  removed.
+- Inferred titles are normalized the same way with or without a leading `#`:
+  the title line is removed from the body and the template or front matter
+  renders the title; an explicit `--title` keeps the supplied content as
+  written. The default exploratory template now prints `# {title}` so new
+  exploratory documents list with their title.
+- With an explicit `--template NAME` and no content in a terminal, creation
+  prompts for the title first (unless `--title`) and then for each template
+  section heading with simple plain-text line prompts; blank answers leave
+  sections blank, and content supplied inline, via `--file` or `--stdin` never
+  prompts.
 
 ## 1.0.0 - 2026-12-20
 

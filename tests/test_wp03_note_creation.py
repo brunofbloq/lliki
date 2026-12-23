@@ -48,7 +48,7 @@ class TitleResolutionTests(unittest.TestCase):
     def test_long_first_line_is_truncated_at_a_word(self):
         title = title_of("word " * 40)
         self.assertLessEqual(len(title.text), 80)
-        self.assertFalse(title.complete)
+        self.assertEqual((title.source, title.line), ("first-line", 0))
 
     def test_slug_folds_accents_and_handles_non_latin(self):
         self.assertEqual(make_slug("Investigação sobre alocação!"), "investigacao-sobre-alocacao")
@@ -219,7 +219,9 @@ class TemplateAndFilenameTests(IsolatedHome):
         self.assertEqual(run("config", "set", "documents.notes.default_template", "journal")[0], 0)
         result = self.create("# Day one\ncontent", tags=["a", "b"])
         text = self.read(result["path"])
-        self.assertIn("JOURNAL day-one\n# Day one\ncontent", text)  # template has no H1, so the heading is kept
+        # the title line is removed whether or not the template prints # {title}
+        self.assertIn("JOURNAL day-one\ncontent", text)
+        self.assertNotIn("# Day one", text)
         self.assertIn('tags: ["a", "b"]', text)
         self.assertIn("private: true", text)  # injected even though the template lacks it
         self.assertEqual(result["template_level"], "user-default")
@@ -302,9 +304,13 @@ class PrivacyAndIndexTests(IsolatedHome):
         self.assertEqual(self.make("notes", "search", "findable")[0], 0)
         self.assertEqual(self.make("notes", "append", "findable-thing", "--file", str(self.root / "AGENTS.md"))[0], 0)
 
-    def test_legacy_notes_new_still_indexes_as_before(self):
+    def test_notes_new_uses_the_same_private_default_as_dash_n(self):
         self.assertEqual(self.make("notes", "new", "Legacy note")[0], 0)
-        self.assertIn("legacy-note", self.read("wiki/notes/notes-index.md"))
+        self.assertNotIn("legacy-note", self.read("wiki/notes/notes-index.md"))
+        path, = (self.root / "wiki/notes").glob("*legacy-note.md")
+        self.assertIn("private: true", path.read_text(encoding="utf-8"))
+        self.assertEqual(self.make("notes", "new", "Shared note", "--index")[0], 0)
+        self.assertIn("shared-note", self.read("wiki/notes/notes-index.md"))
 
     def test_doctor_does_not_flag_private_note_as_orphan(self):
         create(self.root, CreateOptions(kind="note", text="# Hidden"), now=NOW)

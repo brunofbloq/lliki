@@ -60,6 +60,23 @@ def read_tty_text(prompt: str, stream: Optional[TextIO] = None) -> str:
     return _decode(stream.read().encode("utf-8"), "terminal input")
 
 
+def read_tty_line(prompt: str, stream: Optional[TextIO] = None) -> str:
+    """One line of terminal input with the same prompt stream as ``read_tty_text``.
+    The answer is returned as typed, with only its line ending removed."""
+    print(prompt, end="", file=sys.stderr, flush=True)
+    stream = stream or sys.stdin
+    buffer = getattr(stream, "buffer", None)
+    if buffer is not None:
+        raw = buffer.readline(MAX_INPUT_BYTES + 1)
+        text = _decode(raw if isinstance(raw, bytes) else raw.encode("utf-8"), "terminal input")
+    else:
+        line = stream.readline()
+        if not line:
+            return ""
+        text = _decode(line.encode("utf-8"), "terminal input")
+    return text[:-1] if text.endswith("\n") else text
+
+
 # ====================================================================== engine
 
 KIND_FOLDER = cfg.SECTION_FOR_KIND
@@ -70,6 +87,7 @@ MAX_FILENAME = 140
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _H1 = re.compile(r"^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
+_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _MARKER = re.compile(r"^\s*(?:#{1,6}|[>\-*+]|\d+[.)])\s+")
 _FRONT = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 _WINDOWS_RESERVED = {
@@ -93,8 +111,6 @@ class CreateOptions:
     index: Optional[bool] = None
     private: Optional[bool] = None
     dry_run: bool = False
-    title_only: bool = False
-    task_id: Optional[str] = None
 
 
 @dataclass
@@ -102,7 +118,6 @@ class Title:
     text: str
     source: str  # explicit | heading | filename | first-line | generated
     line: Optional[int] = None  # body line that became the title and may be dropped
-    complete: bool = False  # the whole line is the title (nothing truncated)
 
 
 # ---------------------------------------------------------------------- input
@@ -111,12 +126,8 @@ def capture_input(options: CreateOptions, *, stdin: Optional[TextIO] = None, int
     """Content and the stem of its source file name (if any).
 
     Exactly one source is used: inline text, ``--file``, ``--stdin`` or, for a
-    bare ``-n`` in a terminal, multiline input. A bare ``-n`` without a
+    bare ``-n``/``new`` in a terminal, multiline input. A bare command without a
     terminal is refused instead of waiting for input that may never come."""
-    if options.title_only:
-        if not (options.title or "").strip():
-            raise ValueError("A title is required")
-        return "", None
     sources = [bool(options.text), bool(options.file), options.use_stdin]
     if sum(sources) > 1:
         raise ValueError("Use only one input source: inline text, --file or --stdin")
@@ -129,7 +140,7 @@ def capture_input(options: CreateOptions, *, stdin: Optional[TextIO] = None, int
     if interactive is None:
         interactive = sys.stdin.isatty()
     if not interactive:
-        raise ValueError("No input: pass text, --file or --stdin (a bare -n needs an interactive terminal)")
+        raise ValueError("No input: pass text, --file or --stdin (typing input needs an interactive terminal)")
     end = "Ctrl-Z then Enter" if os.name == "nt" else "Ctrl-D"
     text = read_tty_text(f"Enter the {options.kind}; finish with {end}.", stdin)
     if not text.strip():
@@ -189,7 +200,7 @@ def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_ti
     for index, line in iter_outside_fences(lines):
         match = _H1.match(line)
         if match and match.group(1).strip():
-            return Title(_clean_title(match.group(1)), "heading", index, True)
+            return Title(_clean_title(match.group(1)), "heading", index)
     if fm_title:
         return Title(_clean_title(fm_title), "front-matter")
     if stem and stem.strip():
@@ -204,32 +215,98 @@ def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_ti
         if not text:
             continue
         short = text if len(text) <= 80 else (text[:80].rsplit(" ", 1)[0] or text[:80])
-        return Title(_clean_title(short), "first-line", None if marker else index, short == text and not marker)
+        return Title(_clean_title(short), "first-line", None if marker else index)
     return Title(f"{kind.capitalize()} {now.strftime('%Y-%m-%d %H%M')}", "generated")
+
+
+# -------------------------------------------------------------- template input
+
+def template_sections(template_text: str) -> List[Tuple[int, str]]:
+    """``(ordinal, heading)`` for every usable section heading of a template.
+
+    Front matter, fenced code and the title heading (the ``{title}`` H1) are
+    skipped. The ordinal counts every ATX heading of the template body, so
+    answers can be placed back by position after the template is rendered."""
+    _, rest = dtpl.split_frontmatter(template_text)
+    sections: List[Tuple[int, str]] = []
+    ordinal = -1
+    for _, line in iter_outside_fences(rest.split("\n")):
+        match = _HEADING.match(line)
+        if not match:
+            continue
+        ordinal += 1
+        heading = match.group(2).strip()
+        if not heading or "{title}" in heading:
+            continue
+        sections.append((ordinal, heading))
+    return sections
+
+
+def prompt_template_sections(
+    sections: List[Tuple[int, str]],
+    *,
+    need_title: bool,
+    stream: Optional[TextIO] = None,
+) -> Tuple[Optional[str], Dict[int, str]]:
+    """Simple plain-text prompts: title first when needed, then each section."""
+    title: Optional[str] = None
+    if need_title:
+        answer = read_tty_line("Title: ", stream)
+        title = answer if answer.strip() else None
+    answers: Dict[int, str] = {}
+    for ordinal, heading in sections:
+        answer = read_tty_line(f"{heading}: ", stream)
+        answers[ordinal] = answer if answer.strip() else ""
+    return title, answers
+
+
+def fill_template_sections(rendered: str, answers: Mapping[int, str]) -> str:
+    """Place answered text under each matching rendered template heading.
+
+    An empty answer leaves the section blank. ``{body}`` was rendered empty by
+    the caller; runs of blank lines left behind are collapsed."""
+    if not answers:
+        return rendered.rstrip("\n") + "\n"
+    front, rest = dtpl.split_frontmatter(rendered)
+    lines = rest.split("\n")
+    outside = {index for index, _ in iter_outside_fences(lines)}
+    out: List[str] = []
+    ordinal = -1
+    for index, line in enumerate(lines):
+        match = _HEADING.match(line) if index in outside else None
+        if not match:
+            out.append(line)
+            continue
+        ordinal += 1
+        out.append(line)
+        answer = answers.get(ordinal)
+        if answer:
+            out.append("")
+            out.extend(answer.split("\n"))
+            out.append("")
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip("\n") + "\n"
+    if front and not front.endswith("\n"):
+        front += "\n"
+    return front + text
 
 
 # --------------------------------------------------------------- composition
 
-def _h1_line(rendered: str, title: str) -> bool:
-    wanted = title.strip().lower()
-    for _, line in iter_outside_fences(rendered.split("\n")):
-        match = _H1.match(line)
-        if match and match.group(1).strip().lower() == wanted:
-            return True
-    return False
-
-
-def compose(template: str, values: Mapping[str, str], body: str, title: Title) -> str:
+def compose(template: str, values: Mapping[str, str], body: str, title: Title, *, answers: Optional[Mapping[int, str]] = None) -> str:
     """Render the template and place the user's Markdown.
 
+    * Template-prompt answers fill their section headings in place.
     * ``{body}`` in the template decides where the content goes.
     * Otherwise it follows the template's front matter and ``# {title}`` line;
       template sections that are only empty headings are then omitted.
-    * A heading/first line that became the title is not repeated when the
-      template already prints ``# {title}``."""
+    * A heading or plain first line that became the title is removed from the
+      body whether or not the template prints ``# {title}`` (the front matter
+      always carries the title)."""
     head = dtpl.render(template, {**values, "body": ""})
+    if answers is not None:
+        return fill_template_sections(head, answers)
     lines = body.split("\n")
-    if title.line is not None and title.complete and _h1_line(head, values["title"]) and title.line < len(lines):
+    if title.line is not None and 0 <= title.line < len(lines):
         del lines[title.line]
     body = "\n".join(lines).strip("\n")
     if "{body}" in template:
@@ -340,20 +417,32 @@ def create(
         raise ValueError(f"Invalid task prefix {prefix!r}: 1-16 letters/digits starting with a letter")
     width = int(config["tasks"]["index_width"])
 
+    template = dtpl.resolve(root, kind, options.template, config)
+    problems, _ = dtpl.validate_template_text(kind, template.text)
+    if problems:
+        raise ValueError(f"Template {template.name!r} ({template.source}) is invalid: " + "; ".join(problems))
+
     warnings: List[str] = []
-    content, source_stem = capture_input(options, stdin=stdin, interactive=interactive)
+    answers: Optional[Dict[int, str]] = None
+    prompted_title: Optional[str] = None
+    no_content = not (options.text or options.file or options.use_stdin)
+    sections = template_sections(template.text) if options.template else []
+    if no_content and options.template and sections and interactive is None:
+        interactive = sys.stdin.isatty()
+    if interactive and options.template and no_content and sections:
+        need_title = not (options.title and options.title.strip())
+        prompted_title, answers = prompt_template_sections(sections, need_title=need_title, stream=stdin)
+        content, source_stem = "", None
+    else:
+        content, source_stem = capture_input(options, stdin=stdin, interactive=interactive)
     front, body = split_body_frontmatter(content)
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))
     forced_name = validate_filename(options.filename) if options.filename else None
     # Explicit --filename stem outranks a --file name as the "filename stem" title source (DEC-037).
     forced_stem = forced_name.rpartition(".")[0] if forced_name else None
-    title = resolve_title(body, options.title, forced_stem or source_stem, front.get("title"), kind, now)
-
-    template = dtpl.resolve(root, kind, options.template, config)
-    problems, _ = dtpl.validate_template_text(kind, template.text)
-    if problems:
-        raise ValueError(f"Template {template.name!r} ({template.source}) is invalid: " + "; ".join(problems))
+    explicit_title = options.title if (options.title and options.title.strip()) else prompted_title
+    title = resolve_title(body, explicit_title, forced_stem or source_stem, front.get("title"), kind, now)
 
     private = settings["private"] if options.private is None else options.private
     index = settings["auto_index"] if options.index is None else options.index
@@ -386,14 +475,14 @@ def create(
         values = dict(base_values)
         ident = ""
         if kind == "task":
-            ident = options.task_id or taskids.format_id(prefix, number, width)
+            ident = taskids.format_id(prefix, number, width)
             values.update(id=ident, prefix=prefix, number=f"{number:0{width}d}")
         else:
             values.update(id="", prefix="", number="")
             ident = ""
         values["time"] = now.strftime("%H%M%S")
         name = forced_name or build_filename(pattern, values, fallback_slug)
-        text = compose(template.text, values, body, title)
+        text = compose(template.text, values, body, title, answers=answers)
         if private:
             text = _set_frontmatter_key(text, "private", "true", replace=True)
         if priority:

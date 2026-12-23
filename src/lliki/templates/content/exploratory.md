@@ -7,6 +7,8 @@ updated: "{updated}"
 tags: [{tags}]
 ---
 
+# {title}
+
 # Question
 
 # Evidence

@@ -14,10 +14,10 @@ class CreationTests(IsolatedHome):
         self.assertEqual(code, 0, err)
         return out
 
-    def test_title_only_and_shared_counter(self):
+    def test_new_uses_the_unified_engine_and_shared_counter(self):
         with mock.patch("sys.stdin") as stream:
-            for kind, label in (("note", "notes index"), ("task", "id LLIKI-001"),
-                                ("explore", "exploratory-index.md")):
+            for kind, label in (("note", "private, not indexed"), ("task", "id TASK-001"),
+                                ("explore", "shared, indexed")):
                 args = (kind, "new", "First", "--tag", "alpha")
                 before = snapshot(self.root)
                 self.assertIn("Would create", self.success(*args, "--dry-run"))
@@ -26,7 +26,7 @@ class CreationTests(IsolatedHome):
                 self.assertEqual(code, 0, err)
                 self.assertIn(label, out)
                 if kind == "note":
-                    self.assertIn("shared note", err)
+                    self.assertNotIn("shared note", err)
                 if kind != "task":
                     self.assertEqual(self.make(*args)[0], 2)
             stream.assert_not_called()
@@ -34,7 +34,7 @@ class CreationTests(IsolatedHome):
         task = json.loads(self.success("task", "-n", "# Second", "--template", "bug", "--json"))
         self.assertEqual(task["id"], "TASK-002")
         self.assertIn("Steps to Reproduce", self.read(task["path"]))
-        self.assertIn("LLIKI-003", self.success("task", "new", "Third"))
+        self.assertIn("TASK-003", self.success("task", "new", "Third"))
 
     def test_visibility_and_conflicts(self):
         for kind, folder in (("note", "notes"), ("task", "tasks"),

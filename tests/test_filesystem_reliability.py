@@ -25,8 +25,8 @@ from lliki.core.append import append_entry
 from lliki.core.backups import backup_file, find_git_dir, safe_update, sidecar_for, state_dir
 from lliki.core.bootstrap import apply_template_pack, initialize_repository
 from lliki.core.cleanup import run_cleanup
+from lliki.core.creation import CreateOptions, create
 from lliki.core.doctor import run_doctor
-from lliki.core.documents import create_document
 from lliki.core.fsutil import (
     display_path,
     LockTimeout,
@@ -208,12 +208,6 @@ class PathSafetyTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 append_to_note(root, "[a-z]*", "x")
 
-    def test_invalid_document_id_is_rejected(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = make_repo(Path(temp))
-            with self.assertRaises(ValueError):
-                create_document(root, "task", "Thing", doc_id="../../evil")
-
     def test_unsafe_template_pack_target_is_rejected_and_nothing_escapes(self):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as dest:
             templates = Path(temp) / "tpl"
@@ -256,7 +250,7 @@ class ConcurrencyTests(unittest.TestCase):
 
             def worker(i: int) -> None:
                 try:
-                    results.append(create_document(root, "task", f"Parallel task {i}"))
+                    results.append(create(root, CreateOptions(kind="task", text=f"Parallel task {i}")))
                 except Exception as exc:  # pragma: no cover - failure path
                     errors.append(exc)
 
@@ -277,7 +271,7 @@ class ConcurrencyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = make_repo(Path(temp))
             (root / "wiki/tasks/LLIKI-010-manual.md").write_text("---\nid: LLIKI-003\ntitle: M\nstatus: planned\n---\n", encoding="utf-8")
-            self.assertEqual(create_document(root, "task", "Next")["id"], "LLIKI-011")
+            self.assertEqual(create(root, CreateOptions(kind="task", text="Next"))["id"], "TASK-011")
 
     def test_concurrent_appends_are_not_lost(self):
         with tempfile.TemporaryDirectory() as temp:

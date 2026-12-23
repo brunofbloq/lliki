@@ -30,9 +30,9 @@ Use `init --root PATH` to choose another target. Global commands such as
 
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
-| `lliki tasks` (`task`) | `new`, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove`; `-n` capture | Task lifecycle and index management |
-| `lliki notes` (`note`) | `new`, `list`, `show`, `append`, `search`; `-n` capture | Capture and list notes in `wiki/notes/` |
-| `lliki explore` (`exploratory`) | `new`, `list`; `-n` capture | Manage exploratory documents |
+| `lliki tasks` (`task`) | `new` / `-n` capture, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove` | Task lifecycle and index management |
+| `lliki notes` (`note`) | `new` / `-n` capture, `list`, `show`, `append`, `search` | Capture and list notes in `wiki/notes/` |
+| `lliki explore` (`exploratory`) | `new` / `-n` capture, `list` | Manage exploratory documents |
 | `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
 | `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
 | `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
@@ -161,10 +161,11 @@ lliki notes list
 lliki notes search modem
 ```
 
-Title-only `new` never reads stdin. It keeps the legacy shared, indexed
-default (including `note new`) and the `LLIKI` task prefix. Use `--private`
-for local creation or `--dry-run` to preview. For configured visibility
-defaults use `-n`.
+`new` and `-n` are the same creation command, with the same input sources,
+options and configured privacy, prefix, template and index defaults. There is
+no separate legacy `new` behavior: `new` allocates ids from the configured task
+prefix (default `TASK`), follows `documents.<type>` configuration, and
+`note new` is private by default like `note -n`.
 
 ## Bare categories show the list
 
@@ -211,15 +212,16 @@ meeting-notes.md     2026-12-20  Meeting notes [private]
 
 ## Capture notes, tasks, explorations and maintained docs
 
-`-n` creates a complete Markdown document in one command, with no title or
-file name needed:
+`-n` and `new` create a complete Markdown document in one command, with no
+title or file name needed:
 
 ```bash
 lliki note -n "Investigate memory allocation"
-lliki note -n "# Battery Research ... multiline Markdown"
+lliki note new "# Battery Research ... multiline Markdown"
 lliki note -n --file research.md          # or: cat research.md | lliki note -n --stdin
 lliki note -n "# Meeting" --template meeting
 lliki task -n "# Fix parser" --template bug --priority high
+lliki task new --template bug             # interactive: title, then one prompt per section
 lliki task -n "# Implement API" --prefix FEAT --filename custom-task.md
 lliki exploratory -n "# Investigate semantic search"
 lliki doc -n "# CAN architecture"
@@ -228,12 +230,29 @@ lliki search architecture --scope docs
 lliki append wiki/docs/can-architecture.md "Bus topology"
 ```
 
-- Content comes from inline text, `--file`, `--stdin` (these two imply `-n`), or multiline terminal
-  input for a bare `-n` (a bare `-n` without a terminal is refused). It is
-  stored as UTF-8 with its Markdown intact.
-- Title: `--title`, else the first `# H1` outside fenced code, else the `--filename`
-  stem (or the `--file` name), else the first text line, else a generated name. An H1 that
-  became the title is not repeated when the template prints `# {title}`.
+- `new` and `-n` use the same creation engine, options and defaults (inline
+  positional text, `--title`, `--template`, `--tag`, `--filename`,
+  `--index`/`--no-index`, `--private`/`--public`, `--dry-run`, `--json`, and
+  for tasks `--priority`/`--prefix`). Content comes from inline positional
+  text, `--file`, `--stdin`, or multiline terminal input when no content is
+  supplied on a TTY. Piped stdin is used only with an explicit `--stdin`; a
+  non-TTY without content is refused. Content is stored as UTF-8 with its
+  Markdown intact (BOM dropped, CRLF normalized).
+- Title: `--title`, else the first `# H1` outside fenced code, else the
+  front-matter title of supplied content, else the `--filename` stem (or the
+  `--file` name), else the first text line, else a generated name. When the
+  title is inferred from the first content line (an H1 or a plain first line),
+  that line is removed from the body consistently whether or not it began with
+  `#`; the template or front matter renders the title. An explicit `--title`
+  keeps the supplied content as written.
+- With an explicit `--template NAME` and no content in a terminal, lliki asks
+  for the title first (unless `--title` was given), then uses one plain-text
+  line prompt per template section heading (front matter and the `{title}`
+  heading are skipped); an empty answer leaves that section blank. Content
+  supplied via text, `--file` or `--stdin` never prompts and renders the
+  template as usual. A template with no usable section headings, or the
+  default template without `--template`, keeps the single multiline
+  raw-Markdown terminal prompt.
 - File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
   for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory and docs) or
   `--filename`. An existing file is never overwritten; the conflict is
