@@ -52,8 +52,10 @@ class NonInteractiveGuardTests(IsolatedHome):
         guards = (
             (("note", "-n"), (), GUARD_ENV, "LLIKI_NO_INPUT=1"),
             (("task", "new"), (), GUARD_ENV, "LLIKI_NO_INPUT=1"),
+            (("explore", "-n"), (), GUARD_ENV, "LLIKI_NO_INPUT=1"),
             (("note", "-n"), ("--non-interactive",), {}, "--non-interactive"),
             (("task", "new"), ("--non-interactive",), {}, "--non-interactive"),
+            (("task", "-n"), ("--non-interactive",), {}, "--non-interactive"),
         )
         for argv, flag, env, label in guards:
             with self.subTest(command=argv, guard=label):
@@ -132,6 +134,19 @@ class NonInteractiveGuardTests(IsolatedHome):
         self.assertEqual(stream.tell(), 0)
         self.assertNotIn("Title:", err)
         self.assertIn("Template body", self.read("wiki/tasks/TASK-003-guard-template.md"))
+        # --file via `-n` and --stdin via `new` are explicit and keep working under the guard.
+        code, out, err, _ = run_tty(
+            ["note", "-n", "--file", str(source), "--json", "--non-interactive", "--root", str(self.root)],
+            env=GUARD_ENV,
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("File body", self.read(json.loads(out)["path"]))
+        code, out, err, _ = run_tty(
+            ["task", "new", "--stdin", "--json", "--non-interactive", "--root", str(self.root)],
+            answers="# Guard stdin new\nStdin body\n", env=GUARD_ENV,
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Stdin body", self.read(json.loads(out)["path"]))
 
     def test_init_custom_menu_fails_fast_under_env_guard(self):
         root = self.repo("guard-init")
@@ -315,6 +330,16 @@ class NonInteractiveGuardTests(IsolatedHome):
         with mock.patch.dict(os.environ, {"LLIKI_NO_INPUT": ""}):
             with self.assertRaises(ValueError) as caught:
                 create(self.root, CreateOptions(kind="note"), stdin=tty, interactive=True, non_interactive=True)
+            self.assertIn("--non-interactive", str(caught.exception))
+            self.assertEqual(tty.tell(), 0)
+            with self.assertRaises(ValueError) as caught:
+                create(
+                    self.root,
+                    CreateOptions(kind="task", template="bug"),
+                    stdin=tty,
+                    interactive=True,
+                    non_interactive=True,
+                )
             self.assertIn("--non-interactive", str(caught.exception))
             self.assertEqual(tty.tell(), 0)
         self.assertEqual(snapshot(self.root), before)

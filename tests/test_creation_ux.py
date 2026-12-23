@@ -126,6 +126,120 @@ class UnifiedCreationTests(IsolatedHome):
         self.assertEqual(snapshot(self.root), before)
         self.assertEqual(stream.tell(), 0)
 
+    def test_file_stdin_and_tty_inputs_match_for_new_and_dash_n(self):
+        source = self.root.parent / "creation-input.md"
+        source.write_text("# File title\nFile body\n", encoding="utf-8")
+        cases = (
+            ("file", ["--file", str(source)], "file-title", None),
+            ("stdin", ["--stdin"], "piped-title", lambda: io.StringIO("# Piped title\nPiped body\n")),
+            ("tty", [], "typed-title", lambda: FakeTTY("# Typed title\nTyped body\n")),
+        )
+        for kind in ("note", "task", "explore"):
+            left = self.repo(f"{kind}-new-modes")
+            right = self.repo(f"{kind}-dashn-modes")
+            for mode, options, slug, stream_factory in cases:
+                with self.subTest(kind=kind, mode=mode):
+                    for root, command in ((left, ["new", *options]), (right, ["-n", *options])):
+                        if stream_factory is None:
+                            code, out, err = self.cli(root, kind, *command)
+                        else:
+                            with mock.patch("sys.stdin", stream_factory()):
+                                code, out, err = self.cli(root, kind, *command)
+                        self.assertEqual(code, 0, err)
+                    self.assertEqual(
+                        self.document(left, kind, slug).read_bytes(),
+                        self.document(right, kind, slug).read_bytes(),
+                        (kind, mode),
+                    )
+
+    def test_hash_and_plain_first_lines_normalize_identically_per_command(self):
+        for kind in ("note", "task", "explore"):
+            documents = {}
+            for label, command, content in (
+                ("new-plain", "new", "Two\nBody line"),
+                ("new-hash", "new", "# Two\nBody line"),
+                ("dashn-plain", "-n", "Two\nBody line"),
+                ("dashn-hash", "-n", "# Two\nBody line"),
+            ):
+                with self.subTest(kind=kind, variant=label):
+                    root = self.repo(f"{kind}-{label}")
+                    self.assertEqual(self.cli(root, kind, command, content)[0], 0)
+                    documents[label] = self.document(root, kind, "two").read_bytes()
+            self.assertEqual(len(set(documents.values())), 1, (kind, documents))
+
+    def test_non_tty_without_content_refuses_without_reading_stdin_for_new_and_dash_n(self):
+        for kind in ("note", "task", "explore", "doc"):
+            commands = ("-n",) if kind == "doc" else ("new", "-n")
+            for command in commands:
+                with self.subTest(kind=kind, command=command):
+                    stream = io.StringIO("# Piped but not requested\nBody\n")
+                    before = snapshot(self.root)
+                    with mock.patch("sys.stdin", stream):
+                        code, _, err = self.make(kind, command)
+                    self.assertEqual(code, 2, err)
+                    self.assertIn("No input", err)
+                    self.assertEqual(stream.tell(), 0)
+                    self.assertEqual(snapshot(self.root), before)
+
+    def test_configured_default_template_with_sections_keeps_multiline_input(self):
+        run("config", "set", "documents.tasks.default_template", "bug")
+        stdin = FakeTTY("# Default task\nBody text\n")
+        with mock.patch("sys.stdin", stdin):
+            code, out, err = self.make("task", "-n", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertIn("Enter the task", err)
+        for prompt in ("Title:", "Summary:", "Goal:"):
+            self.assertNotIn(prompt, err)
+        self.assertEqual((data["title"], data["title_source"]), ("Default task", "heading"))
+        self.assertIn("Body text", self.read(data["path"]))
+
+    def test_template_prompts_are_skipped_for_every_explicit_content_source(self):
+        source = self.root.parent / "template-input.md"
+        source.write_text("# From file\nFile body\n", encoding="utf-8")
+        cases = (
+            ("inline", ["task", "new", "# From inline\nInline body", "--template", "bug"], FakeTTY("SHOULD NOT BE READ\n"), "Inline body", 0),
+            ("file", ["task", "new", "--file", str(source), "--template", "bug"], FakeTTY("SHOULD NOT BE READ\n"), "File body", 0),
+            ("stdin", ["task", "-n", "--stdin", "--template", "bug"], FakeTTY("# From stdin\nStdin body\n"), "Stdin body", None),
+        )
+        for label, argv, stream, body, expected_pos in cases:
+            with self.subTest(source=label):
+                with mock.patch("sys.stdin", stream):
+                    code, out, err = self.cli(self.root, *argv, "--json")
+                self.assertEqual(code, 0, err)
+                for prompt in ("Title:", "Summary:", "Steps to Reproduce:"):
+                    self.assertNotIn(prompt, err)
+                if expected_pos is not None:
+                    self.assertEqual(stream.tell(), expected_pos)
+                self.assertIn(body, self.read(json.loads(out)["path"]))
+
+    def test_doc_dash_n_explicit_template_prompts_on_tty_and_refuses_non_tty(self):
+        templates = self.root / "wiki/templates/docs"
+        templates.mkdir(parents=True, exist_ok=True)
+        (templates / "design.md").write_text(
+            '---\ntitle: "{title}"\n---\n# {title}\n\n## Scope\n{body}\n\n## Risks\n', encoding="utf-8"
+        )
+        stdin = FakeTTY("Design doc\nScope answer\nRisk answer\n")
+        with mock.patch("sys.stdin", stdin):
+            code, out, err = self.make("doc", "-n", "--template", "design", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        text = self.read(data["path"])
+        self.assertEqual((data["title"], data["title_source"]), ("Design doc", "explicit"))
+        self.assertIn("## Scope\n\nScope answer", text)
+        self.assertIn("## Risks\n\nRisk answer", text)
+        for prompt in ("Title: ", "Scope: ", "Risks: "):
+            self.assertIn(prompt, err)
+        stream = io.StringIO("piped but not requested\n")
+        before = snapshot(self.root)
+        with mock.patch("sys.stdin", stream):
+            code, _, err = self.make("doc", "-n", "--template", "design")
+        self.assertEqual(code, 2, err)
+        self.assertIn("No input", err)
+        self.assertNotIn("Title:", err)
+        self.assertEqual(stream.tell(), 0)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_explicit_title_keeps_the_body_as_written(self):
         code, _, _ = self.make("note", "-n", "# Real heading\nBody line", "--title", "Custom title")
         self.assertEqual(code, 0)
@@ -137,6 +251,16 @@ class UnifiedCreationTests(IsolatedHome):
         task = self.read(json.loads(out)["path"])
         self.assertIn('title: "Custom task"', task)
         self.assertIn("# Real heading\nBody line", task)
+        code, out, _ = self.make("explore", "-n", "# Real heading\nBody line", "--title", "Custom explore", "--json")
+        self.assertEqual(code, 0, out)
+        explored = self.read(json.loads(out)["path"])
+        self.assertIn('title: "Custom explore"', explored)
+        self.assertIn("# Real heading\nBody line", explored)
+        code, out, _ = self.make("doc", "-n", "# Real heading\nBody line", "--title", "Custom doc", "--json")
+        self.assertEqual(code, 0, out)
+        doc = self.read(json.loads(out)["path"])
+        self.assertIn('title: "Custom doc"', doc)
+        self.assertIn("# Real heading\nBody line", doc)
 
     def test_configured_prefix_privacy_and_options_on_new(self):
         run("config", "set", "tasks.prefix", "BUG")
@@ -221,12 +345,23 @@ class UnifiedCreationTests(IsolatedHome):
         self.assertIn("## Summary\n\nCrashes on empty input.", text)
 
     def test_explicit_template_without_content_refuses_non_tty(self):
-        before = snapshot(self.root)
-        with mock.patch("sys.stdin", io.StringIO("")):
-            code, _, err = self.make("task", "new", "--template", "bug")
-        self.assertEqual(code, 2)
-        self.assertIn("No input", err)
-        self.assertEqual(snapshot(self.root), before)
+        cases = (
+            ("task", "new", "bug"),
+            ("task", "-n", "bug"),
+            ("note", "new", "meeting"),
+            ("note", "-n", "meeting"),
+        )
+        for kind, command, template in cases:
+            with self.subTest(kind=kind, command=command):
+                stream = io.StringIO("# Piped but not requested\nBody\n")
+                before = snapshot(self.root)
+                with mock.patch("sys.stdin", stream):
+                    code, _, err = self.make(kind, command, "--template", template)
+                self.assertEqual(code, 2, err)
+                self.assertIn("No input", err)
+                self.assertNotIn("Title:", err)
+                self.assertEqual(stream.tell(), 0)
+                self.assertEqual(snapshot(self.root), before)
 
     def test_template_without_section_headings_falls_back_to_multiline_input(self):
         templates = self.root / "wiki/templates/notes"

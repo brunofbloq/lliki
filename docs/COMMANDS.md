@@ -281,9 +281,11 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   line prompt per template section heading (front matter and the `{title}`
   heading are skipped); an empty answer leaves that section blank. Content
   supplied via text, `--file` or `--stdin` never prompts and renders the
-  template as usual. A template with no usable section headings, or the
-  default template without `--template`, keeps the single multiline
-  raw-Markdown terminal prompt.
+  template as usual. A template with no usable section headings, and any
+  configured or built-in default template used without `--template`, keep the
+  single multiline raw-Markdown terminal prompt; section prompts require an
+  explicit `--template`. Without content on a non-TTY such a run is refused
+  like any other no-content creation and never reads piped stdin.
 - Non-interactive guard: with `LLIKI_NO_INPUT=1` or `--non-interactive`, a
   creation command that would prompt (a bare `-n`/`new`, or an explicit
   `--template` without content) exits `2` with an actionable message instead
