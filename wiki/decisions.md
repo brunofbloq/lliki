@@ -582,3 +582,14 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** `lliki version --contract` prints `extension contract 1.0 (lliki 1.0.0)` and `--json` reports `"extension_contract": "1.0"`. The example integration now gates on contract major `1` (minor `0` or higher) and refuses `0.9` (never published) and `2.x`. A consumer pinned to contract major `0` could only have been written against unpublished builds and needs to accept `1.x`. This supersedes the sentence in DEC-047 that the contract version stays `0.9`; the rest of DEC-047 stands.
 - **Evidence:** `src/lliki/__init__.py`, `EXTENSIONS.md` (sections 1.1, 1.3 and 14), `README.md`, `examples/extension-integration/wiki_health_report.py`, `tests/test_wp07_contract.py`.
 - **Related tasks:** [[tasks/LLIKI-096-release-1-0-0-preparation]], [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-049: `lliki version --json` Prints the Stable Version Document
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+- **Context:** Review of the post-`0dac109` chain found that `lliki version` accepted `--json` (advertised in `--help` and `docs/COMMANDS.md`) but ignored it and printed the human text, and that `LLIKI_AGENT=1` did not apply its JSON default to `version`. DEC-035 had left plain `version --json` unchanged to avoid breaking a script that passes `--json` without `--check` and parses text.
+- **Options considered:** Leave the flag ignored and document that it only affects `--contract`/`--check`; or implement the version JSON document for plain `version`, superseding the DEC-035 sentence.
+- **Decision:** Plain `lliki version --json` prints the same stable version document as `lliki version --contract --json`: `schema_version`, `version` and `extension_contract`. `--pretty` indents it, `LLIKI_AGENT=1` defaults `lliki version` to compact JSON, and `--no-json` restores `lliki <version>`. Plain `lliki version` without the profile and `lliki --version` keep their text output. This supersedes the `version --json` clause of DEC-035; the rest of DEC-035 stands.
+- **Consequences:** A script that passed `--json` to plain `version` and parsed text now receives the documented JSON document; `version --contract --json` and `version --check --json` keep their shapes; the new stable output carries `schema_version` without bumping any existing one.
+- **Evidence:** `src/lliki/cli.py` (`_version_document`, `command_version`), `EXTENSIONS.md` sections 1.1 and 6.2, `docs/COMMANDS.md`, `tests/test_ux1_version.py`, `tests/test_agent_profile.py`, `tests/test_output_flag_precedence.py`.
+- **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]

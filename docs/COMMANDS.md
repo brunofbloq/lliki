@@ -61,7 +61,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki integration` | `status`, `install`, `remove`, `hook` (internal) | Manage repository-local agent integrations |
 | `lliki readme` | `update`, `remove` | Maintain the opt-in managed lliki section in `README.md` |
 | `lliki prompt` | `list`, `show` | Show recommended LLM prompts and token estimates (`--json`) |
-| `lliki version` | `--check`, `--contract`, `--json` | Show installed version, check PyPI, or print the extension contract version |
+| `lliki version` | `--check`, `--contract`, `--json` | Show installed version (`--json`: version document), check PyPI, or print the extension contract version |
 
 ## Default setup
 
@@ -178,11 +178,13 @@ lliki notes list
 lliki notes search modem
 ```
 
-`new` and `-n` are the same creation command, with the same input sources,
-options and configured privacy, prefix, template and index defaults. There is
-no separate legacy `new` behavior: `new` allocates ids from the configured task
-prefix (default `TASK`), follows `documents.<type>` configuration, and
-`note new` is private by default like `note -n`.
+`new` and `-n` are the same creation command for notes, tasks and exploratory
+documents, with the same input sources, options and configured privacy, prefix,
+template and index defaults; maintained docs use `lliki doc -n` only (there is
+no `doc new`). There is no separate legacy `new` behavior: `new` allocates ids
+from the configured task prefix (default `TASK`), follows
+`documents.<type>` configuration, and `note new` is private by default like
+`note -n`.
 
 ## LLIKI maintenance loop
 
@@ -306,8 +308,8 @@ lliki lessons --brief --limit 3
 
 ## Capture notes, tasks, explorations and maintained docs
 
-`-n` and `new` create a complete Markdown document in one command, with no
-title or file name needed:
+`-n` (and `new` for notes, tasks and exploratory documents) creates a complete
+Markdown document in one command, with no title or file name needed:
 
 ```bash
 lliki note -n "Investigate memory allocation"
@@ -324,8 +326,9 @@ lliki search architecture --scope docs
 lliki append wiki/docs/can-architecture.md "Bus topology"
 ```
 
-- `new` and `-n` use the same creation engine, options and defaults (inline
-  positional text, `--title`, `--template`, `--tag`, `--filename`,
+- `new` (notes, tasks and exploratory documents) and `-n` use the same creation
+  engine, options and defaults (inline positional text, `--title`,
+  `--template`, `--tag`, `--filename`,
   `--index`/`--no-index`, `--private`/`--public`, `--dry-run`, `--json`, and
   for tasks `--priority`/`--prefix`). Content comes from inline positional
   text, `--file`, `--stdin`, or multiline terminal input when no content is
@@ -571,8 +574,11 @@ lliki check --json          # one combined structured result
 fails (missing/stale index or broken knowledge link), `2` when the doctor
 report fails (errors, or warnings under `--strict`; doctor takes precedence)
 or on a usage/environment error. `--json` returns one compact document with
-`schema_version`, `root`, `ok` and the unchanged standalone reports nested
-under `doctor` and `index`; on failure stderr carries the existing structured
+`schema_version`, `root`, `ok`, `doctor` and `index`. The nested `index` is the
+standalone `index --check --json` report without its `schema_version`; the
+nested `doctor` carries only `ok`, `issues` and `summary` (plus `strict` with
+`--strict`), so the standalone `root`, `schema_version` and `inspection` fields
+are omitted. On failure stderr carries the existing structured
 error object (`doctor-errors`, `doctor-strict-warnings` or `index-stale`), and
 the hints described above are included. The standalone `lliki doctor` and
 `lliki index --check` commands and their exit codes/schemas are unchanged.

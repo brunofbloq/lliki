@@ -1710,13 +1710,19 @@ def command_readme(args: argparse.Namespace) -> int:
     return 0
 
 
+def _version_document() -> dict:
+    """The stable version document shared by `version` and `version --contract`."""
+    return {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "version": _package_version(),
+        "extension_contract": EXTENSION_CONTRACT_VERSION,
+    }
+
+
 def command_version(args: argparse.Namespace) -> int:
     if args.contract:
         if args.json:
-            _print_json({
-                "schema_version": JSON_SCHEMA_VERSION, "version": _package_version(),
-                "extension_contract": EXTENSION_CONTRACT_VERSION,
-            }, args)
+            _print_json(_version_document(), args)
         else:
             print(f"extension contract {EXTENSION_CONTRACT_VERSION} (lliki {_package_version()})")
         return 0
@@ -1733,7 +1739,10 @@ def command_version(args: argparse.Namespace) -> int:
         else:
             print(f"lliki {payload['current']} is up to date.")
         return 0
-    print(f"lliki {_package_version()}")
+    if args.json:
+        _print_json(_version_document(), args)
+    else:
+        print(f"lliki {_package_version()}")
     return 0
 
 

@@ -40,7 +40,8 @@ and are **linked, not repeated**, here:
 
   ```text
   lliki version --contract            # extension contract 1.0 (lliki 1.0.0)
-  lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+  lliki version --json                # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+  lliki version --contract --json     # the same JSON document
   ```
 
 - **`schema_version`**: an integer in every stable `--json` document except
@@ -409,7 +410,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 
 | Command | Exit codes | Top-level keys | Detail |
 | --- | --- | --- | --- |
-| `lliki version --contract --json` | 0 | `schema_version`, `version`, `extension_contract` | section 1.1 |
+| `lliki version [--contract] --json` | 0 | `schema_version`, `version`, `extension_contract` | section 1.1 |
 | `lliki search QUERY --json` | 0, 2 | `schema_version`, `query`, `filters`, `total`, `returned`, `truncated`, `results`, `warnings` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
 | `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
@@ -437,15 +438,24 @@ agent should start reading); with `--task`, `--format`, `--max-tokens`,
 `integration status --json`, `update --json` (`ok`, `changed_paths`, ...),
 `tasks counter`, `readme update|remove --json` (`ok`, `changed_paths`, ...),
 `templates ... --json`, `version --check --json`, `index --json`,
-`config path|init|show|validate|set --json`, `learning sync --json`
+`config path|init|validate|set --json`, `learning sync --json`
 (`ok`, `dry_run`, `changed`, `changed_paths`, `path`, `warnings`),
-`notes show|append --json`, `templates export|validate|path|new|import|set-default --json`,
+`notes show|append --json`,
 `init --json` (`ok`, `dry_run`, `changed`, `changed_paths`, created/updated/
 preserved/backups, `warnings`) and `prompt list|show --json`.
 They exit `0`/`2` (and `1` where noted in `--help`) but carry no
-`schema_version` yet. Mutation and validation results expose `ok`, changed
-paths (`changed_paths` or `path`/`changed`), `dry_run` where applicable,
-`warnings`, and the object `id`/`path`/`indexed`/`index_refreshed` when
+`schema_version` yet. Fields are not uniform across these commands: `ok` is
+present on creation results and on `init`, `update`, `readme update|remove`,
+`learning sync`, `config path|init|validate|set`, `notes show|append`,
+`templates export|validate|path|new|import|set-default|sync`,
+`tasks counter`, `version --check` and `prompt list|show`, but not on
+`integration status`, `templates list|diff` or `index --json`. A changed-path
+field (`changed_paths`, or `path`/`changed`) appears only on commands that
+write (`init`, `update`, `readme update|remove`, `learning sync`,
+`config init|set`, `notes append`,
+`templates export|new|import|set-default|sync`); `dry_run` appears only where a
+`--dry-run` option exists, and `warnings` only where the command reports them.
+Creation results also carry `id`, `indexed` and `index_refreshed` when
 available. Prefer the exit code and the single key you need (`path`, `id`);
 expect shape changes in a minor release. They are promoted to Stable (with
 `schema_version`) in a later contract version.

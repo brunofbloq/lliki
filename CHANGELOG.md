@@ -2,9 +2,25 @@
 
 ## Unreleased
 
+- Fixed `lliki version --json` being ignored and `LLIKI_AGENT=1` not applying
+  its JSON default to `lliki version`: `version --json` now prints the stable
+  version document (`schema_version`, `version`, `extension_contract`) shared
+  with `version --contract --json`, `--pretty` indents it, and under
+  `LLIKI_AGENT=1` `lliki version` defaults to compact JSON while `--no-json`
+  restores the `lliki <version>` text. Plain `lliki version`, `lliki --version`
+  and the `version --check`/`--contract` text output are unchanged.
+
+- Clarified documentation to match actual behavior: `EXTENSIONS.md` section 6.3
+  no longer claims every provisional result exposes `ok`/`changed_paths` (and
+  drops `config show` from that provisional list because it is Stable),
+  `docs/COMMANDS.md` describes the nested `doctor` report of `lliki check`,
+  `new` creation wording no longer implies `lliki doc new` (`lliki doc -n`
+  only), and the README environment table now lists
+  `LLIKI_CONTEXT_MAX_TOKENS`.
+
 - Fixed the non-interactive guard (`LLIKI_NO_INPUT=1`, `LLIKI_AGENT=1` or
   `--non-interactive`) hanging when an explicit stdin input was selected on a
-  terminal: `note`/`task`/`explore`/`doc` `-n`/`new --stdin`,
+  terminal: `note`/`task`/`explore` `-n`/`new --stdin` and `doc -n --stdin`,
   `append --stdin`, `notes append --file -`, `templates new --stdin` and
   `decisions`/`lessons new --stdin` now exit `2` with an actionable message
   before reading the terminal or writing anything. Piped stdin still works

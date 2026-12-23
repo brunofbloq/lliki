@@ -180,6 +180,7 @@ The same `lliki` command works in Bash, PowerShell, CMD, macOS, Linux and Window
 | `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
 | `LLIKI_NO_INPUT=1` | Non-interactive guard: prompts fail fast instead of waiting for input. |
 | `LLIKI_AGENT=1` | Agent output profile: enables the guard and defaults commands that accept `--json` to compact JSON; explicit flags override (`--no-json` restores human output). |
+| `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |
 
 </details>
 

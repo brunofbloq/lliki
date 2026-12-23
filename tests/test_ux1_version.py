@@ -55,6 +55,23 @@ class EveryInterfaceReportsTheSameVersionTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["version"], expected)
         self.assertIn(f"lliki {expected}", cli("version", "--contract")[1])
 
+    def test_version_json_is_a_stable_document_and_respects_output_flags(self):
+        expected = lliki.__version__
+        code, out, err = cli("version", "--json")
+        self.assertEqual((code, err), (0, ""))
+        data = json.loads(out)
+        self.assertEqual(data, {
+            "schema_version": lliki.JSON_SCHEMA_VERSION,
+            "version": expected,
+            "extension_contract": lliki.EXTENSION_CONTRACT_VERSION,
+        })
+        self.assertEqual(cli("version", "--contract", "--json")[1], out)
+        code, pretty, err = cli("version", "--json", "--pretty")
+        self.assertEqual((code, err), (0, ""))
+        self.assertGreater(len(pretty.splitlines()), 1)
+        self.assertEqual(json.loads(pretty), data)
+        self.assertEqual(cli("version", "--json", "--no-json"), (0, f"lliki {expected}", ""))
+
     def test_a_real_process_agrees_too(self):
         env = dict(os.environ, PYTHONPATH=str(SRC.parent), PYTHONUTF8="1", LLIKI_NO_BANNER="1")
         outputs = {

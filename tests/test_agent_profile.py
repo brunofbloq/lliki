@@ -14,6 +14,7 @@ import os
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
+import lliki
 from lliki.cli import build_parser, main
 from lliki.core import interaction
 
@@ -141,6 +142,25 @@ class ProfileDefaultTests(IsolatedHome):
         self.assertEqual(code, 0, err)
         self.assertEqual(len(lines(out)), 1)
         self.assertIn("config", json.loads(out))
+
+    def test_profile_on_applies_to_version_without_a_root(self):
+        human = f"lliki {lliki.__version__}"
+        code, out, err, _ = run_env(["version"], env=PROFILE_OFF)
+        self.assertEqual((code, out.strip()), (0, human))
+        code, out, err, _ = run_env(["version"], env=AGENT_ENV)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(lines(out)), 1)
+        data = json.loads(out)
+        self.assertEqual(data["version"], lliki.__version__)
+        self.assertIn("schema_version", data)
+        code, explicit, err, _ = run_env(["version", "--json"], env=PROFILE_OFF)
+        self.assertEqual((code, out), (0, explicit))
+        code, pretty, err, _ = run_env(["version", "--pretty"], env=AGENT_ENV)
+        self.assertEqual(code, 0, err)
+        self.assertGreater(len(lines(pretty)), 1)
+        self.assertEqual(json.loads(pretty), data)
+        code, no_json, err, _ = run_env(["version", "--no-json"], env=AGENT_ENV)
+        self.assertEqual((code, no_json.strip()), (0, human))
 
     def test_explicit_flags_override_the_profile_json_default(self):
         code, out, err, _ = self.cli("task", "list", "--no-json", env=AGENT_ENV)

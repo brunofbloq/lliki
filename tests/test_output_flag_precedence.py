@@ -129,6 +129,7 @@ class OutputFlagPrecedenceTests(IsolatedHome):
             ("update", ["update", "--dry-run", *r]),
             ("cleanup", ["cleanup", "--dry-run", *r]),
             ("check", ["check", *r]),
+            ("version", ["version"]),
         )
 
     def invoke(self, argv, *, env=None):
