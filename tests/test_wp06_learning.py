@@ -207,7 +207,13 @@ class LearningTests(IsolatedHome):
         valid = self.source.read_text(encoding="utf-8")
         for bad in ("", "broken", "# Lessons Learned\nLL-001: lost\n",
                     "# Lessons Learned\n### Notes\n", "# Lessons Learned\nSetext\n====\n",
-                    "# Lessons Learned\n# Other\n", valid + "\nLL-002: lost\n",
+                    "# Lessons Learned\n# Other\n",
+                    "# Lessons Learned\n\n- **Observed behavior:** lost\n",
+                    "# Lessons Learned\n\n- lost\n", "# Lessons Learned\n\n1. lost\n",
+                    "# Lessons Learned\n\n> - lost\n",
+                    "# Lessons Learned\n\n**Observed behavior:** lost\n",
+                    valid + "\n- **Observed behavior:** lost\n",
+                    valid + "\nLL-002: lost\n",
                     valid + "\n## LL-1: Duplicate\n", valid + "\n## LL-bad\n",
                     valid.replace("## LL-001", "### LL-001"), valid.replace("true", "tr<!-- -->ue"),
                     valid + "\n<!--", valid + "\n~~~", valid + "\n<<<<<<< HEAD",
@@ -257,6 +263,55 @@ class LearningTests(IsolatedHome):
         self.source.write_text(
             valid.replace("- **Share learning:** true", "- **Share learning:** false"), encoding="utf-8"
         )
+        self.sync()
+        self.assertEqual(consume(self.target.read_text(encoding="utf-8")), [])
+
+    def test_dangling_lesson_fragments_are_rejected_before_withdrawal(self):
+        self.enable()
+        self.add()
+        old = self.target.read_bytes()
+        valid = self.source.read_text(encoding="utf-8")
+        fragments = {
+            "dangling field bullet": "- **Observed behavior:** lost",
+            "plain top-level bullet": "- lost",
+            "star bullet": "* **Observed behavior:** lost",
+            "numbered item": "1. lost",
+            "numbered parenthesis": "2) lost",
+            "blockquote bullet": "> - lost",
+            "blockquote field": "> **Observed behavior:** lost",
+            "emphasis field": "**Observed behavior:** lost",
+            "underscore field": "_Observed behavior_ lost",
+            "plain field": "Observed behavior: lost",
+        }
+        for label, fragment in fragments.items():
+            with self.subTest(label=label):
+                self.source.write_text("# Lessons Learned\n\n" + fragment + "\n", encoding="utf-8")
+                code, out, err = self.make("learning", "sync")
+                self.assertEqual(code, 2, (out, err))
+                self.assertIn("dangling", err.casefold())
+                self.assertEqual(self.target.read_bytes(), old)
+
+        # A local lesson write remains saved and surfaces a clear warning.
+        self.source.write_text("# Lessons Learned\n\n- **Observed behavior:** lost\n", encoding="utf-8")
+        result = self.add("Still local")
+        self.assertEqual(self.target.read_bytes(), old)
+        self.assertIn("Lesson saved locally", result["warnings"][0])
+        self.assertIn("learning sync", result["warnings"][0])
+        self.assertIn("dangling", result["warnings"][0].casefold())
+        self.assertIn("Still local", self.source.read_text(encoding="utf-8"))
+
+        # The documented prose-only empty template still clears the view.
+        self.source.write_text(
+            "# Lessons Learned\n\nRecord only confirmed, reusable, and non-obvious findings.\n", encoding="utf-8"
+        )
+        self.sync()
+        self.assertEqual(consume(self.target.read_text(encoding="utf-8")), [])
+
+        # Restore a valid shared lesson, then withdraw it by removing the marker.
+        self.source.write_text(valid, encoding="utf-8")
+        self.sync()
+        self.assertEqual(len(consume(self.target.read_text(encoding="utf-8"))), 1)
+        self.source.write_text(valid.replace("- **Share learning:** true\n", ""), encoding="utf-8")
         self.sync()
         self.assertEqual(consume(self.target.read_text(encoding="utf-8")), [])
 

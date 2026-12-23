@@ -41,6 +41,18 @@ _ORPHAN = re.compile(
     r"^(?:>[ \t]*)?(?:(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*)?[*_]{0,2}(?:LL|DEC)-[0-9]+\b",
     re.I,
 )
+# A list item or field line belongs to a recognized entry; elsewhere it is a
+# dangling fragment of a damaged or unsupported log.
+_FIELD_LABELS = "|".join(re.escape(label) for label in (*records.LESSON.labels, records.SHARE_FIELD))
+_BULLET = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])(?:[ \t]|$)")
+_EMPH_FIELD = re.compile(
+    rf"^[ \t>]*[*_]{{1,2}}[ \t]*(?:{_FIELD_LABELS})[ \t]*:?[ \t]*[*_]{{1,2}}",
+    re.I,
+)
+_PLAIN_FIELD = re.compile(
+    rf"^[ \t>]*(?:{_FIELD_LABELS})[*_]*(?:[ \t]*[(\[:]|[ \t]*$)",
+    re.I,
+)
 
 
 def select_lessons(text: str) -> list:
@@ -59,6 +71,7 @@ def select_lessons(text: str) -> list:
         raise ValueError("Incomplete lesson log")
     entries = records.parse_entries(records.LESSON, scanned)
     starts = {entry.start for entry in entries}
+    in_entry = {i for entry in entries for i in range(entry.start, entry.end)}
     first_content = next(
         (i for i, line in enumerate(scanned.visible) if scanned.structural[i] and line.strip()), None
     )
@@ -83,6 +96,9 @@ def select_lessons(text: str) -> list:
             marked[i] = marker.group(1).lower()
         elif re.match(r"^\s*[-*]\s*\**share learning\b", line, re.I):
             raise ValueError("Malformed Share learning field")
+        if i not in in_entry and not (marker and line == scanned.raw[i]):
+            if _BULLET.match(line) or _EMPH_FIELD.match(line) or _PLAIN_FIELD.match(line):
+                raise ValueError("Dangling lesson field or bullet outside a standard entry")
     if not entries:
         title = scanned.visible[first_content].strip().casefold() if first_content is not None else ""
         if title != "# lessons learned":
