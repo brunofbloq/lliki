@@ -64,7 +64,8 @@ record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
 append a result (`lliki append TASK-... --heading Result --file ...`), complete
 (`lliki task complete --json`), validate with `lliki doctor --strict --json`
 and `lliki index --check --json`, and run non-interactively with
-`LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`. Ordinary
+`LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`; the
+`LLIKI_AGENT=1` profile enables those defaults together. Ordinary
 Markdown is edited directly under repository rules; the CLI is used for IDs,
 records, locks, indexes and validation. `lliki prompt show maintenance-loop`
 prints the same loop.

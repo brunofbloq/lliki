@@ -59,6 +59,7 @@ class IsolatedHome(unittest.TestCase):
         self.addCleanup(patcher.stop)
         os.environ.pop("LLIKI_TEMPLATE_DIR", None)
         os.environ.pop("LLIKI_CONTEXT_MAX_TOKENS", None)
+        os.environ.pop("LLIKI_AGENT", None)
         if self.use_git:
             if not git_available():
                 self.skipTest("git is not available")

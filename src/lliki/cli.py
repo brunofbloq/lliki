@@ -44,6 +44,7 @@ from .core.resources import (
 )
 from .core import config as cfg
 from .core import interaction
+from .core import profile as agent_profile
 from .core import taskids
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
@@ -1985,12 +1986,23 @@ class _StrictParser(argparse.ArgumentParser):
         super().__init__(*args, allow_abbrev=False, **kwargs)
 
     def add_argument(self, *args, **kwargs):
+        json_flag = "--json" in (arg for arg in args if isinstance(arg, str))
+        suppressed = kwargs.get("default") == argparse.SUPPRESS
+        if json_flag and not suppressed:
+            # Resolved after parsing: explicit --json/--no-json first, then the agent profile default.
+            kwargs["default"] = None
         action = super().add_argument(*args, **kwargs)
-        # Every command that accepts --json also accepts --pretty.
-        if "--json" in (arg for arg in args if isinstance(arg, str)) and "--pretty" not in self._option_string_actions:
+        # Every command that accepts --json also accepts --pretty and --no-json.
+        if json_flag and "--pretty" not in self._option_string_actions:
             super().add_argument(
-                "--pretty", action="store_true", default=kwargs.get("default", False),
+                "--pretty", action="store_true", default=argparse.SUPPRESS if suppressed else False,
                 help="Indent --json output for readability (default: compact single-line)",
+            )
+        if json_flag and "--no-json" not in self._option_string_actions:
+            super().add_argument(
+                "--no-json", action="store_false", dest="json",
+                default=argparse.SUPPRESS if suppressed else None,
+                help="Print human-readable output instead of the agent profile's JSON default",
             )
         return action
 
@@ -2552,7 +2564,7 @@ def build_parser() -> argparse.ArgumentParser:
         doc_p.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="Report only; write nothing")
         doc_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         doc_p.set_defaults(func=command_doc)
-    doc.set_defaults(func=command_doc, dry_run=False, json=False)
+    doc.set_defaults(func=command_doc, dry_run=False)
 
     index = sub.add_parser("index", help="Refresh named folder indexes")
     index.add_argument("folder", nargs="?", help="wiki subfolder name; omit for all")
@@ -2730,7 +2742,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if argv and argv[:1] == ["hook"]:  # alias kept for installed agent settings
         argv = ["integration", "hook"] + argv[1:]
     raw = argv if argv is not None else sys.argv[1:]
-    _USAGE_JSON = _argv_flag(raw, "--json")
+    _USAGE_JSON = _argv_flag(raw, "--json") or (
+        agent_profile.agent_profile_active() and not _argv_flag(raw, "--no-json")
+    )
     _USAGE_PRETTY = _argv_flag(raw, "--pretty")
     parser = build_parser()
     try:
@@ -2744,9 +2758,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         _USAGE_JSON = False
         _USAGE_PRETTY = False
+    # Explicit --json/--no-json wins; otherwise commands that accept --json follow
+    # the LLIKI_AGENT profile default.
+    if hasattr(args, "json"):
+        args.json = agent_profile.resolve_json_flag(args.json)
     # The interactive update check writes a launch counter even when offline, so
-    # it only runs for a human interactive terminal; JSON, agent (LLIKI_NO_INPUT)
-    # and non-TTY invocations never touch the network or the update cache.
+    # it only runs for a human interactive terminal; JSON, agent (LLIKI_NO_INPUT
+    # or LLIKI_AGENT) and non-TTY invocations never touch the network or the update cache.
     bare_list = any(
         getattr(args, key, "") is None and not _wants_creation(args, key)
         for key in ("notes_command", "tasks_command", "explore_command", "records_command")
@@ -2756,7 +2774,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.command not in {"version", "init", "update", "doctor", "check", "search", "learning"}
         and not bare_list
         and not _json_enabled(args)
-        and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1 or --non-interactive
+        and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1, LLIKI_AGENT=1 or --non-interactive
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline
         and getattr(args, "session", None) is None  # session exports stay offline

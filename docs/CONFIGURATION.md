@@ -220,6 +220,35 @@ LLIKI_NO_INPUT=1 lliki task new --file bug.md --template bug
 lliki task -n --non-interactive "# Fix parser"
 ```
 
+## Agent output profile (`LLIKI_AGENT=1`)
+
+Set `LLIKI_AGENT=1` for a low-token, non-interactive agent shell. One
+environment switch:
+
+- enables the non-interactive guard, exactly as `LLIKI_NO_INPUT=1` does;
+- prints compact single-line JSON by default from every command that accepts
+  `--json` (including `context` exports and their routing view);
+- keeps the documented `lliki context` default budget and config precedence:
+  `--max-tokens` > `LLIKI_CONTEXT_MAX_TOKENS` > `context.max_tokens` >
+  built-in `6000` (`0` = unlimited).
+
+Explicit CLI flags always win: `--no-json` restores human-readable output,
+`--json` and `--pretty` keep machine output, and `--format markdown` or
+`--max-tokens` still override context defaults. Commands whose `--json`
+already implies non-interactive defaults (for example `init`) follow that
+documented behavior; pass `--no-json` to restore the guard's fail-fast path.
+
+The profile is a pure environment switch: it writes no state, starts no daemon
+and makes no network request. Truthy values are `1`, `true`, `yes` and `on`;
+an unset, empty or false value leaves every human default, output, prompt and
+budget unchanged.
+
+```bash
+LLIKI_AGENT=1 lliki task list                 # compact JSON
+LLIKI_AGENT=1 lliki task list --no-json       # human-readable list
+LLIKI_AGENT=1 lliki context --task TASK-042 --max-tokens 2500
+```
+
 ## Environment variables
 
 | Variable | Effect |
@@ -229,4 +258,5 @@ lliki task -n --non-interactive "# Fix parser"
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
 | `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
 | `LLIKI_NO_INPUT=1` | Non-interactive guard: every prompt fails fast instead of waiting for input. |
+| `LLIKI_AGENT=1` | Agent output profile: enables the non-interactive guard (as `LLIKI_NO_INPUT=1`), defaults commands that accept `--json` to compact JSON, and keeps context budget precedence; explicit flags override (`--no-json` restores human output). |
 | `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |

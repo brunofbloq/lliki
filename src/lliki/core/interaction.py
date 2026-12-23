@@ -1,22 +1,21 @@
 """Non-interactive input guard for agents and scripts.
 
-When ``LLIKI_NO_INPUT=1`` is set or a prompt-capable command receives
-``--non-interactive``, lliki refuses to wait for terminal input. The caller
-gets a concise, actionable error naming the input to pass instead. Explicit
-input (inline text, ``--file``, ``--stdin``) never goes through this guard and
-keeps working unchanged.
+When ``LLIKI_NO_INPUT=1`` is set, the ``LLIKI_AGENT=1`` profile is active, or a
+prompt-capable command receives ``--non-interactive``, lliki refuses to wait
+for terminal input. The caller gets a concise, actionable error naming the
+input to pass instead. Explicit input (inline text, ``--file``, ``--stdin``)
+never goes through this guard and keeps working unchanged.
 """
 from __future__ import annotations
 
-import os
+from .profile import AGENT_ENV, agent_profile_active, env_flag
 
 NO_INPUT_ENV = "LLIKI_NO_INPUT"
-_TRUTHY = {"1", "true", "yes", "on"}
 
 
 def env_guard_active() -> bool:
-    """True when ``LLIKI_NO_INPUT`` asks lliki never to prompt."""
-    return os.environ.get(NO_INPUT_ENV, "").strip().lower() in _TRUTHY
+    """True when ``LLIKI_NO_INPUT`` or the agent profile asks lliki never to prompt."""
+    return env_flag(NO_INPUT_ENV) or agent_profile_active()
 
 
 def guard_active(flag: bool = False) -> bool:
@@ -30,8 +29,10 @@ class InputGuardError(ValueError):
 
 def _active_labels(flag: bool) -> str:
     labels = []
-    if env_guard_active():
+    if env_flag(NO_INPUT_ENV):
         labels.append(f"{NO_INPUT_ENV}=1")
+    if agent_profile_active():
+        labels.append(f"{AGENT_ENV}=1")
     if flag:
         labels.append("--non-interactive")
     return "/".join(labels) or f"{NO_INPUT_ENV}=1"
@@ -50,6 +51,6 @@ def ensure_prompt_allowed(context: str, guidance: str) -> None:
     """Environment-only check for the lowest-level prompt helpers."""
     if env_guard_active():
         raise InputGuardError(
-            f"Non-interactive guard is active ({NO_INPUT_ENV}=1); "
+            f"Non-interactive guard is active ({_active_labels(False)}); "
             f"lliki would prompt for {context}. {guidance}"
         )

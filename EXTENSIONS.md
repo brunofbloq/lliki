@@ -356,6 +356,12 @@ state is explicit metadata set by a person or by a tool acting for them.
   indentation. Add `--pretty` (accepted by every command that accepts
   `--json`) to indent the same document for readability. `--pretty` does not
   change non-JSON output.
+- `LLIKI_AGENT=1` is an additive, opt-in client profile: it implies the
+  non-interactive guard (as `LLIKI_NO_INPUT=1`) and makes every command that
+  accepts `--json` print compact JSON unless `--no-json` is passed. Explicit
+  `--json`/`--no-json` and `--pretty` override it; JSON schemas, exit codes and
+  documented command behavior are unchanged. The profile writes no state and
+  makes no network request.
 - JSON goes to **stdout**, once, as a single document. Diagnostics and warnings
   that are not part of the document go to **stderr**.
 - When a `--json` command exits non-zero, stderr also carries one structured
@@ -387,8 +393,9 @@ state is explicit metadata set by a person or by a tool acting for them.
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
   one short network check; with piped output (scripts, CI, integrations),
-  `--json`, or an agent run (`LLIKI_NO_INPUT=1`) lliki makes no network call and
-  writes no launch cache, and `--dry-run` / `--check` runs never do. `context`
+  `--json`, or an agent run (`LLIKI_NO_INPUT=1` or `LLIKI_AGENT=1`) lliki makes
+  no network call and writes no launch cache, and `--dry-run` / `--check` runs
+  never do. `context`
   exports with `--session` also never perform the update check, so they write
   no launch cache and make no network request. `LLIKI_NO_UPDATE_CHECK=1`
   disables the notice entirely.

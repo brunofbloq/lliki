@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Added an opt-in output-aware agent profile, `LLIKI_AGENT=1`: one environment
+  switch enables the non-interactive guard (as `LLIKI_NO_INPUT=1`, including
+  off-TTY update-check suppression), defaults every command that accepts
+  `--json` to compact single-line JSON, and keeps the documented
+  `lliki context` budget/config precedence (`--max-tokens` >
+  `LLIKI_CONTEXT_MAX_TOKENS` > `context.max_tokens` > built-in 6000) with the
+  default budget applied when nothing overrides it. Explicit flags win:
+  `--no-json` restores human-readable output, `--json`/`--pretty` keep machine
+  output, and `--format markdown` or `--max-tokens` still override context
+  defaults. Truthy values are `1`, `true`, `yes` and `on`; an unset, empty or
+  false value leaves every existing human default, output, prompt and budget
+  unchanged. The profile is a pure environment switch: no state, daemon or
+  network request.
+
 - Reduced CLI startup time by deferring imports that common commands do not
   need. `lliki.__version__` resolves on first access instead of importing
   `importlib.metadata` at package import; `lliki.core.updatecheck` imports

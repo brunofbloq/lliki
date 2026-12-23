@@ -139,7 +139,9 @@ with a concise message naming the input to pass, writes nothing and never reads
 the terminal. Explicit input (inline text, `--file`, `--stdin`) is unaffected.
 On a terminal, `lliki init` without `--yes`/`--non-interactive` fails fast under
 the guard; pass one of those flags explicitly. The managed agent guidance sets
-out the same rule.
+out the same rule. `LLIKI_AGENT=1` enables this guard together with the compact
+JSON default for commands that accept `--json`; see
+[CONFIGURATION.md](CONFIGURATION.md#agent-output-profile-lliki_agent1).
 
 ## Examples and CI
 
@@ -206,7 +208,10 @@ without writing, and `--json` adds a `summary` object only when a summary
 option is supplied.
 
 Run with `LLIKI_NO_INPUT=1` (or `--non-interactive`) in scripts and
-non-interactive agents; `--json` output is compact. The same loop is available
+non-interactive agents; `--json` output is compact. `LLIKI_AGENT=1` turns on
+both defaults for a whole shell: the non-interactive guard plus compact JSON on
+every command that accepts `--json` (pass `--no-json` for human output or
+`--pretty` to indent). The same loop is available
 as `lliki prompt show maintenance-loop` and is included in the managed agent
 contract templates (`AGENTS.md`, `CLAUDE.md`, `.hermes.md`).
 
@@ -339,11 +344,11 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   single multiline raw-Markdown terminal prompt; section prompts require an
   explicit `--template`. Without content on a non-TTY such a run is refused
   like any other no-content creation and never reads piped stdin.
-- Non-interactive guard: with `LLIKI_NO_INPUT=1` or `--non-interactive`, a
-  creation command that would prompt (a bare `-n`/`new`, or an explicit
-  `--template` without content) exits `2` with an actionable message instead
-  of reading the terminal. Supplying text, `--file` or `--stdin` always works
-  and never prompts.
+- Non-interactive guard: with `LLIKI_NO_INPUT=1`, `LLIKI_AGENT=1` or
+  `--non-interactive`, a creation command that would prompt (a bare
+  `-n`/`new`, or an explicit `--template` without content) exits `2` with an
+  actionable message instead of reading the terminal. Supplying text, `--file`
+  or `--stdin` always works and never prompts.
 - File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
   for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory and docs) or
   `--filename`. An existing file is never overwritten; the conflict is
@@ -581,7 +586,9 @@ lliki task evidence list TASK-042
 decisions, lessons and docs, evidence references and provenance paths in
 Markdown or JSON, within an estimated token budget (`chars / 4`). The budget
 resolves as `--max-tokens`, then `LLIKI_CONTEXT_MAX_TOKENS`, then
-`context.max_tokens` in config, then the built-in 6000 (`0` = unlimited). Stale
+`context.max_tokens` in config, then the built-in 6000 (`0` = unlimited).
+`LLIKI_AGENT=1` keeps this precedence and default budget, and only defaults the
+export format to compact JSON (`--format markdown` overrides). Stale
 documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
@@ -676,7 +683,9 @@ shapes and exit codes: `wiki/docs/TASK_CONTINUITY.md`.
 Use `--json` on any command that lists its options (including `learning sync`,
 `config set|validate`, `templates ...`, `notes show|append`, `prompt list|show`
 and `init`) when an agent or script needs machine-readable output. JSON is
-compact single-line by default; add `--pretty` for indented output. When a
+compact single-line by default; add `--pretty` for indented output. With
+`LLIKI_AGENT=1`, commands that accept `--json` print compact JSON by default;
+`--no-json` restores their human-readable output. When a
 `--json` command exits non-zero, stderr carries a compact structured error
 object with `code`, `message` and (when known) `hint`; a documented JSON
 result printed on stdout stays unchanged. `lliki version --check` queries PyPI
