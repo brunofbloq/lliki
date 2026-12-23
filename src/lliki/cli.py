@@ -2527,7 +2527,7 @@ def build_parser() -> argparse.ArgumentParser:
                               "else 6000; 0 = unlimited; chars/4 estimate)")
     context.add_argument("--include", action="append", help="Also include this document (repeatable); a stale document is included with a warning")
     context.add_argument("--include-stale", action="store_true", help="Include stale documents that automatic selection finds, with a warning")
-    context.add_argument("--include-private", action="store_true", help="Include private documents and evidence (local use only; never share the result)")
+    context.add_argument("--include-private", action="store_true", help="Include private documents, evidence and local handover resume metadata (local use only; never share the result)")
     context.add_argument("--session", metavar="FILE",
                          help="Include one local raw session UTF-8 file verbatim as a session item (basename label; local use only)")
     context.add_argument("-b", dest="session_start", metavar="POINTER",

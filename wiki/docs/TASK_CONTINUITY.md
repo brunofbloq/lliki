@@ -55,7 +55,9 @@ excluded by default and reported only as a count (`"reason": "private"`,
 result must not be shared. A private task needs `--include-private`.
 Selecting `--session` is its own consent for that single file and does not
 require `--include-private`; it never includes private wiki documents or
-evidence, which still need `--include-private`.
+evidence, which still need `--include-private`. The local scratchpad and, where
+one exists, the task's saved handover snapshot are local content too: they only
+appear in the JSON `resume` object with `--include-private`.
 
 Selected raw session: `--session FILE` includes one existing regular local
 UTF-8 file verbatim, up to 64 MiB, as a single `session` item. `FILE` is a
@@ -135,6 +137,37 @@ JSON (`--format json`):
 `task` is `null` without a task; the `task` item also has `status`. A
 `session` item also has `visibility: "private"` and `start_line`, uses only the
 basename in `path`, and has an empty `revision` object and `id`.
+
+Two optional top-level objects are added only when relevant; without them the
+key set is exactly the one above. Order stays deterministic (the keys appear
+right after `task` and `options`):
+
+- `resume` (only with `--include-private` and only for the selected task):
+  `{"source": "scratchpad|handover", ...}`. `source` is `scratchpad` when the
+  scratchpad's active task is the selected task, with `path`
+  (`wiki/tasks/scratchpad.md`) and `active_task` (the task path); otherwise it
+  is `handover` when a saved local handover snapshot exists for the task, with
+  `saved_status` and `reason` when recorded. `summary` is the non-empty,
+  non-placeholder `## Current State` section and `next_action` the
+  non-empty, non-placeholder `## Next Action` section of that source; each key
+  is absent when its section is missing or `None.`/`- None.`. The key is absent
+  when the scratchpad is inactive, names another task, no handover exists, or
+  `--include-private` is not given; an unreadable handover file is ignored. No
+  local state path or date is included.
+- `session` (only with `--session`): `{"basename", "start_line", "pointer",
+  "whole_file"}`. `basename` is the session file name only (never a directory);
+  `start_line` is the first exported line; `pointer` echoes the `-b` value or is
+  `null` without `-b`; `whole_file` is `true` when the export starts at line 1
+  (no `-b`, or `-b` resolving to line 1). Existing `session` item fields are
+  unchanged.
+
+The Markdown export is unchanged: `resume` and `session` are JSON-only.
+
+```json
+"resume": {"source": "scratchpad", "path": "wiki/tasks/scratchpad.md", "active_task": "wiki/tasks/TASK-042.md",
+           "summary": "...", "next_action": "..."},
+"session": {"basename": "session.jsonl", "start_line": 2, "pointer": "PROMPT-2", "whole_file": false}
+```
 
 ## Task lifecycle (F12)
 
@@ -287,5 +320,6 @@ visibility, not linked) or `list --check` found missing files, `2` error.
 ## Verification status
 
 Tests: `tests/test_wp04_sessions.py`, `tests/test_wp05_context.py`,
-`tests/test_wp05_lifecycle.py`, `tests/test_wp05_evidence.py`. Real Python 3.9,
-Linux and macOS runs are left to the CI matrix.
+`tests/test_context_resume.py`, `tests/test_wp05_lifecycle.py`,
+`tests/test_wp05_evidence.py`. Real Python 3.9, Linux and macOS runs are left
+to the CI matrix.

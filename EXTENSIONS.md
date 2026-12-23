@@ -406,7 +406,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
 | `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
-| `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
+| `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
 | `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `evidence` | same |
 | `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `error`, `error_message` when `ok` is false) | same |
@@ -537,6 +537,11 @@ Free-form content outside managed regions (for example your own document under
   truncation. A single session file is read up to 64 MiB and must be a regular
   UTF-8 file. See [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md). The same
   repository and session-file snapshot and options give byte-identical output.
+  The JSON export adds two optional objects only when relevant: `session`
+  with `--session` (`basename`, `start_line`, `pointer`, `whole_file`) and
+  `resume` with `--include-private` for the selected task's active scratchpad
+  or saved local handover (`source`, `summary`, `next_action`, plus source
+  fields). Existing keys and the Markdown export are unchanged.
 - **Your own index:** if you build one (search, embeddings, a graph), keep it
   outside the tracked tree or git-ignored, derive it from the files, rebuild it
   when files change, and obey section 9.
@@ -554,10 +559,16 @@ Free-form content outside managed regions (for example your own document under
   Integrations must not read it unless the user pointed them at a file, and
   must not publish it.
 - **Evidence** marked private lives only in local metadata; do not infer it.
+- **Local handover:** the scratchpad (`wiki/tasks/scratchpad.md`, ignored and
+  never tracked) and local handover snapshots are local content. Their summary
+  and next action appear in `context --format json` only with
+  `--include-private` (local use; do not share) and never in the default
+  export or in the Markdown output.
 - **`--include-private`, `--evidence-content`, `--session`** are local-use
   flags: output produced with them must not be shared. `--session` is its own
-  consent for that one selected file (no `--include-private` needed) and does
-  not include private wiki documents or evidence; it rejects unsafe paths,
+  consent for that one selected file (no `--include-private` needed; its
+  top-level `session` metadata is basename-only) and does not include private
+  wiki documents, evidence or local handover context; it rejects unsafe paths,
   non-regular files, non-text input and files over 64 MiB.
 - **No execution, no download.** Lliki never runs or fetches third-party code.
   Your integration should likewise avoid running code it finds in the

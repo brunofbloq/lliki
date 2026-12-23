@@ -28,6 +28,14 @@ Revision state follows :func:`lliki.core.knowledge.selection_policy`.
 Private documents (``private: true``) and ``wiki/raw`` are never included by
 default and are reported only as a count, never by name.
 
+Resume metadata (additive JSON keys, absent when not relevant): with
+``--include-private`` the export adds ``resume`` (``source`` ``scratchpad`` or
+``handover``, and ``summary``/``next_action`` where the source defines a
+non-empty section). Scratchpad and local handover text count as local content
+and stay out of the default output. With ``--session`` it adds ``session``
+(``basename``, ``start_line``, ``pointer``, ``whole_file``); the Markdown
+output and every existing key are unchanged.
+
 Token budget: an *estimate*, ``ceil(characters / 4)`` over Unicode characters.
 It is stable and dependency free; it makes no claim of matching any model's
 tokenizer. ``--max-tokens 0`` disables the budget. When a session is selected
@@ -47,6 +55,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from . import frontmatter
 from .fsutil import PathSafetyError, resolve_alias_components
 from .knowledge import KnowledgeDocument, discover, selection_policy
+from .paths import scratchpad_path
 from .search import fold, tokenize
 from .tasks import TaskRecord, canonical_status, find_task
 
@@ -85,6 +94,8 @@ _STOPWORDS = {
     "support", "command", "commands", "lliki", "wiki", "update", "project", "knowledge",
 }
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+_SECTION_HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
+_RESUME_NONE = {"", "none", "none.", "- none", "- none."}
 
 
 class ContextError(ValueError):
@@ -320,6 +331,66 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     return docs, others, len(private)
 
 
+# ---------------------------------------------------------------- resume
+
+def _resume_section(text: str, heading: str) -> Optional[str]:
+    """Body of the first ``## heading`` section, or ``None`` when absent or a placeholder."""
+    matches = list(_SECTION_HEADING.finditer(text))
+    for index, match in enumerate(matches):
+        if match.group(1).strip().lower() != heading.lower():
+            continue
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        body = text[match.end():end].strip()
+        return None if body.lower() in _RESUME_NONE else body
+    return None
+
+
+def _add_resume_sections(data: Dict[str, Any], text: str) -> None:
+    summary = _resume_section(text, "Current State")
+    if summary is not None:
+        data["summary"] = summary
+    next_action = _resume_section(text, "Next Action")
+    if next_action is not None:
+        data["next_action"] = next_action
+
+
+def _scratchpad_resume(root: Path, active_task: str, scratchpad_rel: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Summary and next action of the active scratchpad (local content)."""
+    try:
+        text = scratchpad_path(root).read_text(encoding="utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return None
+    data: Dict[str, Any] = {"source": "scratchpad"}
+    if scratchpad_rel:
+        data["path"] = scratchpad_rel
+    data["active_task"] = active_task
+    _add_resume_sections(data, text)
+    return data
+
+
+def _handover_resume(root: Path, record: TaskRecord) -> Optional[Dict[str, Any]]:
+    """Summary and next action of the task's saved local handover snapshot, if any."""
+    from . import localstate
+
+    try:
+        snapshot = localstate.read(root, localstate.HANDOVER, localstate.task_key(record.task_id))
+    except ValueError:
+        return None
+    if not isinstance(snapshot, dict) or snapshot.get("task_id") != record.task_id:
+        return None
+    if snapshot.get("kind") not in (None, "task") or not isinstance(snapshot.get("scratchpad"), str):
+        return None
+    data: Dict[str, Any] = {"source": "handover"}
+    saved_status = snapshot.get("saved_status")
+    if isinstance(saved_status, str) and saved_status:
+        data["saved_status"] = canonical_status(saved_status)
+    reason = snapshot.get("reason")
+    if isinstance(reason, str) and reason:
+        data["reason"] = reason
+    _add_resume_sections(data, snapshot["scratchpad"].replace("\r\n", "\n"))
+    return data
+
+
 # ----------------------------------------------------------------- build
 
 @dataclass
@@ -474,6 +545,15 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         )
     if record is None:
         warnings.append("no task selected and no active task in the scratchpad: repository-level context only")
+
+    # Resume metadata is local content (scratchpad, saved handover): local use only.
+    resume_info: Optional[Dict[str, Any]] = None
+    if record is not None and options.include_private:
+        task_rel = record.path.relative_to(root).as_posix()
+        if routes["active_task"] == task_rel:
+            resume_info = _scratchpad_resume(root, task_rel, routes["scratchpad"])
+        else:
+            resume_info = _handover_resume(root, record)
 
     documents, discovery_warnings = discover(root, include_private=options.include_private)
     warnings.extend(discovery_warnings)
@@ -733,27 +813,41 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             "path": record.path.relative_to(root).as_posix(),
             "selected_by": selected_by,
         }
-    return {
+    session_info: Optional[Dict[str, Any]] = None
+    if session_item is not None:
+        start_line = int(session_item.extra.get("start_line", 1))
+        session_info = {
+            "basename": session_item.path,
+            "start_line": start_line,
+            "pointer": options.session_start,
+            "whole_file": start_line == 1,
+        }
+    data: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "task": task_info,
-        "options": {
-            "max_tokens": options.max_tokens,
-            "include": include_echo,
-            "include_stale": options.include_stale,
-            "include_private": options.include_private,
-            "evidence_content": options.evidence_content,
-        },
-        "budget": {
-            "max_tokens": options.max_tokens,
-            "estimated_tokens": used,
-            "approximation": TOKEN_APPROXIMATION,
-            "truncated": truncated_any,
-        },
-        "items": [i.as_dict() for i in included],
-        "references": {"files": reference_files, "evidence": references},
-        "omitted": omitted,
-        "warnings": warnings,
     }
+    if resume_info is not None:
+        data["resume"] = resume_info
+    data["options"] = {
+        "max_tokens": options.max_tokens,
+        "include": include_echo,
+        "include_stale": options.include_stale,
+        "include_private": options.include_private,
+        "evidence_content": options.evidence_content,
+    }
+    if session_info is not None:
+        data["session"] = session_info
+    data["budget"] = {
+        "max_tokens": options.max_tokens,
+        "estimated_tokens": used,
+        "approximation": TOKEN_APPROXIMATION,
+        "truncated": truncated_any,
+    }
+    data["items"] = [i.as_dict() for i in included]
+    data["references"] = {"files": reference_files, "evidence": references}
+    data["omitted"] = omitted
+    data["warnings"] = warnings
+    return data
 
 
 # ---------------------------------------------------------------- render

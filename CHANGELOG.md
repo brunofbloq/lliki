@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `lliki context --task ... --format json` now adds two optional, additive
+  top-level objects and never changes the Markdown export or existing keys.
+  With `--include-private`, `resume` carries the local handover context of the
+  selected task: `source` (`scratchpad` or `handover`), `summary` (the
+  `## Current State` section) and `next_action` (the `## Next Action` section)
+  when they are non-empty and not placeholders, plus `path`/`active_task` for
+  the active scratchpad or `saved_status`/`reason` for a saved handover
+  snapshot. The key is absent when the scratchpad is inactive, belongs to
+  another task, no handover exists, or `--include-private` is not given
+  (scratchpad and handover text are local content; an unreadable handover file
+  is ignored). With `--session FILE`, `session` reports `basename` (never the
+  directory), `start_line`, `pointer` (`-b` value or `null`) and `whole_file`
+  (true when the export starts at line 1, so `-b` resolving to line 1 counts).
+  `--session` metadata needs no `--include-private` (the flag is its own
+  consent) and the `session` item keeps its existing fields.
+
 - `lliki context` task exports can now take their default token budget from
   user config `context.max_tokens` (built-in 6000, `0` = unlimited) or the
   `LLIKI_CONTEXT_MAX_TOKENS` environment variable; explicit `--max-tokens`

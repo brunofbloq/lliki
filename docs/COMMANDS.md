@@ -562,6 +562,16 @@ documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
 
+For resuming a task, `--include-private` adds a JSON `resume` object for the
+selected task: `source` is `scratchpad` when the active scratchpad names that
+task (with `path` and `active_task`), else `handover` when a saved local
+snapshot exists (with `saved_status` and `reason` where recorded); `summary`
+is the `## Current State` section and `next_action` the `## Next Action`
+section of that source, each present only when non-empty and not `None.`. The
+key is absent without `--include-private`, for an inactive scratchpad, or for
+another task's scratchpad; the Markdown export is unchanged. Scratchpad and
+handover text are local content and must not be shared.
+
 `lliki task complete --result/--result-file` and
 `--validation/--validation-file` record the concise summary text in the task's
 Result and Validation sections in one command. Empty or missing sections are
@@ -610,6 +620,10 @@ within the file used as the fallback. The selected
 line through EOF is included verbatim; no match or an out-of-range line number
 is an error. The item is labeled by basename only, never by directory or
 absolute path, and the export saves nothing to the wiki or shared learning.
+The JSON export also carries a top-level `session` object when `--session` is
+used: `basename` (never a directory), `start_line`, `pointer` (the `-b` value,
+or `null`) and `whole_file` (`true` when the export starts at line 1, so a
+pointer resolving to line 1 counts as whole file).
 Session exports stay offline: the interactive update check is skipped, so no
 launch cache is written and no PyPI request is made.
 
