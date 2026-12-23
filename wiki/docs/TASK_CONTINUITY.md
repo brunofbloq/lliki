@@ -143,7 +143,8 @@ lliki task start TASK [--reason TEXT] [--standby-current]
 lliki task standby [TASK] [--reason TEXT]
 lliki task block TASK [--reason TEXT]
 lliki task resume TASK [--standby-current]
-lliki task complete [TASK]
+lliki task complete [TASK] [--result TEXT | --result-file FILE]
+                           [--validation TEXT | --validation-file FILE]
 lliki task reopen TASK [--standby-current]
 lliki task cancel TASK [--reason TEXT]
 ```
@@ -192,6 +193,24 @@ exists. `complete` records the human decision only: it never checks
 acceptance criteria, writes no validation text and warns when the task's
 Validation section is empty.
 
+`complete` can also record the task's concise summary in the same command.
+`--result`/`--result-file` writes the `Result` section and
+`--validation`/`--validation-file` writes `Validation`; each text option is
+mutually exclusive with its file option, and only `complete` accepts them.
+A section is found at any heading level (1-6, case-insensitive) outside fenced
+code and the front matter. An empty section (whitespace or HTML comments only)
+is filled under its existing heading; a missing section is appended at the end
+as `## Result` / `## Validation`. Content already identical to the supplied
+summary is an idempotent no-op. A section that already has different content is
+never overwritten: the command is refused (`summary-conflict`, exit 1) with
+nothing changed, so the summary can be edited or appended by hand. Missing,
+directory, empty, non-UTF-8 or oversized files and duplicate target headings
+exit 2 with nothing changed. `--dry-run` reports the same summary actions
+without writing. The supplied text is recorded, not verified:
+`validation_checked` stays `false` and the non-verification warning remains.
+Supplying `--validation`/`--validation-file` removes the "no recorded
+validation" warning for that completion.
+
 Exit codes: `0` success (also an idempotent repeat), `1` transition refused
 (nothing changed), `2` usage or environment error.
 
@@ -209,9 +228,13 @@ Exit codes: `0` success (also an idempotent repeat), `1` transition refused
  "warnings": [], "validation_checked": false}
 ```
 
-(`switched` only with `--standby-current`.) A refusal prints the same shape
-with `"ok": false`, `error` (`transition-not-allowed`, `another-task-active`,
-`unknown-status`) and `error_message` to stdout in `--json` mode.
+(`switched` only with `--standby-current`.) With a summary option, `complete`
+adds `"summary": {"result": {"action": "updated|appended|unchanged|conflict", "section": "Result"}}`
+(and/or `"validation"` for the Validation field) only for the supplied field(s);
+without summary options the `summary` key is absent. A refusal prints the same
+shape with `"ok": false`, `error` (`transition-not-allowed`,
+`another-task-active`, `unknown-status`, `summary-conflict`) and
+`error_message` to stdout in `--json` mode.
 
 ## Task evidence (F15)
 

@@ -189,9 +189,20 @@ lliki doc -n "Title"                             # maintained doc in wiki/docs
 lliki decisions new --title "..."                # decision; also: lliki lessons new --title "..."
 lliki append TASK-... --heading Result --file result.md   # concise task result
 lliki task complete --json                       # complete (records status only)
+lliki task complete --result "Fixed the parser." --validation "Ran the unit tests." --json
 lliki doctor --strict --json                     # structural validation
 lliki index --check --json                       # index and link validation
 ```
+
+`task complete` can record the concise `Result` and `Validation` summaries in
+the same command with `--result TEXT`/`--result-file FILE` and
+`--validation TEXT`/`--validation-file FILE`; without those options it still
+only records the status decision. Empty or missing sections are filled or
+appended as `## Result` / `## Validation`; a section that already has different
+content is refused (exit 1, `summary-conflict`) instead of being overwritten,
+and missing or invalid files exit 2. `--dry-run` previews the same actions
+without writing, and `--json` adds a `summary` object only when a summary
+option is supplied.
 
 Run with `LLIKI_NO_INPUT=1` (or `--non-interactive`) in scripts and
 non-interactive agents; `--json` output is compact. The same loop is available
@@ -495,6 +506,7 @@ lliki task start TASK-042
 lliki task standby --reason "Agent stopped unexpectedly"        # id optional: the active task
 lliki task resume TASK-042                                      # restores the saved handover
 lliki task complete                                             # records the decision only
+lliki task complete --result "Fixed the parser." --validation "Ran 865 tests."  # decision + concise summaries
 lliki task evidence add TASK-042 wiki/raw/tests/results.log --type validation --shared
 lliki task evidence list TASK-042
 ```
@@ -505,6 +517,14 @@ Markdown or JSON, within an estimated token budget (`chars / 4`). Stale
 documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
+
+`lliki task complete --result/--result-file` and
+`--validation/--validation-file` record the concise summary text in the task's
+Result and Validation sections in one command. Empty or missing sections are
+filled/appended; existing different content is refused (exit 1,
+`summary-conflict`) with nothing changed, identical content is a no-op, and
+missing or invalid files exit 2. `--dry-run` previews the actions; without
+summary options the lifecycle behavior and JSON output are unchanged.
 
 ### Raw-session handover
 

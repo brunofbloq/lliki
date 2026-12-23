@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `lliki task complete` can record the task's concise Result and Validation
+  summary in the same command with `--result TEXT`/`--result-file FILE` and
+  `--validation TEXT`/`--validation-file FILE`. Empty sections are filled under
+  their existing heading (a missing section is appended as `## Result` /
+  `## Validation`), identical content is an idempotent no-op, and a section
+  that already has different content is refused (`summary-conflict`, exit 1)
+  instead of being overwritten. Missing, empty, directory or non-UTF-8 files
+  and duplicate target headings exit 2 with nothing changed. Without summary
+  options the lifecycle behavior and `--json` output are unchanged; with them
+  `--json` adds a `summary` object for the supplied fields and `--dry-run`
+  previews the same actions without writing. Completion still never verifies
+  acceptance criteria or validation (`validation_checked` stays `false`).
+
 - Added a concise LLIKI maintenance loop to the managed agent contracts
   (`AGENTS.md`, `CLAUDE.md`, `.hermes.md`) and a `maintenance-loop` entry for
   `lliki prompt`. It lists the canonical commands for creating/starting a task

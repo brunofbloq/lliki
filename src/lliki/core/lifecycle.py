@@ -31,7 +31,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import frontmatter, localstate
+from . import docappend, frontmatter, localstate, patching
 from .backups import safe_update
 from .context import scratchpad_route
 from .fsutil import atomic_write, file_lock, read_text_exact
@@ -220,6 +220,171 @@ def _has_validation(text: str) -> bool:
     return bool(re.sub(r"<!--.*?-->", "", section, flags=re.DOTALL).strip())
 
 
+# --------------------------------------------------------------- completion summaries
+
+_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
+
+
+class _SummaryConflict(Exception):
+    """The target section already has different content; nothing was changed."""
+
+    def __init__(self, field: str, section: str, rel: str):
+        self.field = field
+        self.section = section
+        self.rel = rel
+        super().__init__(
+            f"{rel} already has content in its {section} section; refusing to overwrite it. "
+            f"Edit the {section} section by hand (or append to it), or omit the summary option."
+        )
+
+    @property
+    def report(self) -> Dict[str, Any]:
+        return {"action": "conflict", "section": self.section}
+
+
+def _headings(text: str) -> List[Tuple[int, int, int, str]]:
+    """ATX headings outside the front matter and fenced code blocks.
+
+    Returns ``(line_start, after_line, level, title)`` tuples in file order."""
+    block = frontmatter.locate(text)
+    body_start = block.end if block else 0
+    headings: List[Tuple[int, int, int, str]] = []
+    fence: Optional[Tuple[str, int]] = None
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        line_start = offset
+        offset += len(line)
+        if offset <= body_start:
+            continue
+        stripped = line.rstrip("\r\n")
+        fence_match = _FENCE.match(stripped)
+        if fence is not None:
+            if (
+                fence_match
+                and fence_match.group(1)[0] == fence[0]
+                and len(fence_match.group(1)) >= fence[1]
+                and stripped.strip().strip(fence[0]) == ""
+            ):
+                fence = None
+            continue
+        if fence_match:
+            fence = (fence_match.group(1)[0], len(fence_match.group(1)))
+            continue
+        match = _HEADING.match(stripped)
+        if match:
+            headings.append((line_start, offset, len(match.group(1)), match.group(2).strip()))
+    return headings
+
+
+def _locate_section(text: str, title: str) -> Optional[Tuple[int, int]]:
+    """``(after_heading_line, section_end)`` for the single ``title`` heading."""
+    headings = _headings(text)
+    matches = [index for index, heading in enumerate(headings) if heading[3].lower() == title.lower()]
+    if not matches:
+        return None
+    if len(matches) > 1:
+        raise LifecycleError(
+            f"the task has {len(matches)} {title} headings; refusing to choose one. "
+            f"Keep one {title} section and retry"
+        )
+    index = matches[0]
+    _, after_line, level, _ = headings[index]
+    end = len(text)
+    for next_start, _, next_level, _ in headings[index + 1:]:
+        if next_level <= level:
+            end = next_start
+            break
+    return after_line, end
+
+
+def _summary_key(text: str) -> str:
+    """The comparable summary text of a section body (HTML comments ignored)."""
+    return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).replace("\r\n", "\n").strip()
+
+
+def _clean_summary(text: Optional[str], option: str) -> Optional[str]:
+    if text is None:
+        return None
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n").rstrip()
+    if not normalized.strip():
+        raise LifecycleError(f"{option} must not be empty")
+    return normalized
+
+
+def _read_summary_file(path: str, option: str) -> str:
+    from .creation import read_file_text
+
+    source = Path(path).expanduser()
+    if not source.exists():
+        raise FileNotFoundError(f"{option} file not found: {source}")
+    if not source.is_file():
+        raise LifecycleError(f"{option} must name a regular file: {source}")
+    try:
+        return read_file_text(str(source))
+    except FileNotFoundError:
+        raise FileNotFoundError(f"{option} file not found: {source}") from None
+    except ValueError as exc:
+        raise LifecycleError(f"{option} file is invalid: {exc}") from None
+
+
+def _summary_entries(
+    result: Optional[str], result_file: Optional[str], validation: Optional[str], validation_file: Optional[str]
+) -> List[Tuple[str, str, str]]:
+    entries: List[Tuple[str, str, str]] = []
+    for field, title, text, file_path, text_opt, file_opt in (
+        ("result", "Result", result, result_file, "--result", "--result-file"),
+        ("validation", "Validation", validation, validation_file, "--validation", "--validation-file"),
+    ):
+        if text is not None and file_path is not None:
+            raise LifecycleError(f"Use either {text_opt} or {file_opt}, not both")
+        option = file_opt if file_path is not None else text_opt
+        if file_path is not None:
+            text = _read_summary_file(file_path, file_opt)
+        cleaned = _clean_summary(text, option)
+        if cleaned is not None:
+            entries.append((field, title, cleaned))
+    return entries
+
+
+def _fill_section(text: str, title: str, content: str, field: str, rel: str) -> Tuple[str, str]:
+    """Write ``content`` to the ``title`` section, refusing to overwrite content."""
+    located = _locate_section(text, title)
+    newline = patching.detect_newline(text)
+    if located is None:
+        docappend.check_regions(text, rel)
+        return patching.append_block(text, f"## {title}\n\n{content}"), "appended"
+    after_line, section_end = located
+    body = text[after_line:section_end]
+    existing = _summary_key(body)
+    if existing:
+        if existing == content.strip():
+            return text, "unchanged"
+        raise _SummaryConflict(field, title, rel)
+    leftover = body.replace("\r\n", "\n").strip()
+    head = text[:after_line]
+    lead = ("" if head.endswith("\n") else newline) + newline
+    inner = patching.with_newline(content, newline)
+    if leftover:
+        inner += newline + newline + leftover.replace("\n", newline)
+    suffix = newline + (newline if section_end < len(text) else "")
+    return text[:after_line] + lead + inner + suffix + text[section_end:], "updated"
+
+
+def _apply_summary(text: str, entries: List[Tuple[str, str, str]], rel: str) -> Tuple[str, Dict[str, Any]]:
+    report: Dict[str, Any] = {}
+    current = text
+    for field, title, content in entries:
+        try:
+            current, action = _fill_section(current, title, content, field, rel)
+        except LifecycleError:
+            raise
+        except ValueError as exc:
+            raise LifecycleError(f"{rel}: {exc}; nothing was changed") from None
+        report[field] = {"action": action, "section": title}
+    return current, report
+
+
 # ------------------------------------------------------------------ transitions
 
 def _result(record: TaskRecord, rel: str, command: str, before: str, after: str, **extra: Any) -> Dict[str, Any]:
@@ -302,15 +467,34 @@ def transition(
     reason: Optional[str] = None,
     standby_current: bool = False,
     dry_run: bool = False,
+    result: Optional[str] = None,
+    result_file: Optional[str] = None,
+    validation: Optional[str] = None,
+    validation_file: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Apply one lifecycle command; see the module docstring.
+
+    ``result``/``result_file`` and ``validation``/``validation_file`` are only
+    valid for ``complete`` and write the task's summary sections without
+    overwriting existing content.
 
     Raises :class:`LifecycleError` (usage/environment) or :class:`Refused`
     (transition not allowed; nothing was changed).
     """
     if command not in TRANSITIONS:
         raise LifecycleError(f"Unknown lifecycle command {command!r}")
+    if command != "complete" and any(
+        value is not None for value in (result, result_file, validation, validation_file)
+    ):
+        raise LifecycleError(
+            "summary options (--result/--result-file/--validation/--validation-file) "
+            "are only supported by `lliki task complete`"
+        )
     reason = _clean_reason(reason)
+    summary_entries = (
+        _summary_entries(result, result_file, validation, validation_file)
+        if command == "complete" else []
+    )
     record = resolve_target(root, ref, command)
     rel = record.path.relative_to(root).as_posix()
     before = canonical_status(record.status)
@@ -357,10 +541,27 @@ def transition(
     with file_lock(task_path):
         text = read_text_exact(task_path)
         try:
-            if already and not _reason_changes(text, final, reason):
-                new_text = text  # equivalent repeat: no write, no timestamp churn
+            if summary_entries:
+                try:
+                    body_text, summary_report = _apply_summary(text, summary_entries, rel)
+                except _SummaryConflict as conflict:
+                    raise Refused(
+                        str(conflict),
+                        _result(record, rel, command, before, before, ok=False,
+                                error="summary-conflict", summary={conflict.field: conflict.report},
+                                dry_run=dry_run),
+                    ) from None
+                result["summary"] = summary_report
             else:
-                new_text = frontmatter.update(text, _changes(text, command, final, reason, today))
+                body_text = text
+            body_changed = body_text != text
+            reason_changes = _reason_changes(text, final, reason)
+            if already and not reason_changes and not body_changed:
+                new_text = text  # equivalent repeat: no write, no timestamp churn
+            elif already and not reason_changes:
+                new_text = frontmatter.update(body_text, {"updated": _literal_like(text, "updated", today)})
+            else:
+                new_text = frontmatter.update(body_text, _changes(text, command, final, reason, today))
         except frontmatter.FrontMatterError as exc:
             raise LifecycleError(f"{rel}: {exc}; edit the front matter by hand, nothing was changed") from None
         result["changed"] = new_text != text
@@ -406,7 +607,7 @@ def transition(
         if final == "completed" and not already:
             warnings.append("completing a task does not verify its acceptance criteria or validation: "
                             "run the checks and record the results in the task")
-            if not _has_validation(text):
+            if not _has_validation(new_text):
                 warnings.append(f"{rel} has no recorded validation (empty or missing Validation section)")
         result["scratchpad"]["action"] = action
 
@@ -508,6 +709,17 @@ def format_result(result: Dict[str, Any]) -> str:
         lines.append(labels[scratch["action"]])
     if result.get("switched"):
         lines.append(f"  suspended {result['switched']['standby']} first (--standby-current)")
+    for field, title in (("result", "Result"), ("validation", "Validation")):
+        entry = (result.get("summary") or {}).get(field)
+        if not entry:
+            continue
+        action = entry["action"]
+        if action == "unchanged":
+            lines.append(f"  summary: {title} section already matches (unchanged)")
+        elif action == "updated":
+            lines.append(f"  summary: {'would update' if result['dry_run'] else 'updated'} {title} section")
+        elif action == "appended":
+            lines.append(f"  summary: {'would add' if result['dry_run'] else 'added'} {title} section")
     for warning in result["warnings"]:
         lines.append(f"  WARNING: {warning}")
     return "\n".join(lines)

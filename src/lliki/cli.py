@@ -973,16 +973,19 @@ def _lifecycle(args: argparse.Namespace) -> int:
         result = lifecycle.transition(
             root, command, args.task, reason=args.reason,
             standby_current=getattr(args, "standby_current", False), dry_run=args.dry_run,
+            result=getattr(args, "result", None), result_file=getattr(args, "result_file", None),
+            validation=getattr(args, "validation", None),
+            validation_file=getattr(args, "validation_file", None),
         )
     except lifecycle.Refused as refused:
         if args.json:
             data = dict(refused.result)
             data["error_message"] = str(refused)
             _print_json(data, args)
-            _emit_json_error(
-                args, str(data.get("error") or "refused"), str(refused),
-                hint="Run `lliki task show TASK` to see the allowed commands.",
-            )
+            hint = "Run `lliki task show TASK` to see the allowed commands."
+            if data.get("error") == "summary-conflict":
+                hint = "Edit the task's Result/Validation section by hand, or omit the conflicting summary option."
+            _emit_json_error(args, str(data.get("error") or "refused"), str(refused), hint=hint)
         else:
             print(f"REFUSED: {refused}", file=sys.stderr)
         return 1
@@ -2155,7 +2158,7 @@ def build_parser() -> argparse.ArgumentParser:
         "standby": "Suspend a task, keeping its recovery context (id optional when one task is active)",
         "block": "Mark a task blocked, keeping its recovery context",
         "resume": "Reactivate a standby or blocked task and restore its saved handover",
-        "complete": "Mark a task completed (id optional when one task is active); does NOT verify acceptance criteria",
+        "complete": "Mark a task completed (id optional when one task is active) and optionally record --result/--validation summaries; does NOT verify acceptance criteria",
         "reopen": "Reopen a completed (-> active) or cancelled (-> planned) task",
         "cancel": "Mark a task cancelled",
     }
@@ -2164,6 +2167,19 @@ def build_parser() -> argparse.ArgumentParser:
         lc.add_argument("task", nargs="?" if name in {"standby", "complete"} else None, help="Task id" + (" (optional: the active task)" if name in {"standby", "complete"} else ""))
         if name in {"standby", "block", "cancel", "start", "resume", "reopen", "complete"}:
             lc.add_argument("--reason", help="Why (single line, recorded as status_reason for standby/block/cancel)")
+        if name == "complete":
+            result_group = lc.add_mutually_exclusive_group()
+            result_group.add_argument(
+                "--result",
+                help="Concise Result summary text written to the task's Result section (refuses to overwrite existing content)",
+            )
+            result_group.add_argument("--result-file", help="Read the Result summary from this UTF-8 file")
+            validation_group = lc.add_mutually_exclusive_group()
+            validation_group.add_argument(
+                "--validation",
+                help="Concise Validation summary text written to the task's Validation section (refuses to overwrite existing content)",
+            )
+            validation_group.add_argument("--validation-file", help="Read the validation summary from this UTF-8 file")
         if name in {"start", "resume", "reopen"}:
             lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
         lc.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
