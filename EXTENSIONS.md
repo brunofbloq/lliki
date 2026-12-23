@@ -386,8 +386,9 @@ state is explicit metadata set by a person or by a tool acting for them.
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
-  one short network check; with piped output (scripts, CI, integrations) lliki
-  makes no network call, and `--dry-run` / `--check` runs never do. `context`
+  one short network check; with piped output (scripts, CI, integrations),
+  `--json`, or an agent run (`LLIKI_NO_INPUT=1`) lliki makes no network call and
+  writes no launch cache, and `--dry-run` / `--check` runs never do. `context`
   exports with `--session` also never perform the update check, so they write
   no launch cache and make no network request. `LLIKI_NO_UPDATE_CHECK=1`
   disables the notice entirely.

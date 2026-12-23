@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Reduced CLI startup time by deferring imports that common commands do not
+  need. `lliki.__version__` resolves on first access instead of importing
+  `importlib.metadata` at package import; `lliki.core.updatecheck` imports
+  `urllib.request` only when a network check runs; `lliki.cli` imports the
+  welcome banner helpers on the no-command path; and command-only modules
+  (`contextexport`, `creation`, `doctemplates`, `exploratory`, `notes`,
+  `append`, `update`) load inside their commands. `--version`, `version`, the
+  banner and all command output stay identical. The interactive PyPI update
+  notice also stays off for `--json` and agent (`LLIKI_NO_INPUT=1`) runs even
+  on a terminal, so they never write the launch cache or make a network
+  request. Measured on Linux, Python 3.14.10 (20 alternating paired CLI runs
+  per command against the previous commit): median `import lliki.cli` fell
+  from 84.1 ms to 63.5 ms, and end-to-end median startup fell 17.2–28.5 ms
+  (`task list --json` 142.7 → 116.7 ms, `context` 137.7 → 117.3 ms, `search`
+  144.7 → 119.2 ms, `doctor --json` 297.8 → 269.3 ms, `index --check --json`
+  143.6 → 120.3 ms, `version` 139.3 → 122.1 ms) with identical exit codes.
+
 - Reduced Git subprocess overhead in root discovery and repository helpers.
   `git_info()` now resolves the top level, common directory and
   `info/exclude` path with one combined `git rev-parse` call instead of three,

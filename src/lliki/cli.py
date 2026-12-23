@@ -8,8 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Iterable, Optional, Sequence, Tuple
 
-from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION, __version__
-from .branding import banner_enabled, print_welcome, render_commands_panel
+from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION
 from .core.agents import (
     CHOICES as AGENT_CHOICES,
     CLAUDE_SKILL,
@@ -24,12 +23,10 @@ from .core.agents import (
 )
 from .core.gitinfo import git_info, git_info_cache
 from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
-from .core.append import append_text, compose_block
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes
-from .core import contextexport as context_export
 from .core import evidence as task_evidence
 from .core import lifecycle
 from .core.doctor import apply_issue_hints, run_doctor
@@ -46,18 +43,13 @@ from .core.resources import (
     validate_template_pack,
 )
 from .core import config as cfg
-from .core import doctemplates as dtpl
 from .core import interaction
 from .core import taskids
-from .core.creation import CreateOptions, create as create_markdown
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
-from .core.exploratory import list_exploratory
-from .core.notes import append_to_note, list_notes, search_notes, show_note
 from .core import sessions as session_import
-from .core.update import run_update
 from .core.updatecheck import force_check, update_notice
 from .hooks import run_hook
 from .integrations.install import install_selected, remove_selected
@@ -70,6 +62,24 @@ class CliError(ValueError):
         super().__init__(message)
         self.code = code
         self.hint = hint
+
+
+def _package_version() -> str:
+    """The installed version, resolved lazily so most commands never load it."""
+    from . import __version__
+
+    return __version__
+
+
+class _LazyVersionAction(argparse.Action):
+    """``--version`` that resolves the package version only when it is used."""
+
+    def __init__(self, option_strings, dest, help=None):
+        super().__init__(option_strings=option_strings, dest=dest, nargs=0, help=help)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(f"lliki {_package_version()}", file=sys.stdout)
+        parser.exit()
 
 
 def _json_text(data, *, pretty: bool = False) -> str:
@@ -339,6 +349,8 @@ def _show_init_result(data: dict) -> None:
 
 
 def command_init(args: argparse.Namespace) -> int:
+    from .branding import banner_enabled, print_welcome
+
     root = _root(args.root, init=True)
     if args.template_dir:
         os.environ["LLIKI_TEMPLATE_DIR"] = str(_root(args.template_dir))
@@ -616,6 +628,8 @@ def _template_diff(root: Path) -> list[dict]:
 
 
 def command_templates(args: argparse.Namespace) -> int:
+    from .core import doctemplates as dtpl
+
     if args.templates_command == "export":
         destination = Path(args.destination)
         changed = export_built_in_templates(destination, force=args.force)
@@ -706,6 +720,8 @@ def _read_supplied(file: Optional[str], use_stdin: bool, *, what: str) -> Option
 
 
 def _document_templates(args: argparse.Namespace) -> int:
+    from .core import doctemplates as dtpl
+
     root = _root(args.root)
     command = args.templates_command
     if command == "path":
@@ -878,6 +894,8 @@ def _result_text(result) -> str:
 
 def _create_from_args(args: argparse.Namespace, kind: str) -> int:
     """Shared Markdown capture handler for `-n` and the `new` subcommand."""
+    from .core.creation import CreateOptions, create as create_markdown
+
     options = CreateOptions(
         kind=kind,
         text=getattr(args, "new", None) or None,
@@ -1340,6 +1358,8 @@ def _print_exploratory(data: dict, brief: bool = False) -> None:
 
 
 def command_explore(args: argparse.Namespace) -> int:
+    from .core.exploratory import list_exploratory
+
     if _wants_creation(args, "explore_command"):
         return _create_from_args(args, "exploratory")
     data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
@@ -1347,6 +1367,8 @@ def command_explore(args: argparse.Namespace) -> int:
 
 
 def command_notes(args: argparse.Namespace) -> int:
+    from .core.notes import append_to_note, list_notes, search_notes, show_note
+
     if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
     root = _root(args.root)
@@ -1667,14 +1689,14 @@ def command_version(args: argparse.Namespace) -> int:
     if args.contract:
         if args.json:
             _print_json({
-                "schema_version": JSON_SCHEMA_VERSION, "version": __version__,
+                "schema_version": JSON_SCHEMA_VERSION, "version": _package_version(),
                 "extension_contract": EXTENSION_CONTRACT_VERSION,
             }, args)
         else:
-            print(f"extension contract {EXTENSION_CONTRACT_VERSION} (lliki {__version__})")
+            print(f"extension contract {EXTENSION_CONTRACT_VERSION} (lliki {_package_version()})")
         return 0
     if args.check:
-        payload = force_check(__version__)
+        payload = force_check(_package_version())
         if args.json:
             _print_json(payload, args)
             return 0
@@ -1686,7 +1708,7 @@ def command_version(args: argparse.Namespace) -> int:
         else:
             print(f"lliki {payload['current']} is up to date.")
         return 0
-    print(f"lliki {__version__}")
+    print(f"lliki {_package_version()}")
     return 0
 
 
@@ -1695,6 +1717,8 @@ def _mapping_text(data: dict) -> str:
 
 
 def command_context(args: argparse.Namespace) -> int:
+    from .core import contextexport as context_export
+
     export = (
         args.task is not None or args.format is not None or args.max_tokens is not None
         or args.session is not None or args.session_start is not None
@@ -1768,6 +1792,8 @@ def _show_update_result(data: dict) -> None:
 
 
 def command_update(args: argparse.Namespace) -> int:
+    from .core.update import run_update
+
     data = run_update(_root(args.root), dry_run=args.dry_run, max_depth=args.max_depth)
     if args.json:
         actions = data["actions"]
@@ -1824,6 +1850,8 @@ def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
 
 def command_append(args: argparse.Namespace) -> int:
     """``lliki append <target> [TEXT]``. Exit codes: 0 success, 2 refused or error."""
+    from .core.append import append_text, compose_block
+
     root = _root(args.root)
     kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
     if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
@@ -2120,7 +2148,7 @@ def build_parser() -> argparse.ArgumentParser:
         add_help=False,
     )
     parser.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS, help="Show this help message and exit")
-    parser.add_argument("--version", action="version", version=f"lliki {__version__}", help="Show the installed version and exit")
+    parser.add_argument("--version", action=_LazyVersionAction, help="Show the installed version and exit")
     # Suppressed child defaults preserve --root supplied before a subcommand.
     parser.set_defaults(root=None)
     parser.command_groups = COMMAND_GROUPS
@@ -2716,14 +2744,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         _USAGE_JSON = False
         _USAGE_PRETTY = False
-    # The interactive update check writes a launch counter even when offline.
+    # The interactive update check writes a launch counter even when offline, so
+    # it only runs for a human interactive terminal; JSON, agent (LLIKI_NO_INPUT)
+    # and non-TTY invocations never touch the network or the update cache.
     bare_list = any(
         getattr(args, key, "") is None and not _wants_creation(args, key)
         for key in ("notes_command", "tasks_command", "explore_command", "records_command")
     )
+    non_interactive = bool(getattr(args, "non_interactive", False))
     if (
         args.command not in {"version", "init", "update", "doctor", "check", "search", "learning"}
         and not bare_list
+        and not _json_enabled(args)
+        and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1 or --non-interactive
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline
         and getattr(args, "session", None) is None  # session exports stay offline
@@ -2731,12 +2764,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         and sys.stdout.isatty()
     ):
         try:
-            notice = update_notice(__version__)
+            notice = update_notice(_package_version())
             if notice:
                 print(f"NOTE: {notice}", file=sys.stderr)
         except Exception:
             pass
     if not args.command:
+        from .branding import print_welcome, render_commands_panel
+
         print_welcome()
         helps = _command_helps(parser)
         print(render_commands_panel([(name, helps.get(name, "")) for name in _COMMON_COMMANDS]))

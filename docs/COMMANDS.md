@@ -682,4 +682,5 @@ object with `code`, `message` and (when known) `hint`; a documented JSON
 result printed on stdout stays unchanged. `lliki version --check` queries PyPI
 explicitly; background update notices fire at most once per 24 h after the
 first two launches and never transmit repository data
-(`LLIKI_NO_UPDATE_CHECK=1` disables them).
+(`LLIKI_NO_UPDATE_CHECK=1` disables them). They run only for an interactive
+terminal and are skipped for `--json`, `LLIKI_NO_INPUT=1` and piped output.

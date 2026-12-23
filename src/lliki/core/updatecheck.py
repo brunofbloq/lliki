@@ -11,7 +11,6 @@ import json
 import os
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from typing import Optional
 
@@ -44,6 +43,8 @@ def _save(cache: Path, data: dict) -> None:
 
 def fetch_latest(timeout: float = 2.0) -> Optional[str]:
     """Return the newest version string from PyPI, or None on any failure."""
+    import urllib.request  # deferred: heavy stdlib import, unused unless a check runs
+
     try:
         request = urllib.request.Request(PYPI_URL, headers={"User-Agent": "lliki-update-check"})
         with urllib.request.urlopen(request, timeout=timeout) as response:
