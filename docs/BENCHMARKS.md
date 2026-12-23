@@ -19,18 +19,24 @@ Reported columns:
 
 - **wall ms**: median wall time of one CLI subprocess invocation (includes
   Python startup), over the stated repeat count;
-- **bytes**: UTF-8 stdout bytes of the stable output (some outputs include the
-  absolute fixture base path; the guard normalizes that path to `<BASE>`);
+- **bytes**: raw UTF-8 stdout bytes of one timed run (not path-normalized:
+  outputs such as `doctor --json` and `learning sync --json` include the
+  absolute fixture base path, so these values vary with the temporary base);
 - **tokens (~)**: `characters / 4` estimate (characters, not bytes; not a
   tokenizer);
-- **same**: baseline and current exit codes, stdout and stderr were identical
-  on every measured command. Repeat stability (identical stdout hash and exit
-  code) held for every command.
+- **same**: every timed paired run of baseline and current produced identical
+  exit code, stdout and stderr, and both sides were repeat-stable (identical
+  stdout, stderr and exit code across their timed runs). The script compares
+  every timed pair, not only the last pair; the untimed warmup runs are not
+  part of the comparison.
 
 These measurements do not assert timing in the test suite. The deterministic
 guard is `tests/test_benchmark_guard.py`: repeated outputs must match, JSON
 shapes must be present, normalized output bytes must stay inside broad bounds,
-and `LLIKI_AGENT=1` default output must equal the explicit JSON output.
+and `LLIKI_AGENT=1` default output must equal the explicit JSON output. The
+guard normalizes the fixture base path to `<BASE>` in its raw, forward-slash
+and JSON-escaped forms before counting bytes, so JSON payloads with Windows
+backslash escaping are bounded the same way on every platform.
 
 Reproduce (from the repository root):
 
@@ -64,11 +70,15 @@ command between these refs.
 
 Each range compares the item's parent commit to the item tip, same fixture and
 method; every output matched and output bytes were unchanged for explicit
-commands.
+commands. Those recordings checked the last paired run plus repeat stability
+(identical stdout hash and exit code); reverified output identity with the
+current script's all-paired-run stdout/stderr/exit-code comparison (repeat 5
+per ref) held for all four item pairs and the consolidated comparison, without
+rewriting the recorded wall-time values.
 
 | Item | Refs | Median wall-time delta (9 commands) | Notes |
 | --- | --- | --- | --- |
-| P2-12 | `6aa604f` → `599483b` | -14.2 to +10.3 ms | `context --task ... --format json` -14.2 ms and `doctor --json` -13.3 ms; the rest are small/noise. Git invocation count is covered by `tests/test_gitinfo_overhead.py`. |
+| P2-12 | `6aa604f` → `599483b` | -14.2 to +10.3 ms | `context --task ... --format json` -14.2 ms and `doctor --json` -13.3 ms; the rest are small/noise. `tests/test_gitinfo_overhead.py` asserts one combined `git rev-parse` for `git_info`, in-scope cache reuse, and one combined `rev-parse` per CLI invocation for `task show`; it does not assert the Git invocation count of every command in the benchmark table. |
 | P2-13 | `599483b` → `45f6dec` | -21.5 to -31.9 ms | Every one of the nine commands improved in this run. |
 | P2-14 | `45f6dec` → `ceb6759` | -8.9 to +5.8 ms | No positive wall-time claim: deltas are within noise and explicit outputs are unchanged. |
 | P2-15 | `ceb6759` → working tree | -8.4 to +4.5 ms (repeat 7) | Fixture, guard tests and docs only; no `src/` change, outputs identical, no runtime gain claimed. |
@@ -98,5 +108,11 @@ form is larger than the human text form and wall times are within noise.
   the more stable comparison.
 - `characters / 4` is an estimate, not any model's tokenizer.
 - Some outputs include the absolute fixture path (for example `doctor --json`
-  and `learning sync --json`), which affects byte counts; the deterministic
-  guard normalizes the path to `<BASE>` before checking bounds.
+  and `learning sync --json`), which affects the raw byte counts in the tables;
+  the deterministic guard normalizes the path to `<BASE>` (raw, forward-slash
+  and JSON-escaped forms) before checking bounds.
+- The deterministic guard tests output determinism, JSON shapes, normalized
+  byte bounds and `LLIKI_AGENT=1` equivalence; they do not assert timings or
+  Git invocation counts. `tests/test_gitinfo_overhead.py` covers the combined
+  `git_info` lookup, in-scope caching and per-invocation reset for `task show`,
+  not the Git call count of each benchmarked command.

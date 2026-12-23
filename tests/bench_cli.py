@@ -13,9 +13,10 @@ Usage::
     python tests/bench_cli.py --baseline-ref REF [--current-ref REF] [--repeat N]
 
 ``--baseline-ref``/``--current-ref`` compare two commits with alternating paired
-runs; output equality is checked and reported alongside the timings. The
-``LLIKI_AGENT=1`` profile effect is measured for commands without ``--json``.
-Numbers are machine- and cache-dependent; the script makes no absolute claim.
+runs; output equality is checked across every timed pair and reported alongside
+the timings. The ``LLIKI_AGENT=1`` profile effect is measured for commands
+without ``--json``. Numbers are machine- and cache-dependent; the script makes
+no absolute claim.
 """
 from __future__ import annotations
 
@@ -71,13 +72,30 @@ def estimate_tokens(text):
     return len(text) / 4.0
 
 
+def path_variants(value):
+    """Raw, forward-slash and JSON-escaped forms of a path string.
+
+    JSON payloads escape Windows backslashes (``C:\\\\Users``), so replacing
+    only the raw path leaves the escaped form in JSON output.
+    """
+    variants = set()
+    for candidate in (value, value.replace("\\", "/")):
+        if candidate:
+            variants.add(candidate)
+            variants.add(json.dumps(candidate)[1:-1])
+    return variants
+
+
 def normalize_output(text, fixture):
-    """Replace the isolated fixture base path with a stable placeholder."""
-    base = str(fixture.base)
-    resolved = str(fixture.base.resolve())
-    for value in sorted({base, resolved}, key=len, reverse=True):
-        if value:
-            text = text.replace(value, "<BASE>")
+    """Replace the isolated fixture base path with a stable placeholder.
+
+    Handles the raw path, its forward-slash form and their JSON-escaped forms.
+    """
+    variants = set()
+    for value in (str(fixture.base), str(fixture.base.resolve())):
+        variants |= path_variants(value)
+    for value in sorted(variants, key=len, reverse=True):
+        text = text.replace(value, "<BASE>")
     return text
 
 
@@ -263,6 +281,27 @@ def run_once(fixture, source, argv, *, profile=False):
     }
 
 
+def _stable(samples):
+    """True when every sample has the same exit code, stdout and stderr."""
+    return (
+        len({sample["returncode"] for sample in samples}) == 1
+        and len({sample["stdout_sha256"] for sample in samples}) == 1
+        and len({sample["stderr"] for sample in samples}) == 1
+    )
+
+
+def _paired_outputs_identical(baseline_samples, current_samples):
+    """True when every paired baseline/current run produced identical output."""
+    if len(baseline_samples) != len(current_samples):
+        return False
+    return all(
+        base["stdout"] == cur["stdout"]
+        and base["stderr"] == cur["stderr"]
+        and base["returncode"] == cur["returncode"]
+        for base, cur in zip(baseline_samples, current_samples)
+    )
+
+
 def measure(fixture, source, commands, repeat, *, profile=False):
     out = {}
     for label, argv in commands:
@@ -285,8 +324,7 @@ def measure(fixture, source, commands, repeat, *, profile=False):
             "chars": last["chars"],
             "est_tokens": round(last["est_tokens"], 1),
             "stdout_sha256": last["stdout_sha256"],
-            "stable_repeat": len({sample["returncode"] for sample in outputs}) == 1
-            and len({sample["stdout_sha256"] for sample in outputs}) == 1,
+            "stable_repeat": _stable(outputs),
         }
     return out
 
@@ -307,6 +345,8 @@ def measure_pair(baseline_source, current_source, fixture, commands, repeat):
                 bucket.append(sample["ms"])
                 outputs.append(sample)
         base_last, cur_last = base_outputs[-1], cur_outputs[-1]
+        base_stable = _stable(base_outputs)
+        cur_stable = _stable(cur_outputs)
         pairs[label] = {
             "argv": list(argv),
             "baseline_ms": round(statistics.median(base_times), 2),
@@ -318,13 +358,11 @@ def measure_pair(baseline_source, current_source, fixture, commands, repeat):
             "est_tokens": round(cur_last["est_tokens"], 1),
             "baseline_rc": base_last["returncode"],
             "current_rc": cur_last["returncode"],
-            "baseline_stable": len({sample["returncode"] for sample in base_outputs}) == 1
-            and len({sample["stdout_sha256"] for sample in base_outputs}) == 1,
-            "current_stable": len({sample["returncode"] for sample in cur_outputs}) == 1
-            and len({sample["stdout_sha256"] for sample in cur_outputs}) == 1,
-            "output_identical": base_last["stdout"] == cur_last["stdout"]
-            and base_last["stderr"] == cur_last["stderr"]
-            and base_last["returncode"] == cur_last["returncode"],
+            "baseline_stable": base_stable,
+            "current_stable": cur_stable,
+            "output_identical": base_stable
+            and cur_stable
+            and _paired_outputs_identical(base_outputs, cur_outputs),
         }
     return pairs
 

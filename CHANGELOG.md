@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Tightened the P2 benchmark fixture and guard methodology. `tests/bench_cli.py`
+  now normalizes the temporary fixture base path in raw, forward-slash and
+  JSON-escaped forms (so JSON payloads with Windows backslashes normalize on
+  any platform) and bounds the normalized output consistently; paired
+  baseline/current comparisons now check all timed pairs for identical stdout,
+  stderr and exit code and require repeat stability on both sides instead of
+  comparing only the last pair. `docs/BENCHMARKS.md` now states what
+  `tests/test_gitinfo_overhead.py` actually asserts (one combined
+  `git rev-parse` for `git_info`, in-scope cache reuse and one combined
+  `rev-parse` per `task show` invocation, not every benchmark command's Git
+  call count) and clarifies raw byte counts and the all-run comparison method.
+  No runtime behavior changed.
+
 - Fixed `lliki version --json` being ignored and `LLIKI_AGENT=1` not applying
   its JSON default to `lliki version`: `version --json` now prints the stable
   version document (`schema_version`, `version`, `extension_contract`) shared

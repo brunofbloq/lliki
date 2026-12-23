@@ -7,30 +7,38 @@ the measurement script, never asserted here: they are machine dependent.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from lliki import JSON_SCHEMA_VERSION
 
 try:
+    import bench_cli
     from bench_cli import (
         COMMANDS,
         REPO,
         build_fixture,
         estimate_tokens,
+        measure_pair,
         normalize_output,
+        path_variants,
         run_once,
     )
 except ImportError:  # imported from the repository root
+    from tests import bench_cli
     from tests.bench_cli import (
         COMMANDS,
         REPO,
         build_fixture,
         estimate_tokens,
+        measure_pair,
         normalize_output,
+        path_variants,
         run_once,
     )
 
@@ -65,6 +73,32 @@ REQUIRED_KEYS = {
 }
 
 
+def _sample(stdout, *, stderr="", returncode=0, ms=1.0):
+    """One scripted sample shaped like ``bench_cli.run_once`` output."""
+    return {
+        "ms": ms,
+        "returncode": returncode,
+        "stdout": stdout,
+        "stderr": stderr,
+        "bytes": len(stdout.encode("utf-8")),
+        "chars": len(stdout),
+        "est_tokens": len(stdout) / 4.0,
+        "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
+    }
+
+
+def _scripted_runner(baseline_source, current_source, baseline_sequence, current_sequence):
+    queues = {
+        baseline_source: list(baseline_sequence),
+        current_source: list(current_sequence),
+    }
+
+    def run_once(fixture, source, argv, **kwargs):
+        return queues[source].pop(0)
+
+    return run_once
+
+
 class BenchmarkGuardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -85,7 +119,8 @@ class BenchmarkGuardTests(unittest.TestCase):
                 self.assertEqual(second["returncode"], first["returncode"])
                 self.assertEqual(second["stdout"], first["stdout"])
                 normalized = normalize_output(first["stdout"], self.fixture)
-                self.assertNotIn(str(self.fixture.base), normalized)
+                for leaked in path_variants(str(self.fixture.base)):
+                    self.assertNotIn(leaked, normalized, label)
                 size = len(normalized.encode("utf-8"))
                 low, high = BOUNDS[label]
                 self.assertGreaterEqual(size, low, label)
@@ -171,6 +206,74 @@ class BenchmarkGuardTests(unittest.TestCase):
             fixture = type("Fixture", (), {"base": base})()
             text = f"{base}/repo -> {base}/shared/bench.md"
             self.assertEqual(normalize_output(text, fixture), "<BASE>/repo -> <BASE>/shared/bench.md")
+
+    def test_output_normalization_handles_json_escaped_and_forward_slash_paths(self):
+        raw = "C:\\Users\\bench\\Temp\\lliki-p2-15"
+        escaped = json.dumps(raw)[1:-1]  # JSON string body: C:\\Users\\bench\\...
+        posix = raw.replace("\\", "/")
+        self.assertEqual(path_variants(raw), {raw, escaped, posix})
+
+        class _Base:
+            def __init__(self, value):
+                self._value = value
+
+            def __str__(self):
+                return self._value
+
+            def resolve(self):
+                return self
+
+        fixture = type("Fixture", (), {"base": _Base(raw)})()
+        text = f'{{"root": "{escaped}", "other": "{posix}"}}'
+        self.assertEqual(normalize_output(text, fixture), '{"root": "<BASE>", "other": "<BASE>"}')
+
+    def test_measure_pair_compares_every_paired_run(self):
+        same = _sample("same\n")
+        cases = {
+            "stdout divergence": [same, _sample("different\n"), same, same],
+            "stderr divergence": [same, _sample("same\n", stderr="warn\n"), same, same],
+            "exit code divergence": [same, _sample("same\n", returncode=1), same, same],
+        }
+        for name, current_sequence in cases.items():
+            with self.subTest(case=name):
+                baseline_source, current_source = object(), object()
+                runner = _scripted_runner(baseline_source, current_source, [same] * 4, current_sequence)
+                with mock.patch.object(bench_cli, "run_once", runner):
+                    row = measure_pair(
+                        baseline_source, current_source, object(), (("cmd", ("version",)),), 3
+                    )["cmd"]
+                self.assertTrue(row["baseline_stable"])
+                self.assertFalse(row["current_stable"])
+                self.assertFalse(row["output_identical"])
+
+    def test_measure_pair_reports_identical_outputs_only_for_stable_all_run_matches(self):
+        baseline_source, current_source = object(), object()
+        runner = _scripted_runner(
+            baseline_source,
+            current_source,
+            [
+                _sample("warmup\n"),
+                _sample("same\n", ms=10.0),
+                _sample("same\n", ms=12.0),
+                _sample("same\n", ms=14.0),
+            ],
+            [
+                _sample("warmup\n"),
+                _sample("same\n", ms=20.0),
+                _sample("same\n", ms=22.0),
+                _sample("same\n", ms=24.0),
+            ],
+        )
+        with mock.patch.object(bench_cli, "run_once", runner):
+            row = measure_pair(
+                baseline_source, current_source, object(), (("cmd", ("version",)),), 3
+            )["cmd"]
+        self.assertTrue(row["baseline_stable"])
+        self.assertTrue(row["current_stable"])
+        self.assertTrue(row["output_identical"])
+        self.assertEqual(row["baseline_ms"], 12.0)
+        self.assertEqual(row["current_ms"], 22.0)
+        self.assertEqual(row["delta_ms"], 10.0)
 
 
 if __name__ == "__main__":
