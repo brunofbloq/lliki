@@ -38,10 +38,11 @@ truncating it.
 from __future__ import annotations
 
 import math
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from . import frontmatter
 from .fsutil import PathSafetyError, resolve_alias_components
@@ -51,6 +52,7 @@ from .tasks import TaskRecord, canonical_status, find_task
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_TOKENS = 6000
+CONTEXT_MAX_TOKENS_ENV = "LLIKI_CONTEXT_MAX_TOKENS"
 TOKEN_APPROXIMATION = "ceil(characters / 4); estimate only, not a tokenizer"
 MIN_TRUNCATE_TOKENS = 150  # below this remaining budget an item is omitted instead of cut
 RANKED_DECISIONS = 4
@@ -71,6 +73,7 @@ PRIORITY = {
     "ranked": 6,
 }
 
+_NON_NEGATIVE_INT = re.compile(r"^[0-9]+$")
 _WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 _MDLINK = re.compile(r"\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
 _BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -90,6 +93,27 @@ class ContextError(ValueError):
 
 def estimate_tokens(text: str) -> int:
     return int(math.ceil(len(text) / 4.0))
+
+
+def resolve_max_tokens(explicit: Optional[int] = None, environ: Optional[Mapping[str, str]] = None) -> int:
+    """Effective budget: ``--max-tokens`` > ``LLIKI_CONTEXT_MAX_TOKENS`` > config > built-in 6000."""
+    if explicit is not None:
+        return explicit
+    env = os.environ if environ is None else environ
+    raw = env.get(CONTEXT_MAX_TOKENS_ENV)
+    if raw is not None and raw.strip():
+        text = raw.strip()
+        if not _NON_NEGATIVE_INT.match(text):
+            raise ContextError(
+                f"{CONTEXT_MAX_TOKENS_ENV} must be a non-negative integer (0 = unlimited); got {raw!r}"
+            )
+        return int(text)
+    from . import config as cfg  # local import keeps the token helpers independent
+
+    try:
+        return cfg.load_config()["context"]["max_tokens"]
+    except cfg.ConfigError as exc:
+        raise ContextError(str(exc)) from exc
 
 
 @dataclass

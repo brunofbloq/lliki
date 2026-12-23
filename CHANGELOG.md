@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `lliki context` task exports can now take their default token budget from
+  user config `context.max_tokens` (built-in 6000, `0` = unlimited) or the
+  `LLIKI_CONTEXT_MAX_TOKENS` environment variable; explicit `--max-tokens`
+  still overrides both (precedence: CLI > env > config > built-in 6000).
+  Values must be non-negative integers; an invalid `context.max_tokens` or
+  `LLIKI_CONTEXT_MAX_TOKENS` exits 2 with a clear error. Existing behavior is
+  unchanged when neither is set, and `lliki config set|show|validate` cover the
+  new key.
+
 - Added additive `--limit N` and `--brief` options to the list commands for
   `tasks`, `notes`, `explore`, `decisions` and `lessons` (including bare
   category commands). `--limit N` keeps at most `N` items after the existing

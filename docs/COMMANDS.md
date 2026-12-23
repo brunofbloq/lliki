@@ -555,7 +555,9 @@ lliki task evidence list TASK-042
 
 `lliki context --task` prints the task, the documents it links to, ranked
 decisions, lessons and docs, evidence references and provenance paths in
-Markdown or JSON, within an estimated token budget (`chars / 4`). Stale
+Markdown or JSON, within an estimated token budget (`chars / 4`). The budget
+resolves as `--max-tokens`, then `LLIKI_CONTEXT_MAX_TOKENS`, then
+`context.max_tokens` in config, then the built-in 6000 (`0` = unlimited). Stale
 documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
@@ -618,8 +620,10 @@ estimated tokens are reserved for export overhead. Optional ranked items are
 included only while they fit (others are reported under `omitted` with reason
 `token-budget`), and no item is truncated or summarized. If mandatory context
 exceeds the estimate, the command exits 2 with no export and reports the
-estimated requirement. `--max-tokens` stays optional with its default 6000
-(0 disables the budget); raise it or pass 0 when session content is large.
+estimated requirement. `--max-tokens` stays optional: the budget resolves as
+`--max-tokens`, then `LLIKI_CONTEXT_MAX_TOKENS`, then `context.max_tokens` in
+config, then the built-in 6000 (0 disables the budget); raise it or pass 0 when
+session content is large.
 Without `--session` the usual truncation policy applies.
 
 `lliki task` changes a task's status and keeps the single active scratchpad in

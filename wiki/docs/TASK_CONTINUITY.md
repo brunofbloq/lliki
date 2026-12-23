@@ -93,7 +93,9 @@ request. The export writes nothing to the wiki or shared learning. Source
 directories are never echoed.
 
 Budget: `--max-tokens` is an **estimate**, `ceil(characters / 4)` over Unicode
-characters (default 6000, `0` = unlimited). It is stable and needs no
+characters (`0` = unlimited). The effective budget resolves as `--max-tokens`,
+then `LLIKI_CONTEXT_MAX_TOKENS`, then `context.max_tokens` in the user config,
+then the built-in 6000. It is stable and needs no
 dependency; it does not match any model's tokenizer. Items are added in
 priority order; the first oversized item is cut and marked truncated; items
 that do not fit are listed under `omitted` with reason `token-budget`.

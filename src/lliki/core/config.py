@@ -72,6 +72,7 @@ DEFAULTS: Dict[str, Any] = {
     "sessions": {"source_overrides": {}},
     "shared_learning": {"directory": None, "projects": {}},
     "backups": {"retention_days": 7},
+    "context": {"max_tokens": 6000},
 }
 
 
@@ -279,6 +280,17 @@ def validate_config(data: Mapping[str, Any]) -> tuple:
         days = backups.get("retention_days", 7)
         if isinstance(days, bool) or not isinstance(days, (int, float)) or days < 0:
             errors.append("backups.retention_days must be a non-negative number")
+
+    context = data.get("context", {})
+    if not isinstance(context, dict):
+        errors.append("context must be an object")
+    else:
+        for key, value in context.items():
+            if key not in DEFAULTS["context"]:
+                warnings.append(f"Unknown key ignored: context.{key}")
+            elif key == "max_tokens":
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    errors.append("context.max_tokens must be a non-negative integer (0 = unlimited)")
     return errors, warnings
 
 

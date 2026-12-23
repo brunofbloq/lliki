@@ -29,13 +29,18 @@ lliki config set documents.notes.private false
   "tasks": {"prefix": "TASK", "index_width": 3},
   "sessions": {"source_overrides": {}},
   "shared_learning": {"directory": null, "projects": {}},
-  "backups": {"retention_days": 7}
+  "backups": {"retention_days": 7},
+  "context": {"max_tokens": 6000}
 }
 ```
 
 Filename placeholders: `{date} {time} {slug} {id} {prefix} {number}`.
 `backups.retention_days` is the default for `lliki cleanup`;
 `sessions.source_overrides` is reserved for session import.
+`context.max_tokens` is the default estimated token budget for `lliki context`
+task exports (`6000` by default; `0` = unlimited; must be a non-negative
+integer). `LLIKI_CONTEXT_MAX_TOKENS` overrides the file and explicit
+`--max-tokens` overrides both (CLI > env > config > built-in 6000).
 
 Document templates are Markdown files with `{placeholder}` fields
 (`{id} {kind} {title} {slug} {created} {updated} {date} {tags} {priority}
@@ -224,3 +229,4 @@ lliki task -n --non-interactive "# Fix parser"
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
 | `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
 | `LLIKI_NO_INPUT=1` | Non-interactive guard: every prompt fails fast instead of waiting for input. |
+| `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |

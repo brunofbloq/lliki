@@ -1651,7 +1651,7 @@ def command_context(args: argparse.Namespace) -> int:
     fmt = args.format or ("json" if args.json else "markdown")
     options = context_export.ContextOptions(
         task=args.task,
-        max_tokens=context_export.DEFAULT_MAX_TOKENS if args.max_tokens is None else args.max_tokens,
+        max_tokens=context_export.resolve_max_tokens(args.max_tokens),
         include=args.include or (),
         include_stale=args.include_stale,
         include_private=args.include_private,
@@ -2522,7 +2522,9 @@ def build_parser() -> argparse.ArgumentParser:
     context.add_argument("--json", action="store_true", help="Routing view as JSON (or the JSON export when an export option is given)")
     context.add_argument("--task", help="Task id (or file name); default: the scratchpad's active task")
     context.add_argument("--format", choices=["markdown", "json"], help="Export format (default markdown)")
-    context.add_argument("--max-tokens", type=int, help="Estimated token budget (default 6000; 0 = unlimited; chars/4 estimate)")
+    context.add_argument("--max-tokens", type=int,
+                         help="Estimated token budget (default: LLIKI_CONTEXT_MAX_TOKENS, else context.max_tokens, "
+                              "else 6000; 0 = unlimited; chars/4 estimate)")
     context.add_argument("--include", action="append", help="Also include this document (repeatable); a stale document is included with a warning")
     context.add_argument("--include-stale", action="store_true", help="Include stale documents that automatic selection finds, with a warning")
     context.add_argument("--include-private", action="store_true", help="Include private documents and evidence (local use only; never share the result)")
