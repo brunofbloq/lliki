@@ -87,11 +87,12 @@ the owner has authorized. Use the actual absolute paths on this machine.
 - Choose a dedicated directory outside project wikis and Git metadata.
   It may itself be a Git working tree. Only ordinary OS alias ancestors on the
   path to your home or temporary directory, and well-known OS alias roots (for
-  example macOS `/var` -> `/private/var` and `/tmp` -> `/private/tmp`), are
-  resolved; any other symlink or junction component - including a sibling
-  alias, one at or below the configured directory, or one inside the repository
-  - is refused. Lliki creates the directory on first synchronization and
-  manages only `<project_id>.md` plus transient locks and temporary files.
+  example macOS `/var` -> `/private/var`, `/tmp` -> `/private/tmp` and `/etc`
+  -> `/private/etc`), are resolved; any other symlink or junction component -
+  including a sibling alias, one at or below the configured directory, or one
+  inside the repository - is refused. Lliki creates the directory on first
+  synchronization and manages only `<project_id>.md` plus transient locks and
+  temporary files.
 - Run `lliki config validate` for configuration checks. Review the existing
   eligibility markers in the local log before enabling sharing. Run
   `lliki learning sync` to reconcile existing lessons. See

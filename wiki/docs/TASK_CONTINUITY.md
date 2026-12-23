@@ -61,13 +61,13 @@ any file is read. `FILE` is a direct local path: parent traversal (`..`),
 leading `//`, colons (other than a leading drive letter on Windows), symlinks,
 junctions and non-regular files are refused, except that ordinary OS alias
 ancestors on the path to your home or temporary directory, and well-known OS
-alias roots (for example macOS `/var` -> `/private/var` and `/tmp` ->
-`/private/tmp`), are resolved; every other link, including a sibling alias, one
-inside the repository, or the selected file itself, is refused. Unreadable,
-empty or whitespace-only, non-UTF-8 files, binary control characters and files
-over 64 KiB are also refused. Text is not normalized:
-BOM, whitespace and line endings are preserved. Each selection is a separate
-`excerpt` item in argument order
+alias roots (for example macOS `/var` -> `/private/var`, `/tmp` ->
+`/private/tmp` and `/etc` -> `/private/etc`), are resolved; every other link,
+including a sibling alias, one inside the repository, or the selected file
+itself, is refused. Unreadable, empty or whitespace-only, non-UTF-8 files,
+binary control characters and files over 64 KiB are also refused. Text is not
+normalized: BOM, whitespace and line endings are preserved. Each selection is a
+separate `excerpt` item in argument order
 (never deduplicated): `kind` is `"excerpt"`, `path` is the source basename only
 (never a directory or absolute path), `title` is `"<position>. <basename>"`
 counting excerpts from 1 in argument order, `selection` is `["excerpt"]`,

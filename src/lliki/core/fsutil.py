@@ -138,7 +138,8 @@ def resolve_alias_components(path: Path, *, boundary: Optional[Path] = None) -> 
 
     An ordinary alias is a symlink/junction on the path to the user's home or
     temporary directory, or a well-known OS alias root such as macOS
-    ``/tmp`` -> ``/private/tmp`` and ``/var`` -> ``/private/var``. Only link
+    ``/tmp`` -> ``/private/tmp``, ``/var`` -> ``/private/var`` and
+    ``/etc`` -> ``/private/etc``. Only link
     components that are explicit anchors or ancestors of an anchor are resolved.
     Every other symlink or junction component, including a sibling alias and any
     link component at or inside ``boundary``, raises :class:`PathSafetyError`.

@@ -308,10 +308,10 @@ def _excerpt(value: str, index: int, root: Optional[Path] = None) -> Item:
         raise ContextError(f"{label}: unsafe path, use a direct local file path")
     try:
         # Resolve only ordinary OS/anchor alias ancestors (macOS /tmp ->
-        # /private/tmp, /var -> /private/var, or links on the path to HOME or
-        # TMPDIR), refusing every other symlink/junction component and anything
-        # inside the repository. The selected file itself must be a regular
-        # non-link file.
+        # /private/tmp, /var -> /private/var, /etc -> /private/etc, or links on
+        # the path to HOME or TMPDIR), refusing every other symlink/junction
+        # component and anything inside the repository. The selected file itself
+        # must be a regular non-link file.
         resolved = resolve_alias_components(source, boundary=root)
     except PathSafetyError:
         raise ContextError(f"{label}: symlinks and junctions are not allowed") from None

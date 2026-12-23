@@ -46,3 +46,13 @@ GitHub Actions CI/release workflows.
 Completed: unit/integration tests, syntax validation, wheel install and
 execution smoke tests, idempotency checks, template export and override checks,
 and release workflow validation.
+
+## 9. WP-05 Scalability and Concurrency Deferral
+
+Deferred: no production code changes. No bottleneck or concurrency/lost-record
+defect was reproduced on the v1 branch; the existing lock, task-counter and
+write path plus the parallel projection test passed. Implementation starts only
+after W5.1 (reproduce and profile a slow command on a representative large
+wiki) and W5.2 (reproduce contention, lost records, duplicate IDs or worktree
+conflicts and add a regression test). No database, cache, scheduler or
+distributed lock is justified.
