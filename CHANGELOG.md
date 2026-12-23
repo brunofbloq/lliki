@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed the non-interactive guard (`LLIKI_NO_INPUT=1`, `LLIKI_AGENT=1` or
+  `--non-interactive`) hanging when an explicit stdin input was selected on a
+  terminal: `note`/`task`/`explore`/`doc` `-n`/`new --stdin`,
+  `append --stdin`, `notes append --file -`, `templates new --stdin` and
+  `decisions`/`lessons new --stdin` now exit `2` with an actionable message
+  before reading the terminal or writing anything. Piped stdin still works
+  under the guard, and behavior without the guard is unchanged.
+
 - Fixed explicit output-flag precedence when `--json`, `--no-json` or
   `--pretty` is placed before a subcommand. Nested subparsers no longer reset
   an explicit parent flag with their own defaults, so

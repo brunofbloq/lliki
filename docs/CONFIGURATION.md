@@ -212,7 +212,9 @@ prompt-capable commands (`init`, the creation commands, `append`,
 `templates new`, `templates sync`, `notes append`) to make every interactive
 prompt fail fast. Instead of waiting for terminal input, lliki exits `2` with a
 concise message naming the input to pass; nothing is written. Explicit input
-(inline text, `--file`, `--stdin`) is unaffected. `init --non-interactive` and
+(inline text, `--file`, `--stdin`) still works: a pipe or redirect is read, but
+an explicit `--stdin` (or `notes append --file -`) whose stdin is a terminal
+fails fast instead of blocking until end-of-input. `init --non-interactive` and
 `init --yes` keep their existing meaning and apply the default answers.
 
 ```bash
@@ -258,6 +260,6 @@ LLIKI_AGENT=1 lliki context --task TASK-042 --max-tokens 2500
 | `LLIKI_TEMPLATE_DIR` | Uses an exported template pack. |
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
 | `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
-| `LLIKI_NO_INPUT=1` | Non-interactive guard: every prompt fails fast instead of waiting for input. |
+| `LLIKI_NO_INPUT=1` | Non-interactive guard: every prompt, and an explicit `--stdin`/`--file -` read from a terminal, fails fast instead of waiting for input (pipes still work). |
 | `LLIKI_AGENT=1` | Agent output profile: enables the non-interactive guard (as `LLIKI_NO_INPUT=1`), defaults commands that accept `--json` to compact JSON, and keeps context budget precedence; explicit flags override (`--no-json` restores human output). |
 | `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |

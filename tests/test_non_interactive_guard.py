@@ -1,7 +1,9 @@
 """P0 item 1: the non-interactive guard for agents and scripts.
 
-``LLIKI_NO_INPUT=1`` and ``--non-interactive`` make every interactive prompt
-path fail fast with an actionable error while explicit input keeps working.
+``LLIKI_NO_INPUT=1``, ``LLIKI_AGENT=1`` and ``--non-interactive`` make every
+interactive prompt path fail fast with an actionable error while explicit input
+keeps working. Explicit ``--stdin``/``--file -`` on a terminal is refused too
+instead of blocking until end-of-input; a pipe keeps working.
 """
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 
 from lliki.cli import main
-from lliki.core.creation import CreateOptions, create, read_tty_text
+from lliki.core.creation import CreateOptions, create, read_stdin_text, read_tty_text
 
 try:
     from wp03_support import IsolatedHome, snapshot
@@ -27,11 +29,11 @@ class FakeTTY(io.StringIO):
         return True
 
 
-def run_tty(argv, *, answers: str = "", env=None):
-    """Run ``main`` as if both stdin and stdout were a terminal."""
+def run_tty(argv, *, answers: str = "", env=None, stdin_tty: bool = True):
+    """Run ``main`` as if stdout were a terminal; stdin is a FakeTTY unless ``stdin_tty`` is False."""
     out, err = FakeTTY(), io.StringIO()
-    stdin = FakeTTY(answers)
-    environment = {"LLIKI_NO_UPDATE_CHECK": "1", "LLIKI_NO_INPUT": ""}
+    stdin = FakeTTY(answers) if stdin_tty else io.StringIO(answers)
+    environment = {"LLIKI_NO_UPDATE_CHECK": "1", "LLIKI_NO_INPUT": "", "LLIKI_AGENT": ""}
     environment.update(env or {})
     with mock.patch.dict(os.environ, environment), mock.patch("sys.stdin", stdin), \
             redirect_stdout(out), redirect_stderr(err):
@@ -117,10 +119,10 @@ class NonInteractiveGuardTests(IsolatedHome):
         )
         self.assertEqual(code, 0, out + err)
         self.assertIn("File body", self.read("wiki/tasks/TASK-002-guard-file.md"))
-        # --stdin
+        # --stdin from a pipe
         code, out, err, _ = run_tty(
             ["note", "-n", "--stdin", "--json", "--root", str(self.root)],
-            answers="# Guard stdin\nPiped body\n", env=GUARD_ENV,
+            answers="# Guard stdin\nPiped body\n", env=GUARD_ENV, stdin_tty=False,
         )
         self.assertEqual(code, 0, out + err)
         self.assertIn("Piped body", self.read(json.loads(out)["path"]))
@@ -143,10 +145,141 @@ class NonInteractiveGuardTests(IsolatedHome):
         self.assertIn("File body", self.read(json.loads(out)["path"]))
         code, out, err, _ = run_tty(
             ["task", "new", "--stdin", "--json", "--non-interactive", "--root", str(self.root)],
-            answers="# Guard stdin new\nStdin body\n", env=GUARD_ENV,
+            answers="# Guard stdin new\nStdin body\n", env=GUARD_ENV, stdin_tty=False,
         )
         self.assertEqual(code, 0, out + err)
         self.assertIn("Stdin body", self.read(json.loads(out)["path"]))
+
+    def test_explicit_stdin_on_a_terminal_fails_fast_under_the_guard(self):
+        code, out, err, _ = run_tty(
+            ["task", "-n", "# Guard tty stdin\nBody", "--json", "--root", str(self.root)], env=GUARD_ENV
+        )
+        self.assertEqual(code, 0, out + err)
+        task_path = json.loads(out)["path"]
+        code, out, err, _ = run_tty(
+            ["note", "-n", "# Guard tty note\nBody", "--filename", "guard-tty-note.md", "--public",
+             "--json", "--root", str(self.root)],
+            env=GUARD_ENV,
+        )
+        self.assertEqual(code, 0, out + err)
+        note_path = json.loads(out)["path"]
+        cases = (
+            (("note", "-n", "--stdin"), True, "inline text"),
+            (("note", "new", "--stdin"), True, "inline text"),
+            (("task", "-n", "--stdin"), True, "inline text"),
+            (("task", "new", "--stdin"), True, "inline text"),
+            (("explore", "-n", "--stdin"), True, "inline text"),
+            (("explore", "new", "--stdin"), True, "inline text"),
+            (("append", task_path, "--stdin"), True, "--file"),
+            (("notes", "append", "guard-tty-note", "--file", "-"), True, "--file"),
+            (("templates", "new", "note", "tty-stdin", "--stdin", "--repo"), True, "--file"),
+            (("decisions", "new", "--title", "TTY stdin", "--stdin"), False, "--file"),
+        )
+        guards = (
+            (GUARD_ENV, (), "LLIKI_NO_INPUT=1"),
+            ({"LLIKI_NO_INPUT": "", "LLIKI_AGENT": "1"}, (), "LLIKI_AGENT=1"),
+            ({"LLIKI_NO_INPUT": "", "LLIKI_AGENT": ""}, ("--non-interactive",), "--non-interactive"),
+        )
+        for argv, accepts_flag, expected in cases:
+            for env, flag, label in guards:
+                if flag and not accepts_flag:
+                    continue
+                with self.subTest(argv=argv, guard=label):
+                    before = snapshot(self.root)
+                    code, out, err, stream = run_tty(
+                        [*argv, *flag, "--root", str(self.root)],
+                        answers="SHOULD NOT BE READ\n", env=env,
+                    )
+                    self.assertEqual(code, 2, out + err)
+                    self.assertIn(label, err)
+                    self.assertIn("stdin", err)
+                    self.assertIn(expected, err)
+                    self.assertNotIn("Enter ", err)
+                    self.assertEqual(stream.tell(), 0)
+                    self.assertEqual(snapshot(self.root), before)
+        before = snapshot(self.root)
+        self.assertIn("Body", self.read(task_path))
+        self.assertIn("Body", self.read(note_path))
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_piped_stdin_keeps_working_under_every_guard_form(self):
+        code, out, err, _ = run_tty(
+            ["task", "-n", "# Guard pipe\nBody", "--json", "--root", str(self.root)], env=GUARD_ENV
+        )
+        self.assertEqual(code, 0, out + err)
+        task_path = json.loads(out)["path"]
+        code, out, err, _ = run_tty(
+            ["note", "-n", "# Guard pipe note\nBody", "--filename", "guard-pipe-note.md", "--public",
+             "--json", "--root", str(self.root)],
+            env=GUARD_ENV,
+        )
+        self.assertEqual(code, 0, out + err)
+        guards = (
+            (GUARD_ENV, (), "LLIKI_NO_INPUT=1"),
+            ({"LLIKI_NO_INPUT": "", "LLIKI_AGENT": "1"}, (), "LLIKI_AGENT=1"),
+            ({"LLIKI_NO_INPUT": "", "LLIKI_AGENT": ""}, ("--non-interactive",), "--non-interactive"),
+        )
+        template = "---\ntype: note\n---\n# {title}\n"
+        for index, (env, flag, label) in enumerate(guards):
+            with self.subTest(guard=label):
+                cases = (
+                    (("note", "-n", "--stdin"), True, f"# Piped note {index}\nPiped body\n", "Piped body"),
+                    (("task", "new", "--stdin"), True, f"# Piped task {index}\nPiped body\n", "Piped body"),
+                    (("explore", "-n", "--stdin"), True, f"# Piped explore {index}\nPiped body\n", "Piped body"),
+                    (("append", task_path, "--stdin"), True, f"Piped append {index}", f"Piped append {index}"),
+                    (("notes", "append", "guard-pipe-note", "--file", "-"), True,
+                     f"Piped note append {index}", f"Piped note append {index}"),
+                    (("templates", "new", "note", f"pipe-template-{index}", "--stdin", "--repo"), True,
+                     template, "# {title}"),
+                    (("decisions", "new", "--title", f"Piped decision {index}", "--stdin"), False,
+                     "- **Context:** piped\n- **Decision:** yes\n", f"Piped decision {index}"),
+                )
+                for argv, accepts_flag, body, expected in cases:
+                    if flag and not accepts_flag:
+                        continue
+                    with self.subTest(argv=argv):
+                        code, out, err, _ = run_tty(
+                            [*argv, *flag, "--json", "--root", str(self.root)],
+                            answers=body, env=env, stdin_tty=False,
+                        )
+                        self.assertEqual(code, 0, out + err)
+                        self.assertIn(expected, self.read(json.loads(out)["path"]))
+
+    def test_terminal_stdin_still_reads_when_the_guard_is_off(self):
+        guard_off = {"LLIKI_NO_INPUT": "", "LLIKI_AGENT": ""}
+        code, out, err, stream = run_tty(
+            ["note", "-n", "--stdin", "--json", "--root", str(self.root)],
+            answers="# Terminal stdin\nTyped body\n", env=guard_off,
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertGreater(stream.tell(), 0)
+        self.assertIn("Typed body", self.read(json.loads(out)["path"]))
+        code, out, err, _ = run_tty(
+            ["task", "-n", "# Guard off append\nBody", "--json", "--root", str(self.root)], env=guard_off
+        )
+        self.assertEqual(code, 0, out + err)
+        task_path = json.loads(out)["path"]
+        code, out, err, stream = run_tty(
+            ["append", task_path, "--stdin", "--root", str(self.root)],
+            answers="Typed append\n", env=guard_off,
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertGreater(stream.tell(), 0)
+        self.assertIn("Typed append", self.read(task_path))
+        code, out, err, _ = run_tty(
+            ["note", "-n", "# Guard off note append\nBody", "--filename", "guard-off-note.md", "--public",
+             "--json", "--root", str(self.root)],
+            env=guard_off,
+        )
+        self.assertEqual(code, 0, out + err)
+        note_path = json.loads(out)["path"]
+        code, out, err, stream = run_tty(
+            ["notes", "append", "guard-off-note", "--file", "-", "--root", str(self.root)],
+            answers="Typed note append\n", env=guard_off,
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertGreater(stream.tell(), 0)
+        self.assertIn("Typed note append", self.read(note_path))
 
     def test_init_custom_menu_fails_fast_under_env_guard(self):
         root = self.repo("guard-init")
@@ -247,7 +380,7 @@ class NonInteractiveGuardTests(IsolatedHome):
         self.assertTrue((root / "wiki" / "templates" / "notes" / "from-file.md").is_file())
         code, out, err, _ = run_tty(
             ["templates", "new", "note", "from-stdin", "--stdin", "--repo", "--root", str(root)],
-            answers="---\ntype: note\n---\n# {title}\n", env=GUARD_ENV,
+            answers="---\ntype: note\n---\n# {title}\n", env=GUARD_ENV, stdin_tty=False,
         )
         self.assertEqual(code, 0, out + err)
         self.assertTrue((root / "wiki" / "templates" / "notes" / "from-stdin.md").is_file())
@@ -310,7 +443,7 @@ class NonInteractiveGuardTests(IsolatedHome):
         self.assertIn("File append", self.read("wiki/tasks/TASK-001-guard-append.md"))
         code, out, err, _ = run_tty(
             ["notes", "append", "guard-note", "--file", "-", "--root", str(self.root)],
-            answers="Piped note append\n", env=GUARD_ENV,
+            answers="Piped note append\n", env=GUARD_ENV, stdin_tty=False,
         )
         self.assertEqual(code, 0, out + err)
         self.assertIn("Piped note append", note_path.read_text(encoding="utf-8"))
@@ -327,9 +460,26 @@ class NonInteractiveGuardTests(IsolatedHome):
                 read_tty_text("Enter: ", tty)
             self.assertIn("LLIKI_NO_INPUT=1", str(caught.exception))
             self.assertEqual(tty.tell(), 0)
+            with self.assertRaises(ValueError) as caught:
+                create(self.root, CreateOptions(kind="note", use_stdin=True), stdin=tty, interactive=True)
+            self.assertIn("LLIKI_NO_INPUT=1", str(caught.exception))
+            self.assertEqual(tty.tell(), 0)
+            with self.assertRaises(ValueError) as caught:
+                read_stdin_text(tty)
+            self.assertIn("LLIKI_NO_INPUT=1", str(caught.exception))
+            self.assertEqual(tty.tell(), 0)
         with mock.patch.dict(os.environ, {"LLIKI_NO_INPUT": ""}):
             with self.assertRaises(ValueError) as caught:
                 create(self.root, CreateOptions(kind="note"), stdin=tty, interactive=True, non_interactive=True)
+            self.assertIn("--non-interactive", str(caught.exception))
+            self.assertEqual(tty.tell(), 0)
+            with self.assertRaises(ValueError) as caught:
+                create(
+                    self.root,
+                    CreateOptions(kind="note", use_stdin=True),
+                    stdin=tty,
+                    non_interactive=True,
+                )
             self.assertIn("--non-interactive", str(caught.exception))
             self.assertEqual(tty.tell(), 0)
             with self.assertRaises(ValueError) as caught:

@@ -707,7 +707,9 @@ def command_templates(args: argparse.Namespace) -> int:
     return 2
 
 
-def _read_supplied(file: Optional[str], use_stdin: bool, *, what: str) -> Optional[str]:
+def _read_supplied(
+    file: Optional[str], use_stdin: bool, *, what: str, non_interactive: bool = False
+) -> Optional[str]:
     """Text from ``--file``/``--stdin``; ``None`` when neither was given."""
     from .core.creation import read_file_text, read_stdin_text
 
@@ -716,6 +718,12 @@ def _read_supplied(file: Optional[str], use_stdin: bool, *, what: str) -> Option
     if file:
         return read_file_text(file)
     if use_stdin:
+        interaction.refuse_tty_stdin(
+            what,
+            "Pass --file PATH instead, or pipe the content on stdin with --stdin "
+            "(for example `--stdin < content.md`).",
+            flag=non_interactive,
+        )
         return read_stdin_text()
     return None
 
@@ -770,7 +778,10 @@ def _document_templates(args: argparse.Namespace) -> int:
             print(f"Default {kind} template set to {args.name} in {path}")
         return 0
     if command == "new":
-        content = _read_supplied(args.file, args.stdin, what="the template body")
+        content = _read_supplied(
+            args.file, args.stdin, what="the template body",
+            non_interactive=bool(getattr(args, "non_interactive", False)),
+        )
         if content is None and args.paste:
             interaction.refuse_prompt(
                 "template content",
@@ -1384,13 +1395,23 @@ def command_notes(args: argparse.Namespace) -> int:
             print(text)
         return 0
     if args.notes_command == "append":
+        non_interactive = bool(getattr(args, "non_interactive", False))
         if args.file is None and sys.stdin.isatty():
             interaction.refuse_prompt(
                 "note content",
                 "Pass --file PATH (or --file - with piped input) instead.",
-                flag=bool(getattr(args, "non_interactive", False)),
+                flag=non_interactive,
             )
-        content = sys.stdin.read() if args.file in {None, "-"} else Path(args.file).read_text(encoding="utf-8")
+        if args.file in {None, "-"}:
+            interaction.refuse_tty_stdin(
+                "note content",
+                "Pass --file PATH instead, or pipe the note text on stdin with --file - "
+                "(for example `--file - < note.md`).",
+                flag=non_interactive,
+            )
+            content = sys.stdin.read()
+        else:
+            content = Path(args.file).read_text(encoding="utf-8")
         path = append_to_note(root, args.name, content, heading=args.heading)
         if args.json:
             _print_json({
@@ -1499,7 +1520,10 @@ def command_records(args: argparse.Namespace) -> int:
         else:
             print(data["text"])
         return 0
-    body = _read_supplied(args.file, args.stdin, what="the entry body")
+    body = _read_supplied(
+        args.file, args.stdin, what="the entry body",
+        non_interactive=bool(getattr(args, "non_interactive", False)),
+    )
     result = records.create_record(
         root, kind, title=args.title, values=_record_values(kind, args), body=body,
         tasks=args.tasks or (), date=args.date, dry_run=args.dry_run,
@@ -1831,6 +1855,12 @@ def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
     if args.file:
         return read_file_text(args.file)
     if args.stdin:
+        interaction.refuse_tty_stdin(
+            "append text",
+            "Pass TEXT or --file PATH instead, or pipe the text on stdin with --stdin "
+            "(for example `--stdin < text.md`).",
+            flag=bool(getattr(args, "non_interactive", False)),
+        )
         return read_stdin_text()
     if args.text:
         return args.text.replace("\r\n", "\n").replace("\r", "\n")

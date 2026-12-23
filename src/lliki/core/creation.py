@@ -47,6 +47,11 @@ def read_stdin_text(stream: Optional[TextIO] = None) -> str:
     """Whole stdin as UTF-8. Reads the byte buffer so a legacy console code
     page (for example cp1252 on Windows pipes) never mangles the content."""
     stream = stream or sys.stdin
+    interaction.refuse_tty_stdin(
+        "stdin content",
+        "Pass the content as inline text, with --file PATH, or pipe it on stdin (for example `--stdin < content.md`).",
+        stream=stream,
+    )
     buffer = getattr(stream, "buffer", None)
     if buffer is not None:
         return _decode(buffer.read(MAX_INPUT_BYTES + 1), "stdin")
@@ -148,6 +153,13 @@ def capture_input(
     if options.file:
         return read_file_text(options.file), Path(options.file).stem
     if options.use_stdin:
+        interaction.refuse_tty_stdin(
+            f"{options.kind} content",
+            "Pass the content as inline text, with --file PATH, or pipe it on stdin with --stdin "
+            "(for example `--stdin < content.md`).",
+            flag=non_interactive,
+            stream=stdin,
+        )
         return read_stdin_text(stdin), None
     if options.text:
         return options.text.replace("\r\n", "\n").replace("\r", "\n"), None

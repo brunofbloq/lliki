@@ -138,11 +138,14 @@ an operation lliki refuses as unsafe; repeating it changes nothing.
 For agents and scripts, `LLIKI_NO_INPUT=1` (and `--non-interactive` on the
 prompt-capable commands) is a guard: any command that would prompt exits `2`
 with a concise message naming the input to pass, writes nothing and never reads
-the terminal. Explicit input (inline text, `--file`, `--stdin`) is unaffected.
-On a terminal, `lliki init` without `--yes`/`--non-interactive` fails fast under
-the guard; pass one of those flags explicitly. The managed agent guidance sets
-out the same rule. `LLIKI_AGENT=1` enables this guard together with the compact
-JSON default for commands that accept `--json`; see
+the terminal. Explicit input (inline text, `--file`, `--stdin`) still works: a
+pipe or redirect is read, while an explicit `--stdin` (or `--file -` on
+`notes append`) whose stdin is a terminal exits `2` like a prompt instead of
+waiting for end-of-input. On a terminal, `lliki init` without
+`--yes`/`--non-interactive` fails fast under the guard; pass one of those flags
+explicitly. The managed agent guidance sets out the same rule. `LLIKI_AGENT=1`
+enables this guard together with the compact JSON default for commands that
+accept `--json`; see
 [CONFIGURATION.md](CONFIGURATION.md#agent-output-profile-lliki_agent1).
 
 ## Examples and CI
@@ -327,7 +330,9 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   for tasks `--priority`/`--prefix`). Content comes from inline positional
   text, `--file`, `--stdin`, or multiline terminal input when no content is
   supplied on a TTY. Piped stdin is used only with an explicit `--stdin`; a
-  non-TTY without content is refused. Content is stored as UTF-8 with its
+  non-TTY without content is refused. Under the non-interactive guard an
+  explicit `--stdin` whose stdin is a terminal is refused too (pipe the content
+  or pass inline text/`--file`). Content is stored as UTF-8 with its
   Markdown intact (BOM dropped, CRLF normalized).
 - Title: `--title`, else the first `# H1` outside fenced code, else the
   front-matter title of supplied content, else the `--filename` stem (or the
@@ -350,7 +355,8 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   `--non-interactive`, a creation command that would prompt (a bare
   `-n`/`new`, or an explicit `--template` without content) exits `2` with an
   actionable message instead of reading the terminal. Supplying text, `--file`
-  or `--stdin` always works and never prompts.
+  or piped `--stdin` always works and never prompts; an explicit `--stdin` on a
+  terminal is refused instead of blocking until end-of-input.
 - File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
   for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory and docs) or
   `--filename`. An existing file is never overwritten; the conflict is
@@ -478,7 +484,8 @@ byte and exactly one blank line separates it from the new text; `updated:` in th
 front matter is refreshed only if the file already has it. TEXT may be omitted only
 with `--file`/`--stdin` (or typed in an interactive terminal). With
 `LLIKI_NO_INPUT=1` or `--non-interactive`, omitted TEXT without
-`--file`/`--stdin` fails fast instead of reading the terminal.
+`--file`/`--stdin` fails fast instead of reading the terminal, and an explicit
+`--stdin` whose stdin is a terminal fails fast too (a pipe still works).
 
 Refused, with nothing changed (exit 2): paths outside `wiki/`, symlinks and
 junctions, files that are not Markdown, binary or not UTF-8, generated indexes
@@ -488,7 +495,9 @@ junctions, files that are not Markdown, binary or not UTF-8, generated indexes
 `lliki append decision|lesson` keeps working: the entry (beginning with `## `)
 arrives on stdin or `--file`; a heading without an id receives the next
 `DEC-nnn` / `LL-nnn`, an id that already exists in the file is refused, any other
-id is accepted as written. `lliki notes append` shares the same write path.
+id is accepted as written. `lliki notes append` shares the same write path; its
+`--file -` reads the note text from stdin, and under the non-interactive guard
+a terminal stdin is refused instead of waiting.
 
 ## Import a local agent session
 
