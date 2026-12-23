@@ -518,6 +518,7 @@ def create(
         return folder / name, ident or Path(name).stem, text
 
     result: Dict[str, Any] = {
+        "ok": True,
         "kind": kind,
         "title": title.text,
         "title_source": title.source,
@@ -525,6 +526,7 @@ def create(
         "template_level": template.level,
         "private": private,
         "indexed": bool(index),
+        "index_refreshed": None,
         "dry_run": options.dry_run,
         "warnings": warnings,
     }

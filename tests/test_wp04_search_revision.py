@@ -258,9 +258,11 @@ class RevisionTests(Base):
         self.assertFalse(json.loads(self.doc("reviewed", "wiki/docs/architecture.md", "--date", "2026-03-04")[1])["changed"])
 
     def test_usage_errors(self):
-        with self.assertRaises(SystemExit) as raised:  # argparse rejects --reason for 'reviewed'
-            self.doc("reviewed", "wiki/docs/architecture.md", "--reason", "x")
-        self.assertEqual(raised.exception.code, 2)
+        # argparse rejects --reason for 'reviewed'; in --json mode main returns 2 with a structured error
+        code, out, err = self.doc("reviewed", "wiki/docs/architecture.md", "--reason", "x")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(json.loads(err)["code"], "usage")
         with self.assertRaises(doc_revision.RevisionError):
             doc_revision.set_revision(self.root, "wiki/docs/architecture.md", "reviewed", reason="x")
         self.assertEqual(self.doc("reviewed", "wiki/docs/architecture.md", "--date", "2026-13-40")[0], 2)

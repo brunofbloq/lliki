@@ -347,8 +347,21 @@ state is explicit metadata set by a person or by a tool acting for them.
 
 - Use `--json` for machine output. Run with `PYTHONUTF8=1` /
   `PYTHONIOENCODING=utf-8`; JSON is UTF-8 and may contain non-ASCII text.
-- JSON goes to **stdout**, once, as a single document. Diagnostics, warnings
-  that are not part of the document and `ERROR: ...` lines go to **stderr**.
+- JSON output is compact by default: one single-line document with no
+  indentation. Add `--pretty` (accepted by every command that accepts
+  `--json`) to indent the same document for readability. `--pretty` does not
+  change non-JSON output.
+- JSON goes to **stdout**, once, as a single document. Diagnostics and warnings
+  that are not part of the document go to **stderr**.
+- When a `--json` command exits non-zero, stderr also carries one structured
+  error JSON object: `{"code": "...", "message": "...", "hint": "..."?}` (the
+  object is compact by default, or indented with `--pretty`). `code` is a
+  stable kebab-case string (examples: `usage`, `invalid-input`,
+  `task-not-found`, `learning-not-configured`), `message` explains the
+  failure, and `hint` is included when a corrective action is known. If a
+  failure occurs before a result is produced (bad usage, unknown task, unsafe
+  path), **stdout stays empty** and no `ERROR:` text is printed in JSON mode.
+  Human non-JSON errors remain `ERROR: <message>` on stderr.
 - Exit codes (a command may use a subset):
 
 | Code | Meaning |
@@ -358,11 +371,11 @@ state is explicit metadata set by a person or by a tool acting for them.
 | `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor`) errors found / warnings under `--strict`. |
 | `130` | Interrupted. |
 
-- When a command fails with exit `2` before it can produce a result (bad
-  usage, unknown task, unsafe path) expect **no JSON on stdout**: only
-  `ERROR: <message>` on stderr. Exceptions that still print their document:
-  `doctor --json` (exit `2` when errors are found) and a refused task
-  lifecycle transition (exit `1`, `"ok": false`, an `error` code).
+- A command that still prints its documented document on stdout on a non-zero
+  exit (`doctor --json`, `index --check --json`, a refused task lifecycle
+  transition with `"ok": false` and an `error` code, and the other structured
+  results below) keeps that document unchanged; the stderr error object
+  describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
 - Read-only commands (`search`, `index --check`, `doctor`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
@@ -393,8 +406,8 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `evidence` | same |
 | `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `validation_checked` (+ `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
-| `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
-| `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |
+| `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
+| `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `ok`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |
 | `lliki config show --json` | 0 | `schema_version`, `path`, `exists`, `config` (the effective configuration, itself versioned) | `lliki config` |
 
 `lliki context` without an export option is the **routing view** (where an
@@ -405,14 +418,23 @@ agent should start reading); with `--task`, `--format`, `--max-tokens`,
 ### 6.3 Provisional outputs
 
 `note -n|note new|task -n|task new|exploratory -n|exploratory new|doc -n --json`
-(creation result: `kind`, `title`, `path`, `id`, `private`, `indexed`,
-`dry_run`, `warnings`, ...),
-`integration status --json`, `update --json`, `tasks counter`,
-`readme update|remove --json`, `templates ... --json`, `version --check --json`,
-`index --json`. They exit `0`/`2` (and `1` where noted in `--help`) but carry
-no `schema_version` yet. Prefer the exit code and the single key you need
-(`path`, `id`); expect shape changes in a minor release. They are promoted to
-Stable (with `schema_version`) in a later contract version.
+(creation result: `ok`, `kind`, `title`, `path`, `id`, `private`, `indexed`,
+`index_refreshed`, `dry_run`, `warnings`, ...),
+`integration status --json`, `update --json` (`ok`, `changed_paths`, ...),
+`tasks counter`, `readme update|remove --json` (`ok`, `changed_paths`, ...),
+`templates ... --json`, `version --check --json`, `index --json`,
+`config path|init|show|validate|set --json`, `learning sync --json`
+(`ok`, `dry_run`, `changed`, `changed_paths`, `path`, `warnings`),
+`notes show|append --json`, `templates export|validate|path|new|import|set-default --json`,
+`init --json` (`ok`, `dry_run`, `changed`, `changed_paths`, created/updated/
+preserved/backups, `warnings`) and `prompt list|show --json`.
+They exit `0`/`2` (and `1` where noted in `--help`) but carry no
+`schema_version` yet. Mutation and validation results expose `ok`, changed
+paths (`changed_paths` or `path`/`changed`), `dry_run` where applicable,
+`warnings`, and the object `id`/`path`/`indexed`/`index_refreshed` when
+available. Prefer the exit code and the single key you need (`path`, `id`);
+expect shape changes in a minor release. They are promoted to Stable (with
+`schema_version`) in a later contract version.
 
 ### 6.4 `doctor --json`
 

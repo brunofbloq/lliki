@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Unified machine-readable output: `--json` is now compact single-line JSON by
+  default, with `--pretty` on every command that accepts `--json` for indented
+  output. New `--json` coverage was added to `learning sync`, `init`,
+  `config path|init|validate|set`, `templates export|validate|path|new|import|set-default`,
+  `notes show|append`, and `prompt list|show`. Mutation and validation results
+  add stable fields such as `ok` and `changed_paths` without removing existing
+  keys. When a `--json` command exits non-zero, stderr carries a compact
+  structured error object (`code`, `message`, `hint` when known) instead of
+  `ERROR:` text; non-JSON error output and existing exit codes are unchanged.
+
 - Added a non-interactive guard for agents and scripts: `LLIKI_NO_INPUT=1`
   and `--non-interactive` on prompt-capable commands make every interactive
   prompt (creation capture and template section/title prompts, `init` setup

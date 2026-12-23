@@ -186,7 +186,8 @@ def _validate_existing(text: str, project_id: str) -> None:
         raise ValueError("Refusing to overwrite an unmanaged, malformed or unsupported shared snapshot")
 
 
-def sync(root: Path) -> Optional[Path]:
+def sync_report(root: Path) -> Optional[dict]:
+    """Reconcile the shared snapshot and report ``{"path", "changed"}``; None when unconfigured."""
     target = config.learning_target(root)
     if target is None:
         return None
@@ -212,7 +213,12 @@ def sync(root: Path) -> Optional[Path]:
                 raise ValueError("Invalid shared learning target")
             old = read_text_exact(checked)
             if old == content:
-                return target
+                return {"path": target, "changed": False}
             _validate_existing(old, target.stem)
         atomic_write(checked, content, exclusive=not exists)
-    return target
+    return {"path": target, "changed": True}
+
+
+def sync(root: Path) -> Optional[Path]:
+    result = sync_report(root)
+    return None if result is None else result["path"]

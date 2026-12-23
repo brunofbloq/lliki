@@ -113,7 +113,7 @@ def _checked_destination(destination: Path) -> Path:
     return current
 
 
-def export_built_in_templates(destination: Path, force: bool = False) -> None:
+def export_built_in_templates(destination: Path, force: bool = False) -> list[str]:
     destination = _checked_destination(destination)
     if destination.exists() and not destination.is_dir():
         raise FileExistsError(f"Destination is not a directory: {destination}")
@@ -146,6 +146,7 @@ def export_built_in_templates(destination: Path, force: bool = False) -> None:
         directory.mkdir(exist_ok=True)
     for target, data in files:
         atomic_write_bytes(target, data)  # refuses symlink destinations, never partial
+    return [target.relative_to(destination).as_posix() for target, _ in files]
 
 def validate_template_pack(root: Optional[Path] = None) -> list[str]:
     old = os.environ.get("LLIKI_TEMPLATE_DIR")

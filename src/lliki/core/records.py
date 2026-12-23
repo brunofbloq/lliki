@@ -494,6 +494,7 @@ def _commit(root: Path, kind: RecordKind, build, *, dry_run: bool) -> Dict[str, 
             atomic_write(path, new_text)
         return {
             "schema_version": JSON_SCHEMA_VERSION,
+            "ok": True,
             "kind": kind.name,
             "id": ident,
             "number": int(ident.rsplit("-", 1)[1]),

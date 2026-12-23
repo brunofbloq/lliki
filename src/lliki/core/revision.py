@@ -156,6 +156,7 @@ def set_revision(
     after: Revision = revision_from(frontmatter.parse(new_text))
     return {
         "schema_version": SCHEMA_VERSION,
+        "ok": True,
         "path": relative,
         "state": state,
         "changed": new_text != text,

@@ -175,7 +175,7 @@ class GenericAppendTests(AppendBase):
         self.assertEqual((data["dry_run"], data["changed"], data["path"], data["front_matter_updated"]), (True, False, "wiki/notes/d.md", True))
         self.assertEqual(tree_hash(self.root), before)
         data = json.loads(self.ok("append", "wiki/notes/d.md", "real", "--json"))
-        self.assertEqual(set(data), {"schema_version", "path", "dry_run", "changed", "heading", "level", "front_matter_updated", "index_refreshed", "appended"})
+        self.assertEqual(set(data), {"schema_version", "ok", "path", "dry_run", "changed", "heading", "level", "front_matter_updated", "index_refreshed", "appended"})
         self.assertEqual((data["changed"], data["appended"]), (True, "real"))
         self.assertIn('updated: "2026-12-20"', path.read_text(encoding="utf-8"))
 

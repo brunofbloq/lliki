@@ -342,7 +342,7 @@ class NewRecordTests(RecordsBase):
 
     def test_json_result_shape(self):
         data = json.loads(self.run_cli("decisions", "new", "--title", "Shape", "--json")[1])
-        self.assertEqual(set(data), {"schema_version", "kind", "id", "number", "title", "path", "dry_run", "tbd", "entry", "warnings"})
+        self.assertEqual(set(data), {"schema_version", "ok", "kind", "id", "number", "title", "path", "dry_run", "tbd", "entry", "warnings"})
         self.assertEqual((data["schema_version"], data["kind"], data["id"], data["dry_run"]), (1, "decision", "DEC-001", False))
         self.assertIn("Context", data["tbd"])
 

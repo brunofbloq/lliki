@@ -6,8 +6,9 @@ Every `lliki` command, grouped as in `lliki --help`, with the forms and flags us
 
 Run `lliki` for a read-only overview, `lliki --help` for the grouped command
 list, and `lliki <command> --help` for options. Many commands accept
-`--root ROOT` and support `--json`. Spell long options in full. Documented
-short flags such as `-n` still work.
+`--root ROOT` and support `--json` (compact single-line JSON; add `--pretty`
+to indent it). Spell long options in full. Documented short flags such as `-n`
+still work.
 
 From a subdirectory, project commands use the current initialized Git worktree root.
 Outside Git they use the nearest ancestor (including the current directory)
@@ -21,7 +22,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 
 | Command | Description |
 | --- | --- |
-| `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`) |
+| `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`, `--json`) |
 | `lliki update` | Safely update an existing wiki to the installed lliki model |
 | `lliki doctor` | Structural wiki health checks (`--strict`, `--stale`, `--json`) |
 | `lliki cleanup` | Remove expired lliki-owned backups and abandoned temporary files (`--dry-run`, `--backups`, `--temporary`, `--retention-days`, `--json`) |
@@ -36,7 +37,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
 | `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
 | `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
-| `lliki learning` | `sync [--dry-run]` | Reconcile this project’s approved lessons |
+| `lliki learning` | `sync [--dry-run] [--json]` | Reconcile this project’s approved lessons |
 
 ### Maintain
 
@@ -52,11 +53,11 @@ Use `init --root PATH` to choose another target. Global commands such as
 
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
-| `lliki config` | `path`, `init`, `show`, `validate`, `set` | Manage and validate user `config.json` |
-| `lliki templates` | `export`, `validate`, `path`, `list`, `new`, `import`, `set-default`, `diff`, `sync` | Manage user and repository templates |
+| `lliki config` | `path`, `init`, `show`, `validate`, `set` (all with `--json`) | Manage and validate user `config.json` |
+| `lliki templates` | `export`, `validate`, `path`, `list`, `new`, `import`, `set-default`, `diff`, `sync` (all with `--json`) | Manage user and repository templates |
 | `lliki integration` | `status`, `install`, `remove`, `hook` (internal) | Manage repository-local agent integrations |
 | `lliki readme` | `update`, `remove` | Maintain the opt-in managed lliki section in `README.md` |
-| `lliki prompt` | `list`, `show` | Show recommended LLM prompts and token estimates |
+| `lliki prompt` | `list`, `show` | Show recommended LLM prompts and token estimates (`--json`) |
 | `lliki version` | `--check`, `--contract`, `--json` | Show installed version, check PyPI, or print the extension contract version |
 
 ## Default setup
@@ -343,6 +344,7 @@ lliki lesson new --title "Avoid blocking DMA callbacks" --share-learning \
   --observed "Samples were missed" --root-cause "Blocking in the callback" \
   --resolution "Queue work for a worker" --prevention "Measure callback latency"
 lliki learning sync
+lliki learning sync --json   # ok, dry_run, changed, changed_paths, path, warnings
 ```
 
 `--share-learning` persists the optional bullet `- **Share learning:** true`
@@ -530,8 +532,13 @@ parse or delete the file and are private unless `--shared`. Local handover and
 private references live under `.git/lliki/` (never tracked). Contract, JSON
 shapes and exit codes: `wiki/docs/TASK_CONTINUITY.md`.
 
-Use `--json` with `doctor`, `context`, `index`,
-`tasks`, or `update` when an agent or script needs machine-readable
-output. `lliki version --check` queries PyPI explicitly; background update
-notices fire at most once per 24 h after the first two launches and never
-transmit repository data (`LLIKI_NO_UPDATE_CHECK=1` disables them).
+Use `--json` on any command that lists its options (including `learning sync`,
+`config set|validate`, `templates ...`, `notes show|append`, `prompt list|show`
+and `init`) when an agent or script needs machine-readable output. JSON is
+compact single-line by default; add `--pretty` for indented output. When a
+`--json` command exits non-zero, stderr carries a compact structured error
+object with `code`, `message` and (when known) `hint`; a documented JSON
+result printed on stdout stays unchanged. `lliki version --check` queries PyPI
+explicitly; background update notices fire at most once per 24 h after the
+first two launches and never transmit repository data
+(`LLIKI_NO_UPDATE_CHECK=1` disables them).

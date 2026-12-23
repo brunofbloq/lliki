@@ -185,13 +185,13 @@ def append_text(
     if kind is not None and block.startswith("## "):
         result = records.append_entry_text(root, kind, block, dry_run=dry_run)
         return {
-            "schema_version": JSON_SCHEMA_VERSION, "path": rel, "dry_run": dry_run, "changed": not dry_run,
+            "schema_version": JSON_SCHEMA_VERSION, "ok": True, "path": rel, "dry_run": dry_run, "changed": not dry_run,
             "heading": heading, "level": level, "front_matter_updated": False, "index_refreshed": False,
             "appended": result["entry"], "record": result["id"],
             **({"warnings": result["warnings"]} if result["warnings"] else {}),
         }
     result: Dict[str, Any] = {
-        "schema_version": JSON_SCHEMA_VERSION, "path": rel, "dry_run": dry_run, "changed": False,
+        "schema_version": JSON_SCHEMA_VERSION, "ok": True, "path": rel, "dry_run": dry_run, "changed": False,
         "heading": heading, "level": level if heading else None, "front_matter_updated": False,
         "index_refreshed": False, "appended": block,
     }

@@ -173,9 +173,12 @@ class CliContractTests(IsolatedHome):
         self.assertEqual(code, 0)  # no matches is still success
         self.assertEqual(j(out)["results"], [])
         code, out, err = self.make("search", "--json")
-        self.assertEqual(code, 2)  # usage error: no JSON on stdout, ERROR on stderr
+        self.assertEqual(code, 2)  # usage error: no JSON on stdout, structured error JSON on stderr
         self.assertEqual(out, "")
-        self.assertIn("ERROR:", err)
+        error = j(err)
+        self.assertEqual(set(error), {"code", "message", "hint"})
+        self.assertEqual(error["code"], "invalid-input")
+        self.assertIn("Give a query", error["message"])
 
     # ------------------------------------------------------ index --check
     def test_index_check_json_and_exit_codes(self):
