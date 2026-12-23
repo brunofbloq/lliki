@@ -928,13 +928,17 @@ def _command_counter(args: argparse.Namespace) -> int:
 LIFECYCLE_COMMANDS = ("start", "standby", "block", "resume", "complete", "reopen", "cancel")
 
 
-def _print_task_list(data: dict) -> None:
-    for task in data["tasks"]:
-        flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
-        raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
-        reason = f" - {task['reason']}" if task["reason"] else ""
-        print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
-    print(f"{data['count']} task(s)")
+def _print_task_list(data: dict, brief: bool = False) -> None:
+    if brief:
+        for task in data["tasks"]:
+            print(f"{task['id']}  {task['status']}  {task['title']}  {task['path']}")
+    else:
+        for task in data["tasks"]:
+            flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
+            raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
+            reason = f" - {task['reason']}" if task["reason"] else ""
+            print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
+    print(f"{data['count']} task(s){_showing_suffix(data)}")
 
 
 def _lifecycle(args: argparse.Namespace) -> int:
@@ -946,12 +950,7 @@ def _lifecycle(args: argparse.Namespace) -> int:
     root = _root(args.root)
     command = args.tasks_command
     if command == "list":
-        data = lifecycle.list_tasks(root, args.status)
-        if args.json:
-            _print_json(data, args)
-        else:
-            _print_task_list(data)
-        return 0
+        return _render_tasks_list(args, lifecycle.list_tasks(root, args.status))
     if command == "show":
         data = lifecycle.show_task(root, args.task)
         if args.json:
@@ -1073,12 +1072,70 @@ def _wants_creation(args: argparse.Namespace, subcommand: str) -> bool:
     return command is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
 
 
-def _render_list(args: argparse.Namespace, data: dict, render) -> int:
+TASK_BRIEF_FIELDS = ("id", "status", "title", "path")
+DOCUMENT_BRIEF_FIELDS = ("path", "created", "title")
+
+
+def _showing_suffix(data: dict) -> str:
+    return f" (showing {data['returned']}; use --limit 0 for all)" if data.get("truncated") else ""
+
+
+def _list_limit(args: argparse.Namespace) -> Optional[int]:
+    """Validate --limit for lists that slice here (None = option not supplied; 0 = all)."""
+    value = getattr(args, "limit", None)
+    if value is None:
+        return None
+    if value < 0:
+        raise CliError("--limit must be 0 (all) or positive", code="invalid-input")
+    return value
+
+
+def _limit_list(data: dict, key: str, limit: Optional[int]) -> dict:
+    """Keep at most ``limit`` items of ``data[key]`` after filtering and sorting.
+
+    ``count`` stays the filtered total; ``returned`` and ``truncated`` are added
+    only when the option was supplied so the default JSON schema is unchanged."""
+    if limit is None:
+        return data
+    items = data[key]
+    shown = items if limit == 0 else items[:limit]
+    data = dict(data)
+    data[key] = shown
+    data["count"] = len(items)
+    data["returned"] = len(shown)
+    data["truncated"] = len(shown) < len(items)
+    return data
+
+
+def _brief_list(data: dict, key: str, fields: Sequence[str]) -> dict:
+    """Project each item of ``data[key]`` to the stable brief fields."""
+    data = dict(data)
+    data[key] = [{field: item.get(field) for field in fields} for item in data[key]]
+    return data
+
+
+def _render_list(args: argparse.Namespace, data: dict, render, *, brief: bool = False) -> int:
     if args.json:
         _print_json(data, args)
         return 0
-    render(data)
+    render(data, brief=brief)
     return 0
+
+
+def _render_tasks_list(args: argparse.Namespace, data: dict) -> int:
+    brief = bool(getattr(args, "brief", False))
+    data = _limit_list(data, "tasks", _list_limit(args))
+    if brief:
+        data = _brief_list(data, "tasks", TASK_BRIEF_FIELDS)
+    return _render_list(args, data, _print_task_list, brief=brief)
+
+
+def _render_document_list(args: argparse.Namespace, data: dict, key: str, render) -> int:
+    brief = bool(getattr(args, "brief", False))
+    data = _limit_list(data, key, _list_limit(args))
+    if brief:
+        data = _brief_list(data, key, DOCUMENT_BRIEF_FIELDS)
+    return _render_list(args, data, render, brief=brief)
 
 
 def command_tasks(args: argparse.Namespace) -> int:
@@ -1095,7 +1152,7 @@ def command_tasks(args: argparse.Namespace) -> int:
     root = _root(args.root)
     if not (root / "wiki" / "tasks").is_dir():
         raise FileNotFoundError("Missing wiki/tasks (run lliki init/update first)")
-    return _render_list(args, lifecycle.list_tasks(root, None), _print_task_list)
+    return _render_tasks_list(args, lifecycle.list_tasks(root, None))
 
 
 def command_index(args: argparse.Namespace) -> int:
@@ -1196,34 +1253,38 @@ def _visibility(args: argparse.Namespace) -> str:
     return "private" if getattr(args, "private", False) else "public" if getattr(args, "public", False) else "all"
 
 
-def _print_documents(data: dict, key: str, *, none: str, noun: str) -> None:
+def _print_documents(data: dict, key: str, *, none: str, noun: str, brief: bool = False) -> None:
     """Same conventions as ``tasks list``: one line per item, flags in brackets, a count footer."""
     documents = data[key]
     if documents:
-        name_width = max(len(item["filename"]) for item in documents)
-        for item in documents:
-            flags = " [private]" if item["private"] else ""
-            print(f"{item['filename']:<{name_width}}  {item['created'] or '-':<10}  {item['title']}{flags}")
+        if brief:
+            for item in documents:
+                print(f"{item['path']}  {item['created'] or '-'}  {item['title']}")
+        else:
+            name_width = max(len(item["filename"]) for item in documents)
+            for item in documents:
+                flags = " [private]" if item["private"] else ""
+                print(f"{item['filename']:<{name_width}}  {item['created'] or '-':<10}  {item['title']}{flags}")
     else:
         print(none)
-    print(f"{data['count']} {noun}(s) in {data['location']}")
+    print(f"{data['count']} {noun}(s) in {data['location']}{_showing_suffix(data)}")
     for warning in data["warnings"]:
         print(f"WARNING: {warning}", file=sys.stderr)
 
 
-def _print_notes(data: dict) -> None:
-    _print_documents(data, "notes", none="No notes.", noun="note")
+def _print_notes(data: dict, brief: bool = False) -> None:
+    _print_documents(data, "notes", none="No notes.", noun="note", brief=brief)
 
 
-def _print_exploratory(data: dict) -> None:
-    _print_documents(data, "exploratory", none="No exploratory documents.", noun="exploratory document")
+def _print_exploratory(data: dict, brief: bool = False) -> None:
+    _print_documents(data, "exploratory", none="No exploratory documents.", noun="exploratory document", brief=brief)
 
 
 def command_explore(args: argparse.Namespace) -> int:
     if _wants_creation(args, "explore_command"):
         return _create_from_args(args, "exploratory")
     data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
-    return _render_list(args, data, _print_exploratory)
+    return _render_document_list(args, data, "exploratory", _print_exploratory)
 
 
 def command_notes(args: argparse.Namespace) -> int:
@@ -1232,7 +1293,7 @@ def command_notes(args: argparse.Namespace) -> int:
     root = _root(args.root)
     if args.notes_command in {None, "list"}:
         data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
-        return _render_list(args, data, _print_notes)
+        return _render_document_list(args, data, "notes", _print_notes)
     if args.notes_command == "show":
         text = show_note(root, args.name)
         if args.json:
@@ -1272,22 +1333,29 @@ def command_notes(args: argparse.Namespace) -> int:
     return 2
 
 
-def _print_records(kind: records.RecordKind, data: dict) -> None:
+def _print_records(kind: records.RecordKind, data: dict, brief: bool = False) -> None:
     """Same conventions as the other lists: one line per entry (id, date, status for decisions, title) and a count footer."""
     entries = data["entries"]
     if entries:
-        id_width = max(len(entry["id"]) for entry in entries)
-        status_width = max(len(entry.get("status") or "-") for entry in entries) if kind.has_status else 0
-        for entry in entries:
-            cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
-            if kind.has_status:
-                cells.append(f"{entry.get('status') or '-':<{status_width}}")
-            cells.append(entry["title"])
-            print("  ".join(cells))
+        if brief:
+            for entry in entries:
+                cells = [entry["id"], entry["date"] or "-"]
+                if kind.has_status:
+                    cells.append(entry.get("status") or "-")
+                cells.append(entry["title"])
+                print("  ".join(cells))
+        else:
+            id_width = max(len(entry["id"]) for entry in entries)
+            status_width = max(len(entry.get("status") or "-") for entry in entries) if kind.has_status else 0
+            for entry in entries:
+                cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
+                if kind.has_status:
+                    cells.append(f"{entry.get('status') or '-':<{status_width}}")
+                cells.append(entry["title"])
+                print("  ".join(cells))
     else:
         print(f"No {kind.plural}.")
-    suffix = f" (showing {data['returned']}; use --limit 0 for all)" if data["truncated"] else ""
-    print(f"{data['count']} {kind.name}(s) in {data['location']}{suffix}")
+    print(f"{data['count']} {kind.name}(s) in {data['location']}{_showing_suffix(data)}")
     for warning in data["warnings"]:
         print(f"WARNING: {warning}", file=sys.stderr)
 
@@ -1328,7 +1396,13 @@ def command_records(args: argparse.Namespace) -> int:
     command = getattr(args, "records_command", None)
     if command in {None, "list"}:
         data = records.list_records(root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0))
-        return _render_list(args, data, lambda items: _print_records(kind, items))
+        brief = bool(getattr(args, "brief", False))
+        if brief:
+            fields = ("id", "date", "status", "title") if kind.has_status else ("id", "date", "title")
+            data = _brief_list(data, "entries", fields)
+        return _render_list(
+            args, data, lambda items, brief=False: _print_records(kind, items, brief=brief), brief=brief
+        )
     if command == "search":
         data = records.search_records(root, kind, " ".join(args.terms), limit=args.limit)
         if args.json:
@@ -1893,6 +1967,8 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     )
     parser.add_argument("--root", default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help=f"Without a subcommand: the {noun} list as JSON")
+    parser.add_argument("--limit", type=int, default=0, help=f"Without a subcommand: maximum {noun} entries after filters (default: all; 0 = all)")
+    parser.add_argument("--brief", action="store_true", help=f"Without a subcommand: compact {'id, date, status and title' if kind.has_status else 'id, date and title'} list")
     parser.set_defaults(func=command_records, record_kind=kind.name)
     commands = parser.add_subparsers(dest="records_command")
 
@@ -1900,7 +1976,9 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
                                   description=f"List every entry of {file_label}, ascending by numeric id. Read-only.")
     listing.add_argument("--root", default=argparse.SUPPRESS)
     listing.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
-    listing.add_argument("--limit", type=int, default=0, help="Maximum entries (default: all)")
+    listing.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum entries after filters (default: all; 0 = all)")
+    listing.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                         help=f"Compact output: {'id, date, status and title' if kind.has_status else 'id, date and title'} only")
     if kind.has_status:
         listing.add_argument("--status", action="append", help="Only entries whose status starts with this word, e.g. accepted or superseded (repeatable = any)")
     else:
@@ -2147,6 +2225,9 @@ def build_parser() -> argparse.ArgumentParser:
     counter_rebuild.set_defaults(func=command_tasks, counter_command="rebuild")
     task_list = task_sub.add_parser("list", help="List tasks, optionally filtered by status")
     task_list.add_argument("--status", help="planned, active, standby, blocked, completed or cancelled (aliases accepted)")
+    task_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum tasks after filters (default: all; 0 = all)")
+    task_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                           help="Compact output: id, status, title and path only")
     task_show = task_sub.add_parser("show", help="Show one task: status, reason, allowed commands, handover")
     task_show.add_argument("task", help="Task id, e.g. TASK-042")
     for parser_ in (task_list, task_show):
@@ -2215,12 +2296,20 @@ def build_parser() -> argparse.ArgumentParser:
     tasks.add_argument("--root", default=argparse.SUPPRESS)
     tasks.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     tasks.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the task list as JSON")
+    tasks.add_argument("--limit", type=int, default=None,
+                       help="With the list: maximum tasks after filters (default: all; 0 = all)")
+    tasks.add_argument("--brief", action="store_true",
+                       help="With the list: compact output (id, status, title, path)")
     _add_creation_args(tasks, "task")
 
     notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (notes -n) and work with wiki/notes; a bare `notes` shows the note list")
     notes.add_argument("--root", default=argparse.SUPPRESS)
     notes.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     notes.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the note list as JSON")
+    notes.add_argument("--limit", type=int, default=None,
+                       help="With the list: maximum notes after filters (default: all; 0 = all)")
+    notes.add_argument("--brief", action="store_true",
+                       help="With the list: compact output (path, created date, title)")
     _add_creation_args(notes, "note")
     notes.set_defaults(func=command_notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
@@ -2237,6 +2326,9 @@ def build_parser() -> argparse.ArgumentParser:
     notes_list.add_argument("--root", default=argparse.SUPPRESS)
     notes_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     notes_list.add_argument("--tag", dest="tags", action="append", help="Only notes with this tag (repeatable: all must match)")
+    notes_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum notes after filters (default: all; 0 = all)")
+    notes_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                            help="Compact output: path, created date and title only")
     visibility = notes_list.add_mutually_exclusive_group()
     visibility.add_argument("--private", action="store_true", help="Only private notes")
     visibility.add_argument("--public", action="store_true", help="Only notes that are not private")
@@ -2280,6 +2372,10 @@ def build_parser() -> argparse.ArgumentParser:
     explore.add_argument("--root", default=argparse.SUPPRESS)
     explore.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     explore.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the exploratory list as JSON")
+    explore.add_argument("--limit", type=int, default=None,
+                         help="With the list: maximum exploratory documents after filters (default: all; 0 = all)")
+    explore.add_argument("--brief", action="store_true",
+                         help="With the list: compact output (path, created date, title)")
     _add_creation_args(explore, "exploratory")
     explore.set_defaults(func=command_explore)
     explore_sub = explore.add_subparsers(dest="explore_command")
@@ -2297,6 +2393,9 @@ def build_parser() -> argparse.ArgumentParser:
     explore_list.add_argument("--root", default=argparse.SUPPRESS)
     explore_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     explore_list.add_argument("--tag", dest="tags", action="append", help="Only documents with this tag (repeatable: all must match)")
+    explore_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum documents after filters (default: all; 0 = all)")
+    explore_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                              help="Compact output: path, created date and title only")
     explore_visibility = explore_list.add_mutually_exclusive_group()
     explore_visibility.add_argument("--private", action="store_true", help="Only private documents")
     explore_visibility.add_argument("--public", action="store_true", help="Only documents that are not private")

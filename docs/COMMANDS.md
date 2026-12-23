@@ -214,9 +214,10 @@ contract templates (`AGENTS.md`, `CLAUDE.md`, `.hermes.md`).
 `lliki notes`, `lliki tasks`, `lliki explore`, `lliki decisions` and `lliki lessons`
 (and their aliases `note`, `task`, `exploratory`, `decision`, `lesson`) with no
 subcommand and no `-n`/`--file`/`--stdin` print the same list as `list`.
-Use `lliki <command> --help` for usage. Bare categories are read-only and
-`--json` returns the existing list format. A missing wiki
-folder is an error (`run lliki init/update first`, exit 2).
+Use `lliki <command> --help` for usage. Bare categories are read-only,
+`--json` returns the existing list format, and `--limit`/`--brief` work as on
+`list` (see [Brief and limited list output](#brief-and-limited-list-output)).
+A missing wiki folder is an error (`run lliki init/update first`, exit 2).
 
 > **Changed:** a bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md`.
 > Refresh it explicitly with `lliki index tasks` (or `lliki index` for every
@@ -242,6 +243,7 @@ date-prefixed file name). Nothing is written.
 ```bash
 lliki notes list
 lliki notes list --tag hardware --public      # filters: --tag (repeatable), --private, --public
+lliki notes list --limit 10 --brief           # compact fields, at most 10 notes after filters
 lliki notes list --json                       # schema_version 1: count, notes[], filter, location
 lliki notes show battery-analysis.md          # the listed file name works as the note name
 ```
@@ -250,6 +252,45 @@ lliki notes show battery-analysis.md          # the listed file name works as th
 battery-analysis.md  2026-12-18  Battery analysis
 meeting-notes.md     2026-12-20  Meeting notes [private]
 2 note(s) in wiki/notes/
+```
+
+## Brief and limited list output
+
+`--limit N` and `--brief` are additive options on the list commands for
+`tasks`, `notes`, `explore`, `decisions` and `lessons`, with or without the
+`list` subcommand (the bare category commands accept them too). They never
+change existing filters, ordering or the default output unless one of them is
+used.
+
+- `--limit N` keeps at most `N` items **after** the existing filters and
+  deterministic order. `N` must be a non-negative integer; `0` means all
+  items. A negative value exits 2 with `--limit must be 0 (all) or positive`
+  and a non-integer is a usage error (exit 2). When items are left out, the
+  text footer appends `(showing N; use --limit 0 for all)`. In `--json` output
+  `tasks`, `notes` and `explore` add `returned` and `truncated` to the existing
+  envelope when `--limit` is supplied, keeping `count` as the filtered total;
+  `decisions` and `lessons` already report those keys.
+- `--brief` reduces every item to stable compact fields in both text and JSON,
+  keeping the same envelope, array keys and count footer:
+
+  | command | brief item fields |
+  | --- | --- |
+  | `tasks` | `id`, `status`, `title`, `path` |
+  | `notes`, `explore` | `path`, `created`, `title` |
+  | `decisions` | `id`, `date`, `status`, `title` |
+  | `lessons` | `id`, `date`, `title` |
+
+  Text output prints those fields on one line per item without the default
+  column padding, flags or reasons. `--brief` does not add or rename any JSON
+  envelope key. Without `--brief` the default text and `--json` item shapes
+  are unchanged.
+
+```bash
+lliki tasks list --status active --limit 5
+lliki notes list --brief --limit 10
+lliki explore list --brief --json
+lliki decisions list --status accepted --brief --json
+lliki lessons --brief --limit 3
 ```
 
 ## Capture notes, tasks, explorations and maintained docs
@@ -331,7 +372,7 @@ extend `wiki/decisions.md` and `wiki/lessons_learned.md`:
 
 ```bash
 lliki decisions                                  # the list (id, date, status, title)
-lliki decisions list --status accepted --limit 10 [--json]
+lliki decisions list --status accepted --limit 10 [--brief] [--json]
 lliki decisions search "file lock" [--limit N] [--json]   # lexical, only this file's entries
 lliki decisions show DEC-012                     # print one entry (also: 12)
 lliki decisions new --title "Use a file lock" --context "Two writers" \
@@ -502,6 +543,7 @@ appends the hint after the existing line.
 lliki context --task TASK-042 --format markdown > context.md   # portable, deterministic export
 lliki context --task TASK-042 --max-tokens 4000 --format json
 lliki task list --status active
+lliki task list --limit 10 --brief                              # bounded compact list
 lliki task start TASK-042
 lliki task standby --reason "Agent stopped unexpectedly"        # id optional: the active task
 lliki task resume TASK-042                                      # restores the saved handover

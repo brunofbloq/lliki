@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Added additive `--limit N` and `--brief` options to the list commands for
+  `tasks`, `notes`, `explore`, `decisions` and `lessons` (including bare
+  category commands). `--limit N` keeps at most `N` items after the existing
+  filters and ordering (`0` = all; a negative value exits 2 with
+  `--limit must be 0 (all) or positive`; a non-integer is a usage error).
+  Truncated text footers append `(showing N; use --limit 0 for all)`; `--json`
+  for tasks, notes and exploratory documents adds `returned` and `truncated`
+  only when `--limit` is supplied (decisions and lessons already had them).
+  `--brief` reduces each item to stable compact fields in text and JSON
+  (tasks: `id`/`status`/`title`/`path`; notes and exploratory:
+  `path`/`created`/`title`; decisions: `id`/`date`/`status`/`title`; lessons:
+  `id`/`date`/`title`) without changing the JSON envelope. Default text and
+  `--json` schemas are unchanged when the new options are absent. On
+  representative seeded lists `--brief --json` reduced bytes by 15–49% and
+  `--brief --json --limit 3` by 67–84%; brief text removes padding, flags and
+  reasons but includes the path, so its size depends on the default line.
+
 - `lliki task complete` can record the task's concise Result and Validation
   summary in the same command with `--result TEXT`/`--result-file FILE` and
   `--validation TEXT`/`--validation-file FILE`. Empty sections are filled under
