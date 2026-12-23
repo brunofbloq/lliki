@@ -464,6 +464,62 @@ class LearningTests(IsolatedHome):
         self.assertTrue(self.add("Blocked by link")["warnings"])
         self.assertEqual(victim.read_bytes(), b"owner")
 
+    def test_symlinked_alias_ancestor_with_nested_base_syncs(self):
+        base = self.root.parent
+        real_shared = base / "real-shared"
+        real_shared.mkdir()
+        alias_shared = base / "alias-shared"
+        try:
+            alias_shared.symlink_to(real_shared, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        config.set_value("shared_learning.directory", str(alias_shared / "nested" / "learning"))
+        self.sync()
+        self.assertTrue((real_shared / "nested" / "learning" / "sentry.md").is_file())
+
+    def test_repo_local_symlinked_shared_directory_is_refused(self):
+        outside = self.root.parent / "outside-shared"
+        outside.mkdir()
+        link = self.root / "shared-link"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        config.set_value("shared_learning.directory", str(link / "learning"))
+        self.sync(2)
+        self.assertFalse((outside / "learning").exists())
+
+    def test_symlink_component_inside_configured_path_is_refused(self):
+        outside = self.root.parent / "outside-shared"
+        outside.mkdir()
+        real = self.root.parent / "real-shared"
+        real.mkdir()
+        link = real / "nested-link"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        config.set_value("shared_learning.directory", str(link / "learning"))
+        self.sync(2)
+        self.assertFalse((outside / "learning").exists())
+
+    def test_symlinked_lock_is_refused(self):
+        self.enable()
+        self.shared.mkdir()
+        victim = self.root.parent / "victim.txt"
+        victim.write_bytes(b"owner")
+        lock = learning.lock_path_for(self.target)
+        try:
+            lock.symlink_to(victim)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.sync(2)
+        self.assertEqual(victim.read_bytes(), b"owner")
+        self.assertFalse(self.target.exists())
+
     def test_legacy_append_and_parallel_writes(self):
         self.enable()
         for name in ("lesson", "wiki/lessons_learned.md"):

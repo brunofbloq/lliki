@@ -19,6 +19,7 @@ import re
 import secrets
 import socket
 import stat
+import tempfile
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Iterator, Optional, Tuple
@@ -91,6 +92,81 @@ def check_no_symlink_components(root: Path, target: Path) -> None:
         resolved.relative_to(root_resolved)
     except ValueError:
         raise PathSafetyError(f"Path resolves outside the authorized root: {target}") from None
+
+
+def _is_within(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def _alias_anchors() -> Tuple[Path, ...]:
+    """Locations whose path to the filesystem root may hold ordinary OS aliases."""
+    values = [os.environ.get(name) for name in ("TMPDIR", "TMP", "TEMP")]
+    try:
+        values.append(tempfile.gettempdir())
+    except (OSError, RuntimeError):
+        pass
+    try:
+        values.append(str(Path.home()))
+    except (OSError, RuntimeError):
+        pass
+    anchors: list = []
+    for value in values:
+        if not value:
+            continue
+        try:
+            anchors.append(Path(os.path.abspath(value)))
+        except (OSError, RuntimeError):
+            continue
+    return tuple(anchors)
+
+
+def resolve_alias_components(path: Path, *, boundary: Optional[Path] = None) -> Path:
+    """Resolve ordinary alias ancestors of ``path`` and refuse other link components.
+
+    An ordinary alias is a symlink/junction outside ``boundary`` (usually the
+    repository root) whose resolved target stays inside the directory that
+    contains the link, or that lies on the path to the user's home or temporary
+    directory (for example macOS ``/tmp`` and ``/var``). Every other symlink or
+    junction component, and any link component at or inside ``boundary``, raises
+    :class:`PathSafetyError`. The final component is never followed and must not
+    be a link.
+    """
+    path = Path(path)
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    if boundary is not None:
+        try:
+            boundary = boundary.resolve()
+        except (OSError, RuntimeError):
+            boundary = None
+    anchors = _alias_anchors()
+    parts = path.parts
+    if not parts:
+        return path
+    current = Path(parts[0])
+    lexical = Path(parts[0])
+    for index, part in enumerate(parts[1:], start=1):
+        candidate = current / part
+        lexical = lexical / part
+        if not is_link_like(candidate):
+            current = candidate
+            continue
+        if index == len(parts) - 1:
+            raise PathSafetyError(f"Refusing symlink or junction: {lexical}")
+        if boundary is not None and _is_within(current, boundary):
+            raise PathSafetyError(f"Refusing symlink or junction inside the repository: {lexical}")
+        try:
+            target = candidate.resolve(strict=False)
+        except (OSError, RuntimeError):
+            raise PathSafetyError(f"Cannot resolve symlink or junction: {lexical}") from None
+        if not _is_within(target, current) and not any(_is_within(anchor, lexical) for anchor in anchors):
+            raise PathSafetyError(f"Refusing symlink or junction outside an ordinary alias: {lexical}")
+        current = target
+    return current
 
 
 def safe_join(root: Path, relative: str, *, label: str = "path") -> Path:

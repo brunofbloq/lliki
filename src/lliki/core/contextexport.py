@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import frontmatter
-from .fsutil import is_link_like
+from .fsutil import PathSafetyError, resolve_alias_components
 from .knowledge import KnowledgeDocument, discover, selection_policy
 from .search import fold, tokenize
 from .tasks import TaskRecord, canonical_status, find_task
@@ -298,7 +298,7 @@ class ContextOptions:
     excerpts: Sequence[str] = ()
 
 
-def _excerpt(value: str, index: int) -> Item:
+def _excerpt(value: str, index: int, root: Optional[Path] = None) -> Item:
     """Read an explicit local selection without normalizing BOM, whitespace or newlines."""
     source = Path(value)
     label = f"--excerpt #{index}"
@@ -307,12 +307,16 @@ def _excerpt(value: str, index: int) -> Item:
             or any(ord(c) < 32 for c in value) or ":" in value[len(source.drive):]):
         raise ContextError(f"{label}: unsafe path, use a direct local file path")
     try:
-        # Resolve the containing directory: ordinary OS aliases (macOS
-        # /tmp -> /private/tmp, /var -> /private/var) live above it, while the
-        # selected file itself must still be a regular non-link file.
-        resolved = source.parent.resolve() / source.name
-        if is_link_like(resolved):
-            raise ContextError(f"{label}: symlinks and junctions are not allowed")
+        # Resolve ordinary OS alias ancestors (macOS /tmp -> /private/tmp,
+        # /var -> /private/var), refusing any other symlink/junction component
+        # and anything inside the repository. The selected file itself must be
+        # a regular non-link file.
+        resolved = resolve_alias_components(source, boundary=root)
+    except PathSafetyError:
+        raise ContextError(f"{label}: symlinks and junctions are not allowed") from None
+    except (OSError, RuntimeError):
+        raise ContextError(f"{label}: cannot read file") from None
+    try:
         if not resolved.is_file():
             raise ContextError(f"{label}: expected an existing regular file")
         with resolved.open("rb") as stream:
@@ -351,7 +355,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         raise ContextError("--max-tokens must be 0 (unlimited) or positive")
     if options.excerpts and not options.include_private:
         raise ContextError("--excerpt requires --include-private (local use only)")
-    excerpts = [_excerpt(value, i) for i, value in enumerate(options.excerpts, 1)]
+    excerpts = [_excerpt(value, i, root) for i, value in enumerate(options.excerpts, 1)]
     routes = context_routes(root)
     warnings: List[str] = []
     omitted: List[Dict[str, Any]] = []

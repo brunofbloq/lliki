@@ -59,10 +59,13 @@ Selected private excerpts: `--excerpt FILE` (repeatable) includes a local
 UTF-8 regular file verbatim and requires `--include-private`, checked before
 any file is read. `FILE` is a direct local path: parent traversal (`..`),
 leading `//`, colons (other than a leading drive letter on Windows), symlinks,
-junctions and non-regular files are refused, as are unreadable, empty or
-whitespace-only, non-UTF-8 files, binary control characters and files over
-64 KiB. Text is not normalized: BOM, whitespace and line endings are
-preserved. Each selection is a separate `excerpt` item in argument order
+junctions and non-regular files are refused, except that ordinary OS alias
+ancestors (for example macOS `/var` and `/tmp`) are resolved; a symlink or
+junction inside the repository or as the selected file itself is always
+refused. Unreadable, empty or whitespace-only, non-UTF-8 files, binary control
+characters and files over 64 KiB are also refused. Text is not normalized:
+BOM, whitespace and line endings are preserved. Each selection is a separate
+`excerpt` item in argument order
 (never deduplicated): `kind` is `"excerpt"`, `path` is the source basename only
 (never a directory or absolute path), `title` is `"<position>. <basename>"`
 counting excerpts from 1 in argument order, `selection` is `["excerpt"]`,

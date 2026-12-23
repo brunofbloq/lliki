@@ -8,7 +8,16 @@ from pathlib import Path
 from typing import Optional
 
 from . import config, frontmatter, records
-from .fsutil import atomic_write, file_lock, is_link_like, lock_path_for, read_text_exact, safe_join
+from .fsutil import (
+    PathSafetyError,
+    atomic_write,
+    file_lock,
+    is_link_like,
+    lock_path_for,
+    read_text_exact,
+    resolve_alias_components,
+    safe_join,
+)
 
 _FIELDS = {
     "Observed behavior": "observed_behavior",
@@ -52,6 +61,10 @@ _EMPH_FIELD = re.compile(
 _PLAIN_FIELD = re.compile(
     rf"^[ \t>]*(?:{_FIELD_LABELS})[*_]*(?:[ \t]*[(\[:]|[ \t]*$)",
     re.I,
+)
+_LINK_ERROR = (
+    "Shared learning paths must not traverse a symlink or junction "
+    "except an ordinary OS alias ancestor"
 )
 
 
@@ -178,21 +191,26 @@ def sync(root: Path) -> Optional[Path]:
     if target is None:
         return None
     # Ancestors of the configured directory may be ordinary OS aliases (for
-    # example macOS /var -> /private/var); reject links at or below the base.
+    # example macOS /var -> /private/var). Refuse links at or below the configured
+    # directory, inside the repository, or outside an ordinary alias.
     if is_link_like(target.parent) or is_link_like(target) or is_link_like(lock_path_for(target)):
-        raise ValueError("Shared learning paths must not traverse symlinks or junctions")
-    with file_lock(target):
+        raise ValueError(_LINK_ERROR)
+    try:
+        checked = resolve_alias_components(target, boundary=root)
+    except PathSafetyError:
+        raise ValueError(_LINK_ERROR) from None
+    with file_lock(checked):
         source = safe_join(root, records.LESSON.path, label="lesson log")
         if not source.is_file():
             raise ValueError(f"Missing lesson log: {records.LESSON.path}")
         content = render(target.stem, select_lessons(read_text_exact(source)))
-        exists = os.path.lexists(target)
+        exists = os.path.lexists(checked)
         if exists:
-            if is_link_like(target) or not target.is_file():
+            if is_link_like(checked) or not checked.is_file():
                 raise ValueError("Invalid shared learning target")
-            old = read_text_exact(target)
+            old = read_text_exact(checked)
             if old == content:
                 return target
             _validate_existing(old, target.stem)
-        atomic_write(target, content, exclusive=not exists)
+        atomic_write(checked, content, exclusive=not exists)
     return target

@@ -105,6 +105,42 @@ class ExcerptTests(IsolatedHome):
         self.assertEqual((code, out), (2, ""))
         self.assertIn("symlink", err)
 
+    def test_symlinked_tmpdir_base_is_read(self):
+        base = self.root.parent.resolve()
+        real = base / "tmp-real"
+        nested = real / "nested"
+        nested.mkdir(parents=True)
+        selected = nested / "aliased.md"
+        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        alias = base / "tmp-alias"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        code, out, err = self.make(
+            "context", "--include-private", "--excerpt", str(alias / "nested" / selected.name)
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("ALIAS_OK", out)
+
+    def test_repo_local_symlinked_directory_pointing_outside_is_refused(self):
+        base = self.root.parent.resolve()
+        outside = base / "outside"
+        outside.mkdir()
+        secret = outside / "secret.md"
+        secret.write_text("TOP_SECRET_LOCAL_DATA\n", encoding="utf-8")
+        link = self.root / "docs-link"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        code, out, err = self.make(
+            "context", "--include-private", "--excerpt", str(link / secret.name), "--format", "json"
+        )
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("symlink", err)
+        self.assertNotIn("TOP_SECRET_LOCAL_DATA", err)
+
     def test_without_excerpts(self):
         for fmt in ("markdown", "json"):
             args = ("context", "--include-private", "--format", fmt)
