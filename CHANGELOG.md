@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed explicit output-flag precedence when `--json`, `--no-json` or
+  `--pretty` is placed before a subcommand. Nested subparsers no longer reset
+  an explicit parent flag with their own defaults, so
+  `lliki notes --no-json list`, `lliki tasks --json list`,
+  `LLIKI_AGENT=1 lliki notes --no-json list` and
+  `LLIKI_AGENT=1 lliki tasks --pretty list` now behave the same as placing the
+  flag after the subcommand: explicit `--json`/`--no-json`/`--pretty` first,
+  then the `LLIKI_AGENT` profile default, then the command default. Commands
+  where only a child (or no command) accepts `--json` keep their existing
+  behavior; exit codes, JSON schemas and human output are unchanged.
+
 - Added a deterministic CLI benchmark fixture and output regression guard for
   the P2 performance work. `tests/bench_cli.py` (not collected by discovery)
   builds a deterministic seeded temporary repository, runs representative

@@ -232,8 +232,9 @@ environment switch:
   `--max-tokens` > `LLIKI_CONTEXT_MAX_TOKENS` > `context.max_tokens` >
   built-in `6000` (`0` = unlimited).
 
-Explicit CLI flags always win: `--no-json` restores human-readable output,
-`--json` and `--pretty` keep machine output, and `--format markdown` or
+Explicit CLI flags always win, whether placed before or after a subcommand:
+`--no-json` restores human-readable output, `--json` and `--pretty` keep
+machine output, and `--format markdown` or
 `--max-tokens` still override context defaults. Commands whose `--json`
 already implies non-interactive defaults (for example `init`) follow that
 documented behavior; pass `--no-json` to restore the guard's fail-fast path.

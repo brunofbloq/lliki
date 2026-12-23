@@ -7,8 +7,10 @@ Every `lliki` command, grouped as in `lliki --help`, with the forms and flags us
 Run `lliki` for a read-only overview, `lliki --help` for the grouped command
 list, and `lliki <command> --help` for options. Many commands accept
 `--root ROOT` and support `--json` (compact single-line JSON; add `--pretty`
-to indent it). Spell long options in full. Documented short flags such as `-n`
-still work.
+to indent it). Output flags `--json`, `--no-json` and `--pretty` work either
+before or after a subcommand with the same precedence (for example
+`lliki tasks --json list` and `lliki tasks list --json`). Spell long options in
+full. Documented short flags such as `-n` still work.
 
 From a subdirectory, project commands use the current initialized Git worktree root.
 Outside Git they use the nearest ancestor (including the current directory)
@@ -685,7 +687,8 @@ Use `--json` on any command that lists its options (including `learning sync`,
 and `init`) when an agent or script needs machine-readable output. JSON is
 compact single-line by default; add `--pretty` for indented output. With
 `LLIKI_AGENT=1`, commands that accept `--json` print compact JSON by default;
-`--no-json` restores their human-readable output. When a
+`--no-json` restores their human-readable output (either flag position wins
+over the profile). When a
 `--json` command exits non-zero, stderr carries a compact structured error
 object with `code`, `message` and (when known) `hint`; a documented JSON
 result printed on stdout stays unchanged. `lliki version --check` queries PyPI

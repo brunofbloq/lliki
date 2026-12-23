@@ -1987,21 +1987,23 @@ class _StrictParser(argparse.ArgumentParser):
 
     def add_argument(self, *args, **kwargs):
         json_flag = "--json" in (arg for arg in args if isinstance(arg, str))
-        suppressed = kwargs.get("default") == argparse.SUPPRESS
-        if json_flag and not suppressed:
-            # Resolved after parsing: explicit --json/--no-json first, then the agent profile default.
-            kwargs["default"] = None
+        if json_flag:
+            # A subparser parses into a fresh namespace and copies every attribute
+            # up, so a child default would reset an explicit flag given before the
+            # subcommand. Only the top-level command parser supplies the default
+            # (_apply_command_output_defaults), and main() then resolves the
+            # explicit --json/--no-json first, then the agent profile default.
+            kwargs["default"] = argparse.SUPPRESS
         action = super().add_argument(*args, **kwargs)
         # Every command that accepts --json also accepts --pretty and --no-json.
         if json_flag and "--pretty" not in self._option_string_actions:
             super().add_argument(
-                "--pretty", action="store_true", default=argparse.SUPPRESS if suppressed else False,
+                "--pretty", action="store_true", default=argparse.SUPPRESS,
                 help="Indent --json output for readability (default: compact single-line)",
             )
         if json_flag and "--no-json" not in self._option_string_actions:
             super().add_argument(
-                "--no-json", action="store_false", dest="json",
-                default=argparse.SUPPRESS if suppressed else None,
+                "--no-json", action="store_false", dest="json", default=argparse.SUPPRESS,
                 help="Print human-readable output instead of the agent profile's JSON default",
             )
         return action
@@ -2692,7 +2694,26 @@ def build_parser() -> argparse.ArgumentParser:
     append.set_defaults(func=command_append)
     _allow_intermixed(append)
     _apply_command_summaries(sub)
+    _apply_command_output_defaults(sub)
     return parser
+
+
+def _apply_command_output_defaults(sub: argparse._SubParsersAction) -> None:
+    """Set the output-flag defaults on the top-level command parsers.
+
+    Nested subparsers keep every --json/--no-json/--pretty default suppressed, so
+    a flag given before OR after a subcommand keeps the same explicit precedence;
+    these defaults apply only when no explicit flag was given anywhere.
+    """
+    for command_parser in {id(parser): parser for parser in sub.choices.values()}.values():
+        actions = command_parser._option_string_actions
+        if "--json" not in actions:
+            continue
+        actions["--json"].default = None
+        if "--pretty" in actions:
+            actions["--pretty"].default = False
+        if "--no-json" in actions:
+            actions["--no-json"].default = None
 
 
 def _apply_command_summaries(sub: argparse._SubParsersAction) -> None:
