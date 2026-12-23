@@ -10,7 +10,12 @@ budget, later ones are reported as omitted):
 
 1. the task document itself;
 2. documents named with ``--include`` (explicit request: a ``stale`` document is
-   included, with a warning);
+   included, with a warning), and an explicitly selected raw session file
+   (``--session FILE``) included verbatim as a single ``session`` item labeled
+   by basename only. ``-b POINTER`` starts at the line containing the literal
+   pointer, or at a 1-based line number when no line contains it. The explicit
+   ``--session`` is consent for that file and does not by itself include
+   private wiki content;
 3. documents the task links to (``[[wikilinks]]``, Markdown links, backticked
    repository paths) and decision/lesson ids it mentions (``DEC-012``,
    ``LL-003``): automatic selection, so ``stale`` documents are excluded;
@@ -25,7 +30,10 @@ default and are reported only as a count, never by name.
 
 Token budget: an *estimate*, ``ceil(characters / 4)`` over Unicode characters.
 It is stable and dependency free; it makes no claim of matching any model's
-tokenizer. ``--max-tokens 0`` disables the budget.
+tokenizer. ``--max-tokens 0`` disables the budget. When a session is selected
+its content is mandatory, optional ranked items are dropped first, and
+mandatory context that exceeds the budget refuses the export instead of
+truncating it.
 """
 from __future__ import annotations
 
@@ -49,6 +57,9 @@ RANKED_DECISIONS = 4
 RANKED_DOCS = 4
 MAX_REFERENCES = 40
 MAX_EVIDENCE_CONTENT_BYTES = 64 * 1024
+# Bounded read guard for one raw session file (multi-MB sessions are normal).
+MAX_SESSION_BYTES = 64 * 1024 * 1024
+MAX_AMBIGUOUS_LINES = 50
 
 PRIORITY = {
     "task": 0,
@@ -83,7 +94,7 @@ def estimate_tokens(text: str) -> int:
 
 @dataclass
 class Item:
-    kind: str  # task | document | decision | lesson | instructions | evidence | excerpt
+    kind: str  # task | document | decision | lesson | instructions | evidence | session
     path: str
     title: str
     selection: List[str]  # why it is here (several reasons possible)
@@ -295,13 +306,62 @@ class ContextOptions:
     include_stale: bool = False
     include_private: bool = False
     evidence_content: bool = False
-    excerpts: Sequence[str] = ()
+    session: Optional[str] = None
+    session_start: Optional[str] = None
 
 
-def _excerpt(value: str, index: int, root: Optional[Path] = None) -> Item:
-    """Read an explicit local selection without normalizing BOM, whitespace or newlines."""
+def _session_lines(text: str) -> List[str]:
+    """Lines of ``text`` including their trailing ``\\n`` (when present)."""
+    lines: List[str] = []
+    start = 0
+    while start < len(text):
+        newline = text.find("\n", start)
+        if newline == -1:
+            lines.append(text[start:])
+            break
+        lines.append(text[start:newline + 1])
+        start = newline + 1
+    return lines
+
+
+def _select_session_from(text: str, pointer: str, label: str) -> Tuple[str, int]:
+    """Slice from the ``-b`` pointer line to EOF, verbatim.
+
+    Precedence: first a literal (case-sensitive) text/ID/UUID search over
+    lines; a single match selects that line, several matches are an ambiguity
+    error listing the 1-based candidate lines. Only when no line contains the
+    pointer is a valid 1-based line number within the file used as fallback.
+    """
+    if not pointer:
+        raise ContextError(f"{label}: -b requires a non-empty prompt id, text or line number")
+    lines = _session_lines(text)
+    matches = [number for number, line in enumerate(lines, 1) if pointer in line]
+    if len(matches) > 1:
+        shown = ", ".join(str(number) for number in matches[:MAX_AMBIGUOUS_LINES])
+        if len(matches) > MAX_AMBIGUOUS_LINES:
+            shown += f", ... ({len(matches)} matching lines total)"
+        raise ContextError(
+            f"{label}: pointer {pointer!r} is ambiguous; it matches lines {shown}. "
+            "Use a distinctive prompt id/text or a valid 1-based line number."
+        )
+    if len(matches) == 1:
+        start = matches[0]
+    else:
+        stripped = pointer.strip()
+        if stripped.isdigit() and 1 <= int(stripped) <= len(lines):
+            start = int(stripped)
+        else:
+            raise ContextError(
+                f"{label}: pointer {pointer!r} matched no line and is not a valid 1-based line number "
+                f"(the session has {len(lines)} line(s))"
+            )
+    return "".join(lines[start - 1:]), start
+
+
+def _session(value: str, pointer: Optional[str], root: Optional[Path] = None) -> Item:
+    """Read one explicitly selected local raw session file verbatim."""
     source = Path(value)
-    label = f"--excerpt #{index}"
+    label = f"--session {source.name}" if source.name else "--session"
     portable = value.replace("\\", "/")
     if (portable.startswith("//") or ".." in portable.split("/")
             or any(ord(c) < 32 for c in value) or ":" in value[len(source.drive):]):
@@ -311,7 +371,8 @@ def _excerpt(value: str, index: int, root: Optional[Path] = None) -> Item:
         # /private/tmp, /var -> /private/var, /etc -> /private/etc, or links on
         # the path to HOME or TMPDIR), refusing every other symlink/junction
         # component and anything inside the repository. The selected file itself
-        # must be a regular non-link file.
+        # must be a regular non-link file. A regular file inside the repository
+        # (for example an imported raw session) is allowed.
         resolved = resolve_alias_components(source, boundary=root)
     except PathSafetyError:
         raise ContextError(f"{label}: symlinks and junctions are not allowed") from None
@@ -321,20 +382,25 @@ def _excerpt(value: str, index: int, root: Optional[Path] = None) -> Item:
         if not resolved.is_file():
             raise ContextError(f"{label}: expected an existing regular file")
         with resolved.open("rb") as stream:
-            raw = stream.read(MAX_EVIDENCE_CONTENT_BYTES + 1)
+            raw = stream.read(MAX_SESSION_BYTES + 1)
+    except ContextError:
+        raise
     except (OSError, RuntimeError):
         raise ContextError(f"{label}: cannot read file") from None
-    if len(raw) > MAX_EVIDENCE_CONTENT_BYTES:
-        raise ContextError(f"{label}: file exceeds {MAX_EVIDENCE_CONTENT_BYTES // 1024} KiB")
+    if len(raw) > MAX_SESSION_BYTES:
+        raise ContextError(f"{label}: file exceeds the {MAX_SESSION_BYTES}-byte session read limit")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise ContextError(f"{label}: expected UTF-8 text") from None
     if not text.strip() or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text):
         raise ContextError(f"{label}: expected non-empty UTF-8 text without binary controls")
-    return Item(kind="excerpt", path=source.name, title=f"{index}. {source.name}",
-                selection=["excerpt"], priority=PRIORITY["explicit"], content=text,
-                extra={"visibility": "private"})
+    start_line = 1
+    if pointer is not None:
+        text, start_line = _select_session_from(text, pointer, label)
+    return Item(kind="session", path=source.name, title=source.name,
+                selection=["session"], priority=PRIORITY["explicit"], content=text,
+                extra={"visibility": "private", "start_line": start_line})
 
 
 def _normalise_include(root: Path, value: str) -> str:
@@ -354,9 +420,11 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
     if options.max_tokens < 0:
         raise ContextError("--max-tokens must be 0 (unlimited) or positive")
-    if options.excerpts and not options.include_private:
-        raise ContextError("--excerpt requires --include-private (local use only)")
-    excerpts = [_excerpt(value, i, root) for i, value in enumerate(options.excerpts, 1)]
+    if options.session_start is not None and options.session is None:
+        raise ContextError("-b requires --session")
+    session_item: Optional[Item] = None
+    if options.session is not None:
+        session_item = _session(options.session, options.session_start, root)
     routes = context_routes(root)
     warnings: List[str] = []
     omitted: List[Dict[str, Any]] = []
@@ -584,16 +652,16 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
     # ----------------------------------------------------------- budget
     ordered = sorted(items.values(), key=lambda it: (it.priority, it.path, it.id))
-    # Keep repeated excerpts separate from the path-deduplicated wiki items.
-    if excerpts:
-        ordered = sorted(ordered + excerpts, key=lambda item: item.priority)
+    # Keep the selected session separate from the path-deduplicated wiki items.
+    if session_item is not None:
+        ordered = sorted(ordered + [session_item], key=lambda item: (item.priority, item.path, item.id))
     for item in ordered:
         item.full_tokens = estimate_tokens(item.content) + estimate_tokens(item.title) + 20
         item.tokens = item.full_tokens
     budget = options.max_tokens
     included: List[Item] = []
     reserve = 400 if budget else 0  # headers, warnings and the omitted report
-    if excerpts and budget:
+    if session_item is not None and budget:
         required = reserve + sum(i.full_tokens for i in ordered if i.priority != PRIORITY["ranked"])
         if required > budget:
             raise ContextError(
@@ -607,7 +675,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if remaining is not None:
                 remaining -= item.full_tokens
             continue
-        if not excerpts and item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
+        if session_item is None and item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
                 and remaining is not None and remaining >= MIN_TRUNCATE_TOKENS:
             keep_chars = max(0, (remaining - 30) * 4)
             cut = item.content[:keep_chars].rstrip()

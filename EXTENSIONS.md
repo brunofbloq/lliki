@@ -369,7 +369,7 @@ state is explicit metadata set by a person or by a tool acting for them.
   commands may print a cached PyPI update notice on stderr, which can trigger
   one short network check; with piped output (scripts, CI, integrations) lliki
   makes no network call, and `--dry-run` / `--check` runs never do. `context`
-  exports with `--excerpt` also never perform the update check, so they write
+  exports with `--session` also never perform the update check, so they write
   no launch cache and make no network request. `LLIKI_NO_UPDATE_CHECK=1`
   disables the notice entirely.
 
@@ -398,7 +398,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 
 `lliki context` without an export option is the **routing view** (where an
 agent should start reading); with `--task`, `--format`, `--max-tokens`,
-`--include*`, `--excerpt` or `--evidence-content` it is the **export**. Both are stable; only the export carries `schema_version`.
+`--include*`, `--session` or `--evidence-content` it is the **export**. Both are stable; only the export carries `schema_version`.
 `lliki task` and `lliki tasks` are the same command.
 
 ### 6.3 Provisional outputs
@@ -489,11 +489,15 @@ Free-form content outside managed regions (for example your own document under
 - **Context:** `lliki context --json` tells an agent where to start;
   `lliki context --task ID --format json|markdown` exports a bounded,
   deterministic bundle. The token budget is an estimate (`ceil(chars / 4)`).
-  `--excerpt` adds verbatim local files as `excerpt` items, represented by
-  their basename only, and makes every non-ranked item mandatory within a
-  400-token overhead reserve; overflow is an error rather than a truncation.
-  See [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md). The same repository
-  and excerpt-file snapshot and options give byte-identical output.
+  `--session FILE` adds one local raw session file verbatim as a `session` item,
+  represented by its basename only (optional `-b POINTER` starts at the line
+  matching a literal prompt id/UUID/text, or at a valid 1-based line number
+  when no line contains it, through EOF; ambiguous text matches are an error
+  listing candidate lines). With a session, every non-ranked item is mandatory
+  within a 400-token overhead reserve; overflow is an error rather than a
+  truncation. A single session file is read up to 64 MiB and must be a regular
+  UTF-8 file. See [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md). The same
+  repository and session-file snapshot and options give byte-identical output.
 - **Your own index:** if you build one (search, embeddings, a graph), keep it
   outside the tracked tree or git-ignored, derive it from the files, rebuild it
   when files change, and obey section 9.
@@ -511,10 +515,11 @@ Free-form content outside managed regions (for example your own document under
   Integrations must not read it unless the user pointed them at a file, and
   must not publish it.
 - **Evidence** marked private lives only in local metadata; do not infer it.
-- **`--include-private`, `--evidence-content`, `--excerpt`** are local-use
-  flags: output produced with them must not be shared. `--excerpt` also
-  requires `--include-private` and rejects unsafe paths, non-regular files and
-  non-text input.
+- **`--include-private`, `--evidence-content`, `--session`** are local-use
+  flags: output produced with them must not be shared. `--session` is its own
+  consent for that one selected file (no `--include-private` needed) and does
+  not include private wiki documents or evidence; it rejects unsafe paths,
+  non-regular files, non-text input and files over 64 MiB.
 - **No execution, no download.** Lliki never runs or fetches third-party code.
   Your integration should likewise avoid running code it finds in the
   repository and must not download executables at the user's expense.

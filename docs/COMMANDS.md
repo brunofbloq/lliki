@@ -45,7 +45,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
 | `lliki doc` | `-n`, `stale`, `revision-needed`, `reviewed` | Create maintained docs or mark an existing wiki document's validity in front matter |
 | `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
-| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--excerpt FILE` | Show routing state or export task context |
+| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--session FILE`, `-b POINTER` | Show routing state or export task context |
 | `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
 
 ### Config
@@ -433,44 +433,59 @@ documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
 
-### Private handover with selected text
+### Raw-session handover
 
-Select the conversation paragraphs or complete diff hunks yourself. Include
-the base revision and whether each change was staged. From a private directory
-with the selected files, use a fresh output name outside the tracked project.
+Link one raw session file into the context export. `--session FILE` includes the
+whole file verbatim; `-b POINTER` starts at the selected line and includes
+through the end of the file. Write the output to a fresh file outside the
+tracked project and check the exit status before using it: the shell creates or
+overwrites the output even when the command fails. Keep it local, since session
+text may itself contain sensitive paths or other private data.
 
 ```bash
-lliki context --root /path/to/project --task TASK-042 --include-private \
-  --excerpt session.md --excerpt changes.diff --max-tokens 4000 \
+lliki context --root /path/to/project --task TASK-042 \
+  --session /path/to/private/session.jsonl --max-tokens 12000 \
   --format markdown > handover.md
+lliki context --root /path/to/project --task TASK-042 \
+  --session /path/to/private/session.jsonl -b 11111111-2222-3333-4444-555555555555 \
+  --max-tokens 12000 --format markdown > handover-tail.md
 ```
 
-The shell creates or overwrites the output even if the command fails. Check
-the exit status before using it. Keep it local, since `--include-private`
-also enables private wiki context and evidence references.
+`--session` accepts a single existing regular local UTF-8 file up to 64 MiB and
+is its own consent: it works without `--include-private` and does not itself
+enable private wiki documents or evidence (those still need `--include-private`).
+Use a direct absolute path or a path relative to the working directory. Avoid `..`,
+network paths, and symlinks or junctions. Only ordinary OS alias ancestors on
+the path to your home or temporary directory, and well-known OS alias roots (for
+example macOS `/var` -> `/private/var`, `/tmp` -> `/private/tmp` and `/etc` ->
+`/private/etc`), are resolved; any other link, including a sibling alias, a link
+inside the repository, or the selected file itself, is refused. Directories,
+missing or empty files, non-UTF-8 files and binary controls are rejected. The
+file is not parsed as an agent-specific schema, and its text is preserved
+verbatim (BOM, whitespace and line endings).
 
-Each `--excerpt` reads a non-empty local UTF-8 regular file up to 64 KiB.
-Use direct absolute paths or paths relative to the working directory. Avoid
-`..`, network paths, and symlinks or junctions. Only ordinary OS alias
-ancestors on the path to your home or temporary directory, and well-known OS
-alias roots (for example macOS `/var` -> `/private/var`, `/tmp` ->
-`/private/tmp` and `/etc` -> `/private/etc`), are resolved; any other link,
-including a sibling alias, a link inside the repository, or the selected file
-itself, is refused. Binary controls are rejected.
-The exporter labels selections by position and basename, preserves text
-verbatim in argument order, and saves nothing to the wiki or shared learning.
-Excerpt exports stay offline: the interactive update check is skipped, so no
-launch cache is written and no PyPI request is made. File contents may
-themselves contain sensitive paths or other private data.
+`-b POINTER` is only valid with `--session`. It first searches lines for the
+literal prompt id, UUID or distinctive text (a case-sensitive substring). One
+matching line wins; several matching lines fail with an ambiguity error listing
+the 1-based candidate line numbers (the first 50 plus the total when there are
+more). Only when no line contains the pointer is a valid 1-based line number
+within the file used as the fallback. The selected
+line through EOF is included verbatim; no match or an out-of-range line number
+is an error. The item is labeled by basename only, never by directory or
+absolute path, and the export saves nothing to the wiki or shared learning.
+Session exports stay offline: the interactive update check is skipped, so no
+launch cache is written and no PyPI request is made.
 
 Recorded trial evidence: [handover and shared-learning trials](TRIAL_EVIDENCE.md).
 
-With excerpts, all non-ranked items must fit, including the selected task
-and a 400-token allowance for export overhead. Ranked items that do not fit
-are omitted. If mandatory context exceeds the estimate, the command exits
-2 with no export and reports the estimated requirement. Select less text or
-raise `--max-tokens` (0 disables the budget). Without excerpts the usual
-truncation policy applies.
+With `--session`, the session and every non-ranked item are mandatory and 400
+estimated tokens are reserved for export overhead. Optional ranked items are
+included only while they fit (others are reported under `omitted` with reason
+`token-budget`), and no item is truncated or summarized. If mandatory context
+exceeds the estimate, the command exits 2 with no export and reports the
+estimated requirement. Select less text, move `-b`, or raise `--max-tokens`
+(0 disables the budget). Without `--session` the usual truncation policy
+applies.
 
 `lliki task` changes a task's status and keeps the single active scratchpad in
 step: `standby` and `block` save the handover locally and clear the active

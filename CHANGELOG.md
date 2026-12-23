@@ -2,11 +2,16 @@
 
 ## Unreleased
 
-- Added repeatable `context --excerpt FILE` for local UTF-8 selections with
-  `--include-private`. Exports with excerpts drop optional ranked items
-  first and refuse oversized mandatory context without truncating selections.
-  Excerpt exports stay offline: the interactive update check is skipped, so
-  no launch cache is written and no PyPI request is made.
+- Added raw-session linking to `lliki context`: `--session FILE` includes one
+  local UTF-8 session file verbatim, and `-b POINTER` starts at the line
+  matching a literal prompt id/UUID/text (or a valid 1-based line number
+  fallback) through EOF. `--session` is its own consent and needs no
+  `--include-private`; it never opts private wiki content in. Session exports
+  label the file by basename only, write nothing to the wiki or shared
+  learning, and stay offline (no update check or launch cache). Mandatory
+  context including the session must fit `--max-tokens` (optional ranked items
+  yield first; overflow exits 2 with no export). The previous per-file local
+  selection option is removed.
 
 - Recorded representative cross-agent handover and shared-learning
   receiving-agent trial evidence in

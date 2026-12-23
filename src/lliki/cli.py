@@ -1228,7 +1228,8 @@ def _mapping_text(data: dict) -> str:
 def command_context(args: argparse.Namespace) -> int:
     export = (
         args.task is not None or args.format is not None or args.max_tokens is not None
-        or args.excerpt or args.include or args.include_stale or args.include_private or args.evidence_content
+        or args.session is not None or args.session_start is not None
+        or args.include or args.include_stale or args.include_private or args.evidence_content
     )
     if not export:  # routing view, unchanged
         data = context_routes(_root(args.root))
@@ -1242,12 +1243,13 @@ def command_context(args: argparse.Namespace) -> int:
         include_stale=args.include_stale,
         include_private=args.include_private,
         evidence_content=args.evidence_content,
-        excerpts=args.excerpt or (),
+        session=args.session,
+        session_start=args.session_start,
     )
     data = context_export.build(_root(args.root), options)
     output = (json.dumps(data, indent=2, ensure_ascii=False) + "\n" if fmt == "json"
               else context_export.render_markdown(data))
-    if options.excerpts and hasattr(sys.stdout, "buffer"):
+    if options.session is not None and hasattr(sys.stdout, "buffer"):
         # Avoid newline conversion and legacy console encodings for verbatim input.
         sys.stdout.buffer.write(output.encode("utf-8"))
     else:
@@ -1968,8 +1970,10 @@ def build_parser() -> argparse.ArgumentParser:
         "context",
         help="Show agent routing state, or export portable task context (--task/--format/--max-tokens)",
         description="Without export options: show routing state (entry, active task, folder indexes). "
-        "With --task, --format, --max-tokens or --include*: print a deterministic, agent-independent context export "
-        "for a task on stdout (Markdown or JSON). Private content is excluded by default. Exit codes: 0 success, 2 error.",
+        "With --task, --format, --max-tokens, --include*, --session or --evidence-content: print a deterministic, "
+        "agent-independent context export for a task on stdout (Markdown or JSON). Private content is excluded by "
+        "default; --session explicitly includes one local raw session file verbatim (its own consent) and does "
+        "not itself enable private wiki content. Exit codes: 0 success, 2 error.",
     )
     context.add_argument("--root", default=argparse.SUPPRESS)
     context.add_argument("--json", action="store_true", help="Routing view as JSON (or the JSON export when an export option is given)")
@@ -1979,8 +1983,11 @@ def build_parser() -> argparse.ArgumentParser:
     context.add_argument("--include", action="append", help="Also include this document (repeatable); a stale document is included with a warning")
     context.add_argument("--include-stale", action="store_true", help="Include stale documents that automatic selection finds, with a warning")
     context.add_argument("--include-private", action="store_true", help="Include private documents and evidence (local use only; never share the result)")
-    context.add_argument("--excerpt", action="append", metavar="FILE",
-                         help="Include a local UTF-8 file verbatim (repeatable, 64 KiB each, requires --include-private)")
+    context.add_argument("--session", metavar="FILE",
+                         help="Include one local raw session UTF-8 file verbatim as a session item (basename label; local use only)")
+    context.add_argument("-b", dest="session_start", metavar="POINTER",
+                         help="With --session: start at the line containing this literal prompt id/UUID/text, "
+                              "or at this 1-based line number when no line contains it; include to EOF")
     context.add_argument("--evidence-content", action="store_true", help="Include the text of available text evidence files (default: references only)")
     context.set_defaults(func=command_context)
 
@@ -2081,7 +2088,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         and not bare_list
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline
-        and not getattr(args, "excerpt", None)  # excerpt exports stay offline
+        and getattr(args, "session", None) is None  # session exports stay offline
+        and getattr(args, "session_start", None) is None  # -b implies a session export (or its error)
         and sys.stdout.isatty()
     ):
         try:
