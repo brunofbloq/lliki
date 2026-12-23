@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Validation output now suggests the next action: every `doctor --json`/`doctor
+  --stale --json` issue carries a stable `hint` and, where a single command
+  repairs it, `fix_command` (for example `lliki index tasks`,
+  `git rm --cached <path>`, `lliki update` or `lliki doc reviewed <path>`);
+  `index --check --json` adds a top-level `hints` array (`code`, `path`,
+  `hint`, optional `fix_command`) for missing or stale indexes and broken
+  links. Hints are additive: existing keys, issue codes, read-only behavior,
+  `doctor --strict` (warnings still exit 2) and exit codes are unchanged, and
+  non-JSON output appends the hint where useful.
+
 - Unified machine-readable output: `--json` is now compact single-line JSON by
   default, with `--pretty` on every command that accepts `--json` for indented
   output. New `--json` coverage was added to `learning sync`, `init`,

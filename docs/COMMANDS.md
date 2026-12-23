@@ -448,6 +448,19 @@ matter without touching content or other metadata; documents without those
 fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
 `wiki/docs/KNOWLEDGE_SEARCH.md`.
 
+### Validation hints
+
+`lliki doctor --json` adds an actionable `hint` to every reported issue and,
+where one command repairs it, `fix_command` (for example `lliki index docs`,
+`git rm --cached wiki/notes/secret.md`, `lliki update` or
+`lliki doc reviewed wiki/docs/architecture.md`); manual issues keep the `hint`
+only. `lliki index --check --json` adds a top-level `hints` array with one
+object per missing or stale index and per broken link (`code`, `path`, `hint`
+and, for index fixes, `fix_command`). Hints are additive: existing report
+keys, issue codes, read-only behavior and exit codes are unchanged
+(`doctor --strict` still exits `2` on warnings), and the non-JSON output
+appends the hint after the existing line.
+
 ## Continue interrupted work: context, lifecycle and evidence
 
 ```bash

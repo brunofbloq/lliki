@@ -398,8 +398,8 @@ guaranteed ones; additional keys may appear (section 1.3).
 | --- | --- | --- | --- |
 | `lliki version --contract --json` | 0 | `schema_version`, `version`, `extension_contract` | section 1.1 |
 | `lliki search QUERY --json` | 0, 2 | `schema_version`, `query`, `filters`, `total`, `returned`, `truncated`, `results`, `warnings` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
-| `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings` | same |
-| `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
+| `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
+| `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
 | `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
@@ -444,6 +444,16 @@ string (examples: `needs-context`, `document-stale`, `revision-status-invalid`,
 treat unknown codes generically. `ok` is `false` when any error exists, or
 when any warning exists under `--strict`; the exit code is `2` exactly then.
 A fresh `lliki init` repository exits `0` with `needs-context` warnings.
+
+Every issue also carries a stable, actionable `hint`. When one command repairs
+the issue, `fix_command` holds that command (for example `lliki index docs`,
+`git rm --cached <path>`, `lliki update` or `lliki doc reviewed <path>`);
+issues whose fix is manual have `hint` only. Hints are additive: existing
+fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
+`lliki index --check --json` adds a top-level `hints` array with the same
+convention: one `{code, path, hint, fix_command?}` object per missing
+(`missing-index`) or stale (`stale-index`) index and per broken link
+(`broken-link`, manual).
 
 For decision and lesson logs, `duplicate-record-id` identifies the log in
 `path` and the normalized ID and heading lines in `detail`.

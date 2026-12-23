@@ -45,6 +45,76 @@ WIKI005 = "WIKI005-stale-generated-index"
 WIKI006 = "WIKI006-incorrect-index-filename"
 WIKI007 = "WIKI007-index-missing-child-link"
 
+# Stable actionable hints per issue code (P0 item 3). ``fix_command`` is only
+# present when a single command repairs the issue; the rest are manual hints.
+_STATIC_HINTS: Dict[str, tuple] = {
+    "missing-directory": ("Run `lliki update` to recreate the missing managed folder.", "lliki update"),
+    "missing-file": ("Run `lliki update` to create the missing managed file.", "lliki update"),
+    "needs-context": ("Fill the NEEDS_CONTEXT placeholders in the document, then run `lliki doctor` again.", None),
+    "agent-markers-malformed": (
+        "Repair or remove the duplicated, unbalanced or reversed lliki managed markers, then run `lliki update`.",
+        None,
+    ),
+    "agent-contract-stale-reference": (
+        "Create the referenced CLAUDE.md file or run `lliki update` to refresh the managed contract.",
+        "lliki update",
+    ),
+    "claude-settings-invalid": (
+        "Fix the JSON syntax in the Claude settings file or reinstall the integration with `lliki integration install`.",
+        None,
+    ),
+    "incomplete-record-log": ("Close the unclosed HTML comment or code fence at the end of the log.", None),
+    "duplicate-record-id": ("Keep one entry per ID; renumber or merge the duplicate entry.", None),
+    "missing-scratchpad": ("Run `lliki update` to recreate the scratchpad template.", "lliki update"),
+    "non-utf8": ("Convert the file to UTF-8 text.", None),
+    "scratchpad-missing-section": ("Add the missing scratchpad section from the lliki scratchpad template.", None),
+    "scratchpad-oversized": ("Trim the scratchpad to the checklist sections; move detail into tasks or notes.", None),
+    "scratchpad-multiple-tasks": ("Keep only the active task reference in the scratchpad.", None),
+    "scratchpad-missing-task-reference": ("Reference the active task file (wiki/tasks/<task>.md) in the scratchpad.", None),
+    "scratchpad-missing-next-action": ("Record the next action in the scratchpad's Next Action section.", None),
+    "scratchpad-too-many-findings": ("Keep at most five Confirmed Outcomes bullets in the scratchpad.", None),
+    "scratchpad-too-many-blockers": ("Keep at most three Active Blockers bullets in the scratchpad.", None),
+    "scratchpad-too-many-focus-paths": ("Keep at most eight Focus bullets in the scratchpad.", None),
+    "scratchpad-too-many-experiments": ("Keep at most five Debug Experiments in the scratchpad.", None),
+    "scratchpad-not-ignored": ("Run `lliki update` to add the scratchpad ignore entry.", "lliki update"),
+    "task-backups-not-ignored": ("Run `lliki update` to add the task backup ignore entry.", "lliki update"),
+    "legacy-scratchpad-present": ("Move useful notes into wiki/tasks/scratchpad.md and remove the legacy file.", None),
+    "legacy-lliki-directory": ("Move anything useful out of .lliki and remove the legacy directory.", None),
+    "legacy-runtime-reference": ("Replace the legacy .lliki runtime reference with the current wiki/tasks path.", None),
+    "legacy-mutable-index-section": (
+        "Remove the legacy mutable section from wiki/wiki-index.md; lliki maintains generated indexes.",
+        None,
+    ),
+    "duplicate-managed-marker": ("Keep exactly one lliki managed region for each marker id.", None),
+    "duplicate-task-id": ("Give every task a unique id in its front matter.", None),
+    "task-invalid-status": (
+        "Set the task status to a supported value (planned, active, blocked, standby, completed, cancelled).",
+        None,
+    ),
+    "task-evidence-missing": (
+        "Restore the referenced evidence file or remove the reference with `lliki task evidence remove`.",
+        None,
+    ),
+    "symlinked-location": ("Replace the symlink with a real directory inside the repository.", None),
+    "invalid-location": ("Replace the file at this managed location with a directory.", None),
+    "inaccessible-location": ("Grant read/write/execute permission or fix the unreadable file.", None),
+    "invalid-state-directory": ("Move or remove the non-directory lliki state path so lliki can recreate it.", None),
+    "missing-private-directory": ("Run `lliki update` to recreate the private directory.", "lliki update"),
+    "recoverable-operation": ("Rerun the interrupted lliki command, or remove the leftover operation artifact.", None),
+    "legacy-backup": ("Review the legacy backup, then remove it when no longer needed.", None),
+    "abandoned-temp": ("Remove the abandoned lliki temporary file.", None),
+    "stale-lock": (
+        "Retry the command so lliki clears the stale lock, or remove the lock file when no writer is running.",
+        None,
+    ),
+    "invalid-backup-metadata": ("Fix or remove the invalid backup metadata so recovery can proceed.", None),
+    "revision-status-invalid": ("Set revision_status to current, stale or revision-needed.", None),
+    "document-unreadable": ("Make the document readable as UTF-8 text.", None),
+    WIKI002: ("Fix or remove the broken wiki link, or restore the target document.", None),
+    WIKI004: ("Run `lliki update` to migrate legacy paths, or remove the superseded path.", "lliki update"),
+    WIKI006: ("Remove or rename the stray index.md; each folder uses its named <folder>-index.md.", None),
+}
+
 _FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _MANAGED_MARKER = re.compile(r"<!--\s*lliki:(?:managed|generated):(?:start|end)\s+id=([^ ]+)\s*-->")
 _LEGACY_SCRATCHPAD_HEADINGS = (
@@ -97,6 +167,59 @@ def _issue(severity: str, code: str, path: str, detail: str | None = None) -> Di
     if detail:
         item["detail"] = detail
     return item
+
+
+def _wiki_folder_command(relative: str) -> str:
+    """Suggested ``lliki index <folder>`` command for a path under ``wiki/``."""
+    parent = Path(relative).parent.as_posix()
+    if parent.startswith("wiki/"):
+        return f"lliki index {parent[len('wiki/'):]}"
+    return "lliki index"
+
+
+def _issue_hint(issue: Dict[str, str]) -> tuple:
+    """``(hint, fix_command)`` for a doctor issue; either may be ``None``."""
+    code = issue.get("code", "")
+    path = issue.get("path", "")
+    detail = issue.get("detail") or ""
+    if code in {WIKI001, WIKI003, WIKI005, WIKI007}:
+        command = _wiki_folder_command(path)
+        text = {
+            WIKI001: f"Run `{command}` to create the missing folder index.",
+            WIKI003: f"Link the document from a folder index or run `{command}` to add it.",
+            WIKI005: f"Run `{command}` to refresh the stale generated index.",
+            WIKI007: f"Run `{command}` to link the child folder index.",
+        }[code]
+        return text, command
+    if code in {"private-document-tracked", "tracked-operation-file", "scratchpad-tracked"}:
+        command = f"git rm --cached {path}"
+        text = {
+            "private-document-tracked": f"Run `{command}` to stop tracking the private document; the local file stays.",
+            "tracked-operation-file": f"Run `{command}` to stop tracking the lliki operational file.",
+            "scratchpad-tracked": f"Run `{command}` to stop tracking the local scratchpad.",
+        }[code]
+        return text, command
+    if code == "task-missing-metadata":
+        key = f" `{detail}:`" if detail else " the missing field"
+        return f"Add{key} to the task's front matter.", None
+    if code in {"document-stale", "document-revision-needed"}:
+        command = f"lliki doc reviewed {path}"
+        if code == "document-stale":
+            return f"Review the document, then run `{command}`.", command
+        return f"Revise the document, then run `{command}`.", command
+    return _STATIC_HINTS.get(code, (None, None))
+
+
+def apply_issue_hints(issues: List[Dict[str, str]]) -> None:
+    """Add stable ``hint`` (and ``fix_command`` when known) to doctor issues in place."""
+    for issue in issues:
+        if "hint" in issue:
+            continue
+        hint, fix_command = _issue_hint(issue)
+        if hint:
+            issue["hint"] = hint
+        if fix_command:
+            issue["fix_command"] = fix_command
 
 
 def _is_tracked(root: Path, relative_path: str) -> bool:
@@ -319,6 +442,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
         _check_orphans(root, wiki, issues)
         _check_tracked_private(root, issues)
+    apply_issue_hints(issues)
     return {
         "root": str(root),
         "ok": not any(issue["severity"] == "error" for issue in issues),

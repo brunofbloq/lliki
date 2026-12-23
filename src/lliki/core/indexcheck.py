@@ -15,6 +15,49 @@ from .links import WIKI_LINK, resolve_wiki_link, visible_text
 
 SCHEMA_VERSION = 1
 
+BROKEN_LINK_HINT = "Fix or remove the broken wiki link, or restore the target document."
+
+
+def index_folder_command(relative_index_path: str) -> str:
+    """Suggested ``lliki index <folder>`` command for a generated index path."""
+    parent = Path(relative_index_path).parent.as_posix()
+    if parent.startswith("wiki/"):
+        return f"lliki index {parent[len('wiki/'):]}"
+    return "lliki index"
+
+
+def missing_index_hint(path: str) -> Dict[str, object]:
+    command = index_folder_command(path)
+    return {
+        "code": "missing-index",
+        "path": path,
+        "hint": f"Run `{command}` to create the missing folder index.",
+        "fix_command": command,
+    }
+
+
+def stale_index_hint(path: str) -> Dict[str, object]:
+    command = index_folder_command(path)
+    return {
+        "code": "stale-index",
+        "path": path,
+        "hint": f"Run `{command}` to refresh the stale folder index.",
+        "fix_command": command,
+    }
+
+
+def broken_link_hint(source: str) -> Dict[str, object]:
+    return {"code": "broken-link", "path": source, "hint": BROKEN_LINK_HINT}
+
+
+def build_hints(created: List[str], refreshed: List[str], broken: List[Dict[str, str]]) -> List[Dict[str, object]]:
+    """Stable actionable hints for missing or stale indexes and broken links."""
+    return (
+        [missing_index_hint(path) for path in created]
+        + [stale_index_hint(path) for path in refreshed]
+        + [broken_link_hint(item["source"]) for item in broken]
+    )
+
 
 def _selected(wiki: Path, path: Path, folders: Optional[List[str]]) -> bool:
     if not folders:
@@ -70,4 +113,5 @@ def check_indexes(root: Path, folders: Optional[Iterable[str]] = None) -> Dict[s
         "broken_links": broken,
         "skipped": skipped,
         "warnings": result["warnings"],
+        "hints": build_hints(result["created"], result["refreshed"], broken),
     }

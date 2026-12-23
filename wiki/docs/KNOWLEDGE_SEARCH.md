@@ -67,7 +67,11 @@ current and no broken knowledge link; `1` = a generated index is missing or
 stale, or a `[[link]]` in a non-private wiki document resolves to nothing;
 `2` = error. JSON (schema_version 1): `ok`, `created` (missing), `refreshed`
 (stale), `unchanged`, `stale` (missing + stale), `broken_links`
-(`[{"source", "target"}]`), `skipped` (non-UTF-8 files), `warnings`.
+(`[{"source", "target"}]`), `skipped` (non-UTF-8 files), `warnings`, and
+`hints` (`[{"code", "path", "hint", "fix_command"?}]`): `missing-index` and
+`stale-index` entries suggest `lliki index <folder>` in `fix_command`, while
+`broken-link` entries are manual hints. Hints are additive; existing fields
+and exit codes are unchanged.
 
 ## Revision management
 

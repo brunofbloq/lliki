@@ -420,8 +420,10 @@ class IndexCheckTests(Base):
         self.assertTrue(data["ok"])
         self.assertEqual(
             set(data),
-            {"schema_version", "ok", "created", "refreshed", "unchanged", "stale", "broken_links", "skipped", "warnings"},
+            {"schema_version", "ok", "created", "refreshed", "unchanged", "stale", "broken_links", "skipped",
+             "warnings", "hints"},
         )
+        self.assertEqual(data["hints"], [])
 
     def test_stale_index_exit_1_and_tree_untouched(self):
         self.refresh()

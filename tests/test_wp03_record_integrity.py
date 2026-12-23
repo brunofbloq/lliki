@@ -34,7 +34,8 @@ class RecordIntegrityTests(IsolatedHome):
                 f"## {prefix}-0001: Third\n", encoding="utf-8"
             )
             expected.append(dict(severity="warning", code="duplicate-record-id", path=kind.path,
-                                 detail=f"{prefix}-001 on lines 1, 3, 4"))
+                                 detail=f"{prefix}-001 on lines 1, 3, 4",
+                                 hint="Keep one entry per ID; renumber or merge the duplicate entry."))
         before = snapshot(self.root)
         self.assertCountEqual(self.doctor(), expected)
         self.assertCountEqual(self.doctor("--strict", expected=2), expected)

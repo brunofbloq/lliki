@@ -32,7 +32,7 @@ from .core.context import context_routes
 from .core import contextexport as context_export
 from .core import evidence as task_evidence
 from .core import lifecycle
-from .core.doctor import run_doctor
+from .core.doctor import apply_issue_hints, run_doctor
 from .core.inspection import find_legacy_locations, repository_signals
 from .core.models import SetupConfig
 from .core.setupplan import build_setup_plan, render_setup_summary
@@ -445,6 +445,7 @@ def command_doctor(args: argparse.Namespace) -> int:
     report = run_doctor(root)
     if args.stale:
         _add_stale_report(report, root)
+    apply_issue_hints(report["issues"])
     if args.strict:
         report["strict"] = True
         if report["summary"]["warnings"]:
@@ -459,7 +460,8 @@ def command_doctor(args: argparse.Namespace) -> int:
         print(f"Errors: {summary['errors']}  Warnings: {summary['warnings']}")
         for issue in report["issues"]:
             detail = f" ({issue['detail']})" if issue.get("detail") else ""
-            print(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}")
+            hint = f" — {issue['hint']}" if issue.get("hint") else ""
+            print(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}{hint}")
         if inspection["legacy_dirs"]:
             print("Legacy locations:")
             for value in inspection["legacy_dirs"]:
@@ -1100,12 +1102,15 @@ def command_index(args: argparse.Namespace) -> int:
         if args.json:
             _print_json(result, args)
         else:
-            for path in result["created"]:
-                print(f"missing: {path}")
-            for path in result["refreshed"]:
-                print(f"stale: {path}")
-            for item in result["broken_links"]:
-                print(f"broken-link: {item['source']} -> [[{item['target']}]]")
+            created_hints = result["hints"][: len(result["created"])]
+            refreshed_hints = result["hints"][len(result["created"]) : len(result["created"]) + len(result["refreshed"])]
+            broken_hints = result["hints"][len(result["created"]) + len(result["refreshed"]) :]
+            for path, hint in zip(result["created"], created_hints):
+                print(f"missing: {path} ({hint['hint']})")
+            for path, hint in zip(result["refreshed"], refreshed_hints):
+                print(f"stale: {path} ({hint['hint']})")
+            for item, hint in zip(result["broken_links"], broken_hints):
+                print(f"broken-link: {item['source']} -> [[{item['target']}]] ({hint['hint']})")
             for path in result["skipped"]:
                 print(f"skipped (not readable as UTF-8): {path}", file=sys.stderr)
             for warning in result["warnings"]:
