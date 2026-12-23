@@ -70,7 +70,7 @@ class SpecDocumentTests(unittest.TestCase):
         for action in parser._actions:
             if hasattr(action, "choices") and isinstance(action.choices, dict):
                 names |= set(action.choices)
-        for command in ("version", "search", "index", "doctor", "context", "task", "tasks", "doc", "sessions",
+        for command in ("version", "search", "index", "doctor", "check", "context", "task", "tasks", "doc", "sessions",
                         "config", "note", "exploratory", "append", "update", "integration"):
             self.assertIn(command, names)
             self.assertIn("lliki %s" % command if command not in ("tasks", "task") else "lliki task", self.text)

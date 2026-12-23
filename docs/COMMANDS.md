@@ -25,6 +25,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`, `--json`) |
 | `lliki update` | Safely update an existing wiki to the installed lliki model |
 | `lliki doctor` | Structural wiki health checks (`--strict`, `--stale`, `--json`) |
+| `lliki check` | Read-only combined validation: runs `doctor` and `index --check` (`--strict`, `--json`) |
 | `lliki cleanup` | Remove expired lliki-owned backups and abandoned temporary files (`--dry-run`, `--backups`, `--temporary`, `--retention-days`, `--json`) |
 
 ### Knowledge
@@ -536,6 +537,29 @@ and, for index fixes, `fix_command`). Hints are additive: existing report
 keys, issue codes, read-only behavior and exit codes are unchanged
 (`doctor --strict` still exits `2` on warnings), and the non-JSON output
 appends the hint after the existing line.
+
+### Combined read-only validation
+
+`lliki check` runs `lliki doctor` and `lliki index --check` together for CI
+and agents that want one command and one exit code. It is strictly read-only:
+no file, index, cache or state write and no lock.
+
+```bash
+lliki check                 # doctor plus index --check
+lliki check --strict        # doctor warnings fail too
+lliki check --json          # one combined structured result
+```
+
+`--strict` applies `doctor --strict` semantics. Exit codes: `0` when both pass
+(doctor warnings alone pass without `--strict`), `1` when only the index check
+fails (missing/stale index or broken knowledge link), `2` when the doctor
+report fails (errors, or warnings under `--strict`; doctor takes precedence)
+or on a usage/environment error. `--json` returns one compact document with
+`schema_version`, `root`, `ok` and the unchanged standalone reports nested
+under `doctor` and `index`; on failure stderr carries the existing structured
+error object (`doctor-errors`, `doctor-strict-warnings` or `index-stale`), and
+the hints described above are included. The standalone `lliki doctor` and
+`lliki index --check` commands and their exit codes/schemas are unchanged.
 
 ## Continue interrupted work: context, lifecycle and evidence
 

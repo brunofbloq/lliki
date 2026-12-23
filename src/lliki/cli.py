@@ -440,6 +440,33 @@ def _add_stale_report(report: dict, root: Path) -> None:
     report["stale"] = {"count": len(flagged), "documents": flagged}
 
 
+def _print_doctor_issues(report: dict) -> None:
+    summary = report["summary"]
+    print(f"Errors: {summary['errors']}  Warnings: {summary['warnings']}")
+    for issue in report["issues"]:
+        detail = f" ({issue['detail']})" if issue.get("detail") else ""
+        hint = f" — {issue['hint']}" if issue.get("hint") else ""
+        print(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}{hint}")
+
+
+def _print_index_check(result: dict) -> None:
+    created_hints = result["hints"][: len(result["created"])]
+    refreshed_hints = result["hints"][len(result["created"]) : len(result["created"]) + len(result["refreshed"])]
+    broken_hints = result["hints"][len(result["created"]) + len(result["refreshed"]) :]
+    for path, hint in zip(result["created"], created_hints):
+        print(f"missing: {path} ({hint['hint']})")
+    for path, hint in zip(result["refreshed"], refreshed_hints):
+        print(f"stale: {path} ({hint['hint']})")
+    for item, hint in zip(result["broken_links"], broken_hints):
+        print(f"broken-link: {item['source']} -> [[{item['target']}]] ({hint['hint']})")
+    for path in result["skipped"]:
+        print(f"skipped (not readable as UTF-8): {path}", file=sys.stderr)
+    for warning in result["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if result["ok"]:
+        print("Indexes are current; no broken knowledge links.")
+
+
 def command_doctor(args: argparse.Namespace) -> int:
     root = _root(args.root)
     report = run_doctor(root)
@@ -456,12 +483,7 @@ def command_doctor(args: argparse.Namespace) -> int:
         report["inspection"] = {"locations": inspection, "signals": signals}
         _print_json({"schema_version": JSON_SCHEMA_VERSION, **report}, args)
     else:
-        summary = report["summary"]
-        print(f"Errors: {summary['errors']}  Warnings: {summary['warnings']}")
-        for issue in report["issues"]:
-            detail = f" ({issue['detail']})" if issue.get("detail") else ""
-            hint = f" — {issue['hint']}" if issue.get("hint") else ""
-            print(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}{hint}")
+        _print_doctor_issues(report)
         if inspection["legacy_dirs"]:
             print("Legacy locations:")
             for value in inspection["legacy_dirs"]:
@@ -477,6 +499,57 @@ def command_doctor(args: argparse.Namespace) -> int:
             hint="Fix the reported issues and run `lliki doctor` again.",
         )
     return 2
+
+
+def command_check(args: argparse.Namespace) -> int:
+    """Read-only combined validation: ``doctor`` plus ``index --check``.
+
+    Writes nothing and takes no locks. The nested ``doctor`` and ``index``
+    reports keep the shapes of the standalone commands with one combined ``ok``
+    and exit code: doctor failures exit 2, index failures exit 1.
+    """
+    root = _root(args.root)
+    report = run_doctor(root)
+    apply_issue_hints(report["issues"])
+    if args.strict:
+        report["strict"] = True
+        if report["summary"]["warnings"]:
+            report["ok"] = False
+    index_result = check_indexes(root)
+    doctor_doc = {"ok": report["ok"], "issues": report["issues"], "summary": report["summary"]}
+    if args.strict:
+        doctor_doc["strict"] = True
+    combined = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "root": str(root),
+        "ok": bool(report["ok"] and index_result["ok"]),
+        "doctor": doctor_doc,
+        "index": {key: value for key, value in index_result.items() if key != "schema_version"},
+    }
+    if args.json:
+        _print_json(combined, args)
+    else:
+        _print_doctor_issues(report)
+        _print_index_check(index_result)
+    if not report["ok"]:
+        if args.json:
+            errors, warnings = report["summary"]["errors"], report["summary"]["warnings"]
+            index_note = "" if index_result["ok"] else "; folder indexes are also missing, stale or have broken links"
+            _emit_json_error(
+                args,
+                "doctor-errors" if errors else "doctor-strict-warnings",
+                f"{errors} error(s), {warnings} warning(s) found{index_note}",
+                hint="Fix the reported issues and run `lliki check` again.",
+            )
+        return 2
+    if not index_result["ok"]:
+        if args.json:
+            _emit_json_error(
+                args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
+                hint="Run `lliki index` to refresh them, then re-run `lliki check`.",
+            )
+        return 1
+    return 0
 
 
 def command_prompt(args: argparse.Namespace) -> int:
@@ -1162,21 +1235,7 @@ def command_index(args: argparse.Namespace) -> int:
         if args.json:
             _print_json(result, args)
         else:
-            created_hints = result["hints"][: len(result["created"])]
-            refreshed_hints = result["hints"][len(result["created"]) : len(result["created"]) + len(result["refreshed"])]
-            broken_hints = result["hints"][len(result["created"]) + len(result["refreshed"]) :]
-            for path, hint in zip(result["created"], created_hints):
-                print(f"missing: {path} ({hint['hint']})")
-            for path, hint in zip(result["refreshed"], refreshed_hints):
-                print(f"stale: {path} ({hint['hint']})")
-            for item, hint in zip(result["broken_links"], broken_hints):
-                print(f"broken-link: {item['source']} -> [[{item['target']}]] ({hint['hint']})")
-            for path in result["skipped"]:
-                print(f"skipped (not readable as UTF-8): {path}", file=sys.stderr)
-            for warning in result["warnings"]:
-                print(f"WARNING: {warning}", file=sys.stderr)
-            if result["ok"]:
-                print("Indexes are current; no broken knowledge links.")
+            _print_index_check(result)
         if not result["ok"] and args.json:
             _emit_json_error(
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
@@ -1849,6 +1908,7 @@ COMMAND_GROUPS = (
         ("init", "Create or repair the wiki"),
         ("update", "Update an existing wiki"),
         ("doctor", "Run structural and compatibility checks"),
+        ("check", "Run read-only combined validation (doctor + index --check)"),
         ("cleanup", "Remove expired backups and temporary files"),
     )),
     ("Knowledge", (
@@ -2112,6 +2172,12 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--strict", action="store_true", help="Treat warnings as failures (exit 2)")
     doctor.add_argument("--stale", action="store_true", help="Also report documents flagged stale or revision-needed (explicit metadata only)")
     doctor.set_defaults(func=command_doctor)
+
+    check = sub.add_parser("check", help="Read-only combined validation: doctor plus index --check")
+    check.add_argument("--root", default=argparse.SUPPRESS)
+    check.add_argument("--json", action="store_true")
+    check.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
+    check.set_defaults(func=command_check)
 
     prompt = sub.add_parser("prompt", help="Print recommended LLM prompts and token estimates")
     prompt.add_argument("--json", action="store_true")
@@ -2656,7 +2722,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for key in ("notes_command", "tasks_command", "explore_command", "records_command")
     )
     if (
-        args.command not in {"version", "init", "update", "doctor", "search", "learning"}
+        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning"}
         and not bare_list
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline

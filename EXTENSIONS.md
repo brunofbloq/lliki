@@ -372,17 +372,17 @@ state is explicit metadata set by a person or by a tool acting for them.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. Also "no matches" and idempotent repeats. |
-| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` stale/missing index or broken link, `task evidence list --check` missing file. |
-| `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor`) errors found / warnings under `--strict`. |
+| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` or `check` stale/missing index or broken link, `task evidence list --check` missing file. |
+| `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor` and `check`) errors found / warnings under `--strict`. |
 | `130` | Interrupted. |
 
 - A command that still prints its documented document on stdout on a non-zero
-  exit (`doctor --json`, `index --check --json`, a refused task lifecycle
-  transition with `"ok": false` and an `error` code, and the other structured
-  results below) keeps that document unchanged; the stderr error object
-  describes the same outcome for machine consumers.
+  exit (`doctor --json`, `index --check --json`, `check --json`, a refused task
+  lifecycle transition with `"ok": false` and an `error` code, and the other
+  structured results below) keeps that document unchanged; the stderr error
+  object describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
-- Read-only commands (`search`, `index --check`, `doctor`, `context`,
+- Read-only commands (`search`, `index --check`, `doctor`, `check`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
@@ -405,6 +405,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki search QUERY --json` | 0, 2 | `schema_version`, `query`, `filters`, `total`, `returned`, `truncated`, `results`, `warnings` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
 | `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
+| `lliki check --json` | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}` | section 6.4 |
 | `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
@@ -459,6 +460,15 @@ fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
 convention: one `{code, path, hint, fix_command?}` object per missing
 (`missing-index`) or stale (`stale-index`) index and per broken link
 (`broken-link`, manual).
+
+`lliki check --json` composes both reports read-only: top-level
+`schema_version`, `root` and `ok`, nested `doctor` (`ok`, `issues`, `summary`,
+plus `strict` with `--strict`) and nested `index` (the `index --check` keys
+above without their own `schema_version`). Exit codes: `0` when both pass, `1`
+when only the index check fails, `2` when the doctor report fails (errors, or
+warnings under `--strict`; doctor failure takes precedence). Its stderr error
+object keeps the existing `doctor-errors`, `doctor-strict-warnings` or
+`index-stale` codes, and `lliki check` writes nothing and takes no locks.
 
 For decision and lesson logs, `duplicate-record-id` identifies the log in
 `path` and the normalized ID and heading lines in `detail`.

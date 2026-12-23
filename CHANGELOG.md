@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Added read-only `lliki check [--strict] [--json]`, a combined validation
+  convenience that runs `doctor` and `index --check` together and returns one
+  structured result (`schema_version`, `root`, `ok`, plus the unchanged
+  reports nested under `doctor` and `index` with their validation hints) and
+  one exit code: `0` pass, `1` index missing/stale/broken, `2` doctor errors
+  or warnings under `--strict` (doctor takes precedence). It writes nothing
+  and takes no locks, composes the existing `doctor`/`index --check` logic
+  without changing their commands, schemas or exit codes, and with `--json`
+  emits the existing `doctor-errors`, `doctor-strict-warnings` or
+  `index-stale` structured error object on stderr on failure.
+
 - `lliki context --task ... --format json` now adds two optional, additive
   top-level objects and never changes the Markdown export or existing keys.
   With `--include-private`, `resume` carries the local handover context of the
