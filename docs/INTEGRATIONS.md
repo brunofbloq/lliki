@@ -57,6 +57,18 @@ Generated instructions teach the coding agent to:
 5. use `lliki` internally for mechanical checks when efficient;
 6. avoid whole-wiki reads and whole-file rewrites.
 
+The managed contract also carries a concise maintenance loop: create/start a
+task (`lliki task -n` / `lliki task start`), export context
+(`lliki context --task ... --format json`), create docs (`lliki doc -n`),
+record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
+append a result (`lliki append TASK-... --heading Result --file ...`), complete
+(`lliki task complete --json`), validate with `lliki doctor --strict --json`
+and `lliki index --check --json`, and run non-interactively with
+`LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`. Ordinary
+Markdown is edited directly under repository rules; the CLI is used for IDs,
+records, locks, indexes and validation. `lliki prompt show maintenance-loop`
+prints the same loop.
+
 Manual commands remain available when a token-free structural check is useful.
 
 ## Repository-local agent integrations
@@ -123,6 +135,7 @@ lliki prompt list
 lliki prompt show initialize-project
 lliki prompt show migrate-legacy
 lliki prompt show complete-task
+lliki prompt show maintenance-loop
 lliki prompt show explore-impact
 lliki prompt show review-wiki
 ```

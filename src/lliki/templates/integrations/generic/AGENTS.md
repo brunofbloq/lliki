@@ -25,4 +25,21 @@ When running `lliki` from a script or non-interactive agent, set
 `LLIKI_NO_INPUT=1` (or pass `--non-interactive`) so a prompt fails fast
 instead of waiting for terminal input. Supply content explicitly with inline
 text, `--file` or `--stdin`.
+
+## LLIKI Maintenance Loop
+
+Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
+for IDs, records, locks, indexes and validation:
+
+- create/start a task: `lliki task -n "Title" --json`, `lliki task start <id>`
+- export task context: `lliki context --task <id> --format json`
+- create a maintained doc: `lliki doc -n "Title"`
+- record a decision or lesson: `lliki decisions new --title "..."`,
+  `lliki lessons new --title "..."`
+- append a task result: `lliki append TASK-... --heading Result --file result.md`
+- complete a task: `lliki task complete --json`
+- validate: `lliki doctor --strict --json`, `lliki index --check --json`
+
+Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
+output is compact.
 <!-- lliki:managed:end id=generic-agent-contract -->

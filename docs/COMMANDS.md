@@ -176,6 +176,28 @@ no separate legacy `new` behavior: `new` allocates ids from the configured task
 prefix (default `TASK`), follows `documents.<type>` configuration, and
 `note new` is private by default like `note -n`.
 
+## LLIKI maintenance loop
+
+Edit ordinary wiki Markdown directly under repository rules; use the `lliki`
+CLI for IDs, records, locks, indexes and validation:
+
+```bash
+lliki task -n "Title" --json                     # create a task
+lliki task start <id>                            # activate it (scratchpad route)
+lliki context --task <id> --format json          # deterministic context export
+lliki doc -n "Title"                             # maintained doc in wiki/docs
+lliki decisions new --title "..."                # decision; also: lliki lessons new --title "..."
+lliki append TASK-... --heading Result --file result.md   # concise task result
+lliki task complete --json                       # complete (records status only)
+lliki doctor --strict --json                     # structural validation
+lliki index --check --json                       # index and link validation
+```
+
+Run with `LLIKI_NO_INPUT=1` (or `--non-interactive`) in scripts and
+non-interactive agents; `--json` output is compact. The same loop is available
+as `lliki prompt show maintenance-loop` and is included in the managed agent
+contract templates (`AGENTS.md`, `CLAUDE.md`, `.hermes.md`).
+
 ## Bare categories show the list
 
 `lliki notes`, `lliki tasks`, `lliki explore`, `lliki decisions` and `lliki lessons`

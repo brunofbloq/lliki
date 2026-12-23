@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Added a concise LLIKI maintenance loop to the managed agent contracts
+  (`AGENTS.md`, `CLAUDE.md`, `.hermes.md`) and a `maintenance-loop` entry for
+  `lliki prompt`. It lists the canonical commands for creating/starting a task
+  (`lliki task -n ... --json`, `lliki task start`), exporting context
+  (`lliki context --task ... --format json`), creating docs (`lliki doc -n`),
+  recording decisions and lessons (`lliki decisions new` / `lliki lessons new`),
+  appending a task result (`lliki append TASK-... --heading Result --file ...`),
+  completing a task (`lliki task complete --json`), and validating with
+  `lliki doctor --strict --json` and `lliki index --check --json`, plus
+  non-interactive (`LLIKI_NO_INPUT=1` / `--non-interactive`) and compact
+  `--json` usage. It states that ordinary wiki Markdown is edited directly
+  under repository rules while the CLI handles IDs, records, locks, indexes and
+  validation. Existing repositories receive the updated managed content through
+  `lliki update` (or `lliki templates sync`).
+
 - Validation output now suggests the next action: every `doctor --json`/`doctor
   --stale --json` issue carries a stable `hint` and, where a single command
   repairs it, `fix_command` (for example `lliki index tasks`,
