@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Added a deterministic CLI benchmark fixture and output regression guard for
+  the P2 performance work. `tests/bench_cli.py` (not collected by discovery)
+  builds a deterministic seeded temporary repository, runs representative
+  read-only commands (`tasks list --brief`/`--json`, `context --task ... --format
+  json`, `doctor --json`, `index --check --json`, `search ... --json`,
+  `learning sync --json`, `version`, `--help`) and reports median wall time,
+  UTF-8 stdout bytes and a characters/4 token estimate, with repeat runs and
+  alternating paired comparisons between `git archive` copies of two refs under
+  isolated `TMPDIR`/`GIT_CEILING_DIRECTORIES`/`LLIKI_HOME`.
+  `tests/test_benchmark_guard.py` guards repeated-output determinism, JSON
+  shapes and output-byte bounds without timing assertions, and checks that
+  `LLIKI_AGENT=1` defaults equal the explicit JSON output. Method, limitations
+  and the consolidated P2-12–P2-15 before/after results are recorded in
+  [docs/BENCHMARKS.md](docs/BENCHMARKS.md); on this Linux/Python 3.14.10/Git
+  2.56.1 machine, median wall time from `6aa604f` to `ceb6759` fell 15.2–37.1 ms
+  across the nine commands with identical outputs, while `LLIKI_AGENT=1`
+  changed default human commands to compact JSON without a measured wall-time
+  change and increased their bytes (+183 to +2141). P2-15 adds only fixture,
+  guard tests and documentation; no runtime change.
+
 - Added an opt-in output-aware agent profile, `LLIKI_AGENT=1`: one environment
   switch enables the non-interactive guard (as `LLIKI_NO_INPUT=1`, including
   off-TTY update-check suppression), defaults every command that accepts

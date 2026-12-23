@@ -1,0 +1,102 @@
+# CLI Benchmarks and Regression Guard (P2)
+
+Recorded 2026-12-23 for P2 items 12–15 on one Linux machine with Python 3.14.10
+and Git 2.56.1. Numbers are medians of repeated subprocess runs, measured with
+`tests/bench_cli.py`; they are machine- and cache-dependent and are not
+hardware, build or target-device validation.
+
+## Method
+
+`tests/bench_cli.py` builds a deterministic seeded temporary repository (three
+tasks, a note, a doc with a resolved link, an exploratory document, a decision,
+a shared lesson and a configured isolated shared-learning folder). Child
+commands run with isolated `LLIKI_HOME`, `TMPDIR` and `GIT_CEILING_DIRECTORIES`,
+`PYTHONPYCACHEPREFIX` under the temporary base, and `PYTHONPATH` pointing at the
+source tree under test. `--baseline-ref`/`--current-ref` extract each ref with
+`git archive` into isolated copies and alternate baseline/current paired runs.
+
+Reported columns:
+
+- **wall ms**: median wall time of one CLI subprocess invocation (includes
+  Python startup), over the stated repeat count;
+- **bytes**: UTF-8 stdout bytes of the stable output (some outputs include the
+  absolute fixture base path; the guard normalizes that path to `<BASE>`);
+- **tokens (~)**: `characters / 4` estimate (characters, not bytes; not a
+  tokenizer);
+- **same**: baseline and current exit codes, stdout and stderr were identical
+  on every measured command. Repeat stability (identical stdout hash and exit
+  code) held for every command.
+
+These measurements do not assert timing in the test suite. The deterministic
+guard is `tests/test_benchmark_guard.py`: repeated outputs must match, JSON
+shapes must be present, normalized output bytes must stay inside broad bounds,
+and `LLIKI_AGENT=1` default output must equal the explicit JSON output.
+
+Reproduce (from the repository root):
+
+```bash
+PYTHONPATH=src python tests/bench_cli.py --repeat 15
+PYTHONPATH=src python tests/bench_cli.py --baseline-ref 6aa604f --current-ref ceb6759 --repeat 15
+```
+
+## Consolidated P2 before/after (6aa604f → ceb6759)
+
+Pre-P2 baseline `6aa604f` vs the pre-P2-15 tip `ceb6759`; 15 alternating paired
+runs per command on the seeded fixture. Every output was identical.
+
+| Command | Before ms | After ms | Delta ms | Bytes | Tokens (~) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `tasks list --brief` | 140.0 | 111.3 | -28.7 | 239 | 59.8 |
+| `tasks list --json` | 146.6 | 111.5 | -35.1 | 776 | 194.0 |
+| `context --task TASK-001 --format json` | 155.9 | 121.0 | -34.9 | 3661 | 915.2 |
+| `doctor --json` | 166.6 | 133.8 | -32.9 | 832 | 208.0 |
+| `index --check --json` | 154.3 | 118.5 | -35.8 | 306 | 76.5 |
+| `search budget --json` | 145.0 | 121.6 | -23.4 | 2861 | 715.2 |
+| `learning sync --json` | 155.2 | 118.1 | -37.1 | 172 | 43.0 |
+| `version` | 135.0 | 119.8 | -15.2 | 12 | 3.0 |
+| `--help` | 139.8 | 115.0 | -24.9 | 1558 | 389.5 |
+
+Median wall time fell by 15.2–37.1 ms across the nine commands with unchanged
+output bytes and exit codes. Output bytes did not change for any explicit
+command between these refs.
+
+## Per-item measurements (repeat 9)
+
+Each range compares the item's parent commit to the item tip, same fixture and
+method; every output matched and output bytes were unchanged for explicit
+commands.
+
+| Item | Refs | Median wall-time delta (9 commands) | Notes |
+| --- | --- | --- | --- |
+| P2-12 | `6aa604f` → `599483b` | -14.2 to +10.3 ms | `context --task ... --format json` -14.2 ms and `doctor --json` -13.3 ms; the rest are small/noise. Git invocation count is covered by `tests/test_gitinfo_overhead.py`. |
+| P2-13 | `599483b` → `45f6dec` | -21.5 to -31.9 ms | Every one of the nine commands improved in this run. |
+| P2-14 | `45f6dec` → `ceb6759` | -8.9 to +5.8 ms | No positive wall-time claim: deltas are within noise and explicit outputs are unchanged. |
+| P2-15 | `ceb6759` → working tree | -8.4 to +4.5 ms (repeat 7) | Fixture, guard tests and docs only; no `src/` change, outputs identical, no runtime gain claimed. |
+
+## P2-14 `LLIKI_AGENT=1` profile effect
+
+Commands that accept `--json` but were run without it, profile off vs profile
+on (current ref `ceb6759`; repeat 15 in the consolidated run):
+
+| Command | Off bytes | On bytes | Byte delta | Off ms | On ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `tasks list --brief` | 239 | 422 | +183 | 114.4 | 117.3 |
+| `context --task TASK-001` | 2940 | 3661 | +721 | 126.3 | 124.4 |
+| `search budget` | 720 | 2861 | +2141 | 117.0 | 120.2 |
+
+The profile changes those defaults to compact JSON (equal to the explicit
+`--json` output); it is not a token-reduction claim. On this fixture the JSON
+form is larger than the human text form and wall times are within noise.
+
+## Limitations
+
+- One Linux machine, Python 3.14.10, Git 2.56.1, warm filesystem caches, one
+  deterministic fixture size; absolute timings will differ elsewhere.
+- Wall time includes interpreter startup; run-to-run noise is several
+  milliseconds, so small per-item deltas (including the P2-12 low end and P2-14)
+  are not significant on their own. The full 15-repeat consolidated table is
+  the more stable comparison.
+- `characters / 4` is an estimate, not any model's tokenizer.
+- Some outputs include the absolute fixture path (for example `doctor --json`
+  and `learning sync --json`), which affects byte counts; the deterministic
+  guard normalizes the path to `<BASE>` before checking bounds.

@@ -202,6 +202,7 @@ lliki update
 - [Safety and updates](https://github.com/brunofbloq/lliki/blob/main/docs/SAFETY.md): backups, managed sections, cleanup.
 - [Obsidian and graph](https://github.com/brunofbloq/lliki/blob/main/docs/OBSIDIAN.md): browsing the wiki.
 - [Trial evidence](https://github.com/brunofbloq/lliki/blob/main/docs/TRIAL_EVIDENCE.md): recorded handover and shared-learning exercises.
+- [Benchmarks](https://github.com/brunofbloq/lliki/blob/main/docs/BENCHMARKS.md): CLI timings, output sizes and the deterministic regression fixture.
 - [Extension contract](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md) and [changelog](https://github.com/brunofbloq/lliki/blob/main/CHANGELOG.md).
 
 ## Contributing

@@ -45,6 +45,16 @@ python -m compileall -q src
 lliki templates validate
 ```
 
+Deterministic CLI benchmark fixture (not collected by unittest discovery;
+reports median wall time, stdout bytes and a characters/4 estimate):
+
+```bash
+PYTHONPATH=src python tests/bench_cli.py --repeat 15
+PYTHONPATH=src python tests/bench_cli.py --baseline-ref 6aa604f --current-ref ceb6759 --repeat 15
+```
+
+Recorded results and limitations: [docs/BENCHMARKS.md](../../docs/BENCHMARKS.md).
+
 Useful Lliki structural checks while working in this repository:
 
 ```bash
