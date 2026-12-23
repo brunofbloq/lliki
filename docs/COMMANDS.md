@@ -451,9 +451,12 @@ also enables private wiki context and evidence references.
 
 Each `--excerpt` reads a non-empty local UTF-8 regular file up to 64 KiB.
 Use direct absolute paths or paths relative to the working directory. Avoid
-`..`, network paths, and symlinks or junctions (ordinary OS alias ancestors
-such as macOS `/var` and `/tmp` are resolved; a link inside the repository or as
-the selected file is refused). Binary controls are rejected.
+`..`, network paths, and symlinks or junctions. Only ordinary OS alias
+ancestors on the path to your home or temporary directory, and well-known OS
+alias roots (for example macOS `/var` -> `/private/var` and `/tmp` ->
+`/private/tmp`), are resolved; any other link, including a sibling alias, a
+link inside the repository, or the selected file itself, is refused. Binary
+controls are rejected.
 The exporter labels selections by position and basename, preserves text
 verbatim in argument order, and saves nothing to the wiki or shared learning.
 Excerpt exports stay offline: the interactive update check is skipped, so no

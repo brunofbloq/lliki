@@ -1,5 +1,6 @@
 """Private, verbatim excerpts in context exports."""
 import json
+import os
 from unittest import mock
 
 from lliki.cli import main
@@ -78,7 +79,55 @@ class ExcerptTests(IsolatedHome):
             self.skipTest("symlinks unavailable")
         self.assertEqual(self.make(*self.args, "--excerpt", str(link))[:2], (2, ""))
 
-    def test_symlinked_ancestor_alias_is_read(self):
+    def test_symlinked_home_alias_ancestor_is_read(self):
+        base = self.root.parent.resolve()
+        real = base / "home-real"
+        (real / "user").mkdir(parents=True)
+        selected = real / "user" / "aliased.md"
+        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        alias = base / "home-alias"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        alias_home = alias / "user"
+        with mock.patch.dict(os.environ, {"HOME": str(alias_home), "USERPROFILE": str(alias_home)}):
+            code, out, err = self.make(
+                "context", "--include-private", "--excerpt", str(alias_home / selected.name)
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIn("ALIAS_OK", out)
+            link = real / "user" / "linked.md"
+            try:
+                link.symlink_to(selected)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            code, out, err = self.make(
+                "context", "--include-private", "--excerpt", str(alias_home / link.name)
+            )
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("symlink", err)
+
+    def test_symlinked_tmpdir_alias_ancestor_is_read(self):
+        base = self.root.parent.resolve()
+        real = base / "tmp-real"
+        nested = real / "nested"
+        nested.mkdir(parents=True)
+        selected = nested / "aliased.md"
+        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        alias = base / "tmp-alias"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        with mock.patch.dict(os.environ, {"TMPDIR": str(alias / "nested")}):
+            code, out, err = self.make(
+                "context", "--include-private", "--excerpt", str(alias / "nested" / selected.name)
+            )
+        self.assertEqual(code, 0, err)
+        self.assertIn("ALIAS_OK", out)
+
+    def test_sibling_symlink_alias_is_refused(self):
         base = self.root.parent.resolve()
         real = base / "real-dir"
         real.mkdir()
@@ -92,36 +141,43 @@ class ExcerptTests(IsolatedHome):
         code, out, err = self.make(
             "context", "--include-private", "--excerpt", str(alias / selected.name)
         )
-        self.assertEqual(code, 0, err)
-        self.assertIn("ALIAS_OK", out)
-        link = real / "linked.md"
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("symlink", err)
+
+    def test_alias_to_repository_is_refused(self):
+        base = self.root.parent.resolve()
+        alias_repo = base / "repo-alias"
         try:
-            link.symlink_to(selected)
+            alias_repo.symlink_to(self.root, target_is_directory=True)
         except OSError:
             self.skipTest("symlinks unavailable")
+        internal = self.root / "handover.md"
+        internal.write_text("INTERNAL\n", encoding="utf-8")
         code, out, err = self.make(
-            "context", "--include-private", "--excerpt", str(alias / link.name)
+            "context", "--include-private", "--excerpt", str(alias_repo / internal.name)
         )
         self.assertEqual((code, out), (2, ""))
         self.assertIn("symlink", err)
 
-    def test_symlinked_tmpdir_base_is_read(self):
+    def test_cross_parent_symlink_alias_is_refused(self):
         base = self.root.parent.resolve()
-        real = base / "tmp-real"
-        nested = real / "nested"
-        nested.mkdir(parents=True)
-        selected = nested / "aliased.md"
-        selected.write_text("ALIAS_OK\n", encoding="utf-8")
-        alias = base / "tmp-alias"
+        parent = base / "one"
+        parent.mkdir()
+        target_dir = base / "two"
+        target_dir.mkdir()
+        selected = target_dir / "secret.md"
+        selected.write_text("CROSS_PARENT\n", encoding="utf-8")
+        alias = parent / "alias"
         try:
-            alias.symlink_to(real, target_is_directory=True)
+            alias.symlink_to(target_dir, target_is_directory=True)
         except OSError:
             self.skipTest("symlinks unavailable")
         code, out, err = self.make(
-            "context", "--include-private", "--excerpt", str(alias / "nested" / selected.name)
+            "context", "--include-private", "--excerpt", str(alias / selected.name)
         )
-        self.assertEqual(code, 0, err)
-        self.assertIn("ALIAS_OK", out)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("symlink", err)
+        self.assertNotIn("CROSS_PARENT", err)
 
     def test_repo_local_symlinked_directory_pointing_outside_is_refused(self):
         base = self.root.parent.resolve()
@@ -140,6 +196,22 @@ class ExcerptTests(IsolatedHome):
         self.assertEqual((code, out), (2, ""))
         self.assertIn("symlink", err)
         self.assertNotIn("TOP_SECRET_LOCAL_DATA", err)
+
+    def test_repo_local_symlinked_directory_with_internal_target_is_refused(self):
+        real = self.root / "real-docs"
+        real.mkdir()
+        selected = real / "inside.md"
+        selected.write_text("INTERNAL\n", encoding="utf-8")
+        link = self.root / "docs-link"
+        try:
+            link.symlink_to(real, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        code, out, err = self.make(
+            "context", "--include-private", "--excerpt", str(link / selected.name)
+        )
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("symlink", err)
 
     def test_without_excerpts(self):
         for fmt in ("markdown", "json"):

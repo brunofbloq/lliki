@@ -64,7 +64,7 @@ _PLAIN_FIELD = re.compile(
 )
 _LINK_ERROR = (
     "Shared learning paths must not traverse a symlink or junction "
-    "except an ordinary OS alias ancestor"
+    "except an ordinary OS alias ancestor such as macOS /var or /tmp"
 )
 
 
@@ -190,9 +190,11 @@ def sync(root: Path) -> Optional[Path]:
     target = config.learning_target(root)
     if target is None:
         return None
-    # Ancestors of the configured directory may be ordinary OS aliases (for
-    # example macOS /var -> /private/var). Refuse links at or below the configured
-    # directory, inside the repository, or outside an ordinary alias.
+    # Only ordinary OS/anchor aliases (the path to home or the temporary
+    # directory, or well-known OS alias roots such as macOS /var -> /private/var
+    # and /tmp -> /private/tmp) may be resolved. Refuse every other link,
+    # including links at or below the configured directory, inside the
+    # repository, or sibling aliases.
     if is_link_like(target.parent) or is_link_like(target) or is_link_like(lock_path_for(target)):
         raise ValueError(_LINK_ERROR)
     try:

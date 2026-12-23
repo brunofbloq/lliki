@@ -1,5 +1,6 @@
 """Approved local lesson snapshots and a consumer independent of lliki internals."""
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -428,43 +429,55 @@ class LearningTests(IsolatedHome):
         self.sync(2)
         self.assertFalse((self.root / self.target.name).exists())
 
-    def test_symlinked_ancestor_alias_syncs_and_resolves_keys(self):
+    def test_symlinked_home_alias_ancestor_syncs_and_resolves_keys(self):
         base = self.root.parent
-        alias_root = base / "alias-root"
-        real_shared = base / "real-shared"
-        alias_shared = base / "alias-shared"
-        real_shared.mkdir()
+        real_home = base / "home-real"
+        real_home.mkdir()
+        alias_home = base / "home-alias"
         try:
-            alias_root.symlink_to(self.root, target_is_directory=True)
-            alias_shared.symlink_to(real_shared, target_is_directory=True)
+            alias_home.symlink_to(real_home, target_is_directory=True)
         except OSError:
             self.skipTest("symlinks unavailable")
-        config.set_value("shared_learning", {
-            "directory": str(alias_shared / "learning"),
-            "projects": {str(alias_root): "sentry"},
-        })
-        folder, projects = config.learning_settings(config.load_config()["shared_learning"])
-        self.assertEqual(folder, alias_shared / "learning")
-        self.assertEqual(projects, {self.root: "sentry"})
-        self.assertEqual(config.learning_target(self.root), alias_shared / "learning" / "sentry.md")
-        self.add("Alias lesson")
-        target = real_shared / "learning" / "sentry.md"
-        item, = consume(target.read_text(encoding="utf-8"))
-        self.assertEqual(item["key"], "sentry:LL-001")
-        config.set_value("shared_learning.projects", {str(self.root): "sentry"})
-        self.assertEqual(config.learning_target(alias_root), alias_shared / "learning" / "sentry.md")
-        self.sync()
-        victim = base / "victim.txt"
-        victim.write_bytes(b"owner")
-        target.unlink()
-        try:
-            target.symlink_to(victim)
-        except OSError:
-            self.skipTest("symlinks unavailable")
-        self.assertTrue(self.add("Blocked by link")["warnings"])
-        self.assertEqual(victim.read_bytes(), b"owner")
+        with mock.patch.dict(os.environ, {"HOME": str(alias_home), "USERPROFILE": str(alias_home)}):
+            config.set_value("shared_learning", {
+                "directory": str(alias_home / "learning"),
+                "projects": {str(self.root): "sentry"},
+            })
+            folder, projects = config.learning_settings(config.load_config()["shared_learning"])
+            self.assertEqual(folder, alias_home / "learning")
+            self.assertEqual(projects, {self.root: "sentry"})
+            self.assertEqual(config.learning_target(self.root), alias_home / "learning" / "sentry.md")
+            self.add("Alias lesson")
+            target = real_home / "learning" / "sentry.md"
+            item, = consume(target.read_text(encoding="utf-8"))
+            self.assertEqual(item["key"], "sentry:LL-001")
+            self.sync()
+            victim = base / "victim.txt"
+            victim.write_bytes(b"owner")
+            target.unlink()
+            try:
+                target.symlink_to(victim)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            self.assertTrue(self.add("Blocked by link")["warnings"])
+            self.assertEqual(victim.read_bytes(), b"owner")
 
-    def test_symlinked_alias_ancestor_with_nested_base_syncs(self):
+    def test_symlinked_tmpdir_alias_ancestor_with_nested_base_syncs(self):
+        base = self.root.parent
+        real_tmp = base / "tmp-real"
+        real_tmp.mkdir()
+        alias_tmp = base / "tmp-alias"
+        try:
+            alias_tmp.symlink_to(real_tmp, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        with mock.patch.dict(os.environ, {"TMPDIR": str(alias_tmp / "nested")}):
+            config.set_value("shared_learning.directory", str(alias_tmp / "nested" / "learning"))
+            self.sync()
+        self.assertTrue((real_tmp / "nested" / "learning" / "sentry.md").is_file())
+
+    def test_sibling_symlink_shared_directory_is_refused(self):
         base = self.root.parent
         real_shared = base / "real-shared"
         real_shared.mkdir()
@@ -474,9 +487,50 @@ class LearningTests(IsolatedHome):
         except OSError:
             self.skipTest("symlinks unavailable")
         self.enable()
-        config.set_value("shared_learning.directory", str(alias_shared / "nested" / "learning"))
-        self.sync()
-        self.assertTrue((real_shared / "nested" / "learning" / "sentry.md").is_file())
+        config.set_value("shared_learning.directory", str(alias_shared / "learning"))
+        self.sync(2)
+        self.assertFalse((real_shared / "learning").exists())
+
+    def test_alias_to_repository_shared_directory_is_refused(self):
+        base = self.root.parent
+        alias_repo = base / "repo-alias"
+        try:
+            alias_repo.symlink_to(self.root, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        config.set_value("shared_learning.directory", str(alias_repo / "learning"))
+        self.sync(2)
+        self.assertFalse((self.root / "learning").exists())
+
+    def test_cross_parent_symlink_shared_directory_is_refused(self):
+        base = self.root.parent
+        parent = base / "one"
+        parent.mkdir()
+        target_dir = base / "two"
+        target_dir.mkdir()
+        alias_shared = parent / "alias-shared"
+        try:
+            alias_shared.symlink_to(target_dir, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        config.set_value("shared_learning.directory", str(alias_shared / "learning"))
+        self.sync(2)
+        self.assertFalse((target_dir / "learning").exists())
+
+    def test_repo_local_symlinked_shared_directory_with_internal_target_is_refused(self):
+        real = self.root / "real-shared"
+        real.mkdir()
+        link = self.root / "shared-link"
+        try:
+            link.symlink_to(real, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.enable()
+        config.set_value("shared_learning.directory", str(link / "learning"))
+        self.sync(2)
+        self.assertFalse((real / "learning").exists())
 
     def test_repo_local_symlinked_shared_directory_is_refused(self):
         outside = self.root.parent / "outside-shared"

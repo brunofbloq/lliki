@@ -113,6 +113,10 @@ def _alias_anchors() -> Tuple[Path, ...]:
         values.append(str(Path.home()))
     except (OSError, RuntimeError):
         pass
+    if os.name != "nt":
+        # Well-known POSIX alias roots (macOS /tmp -> /private/tmp,
+        # /var -> /private/var and /etc -> /private/etc).
+        values.extend(("/tmp", "/var", "/etc"))
     anchors: list = []
     for value in values:
         if not value:
@@ -124,16 +128,21 @@ def _alias_anchors() -> Tuple[Path, ...]:
     return tuple(anchors)
 
 
-def resolve_alias_components(path: Path, *, boundary: Optional[Path] = None) -> Path:
-    """Resolve ordinary alias ancestors of ``path`` and refuse other link components.
+def _is_alias_ancestor(link: Path, anchors: Tuple[Path, ...]) -> bool:
+    """True when ``link`` is an explicit anchor or one of its ancestors."""
+    return any(_is_within(anchor, link) for anchor in anchors)
 
-    An ordinary alias is a symlink/junction outside ``boundary`` (usually the
-    repository root) whose resolved target stays inside the directory that
-    contains the link, or that lies on the path to the user's home or temporary
-    directory (for example macOS ``/tmp`` and ``/var``). Every other symlink or
-    junction component, and any link component at or inside ``boundary``, raises
-    :class:`PathSafetyError`. The final component is never followed and must not
-    be a link.
+
+def resolve_alias_components(path: Path, *, boundary: Optional[Path] = None) -> Path:
+    """Resolve ordinary OS/anchor alias ancestors of ``path`` and refuse all other links.
+
+    An ordinary alias is a symlink/junction on the path to the user's home or
+    temporary directory, or a well-known OS alias root such as macOS
+    ``/tmp`` -> ``/private/tmp`` and ``/var`` -> ``/private/var``. Only link
+    components that are explicit anchors or ancestors of an anchor are resolved.
+    Every other symlink or junction component, including a sibling alias and any
+    link component at or inside ``boundary``, raises :class:`PathSafetyError`.
+    The final component is never followed and must not be a link.
     """
     path = Path(path)
     if not path.is_absolute():
@@ -163,7 +172,7 @@ def resolve_alias_components(path: Path, *, boundary: Optional[Path] = None) -> 
             target = candidate.resolve(strict=False)
         except (OSError, RuntimeError):
             raise PathSafetyError(f"Cannot resolve symlink or junction: {lexical}") from None
-        if not _is_within(target, current) and not any(_is_within(anchor, lexical) for anchor in anchors):
+        if not _is_alias_ancestor(lexical, anchors):
             raise PathSafetyError(f"Refusing symlink or junction outside an ordinary alias: {lexical}")
         current = target
     return current
