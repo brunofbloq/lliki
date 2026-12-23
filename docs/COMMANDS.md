@@ -131,6 +131,14 @@ lliki init --non-interactive
 `init --non-interactive` exits `0` on success and `2` for invalid arguments or
 an operation lliki refuses as unsafe; repeating it changes nothing.
 
+For agents and scripts, `LLIKI_NO_INPUT=1` (and `--non-interactive` on the
+prompt-capable commands) is a guard: any command that would prompt exits `2`
+with a concise message naming the input to pass, writes nothing and never reads
+the terminal. Explicit input (inline text, `--file`, `--stdin`) is unaffected.
+On a terminal, `lliki init` without `--yes`/`--non-interactive` fails fast under
+the guard; pass one of those flags explicitly. The managed agent guidance sets
+out the same rule.
+
 ## Examples and CI
 
 - [`examples/minimal-repo`](../examples/minimal-repo): a tiny initialized
@@ -253,6 +261,11 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   template as usual. A template with no usable section headings, or the
   default template without `--template`, keeps the single multiline
   raw-Markdown terminal prompt.
+- Non-interactive guard: with `LLIKI_NO_INPUT=1` or `--non-interactive`, a
+  creation command that would prompt (a bare `-n`/`new`, or an explicit
+  `--template` without content) exits `2` with an actionable message instead
+  of reading the terminal. Supplying text, `--file` or `--stdin` always works
+  and never prompts.
 - File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
   for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory and docs) or
   `--filename`. An existing file is never overwritten; the conflict is
@@ -377,7 +390,9 @@ To disambiguate a task for lifecycle commands, use its full repository-relative
 path such as `wiki/tasks/TASK-001-first.md`. The existing content is preserved byte for
 byte and exactly one blank line separates it from the new text; `updated:` in the
 front matter is refreshed only if the file already has it. TEXT may be omitted only
-with `--file`/`--stdin` (or typed in an interactive terminal).
+with `--file`/`--stdin` (or typed in an interactive terminal). With
+`LLIKI_NO_INPUT=1` or `--non-interactive`, omitted TEXT without
+`--file`/`--stdin` fails fast instead of reading the terminal.
 
 Refused, with nothing changed (exit 2): paths outside `wiki/`, symlinks and
 junctions, files that are not Markdown, binary or not UTF-8, generated indexes

@@ -20,4 +20,9 @@ Use the `lliki` CLI internally for mechanical inspection, validation, context
 routing, template synchronization, or index refresh when
 it is
 available. The user should not need to invoke it during normal development.
+
+When running `lliki` from a script or non-interactive agent, set
+`LLIKI_NO_INPUT=1` (or pass `--non-interactive`) so a prompt fails fast
+instead of waiting for terminal input. Supply content explicitly with inline
+text, `--file` or `--stdin`.
 <!-- lliki:managed:end id=generic-agent-contract -->

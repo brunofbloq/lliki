@@ -76,6 +76,11 @@ index refresh, safe appends, context routing, and wiki validation.
 The
 user should not need to invoke these commands during normal development.
 
+When running `lliki` from a script or non-interactive agent, set
+`LLIKI_NO_INPUT=1` (or pass `--non-interactive`) so a prompt fails fast
+instead of waiting for terminal input. Supply content explicitly with inline
+text, `--file` or `--stdin`.
+
 ## Wiki Updates
 
 The implementing agent owns semantic wiki updates caused by its work.

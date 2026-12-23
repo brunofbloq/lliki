@@ -146,6 +146,10 @@ lliki templates sync \
   --root .
 ```
 
+`templates sync` asks before updating changed managed sections; scripts pass
+`--yes`. With `LLIKI_NO_INPUT=1` or `--non-interactive` it fails fast unless
+`--yes` is given.
+
 The environment variable form is also supported:
 
 ```bash
@@ -194,6 +198,21 @@ ASCII welcome; bare `lliki` additionally shows the common-command overview
 panel. The banner is intentionally omitted from non-interactive runs, JSON
 output, hooks, and CI. Set `LLIKI_NO_BANNER=1` to suppress it locally.
 
+## Non-interactive guard (agents and scripts)
+
+Set `LLIKI_NO_INPUT=1` for a whole shell or pass `--non-interactive` on the
+prompt-capable commands (`init`, the creation commands, `append`,
+`templates new`, `templates sync`, `notes append`) to make every interactive
+prompt fail fast. Instead of waiting for terminal input, lliki exits `2` with a
+concise message naming the input to pass; nothing is written. Explicit input
+(inline text, `--file`, `--stdin`) is unaffected. `init --non-interactive` and
+`init --yes` keep their existing meaning and apply the default answers.
+
+```bash
+LLIKI_NO_INPUT=1 lliki task new --file bug.md --template bug
+lliki task -n --non-interactive "# Fix parser"
+```
+
 ## Environment variables
 
 | Variable | Effect |
@@ -202,3 +221,4 @@ output, hooks, and CI. Set `LLIKI_NO_BANNER=1` to suppress it locally.
 | `LLIKI_TEMPLATE_DIR` | Uses an exported template pack. |
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
 | `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
+| `LLIKI_NO_INPUT=1` | Non-interactive guard: every prompt fails fast instead of waiting for input. |

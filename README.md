@@ -178,6 +178,7 @@ The same `lliki` command works in Bash, PowerShell, CMD, macOS, Linux and Window
 | `LLIKI_TEMPLATE_DIR` | Uses an exported template pack. |
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
 | `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
+| `LLIKI_NO_INPUT=1` | Non-interactive guard: prompts fail fast instead of waiting for input. |
 
 </details>
 

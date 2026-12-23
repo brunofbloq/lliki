@@ -47,6 +47,7 @@ from .core.resources import (
 )
 from .core import config as cfg
 from .core import doctemplates as dtpl
+from .core import interaction
 from .core import taskids
 from .core.creation import CreateOptions, create as create_markdown
 from .core.tasks import find_task
@@ -104,6 +105,10 @@ def _print_inspection(root: Path, max_depth: int) -> dict:
 
 
 def _ask_choice(prompt: str, options: Sequence[str], default: int = 1) -> int:
+    interaction.ensure_prompt_allowed(
+        "the setup mode and options",
+        "Pass --yes or --non-interactive for the defaults, or --default/--custom with flags and --yes.",
+    )
     print(prompt)
     for index, option in enumerate(options, 1):
         print(f"  [{index}] {option}")
@@ -117,6 +122,10 @@ def _ask_choice(prompt: str, options: Sequence[str], default: int = 1) -> int:
 
 
 def _ask_yes_no(prompt: str, default: bool = True) -> bool:
+    interaction.ensure_prompt_allowed(
+        "a setup confirmation",
+        "Pass the non-interactive flags instead (for init: --yes or --non-interactive).",
+    )
     suffix = " [Y/n]: " if default else " [y/N]: "
     while True:
         raw = input(prompt + suffix).strip().lower()
@@ -145,6 +154,10 @@ def _parse_integrations(raw: Iterable[str]) -> tuple[str, ...]:
 
 def _ask_agents() -> Tuple[str, ...]:
     """Numbered multi-select (``1,3``); typed names also work. Re-asks on bad input."""
+    interaction.ensure_prompt_allowed(
+        "the agent selection",
+        "Pass the equivalent flags instead (for init: --integrate, --agent and --yes).",
+    )
     print("\nAGENTS.md is always created and maintained. Codex, Cursor, OpenCode, Pi, JetBrains Junie and")
     print("GitHub Copilot read it natively and need no extra files.")
     print("\nSelect additional agents to set up:")
@@ -269,7 +282,15 @@ def command_init(args: argparse.Namespace) -> int:
     if args.template_dir:
         os.environ["LLIKI_TEMPLATE_DIR"] = str(_root(args.template_dir))
     # --yes and --non-interactive both guarantee no prompt, no banner and no stdin read.
-    interactive = not (args.yes or args.non_interactive) and sys.stdin.isatty() and sys.stdout.isatty()
+    wants_interactive = not (args.yes or args.non_interactive) and sys.stdin.isatty() and sys.stdout.isatty()
+    if wants_interactive:
+        interaction.refuse_prompt(
+            "the setup mode and options",
+            "Pass --yes or --non-interactive for the default answers "
+            "(or --default/--custom with --integrate/--agent and --yes).",
+            flag=bool(args.non_interactive),
+        )
+    interactive = wants_interactive
     if interactive and banner_enabled():
         print_welcome()
     agents = parse_agents(args.agent) if args.agent else None
@@ -432,9 +453,16 @@ def command_templates(args: argparse.Namespace) -> int:
                 print(f"{item['status']:28} {item['path']}")
         return 1 if diffs else 0
     if args.templates_command == "sync":
+        wants_interactive = not args.yes and sys.stdin.isatty()
+        if wants_interactive:
+            interaction.refuse_prompt(
+                "template sync confirmation",
+                "Pass --yes to apply template updates without prompting.",
+                flag=bool(getattr(args, "non_interactive", False)),
+            )
         result = apply_template_pack(
             root,
-            interactive=not args.yes and sys.stdin.isatty(),
+            interactive=wants_interactive,
             yes=args.yes,
             dry_run=args.dry_run,
         )
@@ -495,13 +523,18 @@ def _document_templates(args: argparse.Namespace) -> int:
         return 0
     if command == "new":
         content = _read_supplied(args.file, args.stdin, what="the template body")
-        if content is None:
-            if sys.stdin.isatty() and sys.stdout.isatty() and args.paste:
+        if content is None and args.paste:
+            interaction.refuse_prompt(
+                "template content",
+                "Pass --file or --stdin instead of --paste.",
+                flag=bool(getattr(args, "non_interactive", False)),
+            )
+            if sys.stdin.isatty() and sys.stdout.isatty():
                 from .core.creation import read_tty_text
 
                 content = read_tty_text(f"Paste template content, then end input ({'Ctrl-Z' if os.name == 'nt' else 'Ctrl-D'}):")
-            else:
-                content = dtpl.scaffold(kind)
+        if content is None:
+            content = dtpl.scaffold(kind)
         path = dtpl.create_template(root, kind, args.name, content, repo=args.repo)
         print(f"Created template {path}")
         return 0
@@ -579,7 +612,9 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
         private=args.private,
         dry_run=bool(getattr(args, "dry_run", False)),
     )
-    result = create_markdown(_root(args.root), options)
+    result = create_markdown(
+        _root(args.root), options, non_interactive=bool(getattr(args, "non_interactive", False))
+    )
     if getattr(args, "json", False):
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
@@ -621,6 +656,10 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str, *, suppress: 
         help="Tag to add when creating (repeatable); with `list`, only items with this tag",
     )
     parser.add_argument("--filename", default=default, help="Override the generated file name (must end in .md)")
+    parser.add_argument(
+        "--non-interactive", action="store_true", default=argparse.SUPPRESS if suppress else False,
+        help="Never prompt: fail fast when content is missing (also LLIKI_NO_INPUT=1); explicit input still works",
+    )
     parser.add_argument("--index", dest="index", action="store_const", const=True, default=default,
                         help="List the document in its folder index")
     parser.add_argument("--no-index", dest="index", action="store_const", const=False, default=default,
@@ -953,6 +992,12 @@ def command_notes(args: argparse.Namespace) -> int:
         print(show_note(root, args.name))
         return 0
     if args.notes_command == "append":
+        if args.file is None and sys.stdin.isatty():
+            interaction.refuse_prompt(
+                "note content",
+                "Pass --file PATH (or --file - with piped input) instead.",
+                flag=bool(getattr(args, "non_interactive", False)),
+            )
         content = sys.stdin.read() if args.file in {None, "-"} else Path(args.file).read_text(encoding="utf-8")
         path = append_to_note(root, args.name, content, heading=args.heading)
         print(f"Appended to {path}")
@@ -1315,11 +1360,18 @@ def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
         return read_stdin_text()
     if args.text:
         return args.text.replace("\r\n", "\n").replace("\r", "\n")
+    non_interactive = bool(getattr(args, "non_interactive", False))
     if sys.stdin.isatty():
+        interaction.refuse_prompt(
+            "append text", "Pass TEXT, --file or --stdin instead.", flag=non_interactive
+        )
         end = "Ctrl-Z then Enter" if os.name == "nt" else "Ctrl-D"
         return read_tty_text(f"Enter the text to append; finish with {end}.")
     if stdin_default:
         return read_stdin_text()
+    interaction.refuse_prompt(
+        "append text", "Pass TEXT, --file or --stdin instead.", flag=non_interactive
+    )
     raise ValueError("No input: pass TEXT, --file or --stdin (typing the text needs an interactive terminal)")
 
 
@@ -1671,6 +1723,10 @@ def build_parser() -> argparse.ArgumentParser:
             tpl_p.add_argument("--file")
             tpl_p.add_argument("--stdin", action="store_true")
             tpl_p.add_argument("--paste", action="store_true", help="Read the content from the terminal until end of input")
+            tpl_p.add_argument(
+                "--non-interactive", action="store_true",
+                help="Never prompt: fail fast instead of reading --paste (also LLIKI_NO_INPUT=1)",
+            )
         tpl_p.add_argument("--repo", action="store_true", help="Store as a repository template (wiki/templates)")
         tpl_p.add_argument("--root", default=argparse.SUPPRESS)
         tpl_p.set_defaults(func=command_templates)
@@ -1687,6 +1743,10 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "sync":
             p.add_argument("--dry-run", action="store_true")
             p.add_argument("--yes", "-y", action="store_true")
+            p.add_argument(
+                "--non-interactive", action="store_true",
+                help="Never prompt: fail fast when updates need confirmation (pass --yes; also LLIKI_NO_INPUT=1)",
+            )
         p.set_defaults(func=command_templates)
 
     config_p = sub.add_parser("config", help="Show, validate or edit the user configuration (config.json)")
@@ -1809,6 +1869,10 @@ def build_parser() -> argparse.ArgumentParser:
     notes_append.add_argument("name")
     notes_append.add_argument("--file")
     notes_append.add_argument("--heading")
+    notes_append.add_argument(
+        "--non-interactive", action="store_true", default=argparse.SUPPRESS,
+        help="Never prompt: fail fast instead of reading terminal input (pass --file; also LLIKI_NO_INPUT=1)",
+    )
     notes_append.add_argument("--root", default=argparse.SUPPRESS)
     notes_append.set_defaults(func=command_notes)
     notes_search = notes_sub.add_parser("search")
@@ -2024,6 +2088,10 @@ def build_parser() -> argparse.ArgumentParser:
     append.add_argument("--root", default=argparse.SUPPRESS)
     append.add_argument("--file", help="Read the text from this UTF-8 file")
     append.add_argument("--stdin", action="store_true", help="Read the text from standard input")
+    append.add_argument(
+        "--non-interactive", action="store_true",
+        help="Never prompt: fail fast when no explicit input is given (also LLIKI_NO_INPUT=1)",
+    )
     append.add_argument("--heading", help="Add this heading line before the text")
     append.add_argument("--level", type=int, choices=range(2, 7), default=2, metavar="N", help="Heading level 2-6 (default 2: '## H')")
     append.add_argument("--dry-run", action="store_true", help="Show what would be appended; write nothing")

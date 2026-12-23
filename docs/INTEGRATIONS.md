@@ -39,6 +39,7 @@ Scripts keep the non-interactive flags:
 
 ```bash
 lliki init --custom --integrate generic,claude,hermes --yes
+export LLIKI_NO_INPUT=1   # any prompt now fails fast instead of waiting
 ```
 
 The legacy `--runtime` and `--scratchpad` options are deprecated. New

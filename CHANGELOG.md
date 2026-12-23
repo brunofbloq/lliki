@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added a non-interactive guard for agents and scripts: `LLIKI_NO_INPUT=1`
+  and `--non-interactive` on prompt-capable commands make every interactive
+  prompt (creation capture and template section/title prompts, `init` setup
+  menus, `append`, `templates new --paste`, `templates sync` and
+  `notes append` terminal reads) fail fast with a concise actionable error and
+  no writes instead of waiting for terminal input. Explicit input (inline text,
+  `--file`, `--stdin`) and the existing `init --non-interactive`/`--yes`
+  behavior are unchanged; managed agent guidance mentions the guard.
+
 - Added raw-session linking to `lliki context`: `--session FILE` includes one
   local UTF-8 session file verbatim, and `-b POINTER` starts at the line
   matching a literal prompt id/UUID/text (or a valid 1-based line number

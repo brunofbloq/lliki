@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Mapping, Optional, TextIO, Tuple
 
 from . import config as cfg
 from . import doctemplates as dtpl
+from . import interaction
 from . import taskids
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
@@ -55,6 +56,9 @@ def read_stdin_text(stream: Optional[TextIO] = None) -> str:
 def read_tty_text(prompt: str, stream: Optional[TextIO] = None) -> str:
     """Multiline terminal input until end-of-input. The prompt goes to stderr
     so stdout stays machine-readable."""
+    interaction.ensure_prompt_allowed(
+        "terminal content", "Pass the content inline, with --file or with --stdin instead."
+    )
     print(prompt, file=sys.stderr, flush=True)
     stream = stream or sys.stdin
     return _decode(stream.read().encode("utf-8"), "terminal input")
@@ -63,6 +67,9 @@ def read_tty_text(prompt: str, stream: Optional[TextIO] = None) -> str:
 def read_tty_line(prompt: str, stream: Optional[TextIO] = None) -> str:
     """One line of terminal input with the same prompt stream as ``read_tty_text``.
     The answer is returned as typed, with only its line ending removed."""
+    interaction.ensure_prompt_allowed(
+        "terminal content", "Pass the content inline, with --file or with --stdin instead."
+    )
     print(prompt, end="", file=sys.stderr, flush=True)
     stream = stream or sys.stdin
     buffer = getattr(stream, "buffer", None)
@@ -122,12 +129,19 @@ class Title:
 
 # ---------------------------------------------------------------------- input
 
-def capture_input(options: CreateOptions, *, stdin: Optional[TextIO] = None, interactive: Optional[bool] = None) -> Tuple[str, Optional[str]]:
+def capture_input(
+    options: CreateOptions,
+    *,
+    stdin: Optional[TextIO] = None,
+    interactive: Optional[bool] = None,
+    non_interactive: bool = False,
+) -> Tuple[str, Optional[str]]:
     """Content and the stem of its source file name (if any).
 
     Exactly one source is used: inline text, ``--file``, ``--stdin`` or, for a
     bare ``-n``/``new`` in a terminal, multiline input. A bare command without a
-    terminal is refused instead of waiting for input that may never come."""
+    terminal is refused instead of waiting for input that may never come, and
+    the non-interactive guard refuses the terminal prompt too."""
     sources = [bool(options.text), bool(options.file), options.use_stdin]
     if sum(sources) > 1:
         raise ValueError("Use only one input source: inline text, --file or --stdin")
@@ -137,6 +151,11 @@ def capture_input(options: CreateOptions, *, stdin: Optional[TextIO] = None, int
         return read_stdin_text(stdin), None
     if options.text:
         return options.text.replace("\r\n", "\n").replace("\r", "\n"), None
+    interaction.refuse_prompt(
+        f"{options.kind} content",
+        "Pass the content as inline text, with --file or with --stdin instead.",
+        flag=non_interactive,
+    )
     if interactive is None:
         interactive = sys.stdin.isatty()
     if not interactive:
@@ -396,6 +415,7 @@ def create(
     now: Optional[datetime] = None,
     stdin: Optional[TextIO] = None,
     interactive: Optional[bool] = None,
+    non_interactive: bool = False,
 ) -> Dict[str, Any]:
     """Create one Markdown document. Never overwrites; ``dry_run`` writes nothing."""
     kind = cfg.normalize_kind(options.kind)
@@ -426,6 +446,12 @@ def create(
     answers: Optional[Dict[int, str]] = None
     prompted_title: Optional[str] = None
     no_content = not (options.text or options.file or options.use_stdin)
+    if no_content:
+        interaction.refuse_prompt(
+            f"{kind} content",
+            "Pass the content as inline text, with --file or with --stdin instead (terminal prompts are disabled).",
+            flag=non_interactive,
+        )
     sections = template_sections(template.text) if options.template else []
     if no_content and options.template and sections and interactive is None:
         interactive = sys.stdin.isatty()
@@ -434,7 +460,9 @@ def create(
         prompted_title, answers = prompt_template_sections(sections, need_title=need_title, stream=stdin)
         content, source_stem = "", None
     else:
-        content, source_stem = capture_input(options, stdin=stdin, interactive=interactive)
+        content, source_stem = capture_input(
+            options, stdin=stdin, interactive=interactive, non_interactive=non_interactive
+        )
     front, body = split_body_frontmatter(content)
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))

@@ -20,4 +20,9 @@ Use the local `lliki` CLI for mechanical inspection, context routing,
 validation, or index refresh when efficient. Do not
 require the user
 to run lliki commands during normal work.
+
+When running `lliki` from a script or non-interactive agent, set
+`LLIKI_NO_INPUT=1` (or pass `--non-interactive`) so a prompt fails fast
+instead of waiting for terminal input. Supply content explicitly with inline
+text, `--file` or `--stdin`.
 <!-- lliki:managed:end id=hermes-agent-contract -->
