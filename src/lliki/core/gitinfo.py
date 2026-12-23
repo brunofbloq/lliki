@@ -8,13 +8,33 @@ from __future__ import annotations
 
 import os
 import subprocess
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, Iterator, List, Optional
 
 from .fsutil import atomic_write, file_lock, read_text_exact
 
 EXCLUDE_HEADER = "# Lliki private documents (local; not shared)"
+
+_GIT_INFO_CACHE: Optional[Dict[str, Optional["GitInfo"]]] = None
+
+
+@contextmanager
+def git_info_cache() -> Iterator[None]:
+    """Memoise :func:`git_info` for one CLI invocation.
+
+    The cache is scoped to the surrounding block so direct library callers keep
+    fresh results; repository metadata can change between invocations (tests
+    and scripts may run ``git init`` or add a worktree).
+    """
+    global _GIT_INFO_CACHE
+    previous = _GIT_INFO_CACHE
+    _GIT_INFO_CACHE = {}
+    try:
+        yield
+    finally:
+        _GIT_INFO_CACHE = previous
 
 
 def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
@@ -46,13 +66,35 @@ class GitInfo:
 
 
 def git_info(root: Path) -> Optional[GitInfo]:
-    """Repository facts for ``root`` or ``None`` when it is not inside Git."""
-    toplevel = _git(root, "rev-parse", "--show-toplevel")
-    common = _git(root, "rev-parse", "--git-common-dir")
-    exclude = _git(root, "rev-parse", "--git-path", "info/exclude")
-    if not toplevel or not common or not exclude:
-        return None
-    return GitInfo(_resolve(root, toplevel), _resolve(root, common), _resolve(root, exclude))
+    """Repository facts for ``root`` or ``None`` when it is not inside Git.
+
+    One ``git rev-parse`` call resolves all three paths; inside
+    :func:`git_info_cache` the result is reused for the same directory and for
+    its repository top level.
+    """
+    cache = _GIT_INFO_CACHE
+    key = os.path.realpath(str(root)) if cache is not None else None
+    if cache is not None and key in cache:
+        return cache[key]
+    output = _git(root, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-path", "info/exclude")
+    info: Optional[GitInfo] = None
+    if output:
+        lines = [line.rstrip("\r") for line in output.split("\n")]
+        if len(lines) == 3 and all(lines):
+            toplevel, common, exclude = lines
+        else:
+            # A path containing a newline makes the combined output ambiguous;
+            # fall back to the per-path calls.
+            toplevel = _git(root, "rev-parse", "--show-toplevel")
+            common = _git(root, "rev-parse", "--git-common-dir")
+            exclude = _git(root, "rev-parse", "--git-path", "info/exclude")
+        if toplevel and common and exclude:
+            info = GitInfo(_resolve(root, toplevel), _resolve(root, common), _resolve(root, exclude))
+    if cache is not None and key is not None:
+        cache[key] = info
+        if info is not None:
+            cache[os.path.realpath(str(info.toplevel))] = info
+    return info
 
 
 def is_repository_root(root: Path, info: Optional[GitInfo]) -> bool:

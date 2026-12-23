@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Reduced Git subprocess overhead in root discovery and repository helpers.
+  `git_info()` now resolves the top level, common directory and
+  `info/exclude` path with one combined `git rev-parse` call instead of three,
+  and a CLI invocation reuses that result across helpers (for example list,
+  context, task show and doctor commands). Worktree, nested Git boundary,
+  explicit `--root` and non-Git wiki behavior are unchanged, and direct library
+  callers outside a CLI invocation still read fresh Git state. On a seeded
+  repository fixture (Linux, Python 3.14.10, Git 2.56.1; 20 alternating paired
+  CLI runs and 31 in-process dispatches per command), Git invocations dropped
+  from 3 to 1 for `tasks list --brief`, `notes list --brief`, `search --json`
+  and `index --check --json`, from 6 to 1 for `context --task ... --format
+  json`, and from 9 to 1 for `task show ... --json`; `doctor --json` dropped
+  from 9 to 4 (the remaining three are distinct `git ls-files` queries).
+  `git_info()` median time fell from 5.38 ms to 1.71 ms, in-process command
+  dispatch improved by 3.4–14.5 ms, and end-to-end paired median wall time
+  improved by 3.1–19.9 ms with identical exit codes and stdout lengths.
+
 - Added read-only `lliki check [--strict] [--json]`, a combined validation
   convenience that runs `doctor` and `index --check` together and returns one
   structured result (`schema_version`, `root`, `ok`, plus the unchanged

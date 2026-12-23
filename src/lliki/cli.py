@@ -22,7 +22,7 @@ from .core.agents import (
     section_file_state,
     resolve_agents,
 )
-from .core.gitinfo import git_info
+from .core.gitinfo import git_info, git_info_cache
 from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
 from .core.append import append_text, compose_block
 from .core.backups import DEFAULT_RETENTION_DAYS
@@ -2743,7 +2743,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("\nRun `lliki --help` for all commands; setup runs via `lliki init`.")
         return 0
     try:
-        code = int(args.func(args))
+        with git_info_cache():
+            code = int(args.func(args))
         if (
             code != 0 and _json_enabled(args) and not getattr(args, "_json_error_emitted", False)
         ):
