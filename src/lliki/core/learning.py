@@ -177,7 +177,9 @@ def sync(root: Path) -> Optional[Path]:
     target = config.learning_target(root)
     if target is None:
         return None
-    if any(is_link_like(path) for path in (*reversed(target.parents), target, lock_path_for(target))):
+    # Ancestors of the configured directory may be ordinary OS aliases (for
+    # example macOS /var -> /private/var); reject links at or below the base.
+    if is_link_like(target.parent) or is_link_like(target) or is_link_like(lock_path_for(target)):
         raise ValueError("Shared learning paths must not traverse symlinks or junctions")
     with file_lock(target):
         source = safe_join(root, records.LESSON.path, label="lesson log")

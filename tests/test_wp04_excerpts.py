@@ -78,6 +78,33 @@ class ExcerptTests(IsolatedHome):
             self.skipTest("symlinks unavailable")
         self.assertEqual(self.make(*self.args, "--excerpt", str(link))[:2], (2, ""))
 
+    def test_symlinked_ancestor_alias_is_read(self):
+        base = self.root.parent.resolve()
+        real = base / "real-dir"
+        real.mkdir()
+        selected = real / "aliased.md"
+        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        alias = base / "alias-dir"
+        try:
+            alias.symlink_to(real, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        code, out, err = self.make(
+            "context", "--include-private", "--excerpt", str(alias / selected.name)
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("ALIAS_OK", out)
+        link = real / "linked.md"
+        try:
+            link.symlink_to(selected)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        code, out, err = self.make(
+            "context", "--include-private", "--excerpt", str(alias / link.name)
+        )
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("symlink", err)
+
     def test_without_excerpts(self):
         for fmt in ("markdown", "json"):
             args = ("context", "--include-private", "--format", fmt)

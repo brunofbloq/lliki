@@ -73,6 +73,7 @@ class LearningTests(IsolatedHome):
 
     def setUp(self):
         super().setUp()
+        self.root = self.root.resolve()
         self.shared = self.root.parent / "shared"
         self.target = self.shared / "sentry.md"
         self.source = self.root / "wiki/lessons_learned.md"
@@ -426,6 +427,42 @@ class LearningTests(IsolatedHome):
         self.shared.symlink_to(self.root, target_is_directory=True)
         self.sync(2)
         self.assertFalse((self.root / self.target.name).exists())
+
+    def test_symlinked_ancestor_alias_syncs_and_resolves_keys(self):
+        base = self.root.parent
+        alias_root = base / "alias-root"
+        real_shared = base / "real-shared"
+        alias_shared = base / "alias-shared"
+        real_shared.mkdir()
+        try:
+            alias_root.symlink_to(self.root, target_is_directory=True)
+            alias_shared.symlink_to(real_shared, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        config.set_value("shared_learning", {
+            "directory": str(alias_shared / "learning"),
+            "projects": {str(alias_root): "sentry"},
+        })
+        folder, projects = config.learning_settings(config.load_config()["shared_learning"])
+        self.assertEqual(folder, alias_shared / "learning")
+        self.assertEqual(projects, {self.root: "sentry"})
+        self.assertEqual(config.learning_target(self.root), alias_shared / "learning" / "sentry.md")
+        self.add("Alias lesson")
+        target = real_shared / "learning" / "sentry.md"
+        item, = consume(target.read_text(encoding="utf-8"))
+        self.assertEqual(item["key"], "sentry:LL-001")
+        config.set_value("shared_learning.projects", {str(self.root): "sentry"})
+        self.assertEqual(config.learning_target(alias_root), alias_shared / "learning" / "sentry.md")
+        self.sync()
+        victim = base / "victim.txt"
+        victim.write_bytes(b"owner")
+        target.unlink()
+        try:
+            target.symlink_to(victim)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.assertTrue(self.add("Blocked by link")["warnings"])
+        self.assertEqual(victim.read_bytes(), b"owner")
 
     def test_legacy_append_and_parallel_writes(self):
         self.enable()

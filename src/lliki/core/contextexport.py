@@ -307,13 +307,17 @@ def _excerpt(value: str, index: int) -> Item:
             or any(ord(c) < 32 for c in value) or ":" in value[len(source.drive):]):
         raise ContextError(f"{label}: unsafe path, use a direct local file path")
     try:
-        if any(is_link_like(part) for part in (*source.parents, source)):
+        # Resolve the containing directory: ordinary OS aliases (macOS
+        # /tmp -> /private/tmp, /var -> /private/var) live above it, while the
+        # selected file itself must still be a regular non-link file.
+        resolved = source.parent.resolve() / source.name
+        if is_link_like(resolved):
             raise ContextError(f"{label}: symlinks and junctions are not allowed")
-        if not source.is_file():
+        if not resolved.is_file():
             raise ContextError(f"{label}: expected an existing regular file")
-        with source.open("rb") as stream:
+        with resolved.open("rb") as stream:
             raw = stream.read(MAX_EVIDENCE_CONTENT_BYTES + 1)
-    except OSError:
+    except (OSError, RuntimeError):
         raise ContextError(f"{label}: cannot read file") from None
     if len(raw) > MAX_EVIDENCE_CONTENT_BYTES:
         raise ContextError(f"{label}: file exceeds {MAX_EVIDENCE_CONTENT_BYTES // 1024} KiB")

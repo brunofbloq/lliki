@@ -161,23 +161,36 @@ def _learning_path(value: str) -> Path:
     return path
 
 
+def _resolved_learning_path(path: Path) -> Path:
+    """Canonical path for comparisons, tolerating a not-yet-created destination."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ConfigError("Cannot resolve shared_learning path") from exc
+
+
 def learning_settings(section: dict) -> tuple:
     """Validate without probing the shared directory, even for an unmapped project."""
     if not isinstance(section, dict) or not isinstance(section.get("projects", {}), dict):
         raise ConfigError("shared_learning and shared_learning.projects must be objects")
     directory = section.get("directory")
     folder = _learning_path(directory) if directory is not None else None
+    canonical_folder = None
     projects = {}
     for value, slug in section.get("projects", {}).items():
         path = _learning_path(value)
         if (not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug)
                 or len(slug) > 64 or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", slug)):
             raise ConfigError("shared_learning requires safe lowercase project slugs")
-        if path in projects or slug in projects.values():
+        canonical = _resolved_learning_path(path)
+        if canonical in projects or slug in projects.values():
             raise ConfigError("shared_learning project roots and slugs must be unique")
-        if folder and (folder.is_relative_to(path / "wiki") or ".git" in folder.parts):
-            raise ConfigError("shared_learning.directory cannot be inside a project's wiki or Git metadata")
-        projects[path] = slug
+        if folder is not None:
+            if canonical_folder is None:
+                canonical_folder = _resolved_learning_path(folder)
+            if canonical_folder.is_relative_to(canonical / "wiki") or ".git" in canonical_folder.parts:
+                raise ConfigError("shared_learning.directory cannot be inside a project's wiki or Git metadata")
+        projects[canonical] = slug
     return folder, projects
 
 
