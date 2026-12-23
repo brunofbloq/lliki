@@ -50,7 +50,7 @@ class IsolatedHome(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        base = Path(self._tmp.name)
+        base = Path(self._tmp.name).resolve()
         self.home = base / "home"
         self.root = base / "repo"
         self.root.mkdir()
