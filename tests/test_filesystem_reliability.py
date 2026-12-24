@@ -877,6 +877,17 @@ class TemplateExportSafetyTests(unittest.TestCase):
             self.assertNotEqual((dest / "template-pack.json").read_text(encoding="utf-8"), "changed")
             self.assertEqual([p for p in dest.rglob("*") if ".lliki." in p.name], [])
 
+    def test_os_alias_ancestor_destination_is_allowed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            real = base / "real"
+            real.mkdir()
+            alias = base / "alias"
+            try_symlink(alias, real, self, directory=True)
+            with mock.patch("lliki.core.fsutil._alias_anchors", return_value=(alias / "nested",)):
+                export_built_in_templates(alias / "nested" / "out")
+            self.assertTrue((real / "nested" / "out" / "template-pack.json").is_file())
+
     def test_symlinked_destination_root_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as outside:
             base = Path(temp).resolve()

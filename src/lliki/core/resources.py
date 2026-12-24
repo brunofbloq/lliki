@@ -6,7 +6,13 @@ from importlib import resources
 from pathlib import Path
 from typing import Iterable, Optional
 
-from .fsutil import PathSafetyError, atomic_write_bytes, is_link_like, safe_relative
+from .fsutil import (
+    PathSafetyError,
+    atomic_write_bytes,
+    is_link_like,
+    resolve_alias_components,
+    safe_relative,
+)
 from .models import TemplateFile, TemplatePack
 from .paths import DEFAULT_PRIVATE_DIRECTORIES
 
@@ -92,9 +98,10 @@ def load_template_pack() -> TemplatePack:
 
 
 def _checked_destination(destination: Path) -> Path:
-    """Normalize ``destination`` lexically and reject any symlink/junction
-    component. External destinations are allowed; links are not, because
-    resolving them first would hide where writes really land."""
+    """Normalize ``destination`` lexically and resolve only ordinary OS alias
+    ancestors (such as macOS ``/var`` -> ``/private/var``). External
+    destinations are allowed; every other symlink/junction component is
+    rejected, so writes never land somewhere that was not asked for."""
     raw = destination.expanduser()
     raw = raw if raw.is_absolute() else Path.cwd() / raw
     anchor = Path(raw.anchor)
@@ -106,11 +113,7 @@ def _checked_destination(destination: Path) -> Path:
         if part == ".":
             continue
         current = current / part
-        if is_link_like(current):
-            raise PathSafetyError(
-                f"Refusing export destination through symlink: {current} (pass the real directory path instead)"
-            )
-    return current
+    return resolve_alias_components(current)
 
 
 def export_built_in_templates(destination: Path, force: bool = False) -> list[str]:
