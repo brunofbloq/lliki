@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill
   local-only: moved the root `docs/*.md` pages (`BENCHMARKS`, `COMMANDS`,
