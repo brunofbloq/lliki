@@ -557,12 +557,18 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         else:
             resume_info = _handover_resume(root, record)
 
-    documents, discovery_warnings = discover(root, include_private=options.include_private)
+    # One discovery pass serves both roles: private documents are loaded with
+    # the rest, then either kept selectable (--include-private) or restricted
+    # to the hidden count, where they are counted but never named.
+    discovered, discovery_warnings = discover(root, include_private=True)
     warnings.extend(discovery_warnings)
+    hidden: Set[str] = set()
+    if options.include_private:
+        documents = discovered
+    else:
+        documents = [doc for doc in discovered if not doc.private]
+        hidden = {doc.rel for doc in discovered if doc.private}
     all_docs = {doc.rel: doc for doc in documents}
-    # Private documents are known only to be counted, never named.
-    hidden_docs, _ = discover(root, include_private=True) if not options.include_private else ([], [])
-    hidden = {doc.rel for doc in hidden_docs if doc.private}
 
     items: Dict[str, Item] = {}
     order_seen: List[str] = []
