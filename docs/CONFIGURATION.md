@@ -63,7 +63,9 @@ Template choice: `--template NAME` (repository > user > built-in) beats
 built-in templates (`meeting` for notes, `bug` and `feature` for tasks). A
 template without `{body}` receives the supplied content after its front matter
 and `# {title}` line; the title line inferred from the first content line is
-removed and sections that are only empty headings are then omitted. With an
+removed when it became the title unchanged (a truncated or rewritten title
+keeps the full line in the body) and sections that are only empty headings are
+then omitted. With an
 explicit `--template NAME` and no content in a terminal, creation prompts for
 the title and each template section heading as plain-text line prompts instead
 of multiline input; a template used without `--template` (configured or

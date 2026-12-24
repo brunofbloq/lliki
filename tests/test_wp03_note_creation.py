@@ -48,7 +48,16 @@ class TitleResolutionTests(unittest.TestCase):
     def test_long_first_line_is_truncated_at_a_word(self):
         title = title_of("word " * 40)
         self.assertLessEqual(len(title.text), 80)
-        self.assertEqual((title.source, title.line), ("first-line", 0))
+        self.assertEqual((title.source, title.line, title.complete), ("first-line", 0, False))
+
+    def test_complete_title_line_flag_requires_no_truncation_or_rewriting(self):
+        self.assertTrue(title_of("Plain first line").complete)
+        self.assertTrue(title_of("# Real heading").complete)
+        self.assertFalse(title_of("word " * 40).complete)
+        self.assertFalse(title_of('# Quote " here').complete)
+        long_heading = title_of("# " + "word " * 40)
+        self.assertLessEqual(len(long_heading.text), 120)
+        self.assertEqual((long_heading.source, long_heading.line, long_heading.complete), ("heading", 0, False))
 
     def test_slug_folds_accents_and_handles_non_latin(self):
         self.assertEqual(make_slug("Investigação sobre alocação!"), "investigacao-sobre-alocacao")

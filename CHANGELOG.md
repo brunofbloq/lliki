@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed content loss when creating a note, task or exploratory document from a
+  long single-line first text line: the line is still truncated for the title
+  (80 chars at a word for a plain line, 120 for an H1), but when the title was
+  truncated or rewritten the full original line now stays in the body instead
+  of being deleted.
+
 - Fixed the `lliki context --format markdown` header claiming private content
   was excluded while `--session FILE` embeds the selected raw session file
   verbatim. With a session item the privacy note now says private wiki content

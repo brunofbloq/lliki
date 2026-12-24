@@ -342,8 +342,10 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   `--file` name), else the first text line, else a generated name. When the
   title is inferred from the first content line (an H1 or a plain first line),
   that line is removed from the body consistently whether or not it began with
-  `#`; the template or front matter renders the title. An explicit `--title`
-  keeps the supplied content as written.
+  `#`; the template or front matter renders the title. If the line would be
+  truncated or rewritten for the title (for example a long first line cut at a
+  word), the full original line stays in the body instead. An explicit
+  `--title` keeps the supplied content as written.
 - With an explicit `--template NAME` and no content in a terminal, lliki asks
   for the title first (unless `--title` was given), then uses one plain-text
   line prompt per template section heading (front matter and the `{title}`

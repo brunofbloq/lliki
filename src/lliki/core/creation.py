@@ -130,6 +130,7 @@ class Title:
     text: str
     source: str  # explicit | heading | filename | first-line | generated
     line: Optional[int] = None  # body line that became the title and may be dropped
+    complete: bool = False  # the whole line is the title (nothing truncated or rewritten)
 
 
 # ---------------------------------------------------------------------- input
@@ -231,7 +232,9 @@ def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_ti
     for index, line in iter_outside_fences(lines):
         match = _H1.match(line)
         if match and match.group(1).strip():
-            return Title(_clean_title(match.group(1)), "heading", index)
+            raw = match.group(1).strip()
+            cleaned = _clean_title(raw)
+            return Title(cleaned, "heading", index, cleaned == raw)
     if fm_title:
         return Title(_clean_title(fm_title), "front-matter")
     if stem and stem.strip():
@@ -246,7 +249,9 @@ def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_ti
         if not text:
             continue
         short = text if len(text) <= 80 else (text[:80].rsplit(" ", 1)[0] or text[:80])
-        return Title(_clean_title(short), "first-line", None if marker else index)
+        cleaned = _clean_title(short)
+        complete = not marker and short == text and cleaned == text
+        return Title(cleaned, "first-line", None if marker else index, complete)
     return Title(f"{kind.capitalize()} {now.strftime('%Y-%m-%d %H%M')}", "generated")
 
 
@@ -330,14 +335,15 @@ def compose(template: str, values: Mapping[str, str], body: str, title: Title, *
     * ``{body}`` in the template decides where the content goes.
     * Otherwise it follows the template's front matter and ``# {title}`` line;
       template sections that are only empty headings are then omitted.
-    * A heading or plain first line that became the title is removed from the
-      body whether or not the template prints ``# {title}`` (the front matter
-      always carries the title)."""
+    * A heading or plain first line that became the whole title is removed from
+      the body whether or not the template prints ``# {title}`` (the front
+      matter always carries the title); a line whose title was truncated or
+      rewritten stays in the body so no content is lost."""
     head = dtpl.render(template, {**values, "body": ""})
     if answers is not None:
         return fill_template_sections(head, answers)
     lines = body.split("\n")
-    if title.line is not None and 0 <= title.line < len(lines):
+    if title.line is not None and title.complete and 0 <= title.line < len(lines):
         del lines[title.line]
     body = "\n".join(lines).strip("\n")
     if "{body}" in template:

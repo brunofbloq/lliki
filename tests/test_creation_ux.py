@@ -389,6 +389,49 @@ class UnifiedCreationTests(IsolatedHome):
         self.assertNotIn("Goal:", err)
         self.assertIn("Body text", text)
 
+    def test_long_first_line_is_truncated_for_the_title_and_kept_in_the_body(self):
+        """A long first line is only a truncated title, so the full line stays in the body."""
+        long_line = ("Detailed context for the document " * 6).strip()
+        second = "Second body line."
+        self.assertGreater(len(long_line), 120)
+        # A stem with no humanizable text falls through to the first-line title source.
+        source = self.root.parent / "_.md"
+        source.write_text(long_line + "\n" + second + "\n", encoding="utf-8")
+        for kind in ("note", "task", "explore"):
+            cases = (
+                ("inline", ["-n", long_line + "\n" + second], io.StringIO("")),
+                ("stdin", ["-n", "--stdin"], io.StringIO(long_line + "\n" + second + "\n")),
+                ("file", ["-n", "--file", str(source)], io.StringIO("")),
+            )
+            for mode, options, stdin in cases:
+                with self.subTest(kind=kind, mode=mode):
+                    root = self.repo(f"longline-{kind}-{mode}")
+                    with mock.patch("sys.stdin", stdin):
+                        code, out, err = self.cli(root, kind, *options, "--json")
+                    self.assertEqual(code, 0, err)
+                    data = json.loads(out)
+                    self.assertEqual(data["title_source"], "first-line")
+                    self.assertLessEqual(len(data["title"]), 80)
+                    self.assertTrue(long_line.startswith(data["title"]))
+                    text = (root / data["path"]).read_text(encoding="utf-8")
+                    self.assertIn(long_line, text)
+                    self.assertIn(second, text)
+
+    def test_long_h1_is_truncated_for_the_title_and_kept_in_the_body(self):
+        heading = "# " + ("Detailed heading text " * 8).strip()
+        self.assertGreater(len(heading) - 2, 120)
+        for kind in ("note", "task", "explore"):
+            with self.subTest(kind=kind):
+                root = self.repo(f"longheading-{kind}")
+                code, out, err = self.cli(root, kind, "-n", heading + "\nBody line.", "--json")
+                self.assertEqual(code, 0, err)
+                data = json.loads(out)
+                self.assertEqual(data["title_source"], "heading")
+                self.assertLessEqual(len(data["title"]), 120)
+                text = (root / data["path"]).read_text(encoding="utf-8")
+                self.assertIn(heading, text)
+                self.assertIn("Body line.", text)
+
 
 if __name__ == "__main__":
     unittest.main()
