@@ -218,6 +218,7 @@ class LearningTests(IsolatedHome):
                     valid + "\nLL-002: lost\n",
                     valid + "\n## LL-1: Duplicate\n", valid + "\n## LL-bad\n",
                     valid.replace("## LL-001", "### LL-001"), valid.replace("true", "tr<!-- -->ue"),
+                    valid.replace("true", "tr--!>ue"),
                     valid + "\n<!--", valid + "\n~~~", valid + "\n<<<<<<< HEAD",
                     "---\nprivate: true\n---\n" + valid, valid.replace("Avoid stalls", "token=abc"),
                     valid.replace("Resolution:", "Resolution (private):"),
