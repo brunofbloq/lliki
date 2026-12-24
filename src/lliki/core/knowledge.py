@@ -5,7 +5,8 @@ Used by ``lliki search``, ``lliki doctor --stale`` and ``lliki doc``; WP05
 no file modification dates, no inference, stdlib only.
 
 Excluded from discovery, always: ``wiki/raw`` (private imported evidence,
-DEC-022), ``wiki/templates``, hidden and ``.backup`` folders, backup files,
+DEC-022), ``wiki/templates``, ``wiki/docs/examples`` (copyable fixtures with
+their own nested wiki), hidden and ``.backup`` folders, backup files,
 symlinks and the local scratchpad. Private documents (``private: true``) are
 excluded unless ``include_private`` is set.
 """
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import frontmatter
-from .indexing import RAW_FOLDER, is_index_file
+from .indexing import RAW_FOLDER, is_examples_path, is_index_file
 from .tasks import IGNORED_TASK_FILENAMES
 
 SCOPES = ("docs", "notes", "tasks", "exploratory", "decisions", "lessons", "wiki", "index")
@@ -218,6 +219,7 @@ def iter_markdown(root: Path) -> List[Tuple[Path, str]]:
             and name != ".backup"
             and not (here == wiki and name in {"templates", RAW_FOLDER})
             and not (here / name).is_symlink()
+            and not is_examples_path(wiki, here / name)
         )
         for name in sorted(files):
             path = here / name

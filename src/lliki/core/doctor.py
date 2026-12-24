@@ -20,6 +20,7 @@ from .links import visible_text as _visible_text
 from .indexing import (
     RAW_FOLDER,
     index_path,
+    is_examples_path,
     is_private_document,
     is_raw_path,
     iter_wiki_dirs,
@@ -301,11 +302,11 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
     """Every ``*.md`` file below ``wiki``, sorted, from one pruned walk.
 
     Pruning removes only the trees the callers already skipped: ``.backup``
-    folders at any depth and the top-level ``raw`` tree, plus the top-level
-    ``templates`` tree when ``skip_templates`` is set. Other hidden folders are
-    still entered (their documents stay covered) and symlinked folders are
-    never entered, as before. A folder named ``*.md`` is traversed, not
-    reported as a document.
+    folders at any depth, the top-level ``raw`` tree, the ``docs/examples``
+    fixture tree, plus the top-level ``templates`` tree when
+    ``skip_templates`` is set. Other hidden folders are still entered (their
+    documents stay covered) and symlinked folders are never entered, as
+    before. A folder named ``*.md`` is traversed, not reported as a document.
     """
     skip = {"templates", RAW_FOLDER} if skip_templates else {RAW_FOLDER}
     found: List[Path] = []
@@ -313,7 +314,11 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
         here = Path(current)
         at_root = here == wiki
         dirs[:] = sorted(
-            name for name in dirs if name != ".backup" and not (at_root and name in skip)
+            name
+            for name in dirs
+            if name != ".backup"
+            and not (at_root and name in skip)
+            and not is_examples_path(wiki, here / name)
         )
         found.extend(here / name for name in files if name.endswith(".md"))
     found.sort()
@@ -563,7 +568,14 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
         links = _linked_targets(expected.read_text(encoding="utf-8"))
         prefix = directory.relative_to(wiki).as_posix()
         prefix = "" if prefix == "." else prefix + "/"
-        for child in sorted(p for p in directory.iterdir() if p.is_dir() and ".backup" not in p.parts and not p.name.startswith(".") and not is_raw_path(wiki, p)):
+        for child in sorted(
+            p for p in directory.iterdir()
+            if p.is_dir()
+            and ".backup" not in p.parts
+            and not p.name.startswith(".")
+            and not is_raw_path(wiki, p)
+            and not is_examples_path(wiki, p)
+        ):
             child_target = f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"
             if child_target not in links and f"{child.name}/{Path(index_name_for(child)).stem}" not in links:
                 issues.append(_issue("warning", WIKI007, expected.relative_to(root).as_posix(), child_target))
@@ -606,7 +618,10 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
 def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:
     """Private documents that Git already tracks are reported, never untracked."""
     for relative in tracked_files(root, "wiki"):
-        if relative.endswith(".md") and is_private_document(root / relative):
+        path = root / relative
+        if is_examples_path(root / "wiki", path):
+            continue
+        if relative.endswith(".md") and is_private_document(path):
             issues.append(_issue("warning", "private-document-tracked", relative,
                                  "private document is tracked by Git; lliki will not untrack it (git rm --cached to stop sharing)"))
 

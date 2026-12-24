@@ -1,6 +1,6 @@
 # Obsidian and the wiki graph
 
-Browse the wiki as a human with Obsidian or the terminal graph viewer. Back to the [README](../README.md).
+Browse the wiki as a human with Obsidian or the terminal graph viewer. Back to the [README](../../README.md).
 
 ## Obsidian workflow
 
@@ -48,4 +48,4 @@ The repository wiki can be explored with the companion `lliki-graph` terminal
 graph viewer (interactive 2D/text-mode 3D TUI, plus a static `--print` frame).
 This is this repository's `wiki/` rendered with `lliki-graph --print`:
 
-![lliki wiki graph rendered in the terminal with lliki-graph](../assets/wiki-graph.png)
+![lliki wiki graph rendered in the terminal with lliki-graph](../../assets/wiki-graph.png)

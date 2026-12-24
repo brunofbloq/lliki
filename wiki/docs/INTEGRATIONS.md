@@ -1,6 +1,6 @@
 # Agent integrations
 
-How lliki connects to coding agents, and how to build your own integration around it. Back to the [README](../README.md).
+How lliki connects to coding agents, and how to build your own integration around it. Back to the [README](../../README.md).
 
 ## Supported coding agents
 
@@ -12,7 +12,7 @@ How lliki connects to coding agents, and how to build your own integration aroun
 | Codex, Cursor, OpenCode, Pi, JetBrains Junie | `AGENTS.md`, read natively |
 | GitHub Copilot | `AGENTS.md`, read on some surfaces only (partial) |
 
-`AGENTS.md` is always created. Per-agent evidence is in [wiki/docs/AGENT_INTEGRATIONS.md](../wiki/docs/AGENT_INTEGRATIONS.md).
+`AGENTS.md` is always created. Per-agent evidence is in [wiki/docs/AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md).
 
 ## Custom setup
 
@@ -96,7 +96,7 @@ same wiki entry point and use the CLI internally when efficient.
 
 `AGENTS.md` is always created for compatible coding agents. Which agents read it
 natively, which need an adapter, and the documentation behind each claim are in
-[wiki/docs/AGENT_INTEGRATIONS.md](../wiki/docs/AGENT_INTEGRATIONS.md).
+[wiki/docs/AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md).
 
 ### Managing integrations
 
@@ -112,7 +112,7 @@ agent settings). `--claude-hooks` is opt-in, and `--json` is supported.
 
 ## Build integrations around lliki
 
-[EXTENSIONS.md](../EXTENSIONS.md) is the versioned extension contract: the
+[EXTENSIONS.md](../../EXTENSIONS.md) is the versioned extension contract: the
 knowledge directory layout, Markdown/front matter schemas, task and document
 lifecycles, stable `--json` outputs and exit codes, safe write interfaces,
 privacy boundaries and failure-isolation rules. An independent tool can
@@ -122,10 +122,10 @@ code. Integrations are opt-in and repository-local.
 
 ```bash
 lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
-python examples/extension-integration/wiki_health_report.py --root .
+python wiki/docs/examples/extension-integration/wiki_health_report.py --root .
 ```
 
-[`examples/extension-integration`](../examples/extension-integration) is a
+[`wiki/docs/examples/extension-integration`](examples/extension-integration) is a
 standalone, standard-library example (never run by lliki). CocoIndex/`ccc`
 semantic search stays an optional external reference integration.
 

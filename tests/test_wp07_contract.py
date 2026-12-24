@@ -26,7 +26,7 @@ except ImportError:
 
 REPO = Path(lliki.__file__).resolve().parents[2]
 SPEC = REPO / "EXTENSIONS.md"
-EXAMPLE = REPO / "examples" / "extension-integration" / "wiki_health_report.py"
+EXAMPLE = REPO / "wiki" / "docs" / "examples" / "extension-integration" / "wiki_health_report.py"
 SRC = Path(lliki.__file__).resolve().parents[1]
 
 
@@ -51,7 +51,7 @@ class SpecDocumentTests(unittest.TestCase):
         """DEC-048: the shown contract version is 1.0 everywhere, not the 0.9 draft."""
         self.assertEqual(EXTENSION_CONTRACT_VERSION, "1.0")
         self.assertIn("extension contract 1.0 (lliki", self.text)
-        for path in (SPEC, REPO / "docs" / "INTEGRATIONS.md"):
+        for path in (SPEC, REPO / "wiki" / "docs" / "INTEGRATIONS.md"):
             text = path.read_text(encoding="utf-8")
             self.assertIn('"extension_contract": "1.0"', text, path.name)
             self.assertNotIn('"extension_contract": "0.9"', text, path.name)

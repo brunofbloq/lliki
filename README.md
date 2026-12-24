@@ -101,7 +101,7 @@ These agents consume the wiki. `AGENTS.md` is always created and managed.
 | JetBrains Junie | `AGENTS.md`, read natively |
 | GitHub Copilot | `AGENTS.md`, read on some surfaces only (partial) |
 
-Details and documentation sources: [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/docs/INTEGRATIONS.md).
+Details and documentation sources: [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/INTEGRATIONS.md).
 
 ### Knowledge tools
 
@@ -124,7 +124,7 @@ Optional, for humans. lliki never depends on them.
 
 ## Commands at a glance
 
-Run `lliki --help` for the grouped list. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/docs/COMMANDS.md).
+Run `lliki --help` for the grouped list. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
 
 **Setup**
 
@@ -191,19 +191,19 @@ The same `lliki` command works in Bash, PowerShell, CMD, macOS, Linux and Window
 lliki update
 ```
 
-`update` applies deterministic, safe updates and never blindly replaces existing content. See [Safety and updates](https://github.com/brunofbloq/lliki/blob/main/docs/SAFETY.md).
+`update` applies deterministic, safe updates and never blindly replaces existing content. See [Safety and updates](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/SAFETY.md).
 
 </details>
 
 ## Docs
 
-- [Commands](https://github.com/brunofbloq/lliki/blob/main/docs/COMMANDS.md): every command and flag.
-- [Configuration](https://github.com/brunofbloq/lliki/blob/main/docs/CONFIGURATION.md): `config.json`, templates, task metadata.
-- [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/docs/INTEGRATIONS.md): setup per agent and building your own.
-- [Safety and updates](https://github.com/brunofbloq/lliki/blob/main/docs/SAFETY.md): backups, managed sections, cleanup.
-- [Obsidian and graph](https://github.com/brunofbloq/lliki/blob/main/docs/OBSIDIAN.md): browsing the wiki.
-- [Trial evidence](https://github.com/brunofbloq/lliki/blob/main/docs/TRIAL_EVIDENCE.md): recorded handover and shared-learning exercises.
-- [Benchmarks](https://github.com/brunofbloq/lliki/blob/main/docs/BENCHMARKS.md): CLI timings, output sizes and the deterministic regression fixture.
+- [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md): every command and flag.
+- [Configuration](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/CONFIGURATION.md): `config.json`, templates, task metadata.
+- [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/INTEGRATIONS.md): setup per agent and building your own.
+- [Safety and updates](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/SAFETY.md): backups, managed sections, cleanup.
+- [Obsidian and graph](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/OBSIDIAN.md): browsing the wiki.
+- [Trial evidence](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/TRIAL_EVIDENCE.md): recorded handover and shared-learning exercises.
+- [Benchmarks](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/BENCHMARKS.md): CLI timings, output sizes and the deterministic regression fixture.
 - [Extension contract](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md) and [changelog](https://github.com/brunofbloq/lliki/blob/main/CHANGELOG.md).
 
 ## Contributing

@@ -98,7 +98,7 @@ class CleanCloneTests(unittest.TestCase):
             git(origin, "init", "-q")
             git(origin, "config", "user.email", "t@example.invalid")
             git(origin, "config", "user.name", "t")
-            shutil.copytree(REPO / "examples" / "minimal-repo", origin, dirs_exist_ok=True)
+            shutil.copytree(REPO / "wiki" / "docs" / "examples" / "minimal-repo", origin, dirs_exist_ok=True)
             self.assertEqual(cli(origin, "update").returncode, 0)  # creates the ignored local scratchpad
             self.assertTrue((origin / SCRATCHPAD).is_file())
             self.assertEqual(cli(origin, "doctor", "--strict").returncode, 0)

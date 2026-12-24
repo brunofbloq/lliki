@@ -8,11 +8,12 @@ place, so an excluded tree costs one directory listing and is never entered.
 The three traversals intentionally differ, and these tests lock each rule:
 
 * ``iter_wiki_dirs``: hidden folders (including ``.backup``) and their whole
-  subtree, top-level ``templates`` and ``raw`` subtrees, symlinked folders;
-  nested ``notes/templates`` or ``notes/raw`` are ordinary wiki folders.
-* doctor main loop: only ``.backup`` folders (any depth) and the top-level
-  ``raw`` tree are pruned; ``templates`` and other hidden folders stay
-  covered.
+  subtree, top-level ``templates`` and ``raw`` subtrees, the ``docs/examples``
+  fixture tree and symlinked folders; nested ``notes/templates``,
+  ``notes/raw`` or ``notes/examples`` are ordinary wiki folders.
+* doctor main loop: only ``.backup`` folders (any depth), the top-level
+  ``raw`` tree and the ``docs/examples`` fixture tree are pruned;
+  ``templates`` and other hidden folders stay covered.
 * doctor orphan check: additionally prunes the top-level ``templates`` tree.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from unittest import mock
 
 from lliki.core.doctor import _iter_wiki_markdown, run_doctor
 from lliki.core.indexing import iter_wiki_dirs
+from lliki.core.knowledge import iter_markdown
 
 try:
     from wp03_support import IsolatedHome
@@ -83,6 +85,19 @@ class IterWikiDirsPruningTests(unittest.TestCase):
             [".", "docs", "docs/sub", "docs/sub/deep", "notes", "notes/raw", "notes/templates"],
         )
 
+    def test_docs_examples_fixture_tree_is_pruned_but_other_examples_folders_stay(self):
+        for relative in (
+            "docs/examples/minimal-repo/wiki",
+            "docs/examples/minimal-repo/wiki/docs",
+            "docs/sub",
+            "notes/examples",
+        ):
+            (self.wiki / relative).mkdir(parents=True, exist_ok=True)
+        self.assertEqual(
+            self.folders(),
+            [".", "docs", "docs/sub", "notes", "notes/examples"],
+        )
+
     def test_hidden_folder_subtree_is_pruned_not_only_the_folder_entry(self):
         # The old rglob filter dropped a hidden folder entry but still reported
         # its non-hidden descendants (``wiki/.hidden/sub``). Whole-tree pruning
@@ -102,7 +117,10 @@ class IterWikiDirsPruningTests(unittest.TestCase):
         self.assertEqual(self.folders(), [".", "notes"])
 
     def test_excluded_trees_are_never_listed(self):
-        for relative in ("notes", "templates/notes", "raw/sessions", ".backup/tasks", ".hidden/sub"):
+        for relative in (
+            "notes", "templates/notes", "raw/sessions", ".backup/tasks", ".hidden/sub",
+            "docs/examples/minimal-repo/wiki",
+        ):
             (self.wiki / relative).mkdir(parents=True)
             put(self.wiki / relative / "doc.md")
         visited = []
@@ -116,9 +134,13 @@ class IterWikiDirsPruningTests(unittest.TestCase):
             iter_wiki_dirs(self.wiki)
         self.assertIn(self.wiki, visited)
         self.assertIn(self.wiki / "notes", visited)
+        self.assertIn(self.wiki / "docs", visited)
         for pruned in ("templates", "raw", ".backup", ".hidden"):
             self.assertNotIn(self.wiki / pruned, visited)
             self.assertFalse(any(self.wiki / pruned in path.parents for path in visited))
+        examples = self.wiki / "docs" / "examples"
+        self.assertNotIn(examples, visited)
+        self.assertFalse(any(examples == path or examples in path.parents for path in visited))
 
 
 class DoctorTraversalTests(unittest.TestCase):
@@ -171,6 +193,20 @@ class DoctorTraversalTests(unittest.TestCase):
             self.relative(_iter_wiki_markdown(self.wiki, skip_templates=True)),
             sorted(self.relative(keep)),
         )
+
+    def test_docs_examples_pruned_by_both_loops_and_knowledge_discovery(self):
+        keep = [
+            put(self.wiki / "notes" / "note.md"),
+            put(self.wiki / "notes" / "examples" / "keep.md"),
+            put(self.wiki / "docs" / "guide.md"),
+        ]
+        put(self.wiki / "docs" / "examples" / "minimal-repo" / "wiki" / "wiki-index.md")
+        put(self.wiki / "docs" / "examples" / "extension-integration" / "README.md")
+        expected = sorted(self.relative(keep))
+        self.assertEqual(self.relative(_iter_wiki_markdown(self.wiki)), expected)
+        self.assertEqual(self.relative(_iter_wiki_markdown(self.wiki, skip_templates=True)), expected)
+        discovered = [path for path, _scope in iter_markdown(self.wiki.parent)]
+        self.assertEqual(self.relative(discovered), expected)
 
     def test_documents_are_sorted_and_folders_named_markdown_are_traversed(self):
         inner = put(self.wiki / "notes" / "folder.md" / "inner.md")
@@ -246,6 +282,28 @@ class DoctorExclusionEquivalenceTests(IsolatedHome):
             self.assertIn("WIKI003-orphan-document", self.codes_for(report, relative), relative)
         for relative in not_orphans:
             self.assertNotIn("WIKI003-orphan-document", self.codes_for(report, relative), relative)
+
+    def test_examples_fixture_is_ignored_by_doctor_and_index_checks(self):
+        payload = "# Fixture\n\nSee [[missing-link]] and .lliki/state.json\n"
+        fixture_index = self.root / "wiki/docs/examples/minimal-repo/wiki/wiki-index.md"
+        put(fixture_index, payload)
+        report = run_doctor(self.root)
+        issue_paths = [issue["path"] for issue in report["issues"]]
+        self.assertFalse(any(path.startswith("wiki/docs/examples/") for path in issue_paths), issue_paths)
+        before = fixture_index.read_bytes()
+        code, out, err = self.make("index", "--check")
+        self.assertEqual(code, 0, out + err)
+        code, out, err = self.make("index", "docs")
+        self.assertEqual(code, 0, err)
+        self.assertFalse((self.root / "wiki/docs/examples/examples-index.md").exists())
+        self.assertEqual(fixture_index.read_bytes(), before)
+
+    def test_context_collections_ignore_examples(self):
+        put(self.root / "wiki/docs/examples/minimal-repo/wiki/wiki-index.md", "# Fixture\n")
+        put(self.root / "wiki/docs/examples/minimal-repo/wiki/docs/docs-index.md", "# Fixture\n")
+        from lliki.core.context import discover_collections
+        collections = discover_collections(self.root)
+        self.assertFalse(any("examples" in name for name in collections), collections)
 
     def test_symlinked_folder_is_not_entered_by_either_loop(self):
         outside = Path(self._tmp.name).resolve() / "outside"

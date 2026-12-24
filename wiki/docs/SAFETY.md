@@ -1,6 +1,6 @@
 # Safety and updates
 
-How lliki protects existing content when it writes, and how to bring an older wiki up to date. Back to the [README](../README.md).
+How lliki protects existing content when it writes, and how to bring an older wiki up to date. Back to the [README](../../README.md).
 
 ## Safe update behavior
 

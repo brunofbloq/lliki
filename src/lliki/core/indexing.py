@@ -40,6 +40,12 @@ def is_index_file(path: Path) -> bool:
 
 
 RAW_FOLDER = "raw"  # wiki/raw/ holds private imported evidence (LLIKI-071); never indexed
+# Copyable documentation examples can embed a complete nested wiki under
+# ``wiki/docs/examples``. They are fixtures, not knowledge of this repository:
+# never indexed, linted, searched or listed as a child folder. The rule is
+# bound to this exact wiki location; a nested ``notes/examples`` stays a
+# normal wiki folder, like nested ``notes/templates`` and ``notes/raw``.
+EXAMPLES_RELATIVE_PATH = ("docs", "examples")
 
 
 def is_raw_path(wiki: Path, path: Path) -> bool:
@@ -50,13 +56,22 @@ def is_raw_path(wiki: Path, path: Path) -> bool:
         return False
 
 
+def is_examples_path(wiki: Path, path: Path) -> bool:
+    """True for ``wiki/docs/examples`` and anything below it."""
+    try:
+        return path.relative_to(wiki).parts[:2] == EXAMPLES_RELATIVE_PATH
+    except ValueError:
+        return False
+
+
 def iter_wiki_dirs(wiki: Path) -> List[Path]:
     """``wiki`` followed by every folder below it that owns an index, sorted.
 
     The walk is pruned, so excluded trees cost a single directory listing and
     are never entered or listed: hidden folders (including ``.backup``), the
-    top-level ``templates`` tree (document templates, not wiki pages) and
-    top-level ``raw`` tree, and symlinked folders.
+    top-level ``templates`` tree (document templates, not wiki pages), the
+    top-level ``raw`` tree, the ``docs/examples`` fixture tree, and symlinked
+    folders.
     """
     if not wiki.is_dir():
         return []
@@ -71,6 +86,7 @@ def iter_wiki_dirs(wiki: Path) -> List[Path]:
             for name in dirs
             if not name.startswith(".")
             and not (at_root and name in {"templates", RAW_FOLDER})
+            and not is_examples_path(wiki, here / name)
         )
         if not at_root:
             sub.append(here)
@@ -188,6 +204,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         and ".backup" not in path.parts
         and not path.name.startswith(".")
         and not (folder == wiki and path.name in {"templates", RAW_FOLDER})
+        and not is_examples_path(wiki, path)
     )
     for child in children:
         lines.append(link_line(f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"))

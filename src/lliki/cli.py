@@ -1561,7 +1561,7 @@ def command_learning(args: argparse.Namespace) -> int:
             "Shared learning is disabled or this project root is not configured",
             code="learning-not-configured",
             hint="Configure shared_learning.directory and shared_learning.projects in config.json "
-                 "(see docs/CONFIGURATION.md), then run `lliki learning sync` again.",
+                 "(see wiki/docs/CONFIGURATION.md), then run `lliki learning sync` again.",
         )
     target, changed = outcome["path"], bool(outcome["changed"])
     if args.json:

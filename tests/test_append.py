@@ -208,6 +208,16 @@ class GenericAppendTests(AppendBase):
         self.refused("append", "TASK-001", "x", expect="TASK-001-a.md")  # duplicate ids are reported, never guessed
         self.refused("append", "no-such-thing", "x", expect="No wiki document matches")
 
+    def test_docs_examples_fixture_is_not_a_short_name_candidate(self):
+        doc = self.write("wiki/docs/project-overview.md", "# Real\n")
+        fixture = self.write("wiki/docs/examples/minimal-repo/wiki/docs/project-overview.md", "# Fixture\n")
+        example_only = self.write("wiki/docs/examples/minimal-repo/wiki/docs/fixture-only.md", "# Fixture\n")
+        self.ok("append", "project-overview", "real update")
+        self.assertTrue(doc.read_text(encoding="utf-8").endswith("real update\n"))
+        self.assertEqual(fixture.read_text(encoding="utf-8"), "# Fixture\n")
+        self.refused("append", "fixture-only", "x", expect="No wiki document matches")
+        self.assertEqual(example_only.read_text(encoding="utf-8"), "# Fixture\n")
+
     def test_the_exact_name_beats_a_partial_match(self):
         exact = self.write("wiki/notes/plan.md", "# Plan\n")
         self.write("wiki/notes/plan-b.md", "# Plan B\n")

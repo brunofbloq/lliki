@@ -1,6 +1,6 @@
 # Configuration
 
-User configuration, document templates, task metadata and local environment settings. Back to the [README](../README.md).
+User configuration, document templates, task metadata and local environment settings. Back to the [README](../../README.md).
 
 ## Configuration and templates
 

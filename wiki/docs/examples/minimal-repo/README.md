@@ -5,7 +5,7 @@ wiki and `AGENTS.md` that `lliki init` creates, with the project documents
 filled in. Use it to try the validation commands, or as a reference layout.
 
 ```bash
-cp -r examples/minimal-repo /tmp/minimal-repo && cd /tmp/minimal-repo
+cp -r wiki/docs/examples/minimal-repo /tmp/minimal-repo && cd /tmp/minimal-repo
 lliki init --non-interactive      # no prompts; safe to repeat, preserves content
 lliki doctor --strict             # exit 0 = healthy, 2 = errors or warnings
 lliki index --check               # exit 0 = generated indexes current

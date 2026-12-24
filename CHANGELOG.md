@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Reorganized documentation and examples, and made the `ccc` agent skill
+  local-only: moved the root `docs/*.md` pages (`BENCHMARKS`, `COMMANDS`,
+  `CONFIGURATION`, `INTEGRATIONS`, `OBSIDIAN`, `SAFETY`, `TRIAL_EVIDENCE`)
+  into `wiki/docs/` and the root `examples/` tree into `wiki/docs/examples/`,
+  updating repository, test, packaging (`MANIFEST.in`) and relative links.
+  The `wiki/docs/examples` fixture tree is excluded from wiki indexing,
+  doctor, search, context collections and append short-name resolution so its
+  nested `minimal-repo/wiki` does not create indexes or diagnostics in this
+  repository. The local `.agents/skills/ccc/` skill and its
+  `skills-lock.json` are no longer tracked (both stay in the checkout through
+  `.git/info/exclude`).
+
 - Pruned the `wiki/` traversals behind folder indexes and `doctor`:
   `indexing.iter_wiki_dirs` and the two doctor document loops (main loop and
   `_check_orphans`) now walk with `os.walk(..., followlinks=False)` and prune
@@ -46,7 +58,7 @@
   any platform) and bounds the normalized output consistently; paired
   baseline/current comparisons now check all timed pairs for identical stdout,
   stderr and exit code and require repeat stability on both sides instead of
-  comparing only the last pair. `docs/BENCHMARKS.md` now states what
+  comparing only the last pair. `wiki/docs/BENCHMARKS.md` now states what
   `tests/test_gitinfo_overhead.py` actually asserts (one combined
   `git rev-parse` for `git_info`, in-scope cache reuse and one combined
   `rev-parse` per `task show` invocation, not every benchmark command's Git
@@ -64,7 +76,7 @@
 - Clarified documentation to match actual behavior: `EXTENSIONS.md` section 6.3
   no longer claims every provisional result exposes `ok`/`changed_paths` (and
   drops `config show` from that provisional list because it is Stable),
-  `docs/COMMANDS.md` describes the nested `doctor` report of `lliki check`,
+  `wiki/docs/COMMANDS.md` describes the nested `doctor` report of `lliki check`,
   `new` creation wording no longer implies `lliki doc new` (`lliki doc -n`
   only), and the README environment table now lists
   `LLIKI_CONTEXT_MAX_TOKENS`.
@@ -101,7 +113,7 @@
   shapes and output-byte bounds without timing assertions, and checks that
   `LLIKI_AGENT=1` defaults equal the explicit JSON output. Method, limitations
   and the consolidated P2-12–P2-15 before/after results are recorded in
-  [docs/BENCHMARKS.md](docs/BENCHMARKS.md); on this Linux/Python 3.14.10/Git
+  [wiki/docs/BENCHMARKS.md](wiki/docs/BENCHMARKS.md); on this Linux/Python 3.14.10/Git
   2.56.1 machine, median wall time from `6aa604f` to `ceb6759` fell 15.2–37.1 ms
   across the nine commands with identical outputs, while `LLIKI_AGENT=1`
   changed default human commands to compact JSON without a measured wall-time
@@ -280,7 +292,7 @@
 
 - Recorded representative cross-agent handover and shared-learning
   receiving-agent trial evidence in
-  [docs/TRIAL_EVIDENCE.md](docs/TRIAL_EVIDENCE.md).
+  [wiki/docs/TRIAL_EVIDENCE.md](wiki/docs/TRIAL_EVIDENCE.md).
 
 - Added optional user-local sharing for approved lessons. `lesson new
   --share-learning` marks a reusable lesson and `learning sync` reconciles
@@ -368,8 +380,8 @@ documented in `EXTENSIONS.md` (contract version 1.0).
 - `lliki init` shows a setup summary before `Proceed with this setup? [Y/n]`
   (default, custom and `--dry-run`), supports `--non-interactive`, and the
   managed README section links the knowledge base, documentation, decisions,
-  lessons and tasks index. `examples/minimal-repo/` and
-  `examples/github-actions/` are copyable onboarding examples.
+  lessons and tasks index. `wiki/docs/examples/minimal-repo/` and
+  `wiki/docs/examples/github-actions/` are copyable onboarding examples.
 - `lliki --help` shows the commands in groups (Setup, Knowledge, Maintain,
   Config) with one-line summaries and aliases, identical on every Python
   version.
@@ -438,14 +450,14 @@ documented in `EXTENSIONS.md` (contract version 1.0).
 - `EXTENSIONS.md`: the versioned contract for tools built around lliki
   (filesystem layout, front matter metadata, stable `--json` output and exit
   codes, safe write interfaces), a standalone example in
-  `examples/extension-integration/` and CocoIndex/`ccc` as an optional external
+  `wiki/docs/examples/extension-integration/` and CocoIndex/`ccc` as an optional external
   reference. `schema_version` is now also present in `doctor --json`,
   `sessions import --json` and `config show --json`, and
   `lliki version --contract [--json]` prints the contract version.
 - The extension contract is version `1.0`, shipped with lliki 1.0.0 (only the
   version number changed from the unpublished `0.9` draft; shapes and exit
   codes are as documented in `EXTENSIONS.md`).
-- The source distribution includes `EXTENSIONS.md` and the `examples/` tree.
+- The source distribution includes `EXTENSIONS.md` and the `wiki/docs/examples/` tree.
 
 ### Decisions, lessons and append
 

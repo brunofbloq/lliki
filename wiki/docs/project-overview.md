@@ -65,11 +65,11 @@ Durable constraints:
   workflow.
 - `pyproject.toml`: package metadata, supported Python version, console entry
   point, and package data.
-- `docs/DESIGN.md`: deterministic CLI boundary, context strategy, setup modes,
-  scratchpad, and template ownership.
-- `docs/AGENT_INTEGRATIONS.md`: generic, Claude, and Hermes repo-local
+- `wiki/docs/DESIGN.md`: deterministic CLI boundary, context strategy, setup
+  modes, scratchpad, and template ownership.
+- `wiki/docs/AGENT_INTEGRATIONS.md`: generic, Claude, and Hermes repo-local
   integration behavior.
-- `docs/IMPLEMENTATION_CHECKPOINTS.md`: completed implementation and
+- `wiki/docs/IMPLEMENTATION_CHECKPOINTS.md`: completed implementation and
   verification checkpoints.
 - `.github/workflows/ci.yml` and `.github/workflows/release.yml`: CI matrix and
   release packaging/publish workflow.

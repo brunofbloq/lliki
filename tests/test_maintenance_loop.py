@@ -79,7 +79,7 @@ class TemplateContentTests(unittest.TestCase):
     def test_repository_copies_match_the_managed_templates(self):
         self.assertEqual((REPO / "CLAUDE.md").read_text(encoding="utf-8"), read_template("CLAUDE.md"))
         self.assertEqual(
-            (REPO / "examples/minimal-repo/AGENTS.md").read_text(encoding="utf-8"),
+            (REPO / "wiki/docs/examples/minimal-repo/AGENTS.md").read_text(encoding="utf-8"),
             read_template("integrations/generic/AGENTS.md"),
         )
 

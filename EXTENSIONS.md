@@ -236,7 +236,7 @@ Use the record writers in section 7. A lesson can carry the optional
 
 ### 4.7 Shared learning snapshot v1
 
-The optional [user mapping](docs/CONFIGURATION.md#optional-shared-learning)
+The optional [user mapping](wiki/docs/CONFIGURATION.md#optional-shared-learning)
 assigns one stable `project_id` per project. The local file
 `<project_id>.md` is one complete snapshot. Its independent `schema_version`
 starts at 1. Example with two lines in the observation value:
@@ -629,7 +629,7 @@ Free-form content outside managed regions (for example your own document under
 
 ## 11. Example: a standalone integration
 
-[`examples/extension-integration/`](examples/extension-integration/README.md)
+[`wiki/docs/examples/extension-integration/`](wiki/docs/examples/extension-integration/README.md)
 contains `wiki_health_report.py`, about 200 lines of Python 3.9 standard
 library. It is **not** part of the `lliki` package and **lliki never runs
 it**. It reads only the stable surfaces:

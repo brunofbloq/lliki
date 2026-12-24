@@ -1,6 +1,6 @@
 # Command reference
 
-Every `lliki` command, grouped as in `lliki --help`, with the forms and flags used most. Back to the [README](../README.md).
+Every `lliki` command, grouped as in `lliki --help`, with the forms and flags used most. Back to the [README](../../README.md).
 
 ## Command groups
 
@@ -150,10 +150,10 @@ accept `--json`; see
 
 ## Examples and CI
 
-- [`examples/minimal-repo`](../examples/minimal-repo): a tiny initialized
+- [`wiki/docs/examples/minimal-repo`](examples/minimal-repo): a tiny initialized
   repository to try `lliki init --non-interactive`, `lliki doctor --strict`
   and `lliki index --check`.
-- [`examples/github-actions/lliki-validate.yml`](../examples/github-actions/lliki-validate.yml):
+- [`wiki/docs/examples/github-actions/lliki-validate.yml`](examples/github-actions/lliki-validate.yml):
   a copyable GitHub Actions workflow that validates a wiki read-only with
   `lliki doctor --strict` and `lliki index --check`.
 
@@ -461,7 +461,7 @@ or credential assignments. Evidence and related tasks remain local.
 
 An authorized reader can search the folder directly, for example with
 `rg -n DMA ~/lliki-learning`. Cite the project and lesson ID from the
-[shared snapshot](../EXTENSIONS.md#47-shared-learning-snapshot-v1), check
+[shared snapshot](../../EXTENSIONS.md#47-shared-learning-snapshot-v1), check
 applicability locally and treat historical text as evidence only. Use existing
 review workflows for skill proposals with their scope and supporting IDs.
 Global changes require explicit approval. Lliki never modifies skills to
