@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Pruned the `wiki/` traversals behind folder indexes and `doctor`:
+  `indexing.iter_wiki_dirs` and the two doctor document loops (main loop and
+  `_check_orphans`) now walk with `os.walk(..., followlinks=False)` and prune
+  excluded trees in place instead of listing the whole tree with `rglob` and
+  filtering afterwards, so excluded trees are never entered. Each function
+  keeps its own exclusions: hidden folders (including `.backup`) are pruned as
+  whole subtrees by `iter_wiki_dirs`, which also no longer lists symlinked
+  folders (previously only the hidden folder entry was dropped, so e.g.
+  `wiki/.hidden/sub` was still listed and reported as a missing folder index);
+  the doctor main loop still scans `templates` and hidden folders other than
+  `.backup`/`raw`, and the orphan check still scans hidden folders and nested
+  `notes/templates` or `notes/raw`. Doctor document discovery is sorted by
+  path, and a folder named `*.md` is traversed instead of being read as a
+  document.
+
 - Fixed UTF-8 BOM handling in the three legacy front-matter readers
   (`tasks.parse_frontmatter`, `indexing.frontmatter_value` and
   `doctor._frontmatter_data`): a single leading BOM is now stripped before the

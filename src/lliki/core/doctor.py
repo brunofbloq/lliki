@@ -17,7 +17,15 @@ from .links import WIKI_LINK as _WIKI_LINK
 from .links import linked_targets as _linked_targets
 from .links import resolve_wiki_link as _resolve_wiki_link
 from .links import visible_text as _visible_text
-from .indexing import index_path, is_private_document, is_raw_path, iter_wiki_dirs, region_is_current, render_region
+from .indexing import (
+    RAW_FOLDER,
+    index_path,
+    is_private_document,
+    is_raw_path,
+    iter_wiki_dirs,
+    region_is_current,
+    render_region,
+)
 from .paths import (
     RAW_RELATIVE_PATH,
     LEGACY_PATHS,
@@ -289,6 +297,29 @@ def _check_record_ids(kind: records.RecordKind, text: str, issues: List[Dict[str
             issues.append(_issue("warning", "duplicate-record-id", kind.path, detail))
 
 
+def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Path]:
+    """Every ``*.md`` file below ``wiki``, sorted, from one pruned walk.
+
+    Pruning removes only the trees the callers already skipped: ``.backup``
+    folders at any depth and the top-level ``raw`` tree, plus the top-level
+    ``templates`` tree when ``skip_templates`` is set. Other hidden folders are
+    still entered (their documents stay covered) and symlinked folders are
+    never entered, as before. A folder named ``*.md`` is traversed, not
+    reported as a document.
+    """
+    skip = {"templates", RAW_FOLDER} if skip_templates else {RAW_FOLDER}
+    found: List[Path] = []
+    for current, dirs, files in os.walk(wiki, followlinks=False):
+        here = Path(current)
+        at_root = here == wiki
+        dirs[:] = sorted(
+            name for name in dirs if name != ".backup" and not (at_root and name in skip)
+        )
+        found.extend(here / name for name in files if name.endswith(".md"))
+    found.sort()
+    return found
+
+
 def run_doctor(root: Path) -> Dict[str, Any]:
     pack = load_template_pack()
     issues: List[Dict[str, str]] = []
@@ -375,7 +406,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         _check_index_contract(root, wiki, issues)
 
         record_logs = {kind.path: kind for kind in records.KINDS.values()}
-        for path in wiki.rglob("*.md"):
+        for path in _iter_wiki_markdown(wiki):
             if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
             relative = path.relative_to(root).as_posix()
@@ -554,15 +585,13 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
     top = index_path(wiki, wiki)
     if top.exists():
         all_index_links.update(_linked_targets(_read_safe(top)))
-    for path in sorted(wiki.rglob("*.md")):
+    for path in _iter_wiki_markdown(wiki, skip_templates=True):  # templates are not wiki pages
         if ".backup" in path.parts or ".bak." in path.name or is_raw_path(wiki, path):
             continue
         if path.name.endswith("-index.md") or path.name == "index.md":
             continue
         if path.name in IGNORED_TASK_FILENAMES:
             continue
-        if path.relative_to(wiki).parts[:1] == ("templates",):
-            continue  # document templates are not wiki pages
         if is_private_document(path):
             continue  # private documents are deliberately absent from tracked indexes
         if path == wiki / "wiki-rules.md" or path.name in {"decisions.md", "lessons_learned.md"}:

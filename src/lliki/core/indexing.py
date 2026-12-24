@@ -6,6 +6,7 @@ content outside the region survives. No LLM is involved.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Iterable, List, Optional
@@ -50,17 +51,29 @@ def is_raw_path(wiki: Path, path: Path) -> bool:
 
 
 def iter_wiki_dirs(wiki: Path) -> List[Path]:
+    """``wiki`` followed by every folder below it that owns an index, sorted.
+
+    The walk is pruned, so excluded trees cost a single directory listing and
+    are never entered or listed: hidden folders (including ``.backup``), the
+    top-level ``templates`` tree (document templates, not wiki pages) and
+    top-level ``raw`` tree, and symlinked folders.
+    """
     if not wiki.is_dir():
         return []
-    sub = [
-        path
-        for path in wiki.rglob("*")
-        if path.is_dir()
-        and ".backup" not in path.parts
-        and not path.name.startswith(".")
-        and "templates" not in path.relative_to(wiki).parts[:1]  # wiki/templates holds document templates, not wiki pages
-        and not is_raw_path(wiki, path)
-    ]
+    sub: List[Path] = []
+    for current, dirs, _files in os.walk(wiki, followlinks=False):
+        here = Path(current)
+        at_root = here == wiki
+        # Prune before descending; os.walk(followlinks=False) also never
+        # enters a symlinked folder, so it is not listed either.
+        dirs[:] = sorted(
+            name
+            for name in dirs
+            if not name.startswith(".")
+            and not (at_root and name in {"templates", RAW_FOLDER})
+        )
+        if not at_root:
+            sub.append(here)
     return [wiki] + sorted(sub)
 
 
