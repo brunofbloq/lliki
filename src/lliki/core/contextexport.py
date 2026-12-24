@@ -33,8 +33,10 @@ Resume metadata (additive JSON keys, absent when not relevant): with
 ``handover``, and ``summary``/``next_action`` where the source defines a
 non-empty section). Scratchpad and local handover text count as local content
 and stay out of the default output. With ``--session`` it adds ``session``
-(``basename``, ``start_line``, ``pointer``, ``whole_file``); the Markdown
-output and every existing key are unchanged.
+(``basename``, ``start_line``, ``pointer``, ``whole_file``), and the Markdown
+privacy note says the explicitly selected session file is included verbatim
+while private wiki content still needs ``--include-private``; every existing
+JSON key is unchanged.
 
 Token budget: an *estimate*, ``ceil(characters / 4)`` over Unicode characters.
 It is stable and dependency free; it makes no claim of matching any model's
@@ -869,7 +871,17 @@ def render_markdown(data: Dict[str, Any]) -> str:
     lines.append(f"- Budget: about {budget['estimated_tokens']} of {limit} estimated tokens ({budget['approximation']})")
     lines.append(f"- Items: {len(data['items'])}; omitted: {sum(o.get('count', 1) for o in data['omitted'])}"
                  f"; truncated: {'yes' if budget['truncated'] else 'no'}")
-    lines.append("- Private content is excluded unless `--include-private` was given; stale documents unless requested.")
+    has_session = bool(data.get("session")) or any(
+        item.get("kind") == "session" for item in data["items"]
+    )
+    if has_session:
+        lines.append(
+            "- Private wiki content is excluded unless `--include-private` was given; "
+            "the explicitly selected session file is included verbatim; "
+            "stale documents unless requested."
+        )
+    else:
+        lines.append("- Private content is excluded unless `--include-private` was given; stale documents unless requested.")
     for warning in data["warnings"]:
         lines.append(f"- WARNING: {warning}")
     lines.append("")

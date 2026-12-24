@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed the `lliki context --format markdown` header claiming private content
+  was excluded while `--session FILE` embeds the selected raw session file
+  verbatim. With a session item the privacy note now says private wiki content
+  is excluded unless `--include-private` was given and the explicitly selected
+  session file is included verbatim; the no-session header is unchanged.
+
 - Tightened the P2 benchmark fixture and guard methodology. `tests/bench_cli.py`
   now normalizes the temporary fixture base path in raw, forward-slash and
   JSON-escaped forms (so JSON payloads with Windows backslashes normalize on

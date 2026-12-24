@@ -169,6 +169,30 @@ class SessionContextTests(IsolatedHome):
         self.assertEqual(code, 0, err)
         self.assertIn("PRIVATE_WIKI_MARKER", out)
 
+    def test_markdown_privacy_note_mentions_selected_session_file(self):
+        code, out, err = self.make(*self.args, "--format", "markdown", "--max-tokens", "0")
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "- Private wiki content is excluded unless `--include-private` was given; "
+            "the explicitly selected session file is included verbatim; "
+            "stale documents unless requested.",
+            out,
+        )
+        self.assertNotIn(
+            "- Private content is excluded unless `--include-private` was given;", out
+        )
+        self.assertIn(SESSION_TEXT, out)
+
+    def test_markdown_privacy_note_without_session_is_unchanged(self):
+        code, out, err = self.make("context", "--format", "markdown", "--max-tokens", "0")
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "- Private content is excluded unless `--include-private` was given; "
+            "stale documents unless requested.",
+            out,
+        )
+        self.assertNotIn("explicitly selected session file", out)
+
     def test_session_inside_raw_sessions_folder_is_allowed(self):
         raw = self.root / "wiki" / "raw" / "sessions" / "manual" / "session.jsonl"
         raw.parent.mkdir(parents=True, exist_ok=True)

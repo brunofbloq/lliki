@@ -649,6 +649,10 @@ lliki context --root /path/to/project --task TASK-042 \
 `--session` accepts a single existing regular local UTF-8 file up to 64 MiB and
 is its own consent: it works without `--include-private` and does not itself
 enable private wiki documents or evidence (those still need `--include-private`).
+The Markdown export's privacy note reflects this: when a session is included it
+says private wiki content is excluded unless `--include-private` was given and
+the explicitly selected session file is included verbatim; without a session
+the note is unchanged.
 Use a direct absolute path or a path relative to the working directory. Avoid `..`,
 network paths, and symlinks or junctions. Only ordinary OS alias ancestors on
 the path to your home or temporary directory, and well-known OS alias roots (for
