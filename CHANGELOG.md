@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed UTF-8 BOM handling in the three legacy front-matter readers
+  (`tasks.parse_frontmatter`, `indexing.frontmatter_value` and
+  `doctor._frontmatter_data`): a single leading BOM is now stripped before the
+  legacy line parser, so BOM-prefixed front matter (including BOM + CRLF files)
+  parses exactly like its BOM-free twin. The shared compatibility helper in
+  `frontmatter.py` keeps every other legacy behaviour unchanged — quotes and
+  escaped/doubled quotes, flow/block lists, inline comments, empty/unclosed
+  blocks, duplicate-key precedence (last-wins for tasks/doctor, first-wins for
+  indexing), block scalars and invalid UTF-8 errors. Added characterization
+  tests for all 31 Phase 0 front-matter matrix cases.
+
 - Fixed content loss when creating a note, task or exploratory document from a
   long single-line first text line: the line is still truncated for the title
   (80 chars at a word for a plain line, 120 for an H1), but when the title was

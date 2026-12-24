@@ -162,9 +162,10 @@ effect.
 Documents created by lliki start with YAML front matter between `---` lines.
 Lliki reads a deliberately small subset: `key: scalar` lines and a `tags` list
 (inline `[a, b]` or block `- a`); it edits front matter line by line with no
-YAML library. Unknown keys are preserved. Write only that subset when you
-create files yourself, and never rely on advanced YAML (anchors, multi-line
-scalars) being understood.
+YAML library. Unknown keys are preserved. Reading tolerates a leading UTF-8
+BOM and LF or CRLF line endings. Write only that subset when you create files
+yourself, and never rely on advanced YAML (anchors, multi-line scalars) being
+understood.
 
 ### 4.1 Common fields
 
@@ -535,8 +536,9 @@ Free-form content outside managed regions (for example your own document under
    `os.replace()` it over the target (atomic on POSIX and Windows). Never
    truncate-then-write in place.
 2. Preserve the existing line ending style and BOM; do not reformat the file.
-3. Write UTF-8 **without BOM** for new files (a BOM before `---` breaks front
-   matter parsing; lessons LL-003 and LL-007 in `wiki/lessons_learned.md`).
+3. Write UTF-8 **without BOM** for new files (readers tolerate a leading BOM in
+   front matter, but writing none avoids BOM-sensitive tools; lessons LL-003 and
+   LL-007 in `wiki/lessons_learned.md`).
 4. Use only the front matter subset of section 4 and `/` in paths.
 5. Treat writes as non-transactional across files and take no locks you cannot
    release; lliki locks only coordinate lliki processes.

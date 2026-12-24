@@ -29,6 +29,7 @@ from .paths import (
     scratchpad_path,
 )
 from .agents import CLAUDE_SETTINGS, CONTRACTS, resolve_agents
+from .frontmatter import legacy_block
 from .patching import locate_section
 from .resources import load_template_pack
 from .tasks import (
@@ -115,7 +116,6 @@ _STATIC_HINTS: Dict[str, tuple] = {
     WIKI006: ("Remove or rename the stray index.md; each folder uses its named <folder>-index.md.", None),
 }
 
-_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _MANAGED_MARKER = re.compile(r"<!--\s*lliki:(?:managed|generated):(?:start|end)\s+id=([^ ]+)\s*-->")
 _LEGACY_SCRATCHPAD_HEADINGS = (
     "## Task",
@@ -238,11 +238,11 @@ def _is_tracked(root: Path, relative_path: str) -> bool:
 
 def _frontmatter_data(path: Path) -> dict[str, str] | None:
     text = path.read_text(encoding="utf-8")
-    match = _FRONTMATTER.match(text)
-    if not match:
+    block = legacy_block(text)
+    if block is None:
         return None
     data: dict[str, str] = {}
-    for line in match.group(1).splitlines():
+    for line in block.splitlines():
         key, sep, value = line.partition(":")
         if sep:
             data[key.strip()] = value.strip().strip('"').strip("'")

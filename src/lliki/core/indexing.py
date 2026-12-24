@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 from .backups import safe_update
+from .frontmatter import legacy_block
 from .fsutil import atomic_write, file_lock
 from .patching import extract_section, replace_section
 from .paths import index_name_for
@@ -22,7 +23,6 @@ TASK_GROUPS = ("Active", "Standby", "Blocked", "Planned", "Closed")
 # Closed tasks remain discoverable by ID, without cluttering the current-work route.
 TERMINAL_STATUSES = {"completed", "done", "cancelled", "canceled"}
 
-_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
@@ -72,10 +72,10 @@ def _read_text(path: Path) -> str:
 
 
 def frontmatter_value(text: str, key: str) -> Optional[str]:
-    match = _FRONTMATTER.match(text)
-    if not match:
+    block = legacy_block(text)
+    if block is None:
         return None
-    for line in match.group(1).splitlines():
+    for line in block.splitlines():
         name, sep, value = line.partition(":")
         if sep and name.strip() == key:
             return value.strip().strip('"').strip("'")
