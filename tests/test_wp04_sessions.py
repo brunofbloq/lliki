@@ -22,11 +22,15 @@ SESSION_LINES = [
 SESSION_TEXT = "".join(SESSION_LINES)
 
 
+def _write_exact(path, text):
+    path.write_bytes(text.encode("utf-8"))
+
+
 class SessionContextTests(IsolatedHome):
     def setUp(self):
         super().setUp()
         self.source = self.root.parent.resolve() / "raw-session.jsonl"
-        self.source.write_text(SESSION_TEXT, encoding="utf-8")
+        _write_exact(self.source, SESSION_TEXT)
         self.args = ("context", "--session", str(self.source))
 
     @staticmethod
@@ -76,7 +80,7 @@ class SessionContextTests(IsolatedHome):
         self.assertEqual(item["start_line"], 3)
 
     def test_pointer_numeric_line_fallback_with_text_precedence(self):
-        self.source.write_text("alpha\nbeta\ngamma\ndelta\n", encoding="utf-8")
+        _write_exact(self.source, "alpha\nbeta\ngamma\ndelta\n")
         code, out, err = self.make(*self.args, "-b", "3", "--format", "json", "--max-tokens", "0")
         self.assertEqual(code, 0, err)
         item = self.session_item(out)
@@ -84,7 +88,7 @@ class SessionContextTests(IsolatedHome):
         self.assertEqual(item["start_line"], 3)
 
         # A literal text match wins over the 1-based line-number fallback.
-        self.source.write_text("first\nsecond\ncontains code 2 here\nfourth\n", encoding="utf-8")
+        _write_exact(self.source, "first\nsecond\ncontains code 2 here\nfourth\n")
         code, out, err = self.make(*self.args, "-b", "2", "--format", "json", "--max-tokens", "0")
         self.assertEqual(code, 0, err)
         item = self.session_item(out)
@@ -92,14 +96,14 @@ class SessionContextTests(IsolatedHome):
         self.assertEqual(item["start_line"], 3)
 
     def test_pointer_ambiguity_lists_candidate_lines(self):
-        self.source.write_text("one REPEAT\ntwo\nthree REPEAT\nfour\n", encoding="utf-8")
+        _write_exact(self.source, "one REPEAT\ntwo\nthree REPEAT\nfour\n")
         code, out, err = self.make(*self.args, "-b", "REPEAT")
         self.assertEqual((code, out), (2, ""))
         self.assertIn("ambiguous", err)
         self.assertIn("1, 3", err)
 
     def test_pointer_no_match_errors(self):
-        self.source.write_text("alpha\nbeta\n", encoding="utf-8")
+        _write_exact(self.source, "alpha\nbeta\n")
         for pointer in ("missing-pointer", "99", "0"):
             with self.subTest(pointer=pointer):
                 code, out, err = self.make(*self.args, "-b", pointer)
@@ -145,9 +149,9 @@ class SessionContextTests(IsolatedHome):
 
     def test_session_without_include_private_and_private_wiki_stays_excluded(self):
         private = self.root / "wiki" / "docs" / "secret-session.md"
-        private.write_text(
+        _write_exact(
+            private,
             '---\ntitle: "Secret session"\ntype: docs\nprivate: true\n---\n\n# Secret session\n\nPRIVATE_WIKI_MARKER\n',
-            encoding="utf-8",
         )
         self.assertEqual(self.make("task", "-n", "Session handover")[0], 0)
         code, out, err = self.make(
@@ -168,7 +172,7 @@ class SessionContextTests(IsolatedHome):
     def test_session_inside_raw_sessions_folder_is_allowed(self):
         raw = self.root / "wiki" / "raw" / "sessions" / "manual" / "session.jsonl"
         raw.parent.mkdir(parents=True, exist_ok=True)
-        raw.write_text(SESSION_TEXT, encoding="utf-8")
+        _write_exact(raw, SESSION_TEXT)
         code, out, err = self.make("context", "--session", str(raw), "--format", "json", "--max-tokens", "0")
         self.assertEqual(code, 0, err)
         item = self.session_item(out)
@@ -229,7 +233,7 @@ class SessionContextTests(IsolatedHome):
         )
 
     def test_default_budget_refuses_session_over_estimate(self):
-        self.source.write_text("x" * (contextexport.DEFAULT_MAX_TOKENS * 4 + 1000), encoding="utf-8")
+        _write_exact(self.source, "x" * (contextexport.DEFAULT_MAX_TOKENS * 4 + 1000))
         code, out, err = self.make(*self.args)
         self.assertEqual((code, out), (2, ""))
         self.assertIn("Mandatory context needs about", err)
@@ -270,7 +274,7 @@ class SessionPathSafetyTests(IsolatedHome):
     def setUp(self):
         super().setUp()
         self.source = self.root.parent.resolve() / "raw-session.jsonl"
-        self.source.write_text("ALIAS_OK\n", encoding="utf-8")
+        _write_exact(self.source, "ALIAS_OK\n")
 
     def context(self, path, *extra):
         return self.make("context", "--session", str(path), *extra)
@@ -290,7 +294,7 @@ class SessionPathSafetyTests(IsolatedHome):
         real = base / "home-real"
         (real / "user").mkdir(parents=True)
         selected = real / "user" / "aliased.jsonl"
-        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        _write_exact(selected, "ALIAS_OK\n")
         alias = base / "home-alias"
         try:
             alias.symlink_to(real, target_is_directory=True)
@@ -316,7 +320,7 @@ class SessionPathSafetyTests(IsolatedHome):
         nested = real / "nested"
         nested.mkdir(parents=True)
         selected = nested / "aliased.jsonl"
-        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        _write_exact(selected, "ALIAS_OK\n")
         alias = base / "tmp-alias"
         try:
             alias.symlink_to(real, target_is_directory=True)
@@ -334,7 +338,7 @@ class SessionPathSafetyTests(IsolatedHome):
         real = base / "real-dir"
         real.mkdir()
         selected = real / "aliased.jsonl"
-        selected.write_text("ALIAS_OK\n", encoding="utf-8")
+        _write_exact(selected, "ALIAS_OK\n")
         alias = base / "alias-dir"
         try:
             alias.symlink_to(real, target_is_directory=True)
@@ -352,7 +356,7 @@ class SessionPathSafetyTests(IsolatedHome):
         except OSError:
             self.skipTest("symlinks unavailable")
         internal = self.root / "handover.jsonl"
-        internal.write_text("INTERNAL\n", encoding="utf-8")
+        _write_exact(internal, "INTERNAL\n")
         code, out, err = self.context(alias_repo / internal.name)
         self.assertEqual((code, out), (2, ""))
         self.assertIn("symlink", err)
@@ -364,7 +368,7 @@ class SessionPathSafetyTests(IsolatedHome):
         target_dir = base / "two"
         target_dir.mkdir()
         selected = target_dir / "secret.jsonl"
-        selected.write_text("CROSS_PARENT\n", encoding="utf-8")
+        _write_exact(selected, "CROSS_PARENT\n")
         alias = parent / "alias"
         try:
             alias.symlink_to(target_dir, target_is_directory=True)
@@ -380,7 +384,7 @@ class SessionPathSafetyTests(IsolatedHome):
         outside = base / "outside"
         outside.mkdir()
         secret = outside / "secret.jsonl"
-        secret.write_text("TOP_SECRET_LOCAL_DATA\n", encoding="utf-8")
+        _write_exact(secret, "TOP_SECRET_LOCAL_DATA\n")
         link = self.root / "docs-link"
         try:
             link.symlink_to(outside, target_is_directory=True)
@@ -395,7 +399,7 @@ class SessionPathSafetyTests(IsolatedHome):
         real = self.root / "real-docs"
         real.mkdir()
         selected = real / "inside.jsonl"
-        selected.write_text("INTERNAL\n", encoding="utf-8")
+        _write_exact(selected, "INTERNAL\n")
         link = self.root / "docs-link"
         try:
             link.symlink_to(real, target_is_directory=True)

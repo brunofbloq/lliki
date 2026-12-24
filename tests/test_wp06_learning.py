@@ -389,10 +389,10 @@ class LearningTests(IsolatedHome):
         for label, bad in variants.items():
             with self.subTest(label=label):
                 self.assertNotEqual(bad, good)
-                self.target.write_text(bad, encoding="utf-8")
+                self.target.write_bytes(bad.encode("utf-8"))
                 self.sync(2)
                 self.assertEqual(self.target.read_text(encoding="utf-8"), bad)
-                self.target.write_text(good, encoding="utf-8")
+                self.target.write_bytes(good.encode("utf-8"))
         self.sync()
         self.assertEqual(consume(self.target.read_text(encoding="utf-8"))[0]["title"], "DMA")
 

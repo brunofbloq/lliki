@@ -170,7 +170,7 @@ class BenchmarkGuardTests(unittest.TestCase):
         self.assertFalse(learning["changed"])
         self.assertTrue(learning["path"].endswith("bench.md"))
 
-        self.assertRegex(outputs["version"], r"^lliki \d+\.\d+\.\d+\S*$")
+        self.assertRegex(outputs["version"].strip(), r"^lliki \d+\.\d+\.\d+\S*$")
         self.assertTrue(outputs["--help"].startswith("usage: lliki"))
         self.assertIn("Setup:", outputs["--help"])
 
