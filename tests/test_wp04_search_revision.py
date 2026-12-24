@@ -90,7 +90,8 @@ class FrontMatterTests(unittest.TestCase):
         data = frontmatter.parse('---\ntags:\n  - a\n  - "b c"\ntitle: \'It\'\'s\'\n---\n')
         self.assertEqual(data["tags"], ["a", "b c"])
         self.assertEqual(data["title"], "It's")
-        self.assertEqual(frontmatter.parse(f"---\nr: {frontmatter.quote('a \"q\" é')}\n---\n")["r"], 'a "q" é')
+        quoted = frontmatter.quote('a "q" é')
+        self.assertEqual(frontmatter.parse(f"---\nr: {quoted}\n---\n")["r"], 'a "q" é')
 
 
 class SearchTests(Base):
