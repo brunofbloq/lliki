@@ -90,7 +90,8 @@ class FrontMatterTests(unittest.TestCase):
         data = frontmatter.parse('---\ntags:\n  - a\n  - "b c"\ntitle: \'It\'\'s\'\n---\n')
         self.assertEqual(data["tags"], ["a", "b c"])
         self.assertEqual(data["title"], "It's")
-        self.assertEqual(frontmatter.parse(f"---\nr: {frontmatter.quote('a \"q\" é')}\n---\n")["r"], 'a "q" é')
+        quoted = frontmatter.quote('a "q" é')
+        self.assertEqual(frontmatter.parse(f"---\nr: {quoted}\n---\n")["r"], 'a "q" é')
 
 
 class SearchTests(Base):
@@ -258,9 +259,11 @@ class RevisionTests(Base):
         self.assertFalse(json.loads(self.doc("reviewed", "wiki/docs/architecture.md", "--date", "2026-03-04")[1])["changed"])
 
     def test_usage_errors(self):
-        with self.assertRaises(SystemExit) as raised:  # argparse rejects --reason for 'reviewed'
-            self.doc("reviewed", "wiki/docs/architecture.md", "--reason", "x")
-        self.assertEqual(raised.exception.code, 2)
+        # argparse rejects --reason for 'reviewed'; in --json mode main returns 2 with a structured error
+        code, out, err = self.doc("reviewed", "wiki/docs/architecture.md", "--reason", "x")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(json.loads(err)["code"], "usage")
         with self.assertRaises(doc_revision.RevisionError):
             doc_revision.set_revision(self.root, "wiki/docs/architecture.md", "reviewed", reason="x")
         self.assertEqual(self.doc("reviewed", "wiki/docs/architecture.md", "--date", "2026-13-40")[0], 2)
@@ -311,6 +314,36 @@ class RevisionTests(Base):
         self.assertEqual(code, 0)
         self.assertTrue(json.loads(out)["dry_run"])
         self.assertEqual(snapshot(self.root), before)
+
+    def test_dry_run_option_positions_preserve_filesystem(self):
+        before = snapshot(self.root)
+        for operation in ("stale", "revision-needed", "reviewed"):
+            for position in ("parent", "subcommand"):
+                with self.subTest(operation=operation, position=position):
+                    if position == "parent":
+                        args = ("doc", "--root", str(self.root), "--dry-run", operation, "wiki/docs/architecture.md")
+                    else:
+                        args = ("doc", operation, "wiki/docs/architecture.md", "--dry-run", "--root", str(self.root))
+                    code, out, err = run(*args)
+                    self.assertEqual(code, 0, err)
+                    self.assertIn("Would mark", out)
+                    self.assertEqual(snapshot(self.root), before)
+
+    def test_json_option_positions_preserve_filesystem_on_dry_run(self):
+        before = snapshot(self.root)
+        for operation in ("stale", "revision-needed", "reviewed"):
+            for position in ("parent", "subcommand"):
+                with self.subTest(operation=operation, position=position):
+                    if position == "parent":
+                        args = ("doc", "--root", str(self.root), "--dry-run", "--json", operation, "wiki/docs/architecture.md")
+                    else:
+                        args = ("doc", operation, "wiki/docs/architecture.md", "--dry-run", "--json", "--root", str(self.root))
+                    code, out, err = run(*args)
+                    self.assertEqual(code, 0, err)
+                    result = json.loads(out)
+                    self.assertTrue(result["dry_run"], out)
+                    self.assertTrue(result["changed"], out)
+                    self.assertEqual(snapshot(self.root), before)
 
     def test_search_and_index_reflect_revision_state(self):
         self.doc("stale", "wiki/docs/architecture.md", "--reason", "Architecture changed")
@@ -388,8 +421,10 @@ class IndexCheckTests(Base):
         self.assertTrue(data["ok"])
         self.assertEqual(
             set(data),
-            {"schema_version", "ok", "created", "refreshed", "unchanged", "stale", "broken_links", "skipped", "warnings"},
+            {"schema_version", "ok", "created", "refreshed", "unchanged", "stale", "broken_links", "skipped",
+             "warnings", "hints"},
         )
+        self.assertEqual(data["hints"], [])
 
     def test_stale_index_exit_1_and_tree_untouched(self):
         self.refresh()

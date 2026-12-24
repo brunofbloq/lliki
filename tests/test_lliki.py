@@ -277,6 +277,20 @@ class LlikiTests(unittest.TestCase):
             found = find_legacy_locations(root)
             self.assertNotIn("wiki/tasks", found["legacy_dirs"])
 
+    def test_legacy_inspection_skips_docs_examples_fixture_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            (root / "wiki/docs/examples/minimal-repo/wiki").mkdir(parents=True)
+            (root / "wiki/docs/examples/minimal-repo/.context").mkdir()
+            (root / "nested/wiki").mkdir(parents=True)
+            from lliki.core.inspection import find_legacy_locations
+            found = find_legacy_locations(root)
+            self.assertIn("wiki", found["wiki_dirs"])
+            self.assertIn("nested/wiki", found["wiki_dirs"])
+            self.assertNotIn("wiki/docs/examples/minimal-repo/wiki", found["wiki_dirs"])
+            self.assertFalse(any("examples" in path for path in found["wiki_dirs"] + found["legacy_dirs"]))
+
     def test_removed_deprecated_commands_are_rejected(self):
         for argv in (["state", "show"], ["inspect"], ["init", "--scratchpad"], ["init", "--runtime", "assisted"]):
             with tempfile.TemporaryDirectory() as temp:
@@ -606,27 +620,27 @@ class LlikiTests(unittest.TestCase):
             self.assertIn("Keep me.", text)
             self.assertEqual(text.count("## Manual section"), 1)
 
-    def test_document_factory_creates_and_indexes(self):
+    def test_creation_engine_creates_and_indexes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             initialize_repository(root, SetupConfig(), interactive=False, yes=True)
-            from lliki.core.documents import create_document
-            note = create_document(root, "note", "Toradex modem experiment", tags=["modem"])
+            from lliki.core.creation import CreateOptions, create
+            note = create(root, CreateOptions(kind="note", text="Toradex modem experiment", tags=["modem"]))
             self.assertRegex(note["path"], r"wiki/notes/\d{4}-\d{2}-\d{2}-toradex-modem-experiment\.md")
             content = (root / note["path"]).read_text(encoding="utf-8")
             self.assertIn("type: note", content)
             self.assertIn('tags: ["modem"]', content)
             index_text = (root / "wiki/notes/notes-index.md").read_text(encoding="utf-8")
-            self.assertIn("toradex-modem-experiment", index_text)
-            task = create_document(root, "task", "Implement API")
-            self.assertEqual(task["id"], "LLIKI-001")
+            self.assertNotIn("toradex-modem-experiment", index_text)  # notes are private by default
+            task = create(root, CreateOptions(kind="task", text="Implement API"))
+            self.assertEqual(task["id"], "TASK-001")
             self.assertTrue((root / task["path"]).exists())
-            second = create_document(root, "task", "Second task")
-            self.assertEqual(second["id"], "LLIKI-002")
-            explore = create_document(root, "exploratory", "Auth alternatives")
+            second = create(root, CreateOptions(kind="task", text="Second task"))
+            self.assertEqual(second["id"], "TASK-002")
+            explore = create(root, CreateOptions(kind="exploratory", text="Auth alternatives"))
             self.assertTrue((root / explore["path"]).exists())
             with self.assertRaises(FileExistsError):
-                create_document(root, "note", "Toradex modem experiment")
+                create(root, CreateOptions(kind="note", text="Toradex modem experiment"))
 
     def test_notes_cli_commands(self):
         with tempfile.TemporaryDirectory() as temp:

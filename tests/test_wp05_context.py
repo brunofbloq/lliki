@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest import mock
 
 from lliki.core import contextexport
 
@@ -69,6 +70,15 @@ class ContextBase(IsolatedHome):
     @staticmethod
     def paths(data):
         return {item["path"] for item in data["items"]}
+
+    @staticmethod
+    def metadata_text(data):
+        """Everything except the task's own text (which the author wrote)."""
+        clean = json.loads(json.dumps(data))
+        for item in clean["items"]:
+            if item["kind"] == "task":
+                item["content"] = ""
+        return json.dumps(clean)
 
 
 class ContextSelectionTests(ContextBase):
@@ -141,15 +151,6 @@ class ContextSelectionTests(ContextBase):
             self.assertTrue(item["path"])
         self.assertIn("Source: `wiki/docs/auth-design.md`", self.export(fmt="markdown"))
 
-    @staticmethod
-    def metadata_text(data):
-        """Everything except the task's own text (which the author wrote)."""
-        clean = json.loads(json.dumps(data))
-        for item in clean["items"]:
-            if item["kind"] == "task":
-                item["content"] = ""
-        return json.dumps(clean)
-
     def test_private_content_excluded_by_default(self):
         data = self.export()
         out = self.metadata_text(data)
@@ -205,6 +206,102 @@ class ContextSelectionTests(ContextBase):
         self.export("--include-private", fmt="markdown")
         after = {p: p.read_bytes() for p in (self.root / "wiki").rglob("*") if p.is_file()}
         self.assertEqual(before, after)
+
+
+class ContextSinglePassDiscoveryTests(ContextBase):
+    """Phase 1: one discovery pass feeds both selection and the private count."""
+
+    def setUp(self):
+        super().setUp()
+        w = self.root / "wiki"
+        # Private documents the task never links to (one stale): they stay invisible.
+        (w / "docs" / "hush-ops.md").write_text(
+            doc("Hush ops", "HUSH-MARKER private operations.", private=True), encoding="utf-8")
+        (w / "docs" / "secret-stale.md").write_text(
+            doc("Secret stale", "SECRET-STALE-MARKER private and stale.", private=True, revision="stale"),
+            encoding="utf-8")
+        # A broken public document keeps its discovery warning in both modes.
+        (w / "docs" / "broken.md").write_bytes(b"\xff\xfe not utf-8")
+
+    def test_discover_runs_once_with_and_without_include_private(self):
+        real = contextexport.discover
+        for extra in ((), ("--include-private",)):
+            calls = []
+
+            def counting(root, *args, **kwargs):
+                calls.append(kwargs.get("include_private"))
+                return real(root, *args, **kwargs)
+
+            with mock.patch.object(contextexport, "discover", counting):
+                self.export(*extra)
+            # A single pass with include_private=True; the private split is local.
+            self.assertEqual(calls, [True], extra)
+
+    def test_private_marker_and_path_never_leak_without_include_private(self):
+        data = self.export()
+        text = self.metadata_text(data)
+        for hidden in ("secret-plan", "Secret plan", "hush-ops", "Hush ops", "secret-stale", "Secret stale"):
+            self.assertNotIn(hidden, text)
+        for marker in ("SECRET-MARKER", "HUSH-MARKER", "SECRET-STALE-MARKER"):
+            self.assertNotIn(marker, text)
+        private = [o for o in data["omitted"] if o["reason"] == "private"]
+        self.assertEqual(len(private), 1)
+        self.assertIsNone(private[0]["path"])
+        self.assertEqual(private[0]["count"], 1)
+        # A stale private document is never reported as stale, only left hidden.
+        self.assertFalse([o for o in data["omitted"] if o["path"] and "secret-stale" in o["path"]])
+        # An explicit request for a hidden document is only counted, never named.
+        named = self.export("--include", "wiki/docs/hush-ops.md")
+        self.assertNotIn("hush-ops", self.metadata_text(named))
+        self.assertEqual([o for o in named["omitted"] if o["reason"] == "private"][0]["count"], 2)
+        # The task text itself names secret-plan; the export must not add anything.
+        markdown = self.export(fmt="markdown")
+        for leaked in ("SECRET-MARKER", "HUSH-MARKER", "SECRET-STALE-MARKER", "Hush ops",
+                       "hush-ops", "Secret stale", "secret-stale", "Secret plan"):
+            self.assertNotIn(leaked, markdown)
+        self.assertIn("1 private item(s)", markdown)
+
+    def test_include_private_leaves_nothing_hidden(self):
+        plain = self.export()
+        full = self.export("--include-private")
+        # Hidden accounting disappears: nothing is counted as excluded.
+        self.assertFalse([o for o in full["omitted"] if o["reason"] == "private"])
+        self.assertTrue([o for o in plain["omitted"] if o["reason"] == "private"])
+        markdown = self.export("--include-private", fmt="markdown")
+        self.assertNotIn("private item(s)", markdown)
+        # Private documents stay selectable: linked, and through --include.
+        self.assertIn("wiki/docs/secret-plan.md", self.paths(full))
+        self.assertIn("SECRET-MARKER", json.dumps(full))
+        asked = self.export("--include", "wiki/docs/hush-ops.md", "--include-private")
+        self.assertIn("wiki/docs/hush-ops.md", self.paths(asked))
+        self.assertIn("HUSH-MARKER", json.dumps(asked))
+        # The opt-in only adds private content; public selection is unchanged.
+        self.assertLessEqual(self.paths(plain), self.paths(full))
+        # No private path shows up in the omitted list of the opt-in export.
+        for entry in full["omitted"]:
+            self.assertNotIn("secret-plan", str(entry.get("path") or ""))
+            self.assertNotIn("hush-ops", str(entry.get("path") or ""))
+
+    def test_discovery_warnings_are_preserved_in_both_modes(self):
+        plain = self.export()
+        full = self.export("--include-private")
+        expected = "skipped wiki/docs/broken.md: not valid UTF-8"
+        self.assertIn(expected, plain["warnings"])
+        self.assertEqual(plain["warnings"], full["warnings"])
+        # Private task opt-in still loads the private task document.
+        path = self.root / "wiki" / "tasks" / "TASK-009-private-step.md"
+        path.write_text('---\nid: TASK-009\ntype: task\ntitle: "Private step"\nstatus: planned\n'
+                        'private: true\n---\n\n# Goal\n\nPRIVATE-TASK-MARKER\n', encoding="utf-8")
+        code, out, err = self.make("context", "--task", "TASK-009", "--format", "json", "--max-tokens", "0")
+        self.assertEqual(code, 2)
+        self.assertIn("private task", err)
+        code, out, err = self.make("context", "--task", "TASK-009", "--format", "json", "--max-tokens", "0",
+                                   "--include-private")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["task"]["id"], "TASK-009")
+        self.assertFalse([o for o in data["omitted"] if o["reason"] == "private"])
+        self.assertIn("PRIVATE-TASK-MARKER", json.dumps(data))
 
 
 class ContextBudgetTests(ContextBase):

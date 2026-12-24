@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict
 
+from .indexing import iter_wiki_dirs
 from .paths import (
     DOCS_INDEX_RELATIVE_PATH,
     EXPLORATORY_INDEX_RELATIVE_PATH,
@@ -63,12 +64,15 @@ def scratchpad_route(root: Path) -> tuple[str, str | None]:
 
 def discover_collections(root: Path) -> Dict[str, str]:
     """Named folder indexes under wiki/, recursively. Custom folders appear
-    automatically."""
+    automatically; the shared traversal skips excluded trees (hidden/backup,
+    templates, raw, ``docs/examples`` fixtures and symlinks)."""
     collections: Dict[str, str] = {}
     wiki = root / "wiki"
     if not wiki.is_dir():
         return collections
-    for directory in sorted(path for path in wiki.rglob("*") if path.is_dir() and ".backup" not in path.parts):
+    for directory in iter_wiki_dirs(wiki):
+        if directory == wiki:
+            continue
         name = "/".join(directory.relative_to(wiki).as_posix().split("/"))
         candidate = directory / index_name_for(directory)
         if candidate.exists():

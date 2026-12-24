@@ -12,5 +12,6 @@ maintained documentation.
 
 - [[exploratory/dashboard_to_resume|Resume]]
 - [[exploratory/implementation_plan|Lliki Next Version Plan]]
+- [[exploratory/improve_lliki_for_spec|**1. Recommended decisions on open topics**]]
 
 <!-- lliki:generated:end id=folder-index -->

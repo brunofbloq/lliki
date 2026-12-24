@@ -16,12 +16,12 @@ from lliki.core.agents import (
 from lliki.core.backups import create_backup, finish_backup, safe_update
 from lliki.core.fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
 from lliki.core.patching import append_section, locate_section, remove_section, replace_section
-from lliki.core.resources import read_template
+from lliki.core.resources import managed_template, read_template
 
 
 def _install_managed_file(root: Path, target: str, template_name: str, section_id: str) -> Tuple[str, Optional[str]]:
     path = safe_join(root, target, label="integration target")
-    template = read_template(template_name)
+    template = managed_template(root, template_name, section_id)
     if not path.exists():
         try:
             atomic_write(path, template, exclusive=True)

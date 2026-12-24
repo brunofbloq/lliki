@@ -133,8 +133,10 @@ class RecordsBase(unittest.TestCase):
         self.lessons = self.root / "wiki" / "lessons_learned.md"
 
     def seed(self, decisions: str = DECISIONS, lessons: str = LESSONS):
-        self.decisions.write_text(decisions, encoding="utf-8", newline="")
-        self.lessons.write_text(lessons, encoding="utf-8", newline="")
+        with self.decisions.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(decisions)
+        with self.lessons.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(lessons)
 
     def run_cli(self, *argv, stdin=None):
         return cli(*argv, *self.r, stdin=stdin)
@@ -340,7 +342,7 @@ class NewRecordTests(RecordsBase):
 
     def test_json_result_shape(self):
         data = json.loads(self.run_cli("decisions", "new", "--title", "Shape", "--json")[1])
-        self.assertEqual(set(data), {"schema_version", "kind", "id", "number", "title", "path", "dry_run", "tbd", "entry", "warnings"})
+        self.assertEqual(set(data), {"schema_version", "ok", "kind", "id", "number", "title", "path", "dry_run", "tbd", "entry", "warnings"})
         self.assertEqual((data["schema_version"], data["kind"], data["id"], data["dry_run"]), (1, "decision", "DEC-001", False))
         self.assertIn("Context", data["tbd"])
 
@@ -439,14 +441,14 @@ class ReadCommandTests(RecordsBase):
         self.assertEqual(self.run_cli("decisions", "list", "--limit", "-1")[0], 2)
         self.assertEqual(self.run_cli("lessons", "list", "--status", "x")[0], 2)  # lessons have no status
 
-    def test_bare_commands_print_help_then_the_list_and_json_only_the_list(self):
+    def test_bare_commands_print_only_the_list_in_text_and_json(self):
         for bare, listing in ((("decisions",), ("decisions", "list")), (("decision",), ("decisions", "list")),
                               (("lessons",), ("lessons", "list")), (("lesson",), ("lessons", "list"))):
             code, out, err = self.run_cli(*bare)
             self.assertEqual((code, err), (0, ""))
             help_text = cli(bare[0], "--help")[1]
             self.assertTrue(help_text.startswith(f"usage: lliki {listing[0]}"))
-            self.assertEqual(out, help_text + "\n" + self.run_cli(*listing)[1])
+            self.assertEqual(out, self.run_cli(*listing)[1])
             as_json = self.run_cli(*bare, "--json")[1]
             self.assertTrue(as_json.startswith("{"))
             self.assertEqual(json.loads(as_json), json.loads(self.run_cli(*listing, "--json")[1]))

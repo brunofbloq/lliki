@@ -41,15 +41,21 @@ This is the authoritative location for project-specific modification boundaries.
 - `src/lliki/integrations/`: repository-local integration installers.
 - `src/lliki/templates/`: built-in Markdown/template pack.
 - `tests/`: unittest coverage.
-- `examples/`: copyable user-facing examples (`minimal-repo`, `github-actions`);
-  validated by `tests/test_onboarding_examples.py`. Not CI for this repository.
-- `docs/`: human-maintained design and implementation notes.
+- `wiki/docs/`: maintained documentation, design and implementation notes
+  (`BENCHMARKS.md`, `COMMANDS.md`, `CONFIGURATION.md`, `INTEGRATIONS.md`,
+  `OBSIDIAN.md`, `SAFETY.md`, `TRIAL_EVIDENCE.md`, plus the design and
+  integration pages).
+- `wiki/docs/examples/`: copyable user-facing examples (`minimal-repo`,
+  `github-actions`, `extension-integration`); validated by
+  `tests/test_onboarding_examples.py` and `tests/test_wp07_contract.py`.
+  Not CI for this repository. This fixture tree is excluded from the
+  repository's own wiki indexing, doctor, search and collections walks.
 - `EXTENSIONS.md` (repository root): public, versioned extension contract
   (LLIKI-074). Keep it consistent with `tests/test_wp07_contract.py` and the
   contract documents under `wiki/docs/`; documented JSON shapes, exit codes and
   the contract version change only through a deliberate contract revision
-  (DEC-034). `examples/extension-integration/` is a standalone example that
-  Lliki never runs.
+  (DEC-034). `wiki/docs/examples/extension-integration/` is a standalone
+  example that Lliki never runs.
 - `scripts/` and `packaging/`: installer and package-manager support.
 - `wiki/`: initialized project knowledge for this working repository.
   `wiki/templates/{notes,tasks,exploratory}/` holds repository document

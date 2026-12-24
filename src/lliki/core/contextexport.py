@@ -10,7 +10,12 @@ budget, later ones are reported as omitted):
 
 1. the task document itself;
 2. documents named with ``--include`` (explicit request: a ``stale`` document is
-   included, with a warning);
+   included, with a warning), and an explicitly selected raw session file
+   (``--session FILE``) included verbatim as a single ``session`` item labeled
+   by basename only. ``-b POINTER`` starts at the line containing the literal
+   pointer, or at a 1-based line number when no line contains it. The explicit
+   ``--session`` is consent for that file and does not by itself include
+   private wiki content;
 3. documents the task links to (``[[wikilinks]]``, Markdown links, backticked
    repository paths) and decision/lesson ids it mentions (``DEC-012``,
    ``LL-003``): automatic selection, so ``stale`` documents are excluded;
@@ -23,31 +28,51 @@ Revision state follows :func:`lliki.core.knowledge.selection_policy`.
 Private documents (``private: true``) and ``wiki/raw`` are never included by
 default and are reported only as a count, never by name.
 
+Resume metadata (additive JSON keys, absent when not relevant): with
+``--include-private`` the export adds ``resume`` (``source`` ``scratchpad`` or
+``handover``, and ``summary``/``next_action`` where the source defines a
+non-empty section). Scratchpad and local handover text count as local content
+and stay out of the default output. With ``--session`` it adds ``session``
+(``basename``, ``start_line``, ``pointer``, ``whole_file``), and the Markdown
+privacy note says the explicitly selected session file is included verbatim
+while private wiki content still needs ``--include-private``; every existing
+JSON key is unchanged.
+
 Token budget: an *estimate*, ``ceil(characters / 4)`` over Unicode characters.
 It is stable and dependency free; it makes no claim of matching any model's
-tokenizer. ``--max-tokens 0`` disables the budget.
+tokenizer. ``--max-tokens 0`` disables the budget. When a session is selected
+its content is mandatory, optional ranked items are dropped first, and
+mandatory context that exceeds the budget refuses the export instead of
+truncating it.
 """
 from __future__ import annotations
 
 import math
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from . import frontmatter
+from .fsutil import PathSafetyError, resolve_alias_components
 from .knowledge import KnowledgeDocument, discover, selection_policy
+from .paths import scratchpad_path
 from .search import fold, tokenize
 from .tasks import TaskRecord, canonical_status, find_task
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_TOKENS = 6000
+CONTEXT_MAX_TOKENS_ENV = "LLIKI_CONTEXT_MAX_TOKENS"
 TOKEN_APPROXIMATION = "ceil(characters / 4); estimate only, not a tokenizer"
 MIN_TRUNCATE_TOKENS = 150  # below this remaining budget an item is omitted instead of cut
 RANKED_DECISIONS = 4
 RANKED_DOCS = 4
 MAX_REFERENCES = 40
 MAX_EVIDENCE_CONTENT_BYTES = 64 * 1024
+# Bounded read guard for one raw session file (multi-MB sessions are normal).
+MAX_SESSION_BYTES = 64 * 1024 * 1024
+MAX_AMBIGUOUS_LINES = 50
 
 PRIORITY = {
     "task": 0,
@@ -59,6 +84,7 @@ PRIORITY = {
     "ranked": 6,
 }
 
+_NON_NEGATIVE_INT = re.compile(r"^[0-9]+$")
 _WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 _MDLINK = re.compile(r"\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
 _BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -70,6 +96,8 @@ _STOPWORDS = {
     "support", "command", "commands", "lliki", "wiki", "update", "project", "knowledge",
 }
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+_SECTION_HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
+_RESUME_NONE = {"", "none", "none.", "- none", "- none."}
 
 
 class ContextError(ValueError):
@@ -80,9 +108,30 @@ def estimate_tokens(text: str) -> int:
     return int(math.ceil(len(text) / 4.0))
 
 
+def resolve_max_tokens(explicit: Optional[int] = None, environ: Optional[Mapping[str, str]] = None) -> int:
+    """Effective budget: ``--max-tokens`` > ``LLIKI_CONTEXT_MAX_TOKENS`` > config > built-in 6000."""
+    if explicit is not None:
+        return explicit
+    env = os.environ if environ is None else environ
+    raw = env.get(CONTEXT_MAX_TOKENS_ENV)
+    if raw is not None and raw.strip():
+        text = raw.strip()
+        if not _NON_NEGATIVE_INT.match(text):
+            raise ContextError(
+                f"{CONTEXT_MAX_TOKENS_ENV} must be a non-negative integer (0 = unlimited); got {raw!r}"
+            )
+        return int(text)
+    from . import config as cfg  # local import keeps the token helpers independent
+
+    try:
+        return cfg.load_config()["context"]["max_tokens"]
+    except cfg.ConfigError as exc:
+        raise ContextError(str(exc)) from exc
+
+
 @dataclass
 class Item:
-    kind: str  # task | document | decision | lesson | instructions | evidence
+    kind: str  # task | document | decision | lesson | instructions | evidence | session
     path: str
     title: str
     selection: List[str]  # why it is here (several reasons possible)
@@ -284,6 +333,66 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     return docs, others, len(private)
 
 
+# ---------------------------------------------------------------- resume
+
+def _resume_section(text: str, heading: str) -> Optional[str]:
+    """Body of the first ``## heading`` section, or ``None`` when absent or a placeholder."""
+    matches = list(_SECTION_HEADING.finditer(text))
+    for index, match in enumerate(matches):
+        if match.group(1).strip().lower() != heading.lower():
+            continue
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        body = text[match.end():end].strip()
+        return None if body.lower() in _RESUME_NONE else body
+    return None
+
+
+def _add_resume_sections(data: Dict[str, Any], text: str) -> None:
+    summary = _resume_section(text, "Current State")
+    if summary is not None:
+        data["summary"] = summary
+    next_action = _resume_section(text, "Next Action")
+    if next_action is not None:
+        data["next_action"] = next_action
+
+
+def _scratchpad_resume(root: Path, active_task: str, scratchpad_rel: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Summary and next action of the active scratchpad (local content)."""
+    try:
+        text = scratchpad_path(root).read_text(encoding="utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return None
+    data: Dict[str, Any] = {"source": "scratchpad"}
+    if scratchpad_rel:
+        data["path"] = scratchpad_rel
+    data["active_task"] = active_task
+    _add_resume_sections(data, text)
+    return data
+
+
+def _handover_resume(root: Path, record: TaskRecord) -> Optional[Dict[str, Any]]:
+    """Summary and next action of the task's saved local handover snapshot, if any."""
+    from . import localstate
+
+    try:
+        snapshot = localstate.read(root, localstate.HANDOVER, localstate.task_key(record.task_id))
+    except ValueError:
+        return None
+    if not isinstance(snapshot, dict) or snapshot.get("task_id") != record.task_id:
+        return None
+    if snapshot.get("kind") not in (None, "task") or not isinstance(snapshot.get("scratchpad"), str):
+        return None
+    data: Dict[str, Any] = {"source": "handover"}
+    saved_status = snapshot.get("saved_status")
+    if isinstance(saved_status, str) and saved_status:
+        data["saved_status"] = canonical_status(saved_status)
+    reason = snapshot.get("reason")
+    if isinstance(reason, str) and reason:
+        data["reason"] = reason
+    _add_resume_sections(data, snapshot["scratchpad"].replace("\r\n", "\n"))
+    return data
+
+
 # ----------------------------------------------------------------- build
 
 @dataclass
@@ -294,6 +403,101 @@ class ContextOptions:
     include_stale: bool = False
     include_private: bool = False
     evidence_content: bool = False
+    session: Optional[str] = None
+    session_start: Optional[str] = None
+
+
+def _session_lines(text: str) -> List[str]:
+    """Lines of ``text`` including their trailing ``\\n`` (when present)."""
+    lines: List[str] = []
+    start = 0
+    while start < len(text):
+        newline = text.find("\n", start)
+        if newline == -1:
+            lines.append(text[start:])
+            break
+        lines.append(text[start:newline + 1])
+        start = newline + 1
+    return lines
+
+
+def _select_session_from(text: str, pointer: str, label: str) -> Tuple[str, int]:
+    """Slice from the ``-b`` pointer line to EOF, verbatim.
+
+    Precedence: first a literal (case-sensitive) text/ID/UUID search over
+    lines; a single match selects that line, several matches are an ambiguity
+    error listing the 1-based candidate lines. Only when no line contains the
+    pointer is a valid 1-based line number within the file used as fallback.
+    """
+    if not pointer:
+        raise ContextError(f"{label}: -b requires a non-empty prompt id, text or line number")
+    lines = _session_lines(text)
+    matches = [number for number, line in enumerate(lines, 1) if pointer in line]
+    if len(matches) > 1:
+        shown = ", ".join(str(number) for number in matches[:MAX_AMBIGUOUS_LINES])
+        if len(matches) > MAX_AMBIGUOUS_LINES:
+            shown += f", ... ({len(matches)} matching lines total)"
+        raise ContextError(
+            f"{label}: pointer {pointer!r} is ambiguous; it matches lines {shown}. "
+            "Use a distinctive prompt id/text or a valid 1-based line number."
+        )
+    if len(matches) == 1:
+        start = matches[0]
+    else:
+        stripped = pointer.strip()
+        if stripped.isdigit() and 1 <= int(stripped) <= len(lines):
+            start = int(stripped)
+        else:
+            raise ContextError(
+                f"{label}: pointer {pointer!r} matched no line and is not a valid 1-based line number "
+                f"(the session has {len(lines)} line(s))"
+            )
+    return "".join(lines[start - 1:]), start
+
+
+def _session(value: str, pointer: Optional[str], root: Optional[Path] = None) -> Item:
+    """Read one explicitly selected local raw session file verbatim."""
+    source = Path(value)
+    label = f"--session {source.name}" if source.name else "--session"
+    portable = value.replace("\\", "/")
+    if (portable.startswith("//") or ".." in portable.split("/")
+            or any(ord(c) < 32 for c in value) or ":" in value[len(source.drive):]):
+        raise ContextError(f"{label}: unsafe path, use a direct local file path")
+    try:
+        # Resolve only ordinary OS/anchor alias ancestors (macOS /tmp ->
+        # /private/tmp, /var -> /private/var, /etc -> /private/etc, or links on
+        # the path to HOME or TMPDIR), refusing every other symlink/junction
+        # component and anything inside the repository. The selected file itself
+        # must be a regular non-link file. A regular file inside the repository
+        # (for example an imported raw session) is allowed.
+        resolved = resolve_alias_components(source, boundary=root)
+    except PathSafetyError:
+        raise ContextError(f"{label}: symlinks and junctions are not allowed") from None
+    except (OSError, RuntimeError):
+        raise ContextError(f"{label}: cannot read file") from None
+    try:
+        if not resolved.is_file():
+            raise ContextError(f"{label}: expected an existing regular file")
+        with resolved.open("rb") as stream:
+            raw = stream.read(MAX_SESSION_BYTES + 1)
+    except ContextError:
+        raise
+    except (OSError, RuntimeError):
+        raise ContextError(f"{label}: cannot read file") from None
+    if len(raw) > MAX_SESSION_BYTES:
+        raise ContextError(f"{label}: file exceeds the {MAX_SESSION_BYTES}-byte session read limit")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ContextError(f"{label}: expected UTF-8 text") from None
+    if not text.strip() or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text):
+        raise ContextError(f"{label}: expected non-empty UTF-8 text without binary controls")
+    start_line = 1
+    if pointer is not None:
+        text, start_line = _select_session_from(text, pointer, label)
+    return Item(kind="session", path=source.name, title=source.name,
+                selection=["session"], priority=PRIORITY["explicit"], content=text,
+                extra={"visibility": "private", "start_line": start_line})
 
 
 def _normalise_include(root: Path, value: str) -> str:
@@ -313,6 +517,11 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
     if options.max_tokens < 0:
         raise ContextError("--max-tokens must be 0 (unlimited) or positive")
+    if options.session_start is not None and options.session is None:
+        raise ContextError("-b requires --session")
+    session_item: Optional[Item] = None
+    if options.session is not None:
+        session_item = _session(options.session, options.session_start, root)
     routes = context_routes(root)
     warnings: List[str] = []
     omitted: List[Dict[str, Any]] = []
@@ -339,12 +548,27 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     if record is None:
         warnings.append("no task selected and no active task in the scratchpad: repository-level context only")
 
-    documents, discovery_warnings = discover(root, include_private=options.include_private)
+    # Resume metadata is local content (scratchpad, saved handover): local use only.
+    resume_info: Optional[Dict[str, Any]] = None
+    if record is not None and options.include_private:
+        task_rel = record.path.relative_to(root).as_posix()
+        if routes["active_task"] == task_rel:
+            resume_info = _scratchpad_resume(root, task_rel, routes["scratchpad"])
+        else:
+            resume_info = _handover_resume(root, record)
+
+    # One discovery pass serves both roles: private documents are loaded with
+    # the rest, then either kept selectable (--include-private) or restricted
+    # to the hidden count, where they are counted but never named.
+    discovered, discovery_warnings = discover(root, include_private=True)
     warnings.extend(discovery_warnings)
+    hidden: Set[str] = set()
+    if options.include_private:
+        documents = discovered
+    else:
+        documents = [doc for doc in discovered if not doc.private]
+        hidden = {doc.rel for doc in discovered if doc.private}
     all_docs = {doc.rel: doc for doc in documents}
-    # Private documents are known only to be counted, never named.
-    hidden_docs, _ = discover(root, include_private=True) if not options.include_private else ([], [])
-    hidden = {doc.rel for doc in hidden_docs if doc.private}
 
     items: Dict[str, Item] = {}
     order_seen: List[str] = []
@@ -540,12 +764,22 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
     # ----------------------------------------------------------- budget
     ordered = sorted(items.values(), key=lambda it: (it.priority, it.path, it.id))
+    # Keep the selected session separate from the path-deduplicated wiki items.
+    if session_item is not None:
+        ordered = sorted(ordered + [session_item], key=lambda item: (item.priority, item.path, item.id))
     for item in ordered:
         item.full_tokens = estimate_tokens(item.content) + estimate_tokens(item.title) + 20
         item.tokens = item.full_tokens
     budget = options.max_tokens
     included: List[Item] = []
     reserve = 400 if budget else 0  # headers, warnings and the omitted report
+    if session_item is not None and budget:
+        required = reserve + sum(i.full_tokens for i in ordered if i.priority != PRIORITY["ranked"])
+        if required > budget:
+            raise ContextError(
+                f"Mandatory context needs about {required} estimated tokens including overhead "
+                f"(budget {budget}). Reduce the selection or increase --max-tokens."
+            )
     remaining = budget - reserve if budget else None
     for item in ordered:
         if remaining is None or item.full_tokens <= remaining:
@@ -553,7 +787,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if remaining is not None:
                 remaining -= item.full_tokens
             continue
-        if item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
+        if session_item is None and item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
                 and remaining is not None and remaining >= MIN_TRUNCATE_TOKENS:
             keep_chars = max(0, (remaining - 30) * 4)
             cut = item.content[:keep_chars].rstrip()
@@ -587,27 +821,41 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             "path": record.path.relative_to(root).as_posix(),
             "selected_by": selected_by,
         }
-    return {
+    session_info: Optional[Dict[str, Any]] = None
+    if session_item is not None:
+        start_line = int(session_item.extra.get("start_line", 1))
+        session_info = {
+            "basename": session_item.path,
+            "start_line": start_line,
+            "pointer": options.session_start,
+            "whole_file": start_line == 1,
+        }
+    data: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "task": task_info,
-        "options": {
-            "max_tokens": options.max_tokens,
-            "include": include_echo,
-            "include_stale": options.include_stale,
-            "include_private": options.include_private,
-            "evidence_content": options.evidence_content,
-        },
-        "budget": {
-            "max_tokens": options.max_tokens,
-            "estimated_tokens": used,
-            "approximation": TOKEN_APPROXIMATION,
-            "truncated": truncated_any,
-        },
-        "items": [i.as_dict() for i in included],
-        "references": {"files": reference_files, "evidence": references},
-        "omitted": omitted,
-        "warnings": warnings,
     }
+    if resume_info is not None:
+        data["resume"] = resume_info
+    data["options"] = {
+        "max_tokens": options.max_tokens,
+        "include": include_echo,
+        "include_stale": options.include_stale,
+        "include_private": options.include_private,
+        "evidence_content": options.evidence_content,
+    }
+    if session_info is not None:
+        data["session"] = session_info
+    data["budget"] = {
+        "max_tokens": options.max_tokens,
+        "estimated_tokens": used,
+        "approximation": TOKEN_APPROXIMATION,
+        "truncated": truncated_any,
+    }
+    data["items"] = [i.as_dict() for i in included]
+    data["references"] = {"files": reference_files, "evidence": references}
+    data["omitted"] = omitted
+    data["warnings"] = warnings
+    return data
 
 
 # ---------------------------------------------------------------- render
@@ -629,7 +877,17 @@ def render_markdown(data: Dict[str, Any]) -> str:
     lines.append(f"- Budget: about {budget['estimated_tokens']} of {limit} estimated tokens ({budget['approximation']})")
     lines.append(f"- Items: {len(data['items'])}; omitted: {sum(o.get('count', 1) for o in data['omitted'])}"
                  f"; truncated: {'yes' if budget['truncated'] else 'no'}")
-    lines.append("- Private content is excluded unless `--include-private` was given; stale documents unless requested.")
+    has_session = bool(data.get("session")) or any(
+        item.get("kind") == "session" for item in data["items"]
+    )
+    if has_session:
+        lines.append(
+            "- Private wiki content is excluded unless `--include-private` was given; "
+            "the explicitly selected session file is included verbatim; "
+            "stale documents unless requested."
+        )
+    else:
+        lines.append("- Private content is excluded unless `--include-private` was given; stale documents unless requested.")
     for warning in data["warnings"]:
         lines.append(f"- WARNING: {warning}")
     lines.append("")

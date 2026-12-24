@@ -45,16 +45,34 @@ python -m compileall -q src
 lliki templates validate
 ```
 
+Deterministic CLI benchmark fixture (not collected by unittest discovery;
+reports median wall time, stdout bytes and a characters/4 estimate):
+
+```bash
+PYTHONPATH=src python tests/bench_cli.py --repeat 15
+PYTHONPATH=src python tests/bench_cli.py --baseline-ref 6aa604f --current-ref ceb6759 --repeat 15
+```
+
+Traversal-count benchmark for the pruned wiki walks (also not collected by
+unittest discovery; reports `scandir`/`open` counts and in-process timings for
+`iter_wiki_dirs`, `doctor` and `index` dry-run):
+
+```bash
+PYTHONPATH=src python tests/bench_traversal.py --repeat 5
+```
+
+Recorded results and limitations: [BENCHMARKS.md](BENCHMARKS.md).
+
 Useful Lliki structural checks while working in this repository:
 
 ```bash
 lliki doctor
 lliki context
 lliki context --task TASK-042 --format markdown
-lliki tasks                          # help + the task list; read-only (refresh the index: lliki index tasks)
+lliki tasks                          # task list; read-only (refresh the index: lliki index tasks)
 lliki task list
-lliki decisions                      # help + decision list (also: lliki lessons)
-lliki task standby --reason "..."   # lifecycle, see docs/TASK_CONTINUITY.md
+lliki decisions                      # decision list (also: lliki lessons)
+lliki task standby --reason "..."   # lifecycle, see wiki/docs/TASK_CONTINUITY.md
 lliki update
 lliki templates diff
 ```
@@ -99,6 +117,9 @@ the default xs model has unusable code recall and CodeRankEmbed crashes on
 the pinned stack. Set `$env:PYTHONIOENCODING='utf-8'` for non-TTY shells.
 Project settings live in `.cocoindex_code/settings.yml`
 (includes `**/*.py`, `**/*.md`; excludes `.backup/`, scratchpad, hidden dirs).
+The `ccc` agent skill under `.agents/skills/ccc/` and its `skills-lock.json`
+are local-only: they stay in this checkout and are excluded from Git through
+`.git/info/exclude`, not tracked.
 
 ## Validation Evidence
 

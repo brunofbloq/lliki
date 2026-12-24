@@ -21,8 +21,8 @@ SCHEMA_VERSION = 1
 CONFIG_NAME = "config.json"
 
 # Document types and their configuration section / wiki folder / template folder.
-DOC_KINDS = ("note", "task", "exploratory")
-SECTION_FOR_KIND = {"note": "notes", "task": "tasks", "exploratory": "exploratory"}
+DOC_KINDS = ("note", "task", "exploratory", "doc")
+SECTION_FOR_KIND = {"note": "notes", "task": "tasks", "exploratory": "exploratory", "doc": "docs"}
 KIND_ALIASES = {
     "note": "note",
     "notes": "note",
@@ -30,6 +30,7 @@ KIND_ALIASES = {
     "tasks": "task",
     "exploratory": "exploratory",
     "explore": "exploratory",
+    "doc": "doc",
 }
 
 FILENAME_PLACEHOLDERS = ("date", "time", "slug", "id", "prefix", "number")
@@ -54,6 +55,12 @@ DEFAULTS: Dict[str, Any] = {
             "private": False,
             "auto_index": True,
         },
+        "docs": {
+            "filename_pattern": "{slug}.md",
+            "default_template": None,
+            "private": False,
+            "auto_index": True,
+        },
         "exploratory": {
             "filename_pattern": "{slug}.md",
             "default_template": None,
@@ -63,7 +70,9 @@ DEFAULTS: Dict[str, Any] = {
     },
     "tasks": {"prefix": "TASK", "index_width": 3},
     "sessions": {"source_overrides": {}},
+    "shared_learning": {"directory": None, "projects": {}},
     "backups": {"retention_days": 7},
+    "context": {"max_tokens": 6000},
 }
 
 
@@ -74,7 +83,7 @@ class ConfigError(ValueError):
 def normalize_kind(value: str) -> str:
     kind = KIND_ALIASES.get(str(value).strip().lower())
     if kind is None:
-        raise ValueError(f"Unknown document type {value!r}; use note, task or exploratory")
+        raise ValueError(f"Unknown document type {value!r}; use note, task, exploratory or doc")
     return kind
 
 
@@ -139,6 +148,59 @@ def read_raw(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     if not isinstance(parsed, dict):
         raise ConfigError(f"{path} must contain a JSON object")
     return parsed
+
+
+def _learning_path(value: str) -> Path:
+    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
+        raise ConfigError("shared_learning paths must be nonempty strings")
+    try:
+        path = Path(value).expanduser()
+    except RuntimeError as exc:
+        raise ConfigError("Cannot expand shared_learning path") from exc
+    if not path.is_absolute() or ".." in path.parts or str(path).startswith(("//", "\\\\")):
+        raise ConfigError("shared_learning paths must be absolute local paths without '..'")
+    return path
+
+
+def _resolved_learning_path(path: Path) -> Path:
+    """Canonical path for comparisons, tolerating a not-yet-created destination."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ConfigError("Cannot resolve shared_learning path") from exc
+
+
+def learning_settings(section: dict) -> tuple:
+    """Validate without probing the shared directory, even for an unmapped project."""
+    if not isinstance(section, dict) or not isinstance(section.get("projects", {}), dict):
+        raise ConfigError("shared_learning and shared_learning.projects must be objects")
+    directory = section.get("directory")
+    folder = _learning_path(directory) if directory is not None else None
+    canonical_folder = None
+    projects = {}
+    for value, slug in section.get("projects", {}).items():
+        path = _learning_path(value)
+        if (not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug)
+                or len(slug) > 64 or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", slug)):
+            raise ConfigError("shared_learning requires safe lowercase project slugs")
+        canonical = _resolved_learning_path(path)
+        if canonical in projects or slug in projects.values():
+            raise ConfigError("shared_learning project roots and slugs must be unique")
+        if folder is not None:
+            if canonical_folder is None:
+                canonical_folder = _resolved_learning_path(folder)
+            if canonical_folder.is_relative_to(canonical / "wiki") or ".git" in canonical_folder.parts:
+                raise ConfigError("shared_learning.directory cannot be inside a project's wiki or Git metadata")
+        projects[canonical] = slug
+    return folder, projects
+
+
+def learning_target(root: Path) -> Optional[Path]:
+    folder, projects = learning_settings(load_config()["shared_learning"])
+    if not folder or not projects:
+        return None
+    slug = projects.get(root.resolve())
+    return folder / f"{slug}.md" if slug else None
 
 
 def validate_config(data: Mapping[str, Any]) -> tuple:
@@ -206,6 +268,11 @@ def validate_config(data: Mapping[str, Any]) -> tuple:
         ):
             errors.append("sessions.source_overrides must map source names to path strings")
 
+    try:
+        learning_settings(data.get("shared_learning", {}))
+    except ConfigError as exc:
+        errors.append(str(exc))
+
     backups = data.get("backups", {})
     if not isinstance(backups, dict):
         errors.append("backups must be an object")
@@ -213,6 +280,17 @@ def validate_config(data: Mapping[str, Any]) -> tuple:
         days = backups.get("retention_days", 7)
         if isinstance(days, bool) or not isinstance(days, (int, float)) or days < 0:
             errors.append("backups.retention_days must be a non-negative number")
+
+    context = data.get("context", {})
+    if not isinstance(context, dict):
+        errors.append("context must be an object")
+    else:
+        for key, value in context.items():
+            if key not in DEFAULTS["context"]:
+                warnings.append(f"Unknown key ignored: context.{key}")
+            elif key == "max_tokens":
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    errors.append("context.max_tokens must be a non-negative integer (0 = unlimited)")
     return errors, warnings
 
 

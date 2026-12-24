@@ -10,7 +10,7 @@ from typing import List, Optional, Sequence
 
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, frontmatter
-from .documents import create_document
+from .creation import CreateOptions, create as create_markdown
 from .indexing import refresh_folder
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 
@@ -164,6 +164,8 @@ def show_note(root: Path, query: str) -> str:
 
 def append_to_note(root: Path, query: str, content: str, *, heading: Optional[str] = None) -> str:
     path = _find_note(root, query)
+    if path.name.lower().endswith("-index.md"):
+        raise ValueError(f"Refusing to append to a generated index: {path.name}")
     content = content.strip()
     with file_lock(path):
         _append_locked(path, content, heading)
@@ -203,4 +205,4 @@ def search_notes(root: Path, term: str) -> List[dict]:
 
 
 def new_note(root: Path, title: str, tags: Optional[list[str]] = None, dry_run: bool = False) -> dict:
-    return create_document(root, "note", title, tags=tags, dry_run=dry_run)
+    return create_markdown(root, CreateOptions(kind="note", text=title, tags=tags, dry_run=dry_run))

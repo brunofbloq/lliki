@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 from typing import Dict, List
 
+from .indexing import is_examples_path
+
 EXCLUDED_DIRS = {
     ".git", ".hg", ".svn", ".idea", ".vscode", ".venv", "venv",
     "node_modules", "build", "Build", "dist", "out", ".cache", "__pycache__",
@@ -21,10 +23,16 @@ def _depth(root: Path, path: Path) -> int:
 def find_legacy_locations(root: Path, max_depth: int = 6) -> Dict[str, List[str]]:
     found: Dict[str, List[str]] = {"legacy_dirs": [], "claude_files": [], "wiki_dirs": []}
     root = root.resolve()
+    wiki = root / "wiki"
     for current, dirs, files in os.walk(root):
         current_path = Path(current)
         depth = _depth(root, current_path)
-        dirs[:] = [d for d in dirs if d not in EXCLUDED_DIRS and depth < max_depth]
+        dirs[:] = [
+            d for d in dirs
+            if d not in EXCLUDED_DIRS
+            and depth < max_depth
+            and not is_examples_path(wiki, current_path / d)
+        ]
         for directory in list(dirs):
             full = current_path / directory
             rel = full.relative_to(root).as_posix()

@@ -44,6 +44,10 @@ class Scan:
         return {key: sorted(paths) for key, paths in self.ids.items() if len(paths) > 1}
 
 
+def is_task_id(value: str) -> bool:
+    return _ID.fullmatch(value) is not None
+
+
 def tasks_dir(root: Path) -> Path:
     return root / "wiki" / "tasks"
 
@@ -83,7 +87,7 @@ def scan(root: Path) -> Scan:
             record = parse_frontmatter(path)
         except (OSError, UnicodeDecodeError):
             record = None
-        meta_id = record.task_id if record and _ID.match(record.task_id) else None
+        meta_id = record.task_id if record and is_task_id(record.task_id) else None
         for candidate in (meta_id, file_id):
             number = _number(_ID, candidate) if candidate else None
             if number is not None:

@@ -17,6 +17,7 @@ from unittest import mock
 
 from lliki.cli import main
 from lliki.core import append as append_core
+from lliki.core import notes as notes_core
 from lliki.core import records
 from lliki.core.bootstrap import initialize_repository
 from lliki.core.models import SetupConfig
@@ -72,6 +73,9 @@ class AppendBase(unittest.TestCase):
             clock = mock.patch.object(target, "_today", return_value=TODAY)
             clock.start()
             self.addCleanup(clock.stop)
+        clock = mock.patch.object(notes_core, "date", mock.Mock(today=lambda: TODAY))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.r = ("--root", str(self.root))
         self.wiki = self.root / "wiki"
 
@@ -171,7 +175,7 @@ class GenericAppendTests(AppendBase):
         self.assertEqual((data["dry_run"], data["changed"], data["path"], data["front_matter_updated"]), (True, False, "wiki/notes/d.md", True))
         self.assertEqual(tree_hash(self.root), before)
         data = json.loads(self.ok("append", "wiki/notes/d.md", "real", "--json"))
-        self.assertEqual(set(data), {"schema_version", "path", "dry_run", "changed", "heading", "level", "front_matter_updated", "index_refreshed", "appended"})
+        self.assertEqual(set(data), {"schema_version", "ok", "path", "dry_run", "changed", "heading", "level", "front_matter_updated", "index_refreshed", "appended"})
         self.assertEqual((data["changed"], data["appended"]), (True, "real"))
         self.assertIn('updated: "2026-12-20"', path.read_text(encoding="utf-8"))
 
@@ -203,6 +207,16 @@ class GenericAppendTests(AppendBase):
         self.write("wiki/tasks/TASK-001-b.md", '---\nid: TASK-001\ntitle: B\nstatus: planned\n---\n')
         self.refused("append", "TASK-001", "x", expect="TASK-001-a.md")  # duplicate ids are reported, never guessed
         self.refused("append", "no-such-thing", "x", expect="No wiki document matches")
+
+    def test_docs_examples_fixture_is_not_a_short_name_candidate(self):
+        doc = self.write("wiki/docs/project-overview.md", "# Real\n")
+        fixture = self.write("wiki/docs/examples/minimal-repo/wiki/docs/project-overview.md", "# Fixture\n")
+        example_only = self.write("wiki/docs/examples/minimal-repo/wiki/docs/fixture-only.md", "# Fixture\n")
+        self.ok("append", "project-overview", "real update")
+        self.assertTrue(doc.read_text(encoding="utf-8").endswith("real update\n"))
+        self.assertEqual(fixture.read_text(encoding="utf-8"), "# Fixture\n")
+        self.refused("append", "fixture-only", "x", expect="No wiki document matches")
+        self.assertEqual(example_only.read_text(encoding="utf-8"), "# Fixture\n")
 
     def test_the_exact_name_beats_a_partial_match(self):
         exact = self.write("wiki/notes/plan.md", "# Plan\n")

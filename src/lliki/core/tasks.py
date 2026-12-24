@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .frontmatter import legacy_block
 from .fsutil import PathSafetyError, move_no_clobber
 
 SUPPORTED_STATUSES = {
@@ -35,8 +35,6 @@ STATUS_ALIASES = {
 IGNORED_TASK_FILENAMES = {"scratchpad.md", "resume.md", "dashboard.md", "tasks-index.md"}
 TASK_BACKUP_DIRNAME = ".backup"
 
-_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
-
 
 @dataclass(frozen=True)
 class TaskRecord:
@@ -55,11 +53,11 @@ class TaskRecord:
 
 def parse_frontmatter(path: Path) -> Optional[TaskRecord]:
     text = path.read_text(encoding="utf-8")
-    match = _FRONTMATTER.match(text)
-    if not match:
+    block = legacy_block(text)
+    if block is None:
         return None
     data: Dict[str, str] = {}
-    for line in match.group(1).splitlines():
+    for line in block.splitlines():
         key, sep, value = line.partition(":")
         if sep:
             data[key.strip()] = value.strip().strip('"').strip("'")
@@ -96,10 +94,14 @@ def find_task(root: Path, reference: str) -> TaskRecord:
     ref = (reference or "").strip().strip('"').replace("\\", "/")
     if not ref:
         raise TaskLookupError("Give a task id, e.g. TASK-042")
+    if "/" in ref:
+        for record in load_tasks(root):
+            if record.path.relative_to(root).as_posix() == ref:
+                return record
+        raise TaskLookupError(f"No such task path: {reference}")
     wanted = ref.lower()
     if wanted.endswith(".md"):
         wanted = wanted[:-3]
-    wanted = wanted.rsplit("/", 1)[-1]
     matches = [
         record for record in load_tasks(root)
         if record.task_id.lower() == wanted or record.path.stem.lower() == wanted

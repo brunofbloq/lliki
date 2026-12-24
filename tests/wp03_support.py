@@ -50,7 +50,7 @@ class IsolatedHome(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        base = Path(self._tmp.name)
+        base = Path(self._tmp.name).resolve()
         self.home = base / "home"
         self.root = base / "repo"
         self.root.mkdir()
@@ -58,6 +58,8 @@ class IsolatedHome(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop("LLIKI_TEMPLATE_DIR", None)
+        os.environ.pop("LLIKI_CONTEXT_MAX_TOKENS", None)
+        os.environ.pop("LLIKI_AGENT", None)
         if self.use_git:
             if not git_available():
                 self.skipTest("git is not available")

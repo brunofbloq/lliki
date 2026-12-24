@@ -1,7 +1,7 @@
 # Example integration: wiki health report
 
 `wiki_health_report.py` shows how an independent tool integrates with Lliki
-using only the documented interfaces of [EXTENSIONS.md](../../EXTENSIONS.md).
+using only the documented interfaces of [EXTENSIONS.md](../../../../EXTENSIONS.md).
 It is standard-library Python 3.9, is not part of the `lliki` package and is
 never executed by Lliki. Copy it anywhere.
 

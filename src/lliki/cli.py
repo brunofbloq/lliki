@@ -8,8 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Iterable, Optional, Sequence, Tuple
 
-from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION, __version__
-from .branding import banner_enabled, print_welcome, render_commands_panel
+from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION
 from .core.agents import (
     CHOICES as AGENT_CHOICES,
     CLAUDE_SKILL,
@@ -22,15 +21,15 @@ from .core.agents import (
     section_file_state,
     resolve_agents,
 )
-from .core.append import append_text, compose_block
+from .core.gitinfo import git_info, git_info_cache
+from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes
-from .core import contextexport as context_export
 from .core import evidence as task_evidence
 from .core import lifecycle
-from .core.doctor import run_doctor
+from .core.doctor import apply_issue_hints, run_doctor
 from .core.inspection import find_legacy_locations, repository_signals
 from .core.models import SetupConfig
 from .core.setupplan import build_setup_plan, render_setup_summary
@@ -40,29 +39,120 @@ from .core.readme import remove_readme_section, update_readme
 from .core.resources import (
     export_built_in_templates,
     load_template_pack,
-    read_template,
+    managed_template,
     validate_template_pack,
 )
 from .core import config as cfg
-from .core import doctemplates as dtpl
+from .core import interaction
+from .core import profile as agent_profile
 from .core import taskids
-from .core.creation import CreateOptions, create as create_markdown
-from .core.documents import create_document
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
-from .core.exploratory import list_exploratory
-from .core.notes import append_to_note, list_notes, new_note, search_notes, show_note
 from .core import sessions as session_import
-from .core.update import run_update
 from .core.updatecheck import force_check, update_notice
 from .hooks import run_hook
 from .integrations.install import install_selected, remove_selected
 
 
-def _root(value: str) -> Path:
-    return Path(value).expanduser().resolve()
+class CliError(ValueError):
+    """A CLI-level failure with a stable machine code and an optional hint."""
+
+    def __init__(self, message: str, *, code: str = "invalid-input", hint: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.hint = hint
+
+
+def _package_version() -> str:
+    """The installed version, resolved lazily so most commands never load it."""
+    from . import __version__
+
+    return __version__
+
+
+class _LazyVersionAction(argparse.Action):
+    """``--version`` that resolves the package version only when it is used."""
+
+    def __init__(self, option_strings, dest, help=None):
+        super().__init__(option_strings=option_strings, dest=dest, nargs=0, help=help)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(f"lliki {_package_version()}", file=sys.stdout)
+        parser.exit()
+
+
+def _json_text(data, *, pretty: bool = False) -> str:
+    """One JSON document: compact single-line by default, indented with --pretty."""
+    return json.dumps(data, indent=2 if pretty else None, ensure_ascii=False)
+
+
+def _print_json(data, args: Optional[argparse.Namespace] = None) -> None:
+    print(_json_text(data, pretty=bool(getattr(args, "pretty", False))))
+
+
+def _json_enabled(args: Optional[argparse.Namespace]) -> bool:
+    return bool(getattr(args, "json", False)) if args is not None else False
+
+
+def _error_envelope(code: str, message: str, hint: Optional[str] = None) -> dict:
+    payload = {"code": code, "message": message}
+    if hint:
+        payload["hint"] = hint
+    return payload
+
+
+def _emit_json_error(
+    args: Optional[argparse.Namespace], code: str, message: str, hint: Optional[str] = None
+) -> None:
+    """Print the compact structured error object on stderr for a --json failure."""
+    pretty = bool(getattr(args, "pretty", False)) if args is not None else _USAGE_PRETTY
+    print(_json_text(_error_envelope(code, message, hint), pretty=pretty), file=sys.stderr)
+    if args is not None:
+        setattr(args, "_json_error_emitted", True)
+
+
+def _error_details(exc: BaseException) -> Tuple[str, Optional[str]]:
+    """A stable kebab-case code (and a hint when known) for a raised CLI error."""
+    if isinstance(exc, CliError):
+        return exc.code, exc.hint
+    message = str(exc)
+    if isinstance(exc, FileNotFoundError):
+        return "not-found", None
+    if isinstance(exc, PermissionError):
+        return "permission-denied", None
+    if isinstance(exc, ValueError):
+        if message.startswith(("No such task", "Give a task id")):
+            return "task-not-found", "Run `lliki task list` to see task ids."
+        if message.startswith("Unknown ") and "template" in message:
+            return "template-not-found", "Run `lliki templates list` to see available templates."
+        if message.startswith("Give a query"):
+            return "invalid-input", "Pass a query, or at least one of --tag, --status, --revision-status."
+        return "invalid-input", None
+    if isinstance(exc, OSError):
+        return "os-error", None
+    return "error", None
+
+
+def _root(value: Optional[str], *, init: bool = False) -> Path:
+    if value is not None:
+        return Path(value).expanduser().resolve()
+    cwd = Path.cwd()
+    info = git_info(cwd)
+    for candidate in (cwd, *cwd.parents):
+        worktree = info is not None and candidate == info.toplevel
+        if init and worktree:
+            return candidate
+        if not init and (worktree or info is None) and any(
+            (candidate / marker).is_file()
+            for marker in (WIKI_INDEX_RELATIVE_PATH, LEGACY_WIKI_INDEX_RELATIVE_PATH)
+        ):
+            return candidate
+        # A broken or inaccessible nested checkout must still stop discovery.
+        if worktree or os.path.lexists(candidate / ".git"):
+            break
+    return cwd
 
 
 def _print_inspection(root: Path, max_depth: int) -> dict:
@@ -87,6 +177,10 @@ def _print_inspection(root: Path, max_depth: int) -> dict:
 
 
 def _ask_choice(prompt: str, options: Sequence[str], default: int = 1) -> int:
+    interaction.ensure_prompt_allowed(
+        "the setup mode and options",
+        "Pass --yes or --non-interactive for the defaults, or --default/--custom with flags and --yes.",
+    )
     print(prompt)
     for index, option in enumerate(options, 1):
         print(f"  [{index}] {option}")
@@ -100,6 +194,10 @@ def _ask_choice(prompt: str, options: Sequence[str], default: int = 1) -> int:
 
 
 def _ask_yes_no(prompt: str, default: bool = True) -> bool:
+    interaction.ensure_prompt_allowed(
+        "a setup confirmation",
+        "Pass the non-interactive flags instead (for init: --yes or --non-interactive).",
+    )
     suffix = " [Y/n]: " if default else " [y/N]: "
     while True:
         raw = input(prompt + suffix).strip().lower()
@@ -128,6 +226,10 @@ def _parse_integrations(raw: Iterable[str]) -> tuple[str, ...]:
 
 def _ask_agents() -> Tuple[str, ...]:
     """Numbered multi-select (``1,3``); typed names also work. Re-asks on bad input."""
+    interaction.ensure_prompt_allowed(
+        "the agent selection",
+        "Pass the equivalent flags instead (for init: --integrate, --agent and --yes).",
+    )
     print("\nAGENTS.md is always created and maintained. Codex, Cursor, OpenCode, Pi, JetBrains Junie and")
     print("GitHub Copilot read it natively and need no extra files.")
     print("\nSelect additional agents to set up:")
@@ -248,11 +350,24 @@ def _show_init_result(data: dict) -> None:
 
 
 def command_init(args: argparse.Namespace) -> int:
-    root = _root(args.root)
+    from .branding import banner_enabled, print_welcome
+
+    root = _root(args.root, init=True)
     if args.template_dir:
         os.environ["LLIKI_TEMPLATE_DIR"] = str(_root(args.template_dir))
-    # --yes and --non-interactive both guarantee no prompt, no banner and no stdin read.
-    interactive = not (args.yes or args.non_interactive) and sys.stdin.isatty() and sys.stdout.isatty()
+    # --yes, --non-interactive and --json guarantee no prompt, no banner and no stdin read.
+    wants_interactive = (
+        not (args.yes or args.non_interactive or args.json)
+        and sys.stdin.isatty() and sys.stdout.isatty()
+    )
+    if wants_interactive:
+        interaction.refuse_prompt(
+            "the setup mode and options",
+            "Pass --yes or --non-interactive for the default answers "
+            "(or --default/--custom with --integrate/--agent and --yes).",
+            flag=bool(args.non_interactive),
+        )
+    interactive = wants_interactive
     if interactive and banner_enabled():
         print_welcome()
     agents = parse_agents(args.agent) if args.agent else None
@@ -261,7 +376,7 @@ def command_init(args: argparse.Namespace) -> int:
     integrate = _parse_integrations(args.integrate or [])
     if agents == ("none",) and integrate:
         raise ValueError("--agent none cannot be combined with --integrate")
-    found = _print_inspection(root, args.max_depth)
+    found = find_legacy_locations(root, max_depth=args.max_depth) if args.json else _print_inspection(root, args.max_depth)
     force_mode = "default" if args.default else "custom" if args.custom else None
     if interactive:
         config = _interactive_config(
@@ -280,7 +395,8 @@ def command_init(args: argparse.Namespace) -> int:
     if interactive or args.dry_run:
         # Built from the exact config executed below; nothing has been written yet.
         plan = build_setup_plan(root, config, legacy_dirs=found["legacy_dirs"], dry_run=args.dry_run)
-        print(render_setup_summary(plan))
+        if not args.json:
+            print(render_setup_summary(plan))
     if interactive and not _ask_yes_no("\nProceed with this setup?", default=True):
         print("Cancelled; nothing was changed.")
         return 1
@@ -293,7 +409,27 @@ def command_init(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         max_depth=args.max_depth,
     )
-    _show_init_result(data)
+    if args.json:
+        result = asdict(data["result"])
+        changed = [*result["created"], *result["updated"]]
+        _print_json({
+            "ok": True,
+            "root": data["root"],
+            "dry_run": data["dry_run"],
+            "changed": not data["dry_run"] and bool(changed),
+            "changed_paths": changed,
+            "created": result["created"],
+            "updated": result["updated"],
+            "preserved": result["preserved"],
+            "backups": result["backups"],
+            "warnings": result["warnings"],
+            "needs_context": result["needs_context"],
+            "integrations": data["integrations"],
+            "agent_proposals": data["agent_proposals"],
+            "prompts": data["prompts"],
+        }, args)
+    else:
+        _show_init_result(data)
     return 0
 
 
@@ -317,11 +453,39 @@ def _add_stale_report(report: dict, root: Path) -> None:
     report["stale"] = {"count": len(flagged), "documents": flagged}
 
 
+def _print_doctor_issues(report: dict) -> None:
+    summary = report["summary"]
+    print(f"Errors: {summary['errors']}  Warnings: {summary['warnings']}")
+    for issue in report["issues"]:
+        detail = f" ({issue['detail']})" if issue.get("detail") else ""
+        hint = f" — {issue['hint']}" if issue.get("hint") else ""
+        print(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}{hint}")
+
+
+def _print_index_check(result: dict) -> None:
+    created_hints = result["hints"][: len(result["created"])]
+    refreshed_hints = result["hints"][len(result["created"]) : len(result["created"]) + len(result["refreshed"])]
+    broken_hints = result["hints"][len(result["created"]) + len(result["refreshed"]) :]
+    for path, hint in zip(result["created"], created_hints):
+        print(f"missing: {path} ({hint['hint']})")
+    for path, hint in zip(result["refreshed"], refreshed_hints):
+        print(f"stale: {path} ({hint['hint']})")
+    for item, hint in zip(result["broken_links"], broken_hints):
+        print(f"broken-link: {item['source']} -> [[{item['target']}]] ({hint['hint']})")
+    for path in result["skipped"]:
+        print(f"skipped (not readable as UTF-8): {path}", file=sys.stderr)
+    for warning in result["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if result["ok"]:
+        print("Indexes are current; no broken knowledge links.")
+
+
 def command_doctor(args: argparse.Namespace) -> int:
     root = _root(args.root)
     report = run_doctor(root)
     if args.stale:
         _add_stale_report(report, root)
+    apply_issue_hints(report["issues"])
     if args.strict:
         report["strict"] = True
         if report["summary"]["warnings"]:
@@ -330,31 +494,110 @@ def command_doctor(args: argparse.Namespace) -> int:
     signals = repository_signals(root)
     if args.json:
         report["inspection"] = {"locations": inspection, "signals": signals}
-        print(json.dumps({"schema_version": JSON_SCHEMA_VERSION, **report}, indent=2))
+        _print_json({"schema_version": JSON_SCHEMA_VERSION, **report}, args)
     else:
-        summary = report["summary"]
-        print(f"Errors: {summary['errors']}  Warnings: {summary['warnings']}")
-        for issue in report["issues"]:
-            detail = f" ({issue['detail']})" if issue.get("detail") else ""
-            print(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}")
+        _print_doctor_issues(report)
         if inspection["legacy_dirs"]:
             print("Legacy locations:")
             for value in inspection["legacy_dirs"]:
                 print(f"- {value}")
-    return 0 if report["ok"] else 2
+    if report["ok"]:
+        return 0
+    if args.json:
+        errors, warnings = report["summary"]["errors"], report["summary"]["warnings"]
+        _emit_json_error(
+            args,
+            "doctor-errors" if errors else "doctor-strict-warnings",
+            f"{errors} error(s), {warnings} warning(s) found",
+            hint="Fix the reported issues and run `lliki doctor` again.",
+        )
+    return 2
+
+
+def command_check(args: argparse.Namespace) -> int:
+    """Read-only combined validation: ``doctor`` plus ``index --check``.
+
+    Writes nothing and takes no locks. The nested ``doctor`` and ``index``
+    reports keep the shapes of the standalone commands with one combined ``ok``
+    and exit code: doctor failures exit 2, index failures exit 1.
+    """
+    root = _root(args.root)
+    report = run_doctor(root)
+    apply_issue_hints(report["issues"])
+    if args.strict:
+        report["strict"] = True
+        if report["summary"]["warnings"]:
+            report["ok"] = False
+    index_result = check_indexes(root)
+    doctor_doc = {"ok": report["ok"], "issues": report["issues"], "summary": report["summary"]}
+    if args.strict:
+        doctor_doc["strict"] = True
+    combined = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "root": str(root),
+        "ok": bool(report["ok"] and index_result["ok"]),
+        "doctor": doctor_doc,
+        "index": {key: value for key, value in index_result.items() if key != "schema_version"},
+    }
+    if args.json:
+        _print_json(combined, args)
+    else:
+        _print_doctor_issues(report)
+        _print_index_check(index_result)
+    if not report["ok"]:
+        if args.json:
+            errors, warnings = report["summary"]["errors"], report["summary"]["warnings"]
+            index_note = "" if index_result["ok"] else "; folder indexes are also missing, stale or have broken links"
+            _emit_json_error(
+                args,
+                "doctor-errors" if errors else "doctor-strict-warnings",
+                f"{errors} error(s), {warnings} warning(s) found{index_note}",
+                hint="Fix the reported issues and run `lliki check` again.",
+            )
+        return 2
+    if not index_result["ok"]:
+        if args.json:
+            _emit_json_error(
+                args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
+                hint="Run `lliki index` to refresh them, then re-run `lliki check`.",
+            )
+        return 1
+    return 0
 
 
 def command_prompt(args: argparse.Namespace) -> int:
     prompts = load_prompts()
     if args.prompt_command == "list":
+        if args.json:
+            rows = [
+                {"id": prompt_id, "title": prompt.title, "expected_total_tokens": prompt.expected_total_tokens}
+                for prompt_id, prompt in sorted(prompts.items())
+            ]
+            _print_json({"ok": True, "prompts": rows}, args)
+            return 0
         for prompt_id, prompt in sorted(prompts.items()):
             print(f"{prompt_id:20} {prompt.title}  total ~{prompt.expected_total_tokens}")
         return 0
     prompt = prompts.get(args.prompt_id)
     if not prompt:
-        print(f"Unknown prompt: {args.prompt_id}", file=sys.stderr)
+        if args.json:
+            _emit_json_error(
+                args, "prompt-unknown", f"Unknown prompt: {args.prompt_id}",
+                hint="Run `lliki prompt list` to see available prompts.",
+            )
+        else:
+            print(f"Unknown prompt: {args.prompt_id}", file=sys.stderr)
         return 2
-    print(format_prompt(prompt))
+    if args.json:
+        _print_json({
+            "ok": True,
+            "id": prompt.prompt_id,
+            "title": prompt.title,
+            "expected_total_tokens": prompt.expected_total_tokens,
+            "body": prompt.body,
+        }, args)
+    else:
+        print(format_prompt(prompt))
     return 0
 
 
@@ -371,7 +614,7 @@ def _template_diff(root: Path) -> list[dict]:
             continue
         if item.strategy == "managed-section" and item.section_id:
             existing = target.read_text(encoding="utf-8")
-            template = read_template(item.template)
+            template = managed_template(root, item.template, item.section_id)
             try:
                 old = extract_section(existing, item.section_id)
             except ValueError:
@@ -386,18 +629,35 @@ def _template_diff(root: Path) -> list[dict]:
 
 
 def command_templates(args: argparse.Namespace) -> int:
+    from .core import doctemplates as dtpl
+
     if args.templates_command == "export":
-        export_built_in_templates(Path(args.destination), force=args.force)
-        print(f"Exported editable templates to {_root(args.destination)}")
+        destination = Path(args.destination)
+        changed = export_built_in_templates(destination, force=args.force)
+        if args.json:
+            _print_json({
+                "ok": True, "path": str(_root(args.destination)), "changed_paths": changed, "warnings": [],
+            }, args)
+        else:
+            print(f"Exported editable templates to {_root(args.destination)}")
         return 0
     if args.templates_command == "validate":
         errors = validate_template_pack(_root(args.template_dir) if args.template_dir else None)
         errors.extend(dtpl.validate_all(_root(args.root)))
+        if args.json:
+            _print_json({"ok": not errors, "errors": errors, "warnings": []}, args)
         if errors:
-            for error in errors:
-                print(f"ERROR: {error}")
+            if args.json:
+                _emit_json_error(
+                    args, "template-invalid", f"{len(errors)} template error(s)",
+                    hint="Fix the reported template errors and run `lliki templates validate` again.",
+                )
+            else:
+                for error in errors:
+                    print(f"ERROR: {error}")
             return 2
-        print("Template pack is valid.")
+        if not args.json:
+            print("Template pack is valid.")
         return 0
     if args.templates_command in {"path", "list", "new", "import", "set-default"}:
         return _document_templates(args)
@@ -407,26 +667,49 @@ def command_templates(args: argparse.Namespace) -> int:
     if args.templates_command == "diff":
         diffs = _template_diff(root)
         if args.json:
-            print(json.dumps(diffs, indent=2))
+            _print_json(diffs, args)
         elif not diffs:
             print("No managed template updates or missing files detected.")
         else:
             for item in diffs:
                 print(f"{item['status']:28} {item['path']}")
+        if diffs and args.json:
+            _emit_json_error(
+                args, "template-updates-available",
+                f"{len(diffs)} managed template file(s) differ or are missing",
+                hint="Run `lliki templates sync` to apply the reported changes.",
+            )
         return 1 if diffs else 0
     if args.templates_command == "sync":
+        wants_interactive = not args.yes and sys.stdin.isatty()
+        if wants_interactive:
+            interaction.refuse_prompt(
+                "template sync confirmation",
+                "Pass --yes to apply template updates without prompting.",
+                flag=bool(getattr(args, "non_interactive", False)),
+            )
         result = apply_template_pack(
             root,
-            interactive=not args.yes and sys.stdin.isatty(),
+            interactive=wants_interactive,
             yes=args.yes,
             dry_run=args.dry_run,
         )
-        print(json.dumps(asdict(result), indent=2) if args.json else _result_text(result))
+        if args.json:
+            _print_json({
+                "ok": True,
+                **asdict(result),
+                "dry_run": args.dry_run,
+                "changed_paths": [*result.created, *result.updated],
+            }, args)
+        else:
+            print(_result_text(result))
         return 0
     return 2
 
 
-def _read_supplied(file: Optional[str], use_stdin: bool, *, what: str) -> Optional[str]:
+def _read_supplied(
+    file: Optional[str], use_stdin: bool, *, what: str, non_interactive: bool = False
+) -> Optional[str]:
     """Text from ``--file``/``--stdin``; ``None`` when neither was given."""
     from .core.creation import read_file_text, read_stdin_text
 
@@ -435,19 +718,30 @@ def _read_supplied(file: Optional[str], use_stdin: bool, *, what: str) -> Option
     if file:
         return read_file_text(file)
     if use_stdin:
+        interaction.refuse_tty_stdin(
+            what,
+            "Pass --file PATH instead, or pipe the content on stdin with --stdin "
+            "(for example `--stdin < content.md`).",
+            flag=non_interactive,
+        )
         return read_stdin_text()
     return None
 
 
 def _document_templates(args: argparse.Namespace) -> int:
+    from .core import doctemplates as dtpl
+
     root = _root(args.root)
     command = args.templates_command
     if command == "path":
         kind = cfg.normalize_kind(args.type) if args.type else None
-        if args.repo:
-            print(dtpl.repo_dir(root, kind) if kind else root / dtpl.REPO_TEMPLATES)
+        directory = (
+            dtpl.repo_dir(root, kind) if kind else root / dtpl.REPO_TEMPLATES
+        ) if args.repo else (dtpl.user_dir_for(kind) if kind else cfg.user_templates_dir())
+        if args.json:
+            _print_json({"ok": True, "path": str(directory), "type": kind, "repository": bool(args.repo)}, args)
         else:
-            print(dtpl.user_dir_for(kind) if kind else cfg.user_templates_dir())
+            print(directory)
         return 0
     if command == "list":
         kind = cfg.normalize_kind(args.type) if args.type else None
@@ -463,7 +757,7 @@ def _document_templates(args: argparse.Namespace) -> int:
                 "configured_default": item.name == configured,
             })
         if args.json:
-            print(json.dumps(rows, indent=2))
+            _print_json(rows, args)
         else:
             for row in rows:
                 mark = " (default)" if row["configured_default"] else ""
@@ -474,26 +768,53 @@ def _document_templates(args: argparse.Namespace) -> int:
         if dtpl.find_template(root, kind, args.name) is None:
             raise ValueError(f"Unknown {kind} template {args.name!r}; run `lliki templates list {kind}`")
         cfg.set_value(f"documents.{dtpl.FOLDER_FOR_KIND[kind]}.default_template", args.name)
-        print(f"Default {kind} template set to {args.name} in {cfg.config_path()}")
+        path = cfg.config_path()
+        if args.json:
+            _print_json({
+                "ok": True, "path": str(path), "type": kind, "name": args.name,
+                "changed_paths": [str(path)], "warnings": [],
+            }, args)
+        else:
+            print(f"Default {kind} template set to {args.name} in {path}")
         return 0
     if command == "new":
-        content = _read_supplied(args.file, args.stdin, what="the template body")
-        if content is None:
-            if sys.stdin.isatty() and sys.stdout.isatty() and args.paste:
+        content = _read_supplied(
+            args.file, args.stdin, what="the template body",
+            non_interactive=bool(getattr(args, "non_interactive", False)),
+        )
+        if content is None and args.paste:
+            interaction.refuse_prompt(
+                "template content",
+                "Pass --file or --stdin instead of --paste.",
+                flag=bool(getattr(args, "non_interactive", False)),
+            )
+            if sys.stdin.isatty() and sys.stdout.isatty():
                 from .core.creation import read_tty_text
 
                 content = read_tty_text(f"Paste template content, then end input ({'Ctrl-Z' if os.name == 'nt' else 'Ctrl-D'}):")
-            else:
-                content = dtpl.scaffold(kind)
+        if content is None:
+            content = dtpl.scaffold(kind)
         path = dtpl.create_template(root, kind, args.name, content, repo=args.repo)
-        print(f"Created template {path}")
+        if args.json:
+            _print_json({
+                "ok": True, "path": str(path), "type": kind, "name": args.name,
+                "changed_paths": [str(path)], "warnings": [],
+            }, args)
+        else:
+            print(f"Created template {path}")
         return 0
     if command == "import":
         source = Path(args.path).expanduser()
         if not source.is_file():
             raise FileNotFoundError(f"Template file not found: {source}")
         path = dtpl.create_template(root, kind, args.name, dtpl.read_template_file(source), repo=args.repo)
-        print(f"Imported template {path}")
+        if args.json:
+            _print_json({
+                "ok": True, "path": str(path), "type": kind, "name": args.name,
+                "changed_paths": [str(path)], "warnings": [],
+            }, args)
+        else:
+            print(f"Imported template {path}")
         return 0
     return 2
 
@@ -501,30 +822,65 @@ def _document_templates(args: argparse.Namespace) -> int:
 def command_config(args: argparse.Namespace) -> int:
     command = args.config_command
     if command == "path":
-        print(cfg.config_path())
+        path = cfg.config_path()
+        if args.json:
+            _print_json({"ok": True, "path": str(path), "exists": path.is_file()}, args)
+        else:
+            print(path)
         return 0
     if command == "init":
         created = cfg.init_config()
-        print(("Created " if created else "Already exists: ") + str(cfg.config_path()))
+        path = cfg.config_path()
+        if args.json:
+            _print_json({
+                "ok": True, "path": str(path), "created": created,
+                "changed_paths": [str(path)] if created else [], "warnings": [],
+            }, args)
+        else:
+            print(("Created " if created else "Already exists: ") + str(path))
         return 0
     if command == "set":
-        cfg.set_value(args.key, cfg.parse_value(args.value))
-        print(f"Set {args.key} in {cfg.config_path()}")
+        value = cfg.parse_value(args.value)
+        cfg.set_value(args.key, value)
+        path = cfg.config_path()
+        if args.json:
+            _print_json({
+                "ok": True, "path": str(path), "key": args.key, "value": value,
+                "changed_paths": [str(path)], "warnings": [],
+            }, args)
+        else:
+            print(f"Set {args.key} in {path}")
         return 0
     if command == "validate":
         path = cfg.config_path()
         raw = cfg.read_raw(path)
         if raw is None:
-            print(f"No config file at {path}; built-in defaults apply.")
+            if args.json:
+                _print_json({
+                    "ok": True, "path": str(path), "exists": False, "errors": [], "warnings": [],
+                }, args)
+            else:
+                print(f"No config file at {path}; built-in defaults apply.")
             return 0
         errors, warnings = cfg.validate_config(raw)
-        for warning in warnings:
-            print(f"WARNING: {warning}")
-        for error in errors:
-            print(f"ERROR: {error}")
+        if args.json:
+            _print_json({
+                "ok": not errors, "path": str(path), "exists": True, "errors": errors, "warnings": warnings,
+            }, args)
+        else:
+            for warning in warnings:
+                print(f"WARNING: {warning}")
+            for error in errors:
+                print(f"ERROR: {error}")
         if errors:
+            if args.json:
+                _emit_json_error(
+                    args, "config-invalid", f"{len(errors)} configuration error(s)",
+                    hint="Fix the reported errors in config.json and run `lliki config validate` again.",
+                )
             return 2
-        print(f"Configuration is valid: {path}")
+        if not args.json:
+            print(f"Configuration is valid: {path}")
         return 0
     effective = cfg.load_config()
     payload = {
@@ -533,7 +889,10 @@ def command_config(args: argparse.Namespace) -> int:
         "exists": cfg.config_path().is_file(),
         "config": effective,
     }
-    print(json.dumps(payload if args.json else effective, indent=2, ensure_ascii=False))
+    if args.json:
+        _print_json(payload, args)
+    else:
+        print(json.dumps(effective, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -546,10 +905,12 @@ def _result_text(result) -> str:
 
 
 def _create_from_args(args: argparse.Namespace, kind: str) -> int:
-    """Shared ``-n`` handler for note, task and exploratory creation."""
+    """Shared Markdown capture handler for `-n` and the `new` subcommand."""
+    from .core.creation import CreateOptions, create as create_markdown
+
     options = CreateOptions(
         kind=kind,
-        text=args.new or None,
+        text=getattr(args, "new", None) or None,
         file=args.file,
         use_stdin=args.stdin,
         title=args.title,
@@ -562,9 +923,11 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
         private=args.private,
         dry_run=bool(getattr(args, "dry_run", False)),
     )
-    result = create_markdown(_root(args.root), options)
+    result = create_markdown(
+        _root(args.root), options, non_interactive=bool(getattr(args, "non_interactive", False))
+    )
     if getattr(args, "json", False):
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        _print_json(result, args)
     else:
         verb = "Would create" if result["dry_run"] else "Created"
         details = []
@@ -579,28 +942,60 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
     return 0
 
 
-def _add_creation_args(parser: argparse.ArgumentParser, kind: str) -> None:
+def _add_creation_args(parser: argparse.ArgumentParser, kind: str, *, suppress: bool = False, include_new: bool = True) -> None:
+    default = argparse.SUPPRESS if suppress else None
+    if include_new:
+        parser.add_argument(
+            "-n", "--new", nargs="?", const="", default=default, metavar="TEXT",
+            help=f"Create a {kind} from TEXT (Markdown ok), --file, --stdin, or multiline terminal input when TEXT is omitted",
+        )
+    parser.add_argument("--file", default=default, help="Read the content from this UTF-8 file")
     parser.add_argument(
-        "-n", "--new", nargs="?", const="", default=None, metavar="TEXT",
-        help=f"Create a {kind} from TEXT (Markdown ok), --file, --stdin, or multiline terminal input when TEXT is omitted",
+        "--stdin", action="store_true", default=argparse.SUPPRESS if suppress else False,
+        help="Read the content from standard input",
     )
-    parser.add_argument("--file", help="Read the content from this UTF-8 file (implies -n)")
-    parser.add_argument("--stdin", action="store_true", help="Read the content from standard input (implies -n)")
-    parser.add_argument("--title", help="With -n: explicit title (otherwise first H1, --filename stem or --file name, first line)")
-    parser.add_argument("--template", help="With -n: named template (repository > user > built-in)")
-    parser.add_argument("--tag", dest="tags", action="append", help="Tag to add with -n (repeatable); without -n, only list items with this tag")
-    parser.add_argument("--filename", help="With -n: override the generated file name (must end in .md)")
-    parser.add_argument("--index", dest="index", action="store_const", const=True, default=None,
-                        help="With -n: list the document in its folder index")
-    parser.add_argument("--no-index", dest="index", action="store_const", const=False,
-                        help="With -n: do not refresh the folder index")
-    parser.add_argument("--private", dest="private", action="store_const", const=True, default=None,
-                        help="With -n: keep the document out of tracked indexes and the Git index")
-    parser.add_argument("--public", dest="private", action="store_const", const=False,
-                        help="With -n: share the document (not private)")
+    parser.add_argument(
+        "--title", default=default,
+        help="Explicit title (otherwise first H1, --filename stem or --file name, first line)",
+    )
+    parser.add_argument(
+        "--template", default=default,
+        help="Named template (repository > user > built-in); with no content in a terminal, prompts for its sections",
+    )
+    parser.add_argument(
+        "--tag", dest="tags", action="append", default=default,
+        help="Tag to add when creating (repeatable); with `list`, only items with this tag",
+    )
+    parser.add_argument("--filename", default=default, help="Override the generated file name (must end in .md)")
+    parser.add_argument(
+        "--non-interactive", action="store_true", default=argparse.SUPPRESS if suppress else False,
+        help="Never prompt: fail fast when content is missing (also LLIKI_NO_INPUT=1); explicit input still works",
+    )
+    parser.add_argument("--index", dest="index", action="store_const", const=True, default=default,
+                        help="List the document in its folder index")
+    parser.add_argument("--no-index", dest="index", action="store_const", const=False, default=default,
+                        help="Do not refresh the folder index")
+    parser.add_argument("--private", dest="private", action="store_const", const=True, default=default,
+                        help="Keep the document out of tracked indexes and the Git index")
+    parser.add_argument("--public", dest="private", action="store_const", const=False, default=default,
+                        help="Share the document (not private)")
     if kind == "task":
-        parser.add_argument("--priority", help="With -n: critical, high, normal or low")
-        parser.add_argument("--prefix", help="With -n: task id prefix (default from config, TASK)")
+        parser.add_argument("--priority", default=default, help="critical, high, normal or low")
+        parser.add_argument("--prefix", default=default, help="Task id prefix (default from config, TASK)")
+
+
+def _add_new_subcommand_args(parser: argparse.ArgumentParser, kind: str) -> None:
+    """`new` takes the same capture options as `-n`, plus optional inline TEXT."""
+    parser.add_argument(
+        "new", nargs="?", metavar="TEXT", default=argparse.SUPPRESS,
+        help="Content for the new document (Markdown ok); omit for --file, --stdin or terminal input",
+    )
+    parser.add_argument("--root", default=argparse.SUPPRESS)
+    parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS,
+                        help="Show what would be created; write nothing")
+    parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                        help="Machine-readable result")
+    _add_creation_args(parser, kind, suppress=True, include_new=False)
 
 
 def _command_counter(args: argparse.Namespace) -> int:
@@ -610,7 +1005,7 @@ def _command_counter(args: argparse.Namespace) -> int:
     else:
         report = taskids.status(root)
     if args.json:
-        print(json.dumps(report, indent=2))
+        _print_json({**report, "ok": not report["duplicates"]}, args)
     else:
         rebuilt = getattr(args, "counter_command", None) == "rebuild"
         if not report["persisted"]:
@@ -625,19 +1020,28 @@ def _command_counter(args: argparse.Namespace) -> int:
             print(f"CONFLICT: id {key} is used by {', '.join(paths)}")
         for line in report["mismatches"]:
             print(f"WARNING: {line}")
+    if report["duplicates"] and args.json:
+        _emit_json_error(
+            args, "task-id-conflict", f"{len(report['duplicates'])} duplicate task id(s)",
+            hint="Rename one of the conflicting task files and retry.",
+        )
     return 2 if report["duplicates"] else 0
 
 
 LIFECYCLE_COMMANDS = ("start", "standby", "block", "resume", "complete", "reopen", "cancel")
 
 
-def _print_task_list(data: dict) -> None:
-    for task in data["tasks"]:
-        flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
-        raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
-        reason = f" - {task['reason']}" if task["reason"] else ""
-        print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
-    print(f"{data['count']} task(s)")
+def _print_task_list(data: dict, brief: bool = False) -> None:
+    if brief:
+        for task in data["tasks"]:
+            print(f"{task['id']}  {task['status']}  {task['title']}  {task['path']}")
+    else:
+        for task in data["tasks"]:
+            flags = (" [active]" if task["active"] else "") + (" [private]" if task["private"] else "")
+            raw = f" (stored as {task['status_raw']})" if task["status_raw"] else ""
+            reason = f" - {task['reason']}" if task["reason"] else ""
+            print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
+    print(f"{data['count']} task(s){_showing_suffix(data)}")
 
 
 def _lifecycle(args: argparse.Namespace) -> int:
@@ -649,16 +1053,11 @@ def _lifecycle(args: argparse.Namespace) -> int:
     root = _root(args.root)
     command = args.tasks_command
     if command == "list":
-        data = lifecycle.list_tasks(root, args.status)
-        if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
-        else:
-            _print_task_list(data)
-        return 0
+        return _render_tasks_list(args, lifecycle.list_tasks(root, args.status))
     if command == "show":
         data = lifecycle.show_task(root, args.task)
         if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
+            _print_json(data, args)
         else:
             print(f"{data['id']}  {data['title']}")
             print(f"  status: {data['status']}" + (f" (stored as {data['status_raw']})" if data["status_raw"] else ""))
@@ -676,16 +1075,26 @@ def _lifecycle(args: argparse.Namespace) -> int:
         result = lifecycle.transition(
             root, command, args.task, reason=args.reason,
             standby_current=getattr(args, "standby_current", False), dry_run=args.dry_run,
+            result=getattr(args, "result", None), result_file=getattr(args, "result_file", None),
+            validation=getattr(args, "validation", None),
+            validation_file=getattr(args, "validation_file", None),
         )
     except lifecycle.Refused as refused:
         if args.json:
             data = dict(refused.result)
             data["error_message"] = str(refused)
-            print(json.dumps(data, indent=2, ensure_ascii=False))
+            _print_json(data, args)
+            hint = "Run `lliki task show TASK` to see the allowed commands."
+            if data.get("error") == "summary-conflict":
+                hint = "Edit the task's Result/Validation section by hand, or omit the conflicting summary option."
+            _emit_json_error(args, str(data.get("error") or "refused"), str(refused), hint=hint)
         else:
             print(f"REFUSED: {refused}", file=sys.stderr)
         return 1
-    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else lifecycle.format_result(result))
+    if args.json:
+        _print_json(result, args)
+    else:
+        print(lifecycle.format_result(result))
     return 0
 
 
@@ -710,12 +1119,16 @@ def _evidence(args: argparse.Namespace) -> int:
         if args.json:
             data = dict(refused.result)
             data["error_message"] = str(refused)
-            print(json.dumps(data, indent=2, ensure_ascii=False))
+            _print_json(data, args)
+            _emit_json_error(
+                args, str(data.get("error") or "refused"), str(refused),
+                hint="Run `lliki task evidence list TASK` to see the current references.",
+            )
         else:
             print(f"REFUSED: {refused}", file=sys.stderr)
         return 1
     if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        _print_json(result, args)
     elif action == "list":
         for ref in result["references"]:
             print(task_evidence.format_reference(ref))
@@ -741,32 +1154,91 @@ def _evidence(args: argparse.Namespace) -> int:
         for warning in result["warnings"]:
             print(f"WARNING: {warning}", file=sys.stderr)
     if action == "list" and args.check and result["counts"]["missing"]:
+        if args.json:
+            _emit_json_error(
+                args, "evidence-missing", f"{result['counts']['missing']} referenced file(s) are missing",
+                hint="Restore the files or remove their references.",
+            )
         return 1
     return 0
 
 
 def _wants_creation(args: argparse.Namespace, subcommand: str) -> bool:
-    """A bare category command creates a document when ``-n`` was given, or when
-    ``--file``/``--stdin`` supplies the content (they imply ``-n``). A subcommand
+    """A category command creates a document with ``-n``, with the ``new``
+    subcommand, or when ``--file``/``--stdin`` supplies the content. A subcommand
     owns its own ``--file``."""
+    command = getattr(args, subcommand, None)
+    if command == "new":
+        return True
     if getattr(args, "new", None) is not None:
         return True
-    return getattr(args, subcommand, None) is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
+    return command is None and bool(getattr(args, "file", None) or getattr(args, "stdin", False))
 
 
-def _bare_help_and_list(args: argparse.Namespace, data: dict, render) -> int:
-    """A bare category command (no subcommand, no ``-n``/``--file``/``--stdin``):
-    the command's own help text, a blank line, then the category's list. Strictly
-    read-only (no index refresh, no counter). ``--json`` prints only the list.
-    ``data`` is loaded by the caller first, so a missing wiki folder is an error
-    with nothing printed on stdout."""
+TASK_BRIEF_FIELDS = ("id", "status", "title", "path")
+DOCUMENT_BRIEF_FIELDS = ("path", "created", "title")
+
+
+def _showing_suffix(data: dict) -> str:
+    return f" (showing {data['returned']}; use --limit 0 for all)" if data.get("truncated") else ""
+
+
+def _list_limit(args: argparse.Namespace) -> Optional[int]:
+    """Validate --limit for lists that slice here (None = option not supplied; 0 = all)."""
+    value = getattr(args, "limit", None)
+    if value is None:
+        return None
+    if value < 0:
+        raise CliError("--limit must be 0 (all) or positive", code="invalid-input")
+    return value
+
+
+def _limit_list(data: dict, key: str, limit: Optional[int]) -> dict:
+    """Keep at most ``limit`` items of ``data[key]`` after filtering and sorting.
+
+    ``count`` stays the filtered total; ``returned`` and ``truncated`` are added
+    only when the option was supplied so the default JSON schema is unchanged."""
+    if limit is None:
+        return data
+    items = data[key]
+    shown = items if limit == 0 else items[:limit]
+    data = dict(data)
+    data[key] = shown
+    data["count"] = len(items)
+    data["returned"] = len(shown)
+    data["truncated"] = len(shown) < len(items)
+    return data
+
+
+def _brief_list(data: dict, key: str, fields: Sequence[str]) -> dict:
+    """Project each item of ``data[key]`` to the stable brief fields."""
+    data = dict(data)
+    data[key] = [{field: item.get(field) for field in fields} for item in data[key]]
+    return data
+
+
+def _render_list(args: argparse.Namespace, data: dict, render, *, brief: bool = False) -> int:
     if args.json:
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+        _print_json(data, args)
         return 0
-    sys.stdout.write(args.command_parser.format_help())
-    print()
-    render(data)
+    render(data, brief=brief)
     return 0
+
+
+def _render_tasks_list(args: argparse.Namespace, data: dict) -> int:
+    brief = bool(getattr(args, "brief", False))
+    data = _limit_list(data, "tasks", _list_limit(args))
+    if brief:
+        data = _brief_list(data, "tasks", TASK_BRIEF_FIELDS)
+    return _render_list(args, data, _print_task_list, brief=brief)
+
+
+def _render_document_list(args: argparse.Namespace, data: dict, key: str, render) -> int:
+    brief = bool(getattr(args, "brief", False))
+    data = _limit_list(data, key, _list_limit(args))
+    if brief:
+        data = _brief_list(data, key, DOCUMENT_BRIEF_FIELDS)
+    return _render_list(args, data, render, brief=brief)
 
 
 def command_tasks(args: argparse.Namespace) -> int:
@@ -778,16 +1250,12 @@ def command_tasks(args: argparse.Namespace) -> int:
         return _create_from_args(args, "task")
     if getattr(args, "tasks_command", None) == "counter":
         return _command_counter(args)
-    if getattr(args, "tasks_command", None) == "new":
-        result = create_document(_root(args.root), "task", args.title, tags=args.tags)
-        print(f"Created {result['path']} (id {result['id']}); wiki/tasks/tasks-index.md refreshed.")
-        return 0
-    # A bare `tasks` shows its help and the task list; it never refreshes the
+    # A bare `tasks` shows the task list; it never refreshes the
     # index (use `lliki index tasks` for that).
     root = _root(args.root)
     if not (root / "wiki" / "tasks").is_dir():
         raise FileNotFoundError("Missing wiki/tasks (run lliki init/update first)")
-    return _bare_help_and_list(args, lifecycle.list_tasks(root, None), _print_task_list)
+    return _render_tasks_list(args, lifecycle.list_tasks(root, None))
 
 
 def command_index(args: argparse.Namespace) -> int:
@@ -795,30 +1263,29 @@ def command_index(args: argparse.Namespace) -> int:
     if args.check:  # strictly read-only: nothing is created, modified or locked
         result = check_indexes(_root(args.root), folders)
         if args.json:
-            print(json.dumps(result, indent=2))
+            _print_json(result, args)
         else:
-            for path in result["created"]:
-                print(f"missing: {path}")
-            for path in result["refreshed"]:
-                print(f"stale: {path}")
-            for item in result["broken_links"]:
-                print(f"broken-link: {item['source']} -> [[{item['target']}]]")
-            for path in result["skipped"]:
-                print(f"skipped (not readable as UTF-8): {path}", file=sys.stderr)
-            for warning in result["warnings"]:
-                print(f"WARNING: {warning}", file=sys.stderr)
-            if result["ok"]:
-                print("Indexes are current; no broken knowledge links.")
+            _print_index_check(result)
+        if not result["ok"] and args.json:
+            _emit_json_error(
+                args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
+                hint="Run `lliki index` to refresh them, then re-run `lliki index --check`.",
+            )
         return 0 if result["ok"] else 1
     result = refresh_indexes(_root(args.root), folders)
     if args.json:
-        print(json.dumps(result, indent=2))
+        _print_json(result, args)
     else:
         for bucket in ("created", "refreshed", "unchanged"):
             if result[bucket]:
                 print(f"{bucket}: " + ", ".join(result[bucket]))
         for warning in result["warnings"]:
             print(f"WARNING: {warning}", file=sys.stderr)
+    if result["warnings"] and args.json:
+        _emit_json_error(
+            args, "index-warnings", f"{len(result['warnings'])} index warning(s)",
+            hint="Inspect the warnings and refresh the affected index again.",
+        )
     return 1 if result["warnings"] else 0
 
 
@@ -836,7 +1303,7 @@ def command_search(args: argparse.Namespace) -> int:
         ),
     )
     if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        _print_json(result, args)
     else:
         print(knowledge_search.format_text(result))
         for warning in result["warnings"]:
@@ -845,8 +1312,10 @@ def command_search(args: argparse.Namespace) -> int:
 
 
 def command_doc(args: argparse.Namespace) -> int:
+    if _wants_creation(args, "doc_command"):
+        return _create_from_args(args, "doc")
     if not getattr(args, "doc_command", None):
-        raise ValueError("Use: lliki doc stale|revision-needed|reviewed PATH [--reason TEXT]")
+        raise ValueError("Use: lliki doc -n TEXT or lliki doc stale|revision-needed|reviewed PATH [--reason TEXT]")
     result = doc_revision.set_revision(
         _root(args.root),
         args.path,
@@ -856,7 +1325,7 @@ def command_doc(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
     )
     if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        _print_json(result, args)
         return 0
     revision = result["revision"]
     verb = "Would mark" if result["dry_run"] else "Marked"
@@ -873,76 +1342,89 @@ def _visibility(args: argparse.Namespace) -> str:
     return "private" if getattr(args, "private", False) else "public" if getattr(args, "public", False) else "all"
 
 
-def _print_documents(data: dict, key: str, *, none: str, noun: str) -> None:
+def _print_documents(data: dict, key: str, *, none: str, noun: str, brief: bool = False) -> None:
     """Same conventions as ``tasks list``: one line per item, flags in brackets, a count footer."""
     documents = data[key]
     if documents:
-        name_width = max(len(item["filename"]) for item in documents)
-        for item in documents:
-            flags = " [private]" if item["private"] else ""
-            print(f"{item['filename']:<{name_width}}  {item['created'] or '-':<10}  {item['title']}{flags}")
+        if brief:
+            for item in documents:
+                print(f"{item['path']}  {item['created'] or '-'}  {item['title']}")
+        else:
+            name_width = max(len(item["filename"]) for item in documents)
+            for item in documents:
+                flags = " [private]" if item["private"] else ""
+                print(f"{item['filename']:<{name_width}}  {item['created'] or '-':<10}  {item['title']}{flags}")
     else:
         print(none)
-    print(f"{data['count']} {noun}(s) in {data['location']}")
+    print(f"{data['count']} {noun}(s) in {data['location']}{_showing_suffix(data)}")
     for warning in data["warnings"]:
         print(f"WARNING: {warning}", file=sys.stderr)
 
 
-def _print_notes(data: dict) -> None:
-    _print_documents(data, "notes", none="No notes.", noun="note")
+def _print_notes(data: dict, brief: bool = False) -> None:
+    _print_documents(data, "notes", none="No notes.", noun="note", brief=brief)
 
 
-def _print_exploratory(data: dict) -> None:
-    _print_documents(data, "exploratory", none="No exploratory documents.", noun="exploratory document")
+def _print_exploratory(data: dict, brief: bool = False) -> None:
+    _print_documents(data, "exploratory", none="No exploratory documents.", noun="exploratory document", brief=brief)
 
 
 def command_explore(args: argparse.Namespace) -> int:
+    from .core.exploratory import list_exploratory
+
     if _wants_creation(args, "explore_command"):
         return _create_from_args(args, "exploratory")
-    command = getattr(args, "explore_command", None)
-    if command == "new":
-        result = create_document(_root(args.root), "exploratory", args.title, tags=args.tags)
-        print(f"Created {result['path']}; wiki/exploratory/exploratory-index.md refreshed.")
-        return 0
     data = list_exploratory(_root(args.root), tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
-    if command is None:  # a bare `explore` shows its help and the list
-        return _bare_help_and_list(args, data, _print_exploratory)
-    if args.json:
-        print(json.dumps(data, indent=2, ensure_ascii=False))
-    else:
-        _print_exploratory(data)
-    return 0
+    return _render_document_list(args, data, "exploratory", _print_exploratory)
 
 
 def command_notes(args: argparse.Namespace) -> int:
+    from .core.notes import append_to_note, list_notes, search_notes, show_note
+
     if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
     root = _root(args.root)
     if args.notes_command in {None, "list"}:
         data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
-        if args.notes_command is None:  # a bare `notes` shows its help and the list
-            return _bare_help_and_list(args, data, _print_notes)
-        if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
-        else:
-            _print_notes(data)
-        return 0
-    if args.notes_command == "new":
-        result = new_note(root, args.title, tags=args.tags)
-        print(f"Created {result['path']}; {result['index_refreshed']} index refreshed.")
-        return 0
+        return _render_document_list(args, data, "notes", _print_notes)
     if args.notes_command == "show":
-        print(show_note(root, args.name))
+        text = show_note(root, args.name)
+        if args.json:
+            _print_json({"ok": True, "name": args.name, "text": text}, args)
+        else:
+            print(text)
         return 0
     if args.notes_command == "append":
-        content = sys.stdin.read() if args.file in {None, "-"} else Path(args.file).read_text(encoding="utf-8")
+        non_interactive = bool(getattr(args, "non_interactive", False))
+        if args.file is None and sys.stdin.isatty():
+            interaction.refuse_prompt(
+                "note content",
+                "Pass --file PATH (or --file - with piped input) instead.",
+                flag=non_interactive,
+            )
+        if args.file in {None, "-"}:
+            interaction.refuse_tty_stdin(
+                "note content",
+                "Pass --file PATH instead, or pipe the note text on stdin with --file - "
+                "(for example `--file - < note.md`).",
+                flag=non_interactive,
+            )
+            content = sys.stdin.read()
+        else:
+            content = Path(args.file).read_text(encoding="utf-8")
         path = append_to_note(root, args.name, content, heading=args.heading)
-        print(f"Appended to {path}")
+        if args.json:
+            _print_json({
+                "ok": True, "path": path, "name": args.name,
+                "changed_paths": [path], "warnings": [],
+            }, args)
+        else:
+            print(f"Appended to {path}")
         return 0
     if args.notes_command == "search":
         results = search_notes(root, args.term)
         if args.json:
-            print(json.dumps(results, indent=2))
+            _print_json(results, args)
         else:
             for item in results:
                 print(item["path"])
@@ -954,22 +1436,29 @@ def command_notes(args: argparse.Namespace) -> int:
     return 2
 
 
-def _print_records(kind: records.RecordKind, data: dict) -> None:
+def _print_records(kind: records.RecordKind, data: dict, brief: bool = False) -> None:
     """Same conventions as the other lists: one line per entry (id, date, status for decisions, title) and a count footer."""
     entries = data["entries"]
     if entries:
-        id_width = max(len(entry["id"]) for entry in entries)
-        status_width = max(len(entry.get("status") or "-") for entry in entries) if kind.has_status else 0
-        for entry in entries:
-            cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
-            if kind.has_status:
-                cells.append(f"{entry.get('status') or '-':<{status_width}}")
-            cells.append(entry["title"])
-            print("  ".join(cells))
+        if brief:
+            for entry in entries:
+                cells = [entry["id"], entry["date"] or "-"]
+                if kind.has_status:
+                    cells.append(entry.get("status") or "-")
+                cells.append(entry["title"])
+                print("  ".join(cells))
+        else:
+            id_width = max(len(entry["id"]) for entry in entries)
+            status_width = max(len(entry.get("status") or "-") for entry in entries) if kind.has_status else 0
+            for entry in entries:
+                cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
+                if kind.has_status:
+                    cells.append(f"{entry.get('status') or '-':<{status_width}}")
+                cells.append(entry["title"])
+                print("  ".join(cells))
     else:
         print(f"No {kind.plural}.")
-    suffix = f" (showing {data['returned']}; use --limit 0 for all)" if data["truncated"] else ""
-    print(f"{data['count']} {kind.name}(s) in {data['location']}{suffix}")
+    print(f"{data['count']} {kind.name}(s) in {data['location']}{_showing_suffix(data)}")
     for warning in data["warnings"]:
         print(f"WARNING: {warning}", file=sys.stderr)
 
@@ -1008,41 +1497,80 @@ def command_records(args: argparse.Namespace) -> int:
     kind = records.KINDS[args.record_kind]
     root = _root(args.root)
     command = getattr(args, "records_command", None)
-    if command is None:  # a bare command shows its help and the list
-        return _bare_help_and_list(args, records.list_records(root, kind), lambda data: _print_records(kind, data))
-    if command == "list":
-        data = records.list_records(root, kind, status=args.status or (), limit=args.limit)
-        if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
-        else:
-            _print_records(kind, data)
-        return 0
+    if command in {None, "list"}:
+        data = records.list_records(root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0))
+        brief = bool(getattr(args, "brief", False))
+        if brief:
+            fields = ("id", "date", "status", "title") if kind.has_status else ("id", "date", "title")
+            data = _brief_list(data, "entries", fields)
+        return _render_list(
+            args, data, lambda items, brief=False: _print_records(kind, items, brief=brief), brief=brief
+        )
     if command == "search":
         data = records.search_records(root, kind, " ".join(args.terms), limit=args.limit)
         if args.json:
-            print(json.dumps(data, indent=2, ensure_ascii=False))
+            _print_json(data, args)
         else:
             _print_record_search(kind, data)
         return 0
     if command == "show":
         data = records.show_record(root, kind, args.ref)
-        print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else data["text"])
+        if args.json:
+            _print_json(data, args)
+        else:
+            print(data["text"])
         return 0
-    body = _read_supplied(args.file, args.stdin, what="the entry body")
+    body = _read_supplied(
+        args.file, args.stdin, what="the entry body",
+        non_interactive=bool(getattr(args, "non_interactive", False)),
+    )
     result = records.create_record(
         root, kind, title=args.title, values=_record_values(kind, args), body=body,
         tasks=args.tasks or (), date=args.date, dry_run=args.dry_run,
+        share_learning=getattr(args, "share_learning", False),
     )
     if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        _print_json(result, args)
         return 0
     if args.dry_run:
         print(f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n")
         print(result["entry"], end="")
     else:
         print(f"Recorded {result['id']} in {result['path']}")
+    for warning in result["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
     if result["tbd"]:
         print(f"WARNING: left as TBD (not supplied): {', '.join(result['tbd'])}", file=sys.stderr)
+    return 0
+
+
+def command_learning(args: argparse.Namespace) -> int:
+    from .core.learning import sync_report
+
+    if args.dry_run:
+        if args.json:
+            _print_json({
+                "ok": True, "dry_run": True, "changed": False, "changed_paths": [], "path": None, "warnings": [],
+            }, args)
+        else:
+            print("Dry run: shared learning was not accessed.")
+        return 0
+    outcome = sync_report(_root(args.root))
+    if outcome is None:
+        raise CliError(
+            "Shared learning is disabled or this project root is not configured",
+            code="learning-not-configured",
+            hint="Configure shared_learning.directory and shared_learning.projects in config.json "
+                 "(see wiki/docs/CONFIGURATION.md), then run `lliki learning sync` again.",
+        )
+    target, changed = outcome["path"], bool(outcome["changed"])
+    if args.json:
+        _print_json({
+            "ok": True, "dry_run": False, "changed": changed,
+            "changed_paths": [str(target)] if changed else [], "path": str(target), "warnings": [],
+        }, args)
+    else:
+        print(f"Synchronized {target.name}")
     return 0
 
 
@@ -1061,7 +1589,14 @@ def command_sessions(args: argparse.Namespace) -> int:
         entries, skipped, origin = session_import.resolve_source(args.source)
     report = session_import.import_sessions(root, args.agent, entries, skipped, dry_run=args.dry_run)
     if args.json:
-        print(json.dumps({"schema_version": JSON_SCHEMA_VERSION, **report.to_dict()}, indent=2, ensure_ascii=False))
+        _print_json({
+            "schema_version": JSON_SCHEMA_VERSION, "ok": not report.conflicts, **report.to_dict(),
+        }, args)
+        if report.conflicts:
+            _emit_json_error(
+                args, "session-conflicts", f"{report.count('conflict')} destination conflict(s)",
+                hint="Rename or remove the conflicting destination files to import them again.",
+            )
         return 1 if report.conflicts else 0
     verb = "Would import" if report.dry_run else ("Imported" if report.count("copied") else "Checked")
     print(f"{verb} {origin}")
@@ -1100,7 +1635,7 @@ def command_integration(args: argparse.Namespace) -> int:
         else:
             results = remove_selected(root, names)
         if args.json:
-            print(json.dumps(results, indent=2))
+            _print_json(results, args)
         else:
             for item in results:
                 if item.get("message"):
@@ -1137,7 +1672,7 @@ def command_integration(args: argparse.Namespace) -> int:
     chat = report["jetbrains-ai-assistant"]
     status["jetbrains-ai-assistant"] = f"not managed ({chat['state']}); separate from Junie, which reads AGENTS.md"
     if args.json:
-        print(json.dumps({**status, "agents": report}, indent=2))
+        _print_json({**status, "agents": report}, args)
     else:
         print("\n".join(f"{k}: {v}" for k, v in status.items()))
         proposals = [f"{n}: {i['proposal']}" for n, i in report.items() if i.get("proposal")]
@@ -1153,27 +1688,48 @@ def command_readme(args: argparse.Namespace) -> int:
     else:
         data = update_readme(root, dry_run=args.dry_run, readme_path=args.path)
     if args.json:
-        print(json.dumps(data, indent=2))
+        _print_json({
+            **data,
+            "ok": data["action"] != "not-established",
+            "changed_paths": [data["path"]] if data["action"] in {"created", "appended", "updated"} else [],
+            "warnings": [],
+        }, args)
     else:
         suffix = " (dry run)" if data["dry_run"] else ""
         print(f"{data['action']}: {data['path']}{suffix}")
     if data["action"] == "not-established":
-        print("README has no lliki section; run `lliki init --readme` to opt in.", file=sys.stderr)
+        message = "README has no lliki section; run `lliki init --readme` to opt in."
+        if args.json:
+            _emit_json_error(
+                args, "readme-not-established", message,
+                hint="Run `lliki init --readme` to opt in.",
+            )
+        else:
+            print(message, file=sys.stderr)
         return 1
     return 0
+
+
+def _version_document() -> dict:
+    """The stable version document shared by `version` and `version --contract`."""
+    return {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "version": _package_version(),
+        "extension_contract": EXTENSION_CONTRACT_VERSION,
+    }
 
 
 def command_version(args: argparse.Namespace) -> int:
     if args.contract:
         if args.json:
-            print(json.dumps({"schema_version": JSON_SCHEMA_VERSION, "version": __version__, "extension_contract": EXTENSION_CONTRACT_VERSION}, indent=2))
+            _print_json(_version_document(), args)
         else:
-            print(f"extension contract {EXTENSION_CONTRACT_VERSION} (lliki {__version__})")
+            print(f"extension contract {EXTENSION_CONTRACT_VERSION} (lliki {_package_version()})")
         return 0
     if args.check:
-        payload = force_check(__version__)
+        payload = force_check(_package_version())
         if args.json:
-            print(json.dumps(payload, indent=2))
+            _print_json(payload, args)
             return 0
         if not payload["ok"]:
             print(f"Update check failed: {payload['detail']}", file=sys.stderr)
@@ -1183,7 +1739,10 @@ def command_version(args: argparse.Namespace) -> int:
         else:
             print(f"lliki {payload['current']} is up to date.")
         return 0
-    print(f"lliki {__version__}")
+    if args.json:
+        _print_json(_version_document(), args)
+    else:
+        print(f"lliki {_package_version()}")
     return 0
 
 
@@ -1192,28 +1751,39 @@ def _mapping_text(data: dict) -> str:
 
 
 def command_context(args: argparse.Namespace) -> int:
+    from .core import contextexport as context_export
+
     export = (
         args.task is not None or args.format is not None or args.max_tokens is not None
+        or args.session is not None or args.session_start is not None
         or args.include or args.include_stale or args.include_private or args.evidence_content
     )
     if not export:  # routing view, unchanged
         data = context_routes(_root(args.root))
-        print(json.dumps(data, indent=2) if args.json else _mapping_text(data))
+        if args.json:
+            _print_json(data, args)
+        else:
+            print(_mapping_text(data))
         return 0
     fmt = args.format or ("json" if args.json else "markdown")
     options = context_export.ContextOptions(
         task=args.task,
-        max_tokens=context_export.DEFAULT_MAX_TOKENS if args.max_tokens is None else args.max_tokens,
+        max_tokens=context_export.resolve_max_tokens(args.max_tokens),
         include=args.include or (),
         include_stale=args.include_stale,
         include_private=args.include_private,
         evidence_content=args.evidence_content,
+        session=args.session,
+        session_start=args.session_start,
     )
     data = context_export.build(_root(args.root), options)
-    if fmt == "json":
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+    output = (_json_text(data, pretty=bool(getattr(args, "pretty", False))) + "\n" if fmt == "json"
+              else context_export.render_markdown(data))
+    if options.session is not None and hasattr(sys.stdout, "buffer"):
+        # Avoid newline conversion and legacy console encodings for verbatim input.
+        sys.stdout.buffer.write(output.encode("utf-8"))
     else:
-        sys.stdout.write(context_export.render_markdown(data))
+        sys.stdout.write(output)
     return 0
 
 
@@ -1256,12 +1826,28 @@ def _show_update_result(data: dict) -> None:
 
 
 def command_update(args: argparse.Namespace) -> int:
+    from .core.update import run_update
+
     data = run_update(_root(args.root), dry_run=args.dry_run, max_depth=args.max_depth)
     if args.json:
-        print(json.dumps(data, indent=2))
+        actions = data["actions"]
+        _print_json({
+            **data,
+            "ok": data["doctor"]["ok"],
+            "changed_paths": [*actions["created"], *actions["updated"]],
+        }, args)
     else:
         _show_update_result(data)
-    return 0 if data["doctor"]["ok"] else 2
+    if not data["doctor"]["ok"]:
+        if args.json:
+            summary = data["doctor"]["summary"]
+            _emit_json_error(
+                args, "update-doctor-failed",
+                f"{summary['errors']} error(s), {summary['warnings']} warning(s) found by doctor after update",
+                hint="Inspect the JSON result and run `lliki doctor` for details.",
+            )
+        return 2
+    return 0
 
 
 
@@ -1278,19 +1864,34 @@ def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
     if args.file:
         return read_file_text(args.file)
     if args.stdin:
+        interaction.refuse_tty_stdin(
+            "append text",
+            "Pass TEXT or --file PATH instead, or pipe the text on stdin with --stdin "
+            "(for example `--stdin < text.md`).",
+            flag=bool(getattr(args, "non_interactive", False)),
+        )
         return read_stdin_text()
     if args.text:
         return args.text.replace("\r\n", "\n").replace("\r", "\n")
+    non_interactive = bool(getattr(args, "non_interactive", False))
     if sys.stdin.isatty():
+        interaction.refuse_prompt(
+            "append text", "Pass TEXT, --file or --stdin instead.", flag=non_interactive
+        )
         end = "Ctrl-Z then Enter" if os.name == "nt" else "Ctrl-D"
         return read_tty_text(f"Enter the text to append; finish with {end}.")
     if stdin_default:
         return read_stdin_text()
+    interaction.refuse_prompt(
+        "append text", "Pass TEXT, --file or --stdin instead.", flag=non_interactive
+    )
     raise ValueError("No input: pass TEXT, --file or --stdin (typing the text needs an interactive terminal)")
 
 
 def command_append(args: argparse.Namespace) -> int:
     """``lliki append <target> [TEXT]``. Exit codes: 0 success, 2 refused or error."""
+    from .core.append import append_text, compose_block
+
     root = _root(args.root)
     kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
     if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
@@ -1298,11 +1899,13 @@ def command_append(args: argparse.Namespace) -> int:
         block = compose_block(_append_input(args, stdin_default=True), args.heading, args.level)
         result = records.append_entry_text(root, kind, block, dry_run=args.dry_run)
         if args.json:
-            print(json.dumps(result, indent=2, ensure_ascii=False))
+            _print_json(result, args)
         elif args.dry_run:
             print(f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n")
             print(result["entry"], end="")
         else:
+            for warning in result["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
             print(f"Appended {kind.name} entry {result['id']} to {result['path']}")
         return 0
     result = append_text(
@@ -1310,11 +1913,13 @@ def command_append(args: argparse.Namespace) -> int:
         heading=args.heading, level=args.level, dry_run=args.dry_run,
     )
     if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        _print_json(result, args)
     elif args.dry_run:
         print(f"Would append to {result['path']} (dry run; nothing was written):\n")
         print(result["appended"])
     else:
+        for warning in result.get("warnings", []):
+            print(f"WARNING: {warning}", file=sys.stderr)
         print(f"Appended to {result['path']}" + (" (its folder index was refreshed: the document's label changed)" if result["index_refreshed"] else ""))
     return 0
 
@@ -1338,7 +1943,7 @@ def command_cleanup(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
     )
     if args.json:
-        print(json.dumps(report, indent=2))
+        _print_json(report, args)
     else:
         print("Cleanup plan (dry run; nothing removed)" if args.dry_run else "Cleanup result")
         for item in report["items"]:
@@ -1349,7 +1954,14 @@ def command_cleanup(args: argparse.Namespace) -> int:
             f"Skipped: {summary['skipped']}  Manual review: {summary['manual-review']}  Failed: {summary['failed']}"
         )
     # 0 = success (including nothing to do / items left for review), 1 = a removal failed.
-    return 0 if report["ok"] else 1
+    if not report["ok"]:
+        if args.json:
+            _emit_json_error(
+                args, "cleanup-failed", f"{report['summary']['failed']} removal(s) failed",
+                hint="Inspect the JSON result and retry after resolving the reported paths.",
+            )
+        return 1
+    return 0
 
 
 def command_hook(args: argparse.Namespace) -> int:
@@ -1364,6 +1976,7 @@ COMMAND_GROUPS = (
         ("init", "Create or repair the wiki"),
         ("update", "Update an existing wiki"),
         ("doctor", "Run structural and compatibility checks"),
+        ("check", "Run read-only combined validation (doctor + index --check)"),
         ("cleanup", "Remove expired backups and temporary files"),
     )),
     ("Knowledge", (
@@ -1373,10 +1986,11 @@ COMMAND_GROUPS = (
         ("explore", "Manage exploratory documents"),
         ("decisions", "Record and list architecture decisions"),
         ("lessons", "Record and list lessons learned"),
+        ("learning", "Sync approved lessons to the configured local folder"),
     )),
     ("Maintain", (
         ("search", "Search repository knowledge"),
-        ("doc", "Mark documents stale, revision-needed or reviewed"),
+        ("doc", "Create maintained docs or mark documents stale, revision-needed or reviewed"),
         ("index", "Refresh named folder indexes"),
         ("context", "Show routing state or export task context"),
         ("append", "Append text to a wiki document"),
@@ -1393,7 +2007,53 @@ COMMAND_GROUPS = (
 TOP_LEVEL_USAGE = "lliki [-h] [--version] COMMAND ..."
 
 
-class _GroupedHelpParser(argparse.ArgumentParser):
+_USAGE_JSON = False
+_USAGE_PRETTY = False
+
+
+class _CliUsageError(Exception):
+    """An argparse usage error raised in --json mode so main() can emit JSON."""
+
+    def __init__(self, parser: argparse.ArgumentParser, message: str):
+        super().__init__(message)
+        self.parser = parser
+        self.message = message
+
+
+class _StrictParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
+    def add_argument(self, *args, **kwargs):
+        json_flag = "--json" in (arg for arg in args if isinstance(arg, str))
+        if json_flag:
+            # A subparser parses into a fresh namespace and copies every attribute
+            # up, so a child default would reset an explicit flag given before the
+            # subcommand. Only the top-level command parser supplies the default
+            # (_apply_command_output_defaults), and main() then resolves the
+            # explicit --json/--no-json first, then the agent profile default.
+            kwargs["default"] = argparse.SUPPRESS
+        action = super().add_argument(*args, **kwargs)
+        # Every command that accepts --json also accepts --pretty and --no-json.
+        if json_flag and "--pretty" not in self._option_string_actions:
+            super().add_argument(
+                "--pretty", action="store_true", default=argparse.SUPPRESS,
+                help="Indent --json output for readability (default: compact single-line)",
+            )
+        if json_flag and "--no-json" not in self._option_string_actions:
+            super().add_argument(
+                "--no-json", action="store_false", dest="json", default=argparse.SUPPRESS,
+                help="Print human-readable output instead of the agent profile's JSON default",
+            )
+        return action
+
+    def error(self, message):
+        if _USAGE_JSON:
+            raise _CliUsageError(self, message)
+        super().error(message)
+
+
+class _GroupedHelpParser(_StrictParser):
     """Top-level parser whose ``--help`` lists the registered commands by group.
 
     The text is generated from the registered sub-commands (their one-line help
@@ -1441,21 +2101,25 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
         kind.plural,
         aliases=[kind.name],
         help=f"Record and list {'architecture decisions' if kind is records.DECISION else 'lessons learned'} ({file_label})",
-        description=f"Record and read {file_label}. A bare `{kind.plural}` shows this help and the list of existing entries "
+        description=f"Record and read {file_label}. A bare `{kind.plural}` shows the list of existing entries "
         f"(id, date, {'status, ' if kind.has_status else ''}title). `new` appends an entry with the next "
         f"{kind.prefix}-nnn id under the file lock and never rewrites existing entries; fields that are not supplied are "
         "written as TBD. list, search and show are read-only. Exit codes: 0 success (also with no matches), 2 error.",
     )
-    parser.add_argument("--root", default=".")
+    parser.add_argument("--root", default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help=f"Without a subcommand: the {noun} list as JSON")
-    parser.set_defaults(func=command_records, record_kind=kind.name, command_parser=parser)
+    parser.add_argument("--limit", type=int, default=0, help=f"Without a subcommand: maximum {noun} entries after filters (default: all; 0 = all)")
+    parser.add_argument("--brief", action="store_true", help=f"Without a subcommand: compact {'id, date, status and title' if kind.has_status else 'id, date and title'} list")
+    parser.set_defaults(func=command_records, record_kind=kind.name)
     commands = parser.add_subparsers(dest="records_command")
 
     listing = commands.add_parser("list", help=f"List the {noun} entries (also what the bare command does)",
                                   description=f"List every entry of {file_label}, ascending by numeric id. Read-only.")
-    listing.add_argument("--root", default=".")
+    listing.add_argument("--root", default=argparse.SUPPRESS)
     listing.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
-    listing.add_argument("--limit", type=int, default=0, help="Maximum entries (default: all)")
+    listing.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum entries after filters (default: all; 0 = all)")
+    listing.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                         help=f"Compact output: {'id, date, status and title' if kind.has_status else 'id, date and title'} only")
     if kind.has_status:
         listing.add_argument("--status", action="append", help="Only entries whose status starts with this word, e.g. accepted or superseded (repeatable = any)")
     else:
@@ -1467,14 +2131,14 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
                                  "scoring and normalization of `lliki search` (all terms must occur). Read-only. "
                                  "Exit codes: 0 success (also with no matches), 2 invalid usage or error.")
     search.add_argument("terms", nargs="+", help="Search terms")
-    search.add_argument("--root", default=".")
+    search.add_argument("--root", default=argparse.SUPPRESS)
     search.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     search.add_argument("--limit", type=int, default=knowledge_search.DEFAULT_LIMIT, help="Maximum results (default 20; 0 = all)")
     search.set_defaults(func=command_records, record_kind=kind.name)
 
     show = commands.add_parser("show", help=f"Print one {noun} entry", description=f"Print one entry of {file_label}. Read-only.")
     show.add_argument("ref", help=f"Entry id, e.g. {kind.format_id(12)} (or just 12)")
-    show.add_argument("--root", default=".")
+    show.add_argument("--root", default=argparse.SUPPRESS)
     show.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     show.set_defaults(func=command_records, record_kind=kind.name)
 
@@ -1489,6 +2153,8 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     )
     new.add_argument("--title", required=True, help="Entry title (single line)")
     new.add_argument("--date", help="Entry date YYYY-MM-DD (default: today)")
+    if kind == records.LESSON:
+        new.add_argument("--share-learning", action="store_true", help="Mark this reviewed, generalized lesson for sharing when configured")
     for label, dest in kind.flags:
         flag = "--" + dest.replace("_", "-")
         if dest == "options":
@@ -1502,7 +2168,7 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     new.add_argument("--stdin", action="store_true", help="Read the field bullets from standard input")
     new.add_argument("--dry-run", action="store_true", help="Show the exact entry and the id that would be assigned; write nothing")
     new.add_argument("--json", action="store_true", help="Machine-readable result")
-    new.add_argument("--root", default=".")
+    new.add_argument("--root", default=argparse.SUPPRESS)
     new.set_defaults(func=command_records, record_kind=kind.name)
 
 
@@ -1535,12 +2201,14 @@ def build_parser() -> argparse.ArgumentParser:
         add_help=False,
     )
     parser.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS, help="Show this help message and exit")
-    parser.add_argument("--version", action="version", version=f"lliki {__version__}", help="Show the installed version and exit")
+    parser.add_argument("--version", action=_LazyVersionAction, help="Show the installed version and exit")
+    # Suppressed child defaults preserve --root supplied before a subcommand.
+    parser.set_defaults(root=None)
     parser.command_groups = COMMAND_GROUPS
-    sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki", parser_class=argparse.ArgumentParser)
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki", parser_class=_StrictParser)
 
     init = sub.add_parser("init", help="Create or repair the wiki using the default/custom TUI")
-    init.add_argument("--root", default=".")
+    init.add_argument("--root", default=argparse.SUPPRESS)
     modes = init.add_mutually_exclusive_group()
     modes.add_argument("--default", action="store_true", help="Use simple default setup")
     modes.add_argument("--custom", action="store_true", help="Use custom setup")
@@ -1575,47 +2243,61 @@ def build_parser() -> argparse.ArgumentParser:
         "Exit codes: 0 success, 2 invalid arguments or refused/unsafe operation",
     )
     init.add_argument("--max-depth", type=int, default=6)
+    init.add_argument("--json", action="store_true", help="Machine-readable result; runs non-interactively (like --yes)")
     init.set_defaults(func=command_init)
 
     doctor = sub.add_parser("doctor", help="Structural wiki health checks plus legacy-location inspection")
-    doctor.add_argument("--root", default=".")
+    doctor.add_argument("--root", default=argparse.SUPPRESS)
     doctor.add_argument("--max-depth", type=int, default=6)
     doctor.add_argument("--json", action="store_true")
     doctor.add_argument("--strict", action="store_true", help="Treat warnings as failures (exit 2)")
     doctor.add_argument("--stale", action="store_true", help="Also report documents flagged stale or revision-needed (explicit metadata only)")
     doctor.set_defaults(func=command_doctor)
 
+    check = sub.add_parser("check", help="Read-only combined validation: doctor plus index --check")
+    check.add_argument("--root", default=argparse.SUPPRESS)
+    check.add_argument("--json", action="store_true")
+    check.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
+    check.set_defaults(func=command_check)
+
     prompt = sub.add_parser("prompt", help="Print recommended LLM prompts and token estimates")
+    prompt.add_argument("--json", action="store_true")
     prompt_sub = prompt.add_subparsers(dest="prompt_command", required=True)
     prompt_list = prompt_sub.add_parser("list")
+    prompt_list.add_argument("--json", action="store_true")
     prompt_list.set_defaults(func=command_prompt)
     prompt_show = prompt_sub.add_parser("show")
     prompt_show.add_argument("prompt_id")
+    prompt_show.add_argument("--json", action="store_true")
     prompt_show.set_defaults(func=command_prompt)
 
     templates = sub.add_parser("templates", help="Export, validate, compare, or sync editable templates")
+    templates.add_argument("--json", action="store_true")
     template_sub = templates.add_subparsers(dest="templates_command", required=True)
     export = template_sub.add_parser("export")
     export.add_argument("destination")
     export.add_argument("--force", action="store_true")
+    export.add_argument("--json", action="store_true")
     export.set_defaults(func=command_templates)
     validate = template_sub.add_parser("validate", help="Validate the template pack, user/repository templates and config")
     validate.add_argument("--template-dir")
-    validate.add_argument("--root", default=".")
+    validate.add_argument("--root", default=argparse.SUPPRESS)
+    validate.add_argument("--json", action="store_true")
     validate.set_defaults(func=command_templates)
     tpl_path = template_sub.add_parser("path", help="Print the user (or --repo) templates directory")
-    tpl_path.add_argument("type", nargs="?", help="note, task or exploratory")
+    tpl_path.add_argument("type", nargs="?", help="note, task, exploratory or doc")
     tpl_path.add_argument("--repo", action="store_true", help="Repository templates (wiki/templates) instead of user templates")
-    tpl_path.add_argument("--root", default=".")
+    tpl_path.add_argument("--root", default=argparse.SUPPRESS)
+    tpl_path.add_argument("--json", action="store_true")
     tpl_path.set_defaults(func=command_templates)
     tpl_list = template_sub.add_parser("list", help="List repository, user and built-in document templates")
-    tpl_list.add_argument("type", nargs="?", help="note, task or exploratory")
-    tpl_list.add_argument("--root", default=".")
+    tpl_list.add_argument("type", nargs="?", help="note, task, exploratory or doc")
+    tpl_list.add_argument("--root", default=argparse.SUPPRESS)
     tpl_list.add_argument("--json", action="store_true")
     tpl_list.set_defaults(func=command_templates)
     for name, text in (("new", "Create a document template (scaffold, --file or --stdin)"), ("import", "Import a Markdown file as a document template")):
         tpl_p = template_sub.add_parser(name, help=text)
-        tpl_p.add_argument("type", help="note, task or exploratory")
+        tpl_p.add_argument("type", help="note, task, exploratory or doc")
         tpl_p.add_argument("name")
         if name == "import":
             tpl_p.add_argument("path")
@@ -1623,61 +2305,80 @@ def build_parser() -> argparse.ArgumentParser:
             tpl_p.add_argument("--file")
             tpl_p.add_argument("--stdin", action="store_true")
             tpl_p.add_argument("--paste", action="store_true", help="Read the content from the terminal until end of input")
+            tpl_p.add_argument(
+                "--non-interactive", action="store_true",
+                help="Never prompt: fail fast instead of reading --paste (also LLIKI_NO_INPUT=1)",
+            )
         tpl_p.add_argument("--repo", action="store_true", help="Store as a repository template (wiki/templates)")
-        tpl_p.add_argument("--root", default=".")
+        tpl_p.add_argument("--root", default=argparse.SUPPRESS)
+        tpl_p.add_argument("--json", action="store_true")
         tpl_p.set_defaults(func=command_templates)
     tpl_default = template_sub.add_parser("set-default", help="Set the user default template for a document type")
-    tpl_default.add_argument("type", help="note, task or exploratory")
+    tpl_default.add_argument("type", help="note, task, exploratory or doc")
     tpl_default.add_argument("name")
-    tpl_default.add_argument("--root", default=".")
+    tpl_default.add_argument("--root", default=argparse.SUPPRESS)
+    tpl_default.add_argument("--json", action="store_true")
     tpl_default.set_defaults(func=command_templates)
     for name in ("diff", "sync"):
         p = template_sub.add_parser(name)
-        p.add_argument("--root", default=".")
+        p.add_argument("--root", default=argparse.SUPPRESS)
         p.add_argument("--template-dir")
         p.add_argument("--json", action="store_true")
         if name == "sync":
             p.add_argument("--dry-run", action="store_true")
             p.add_argument("--yes", "-y", action="store_true")
+            p.add_argument(
+                "--non-interactive", action="store_true",
+                help="Never prompt: fail fast when updates need confirmation (pass --yes; also LLIKI_NO_INPUT=1)",
+            )
         p.set_defaults(func=command_templates)
 
     config_p = sub.add_parser("config", help="Show, validate or edit the user configuration (config.json)")
+    config_p.add_argument("--json", action="store_true")
     config_sub = config_p.add_subparsers(dest="config_command", required=True)
-    config_sub.add_parser("path", help="Print the config file location").set_defaults(func=command_config)
-    config_sub.add_parser("init", help="Create a default config file (never overwrites)").set_defaults(func=command_config)
+    config_path_p = config_sub.add_parser("path", help="Print the config file location")
+    config_path_p.add_argument("--json", action="store_true")
+    config_path_p.set_defaults(func=command_config)
+    config_init_p = config_sub.add_parser("init", help="Create a default config file (never overwrites)")
+    config_init_p.add_argument("--json", action="store_true")
+    config_init_p.set_defaults(func=command_config)
     config_show = config_sub.add_parser("show", help="Print the effective configuration")
     config_show.add_argument("--json", action="store_true", help="Include path metadata")
     config_show.set_defaults(func=command_config)
-    config_sub.add_parser("validate", help="Validate config.json").set_defaults(func=command_config)
+    config_validate_p = config_sub.add_parser("validate", help="Validate config.json")
+    config_validate_p.add_argument("--json", action="store_true")
+    config_validate_p.set_defaults(func=command_config)
     config_set = config_sub.add_parser("set", help="Set one key, e.g. tasks.prefix BUG")
     config_set.add_argument("key")
     config_set.add_argument("value", help="JSON value (true, 3, null, \"x\") or a plain string")
+    config_set.add_argument("--json", action="store_true")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows this help and the task list (read-only; refresh the index with `lliki index tasks`)")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
-    task_new = task_sub.add_parser("new", help="Create a task document from the task template")
-    task_new.add_argument("title")
-    task_new.add_argument("--root", default=".")
-    task_new.add_argument("--tag", dest="tags", action="append")
+    task_new = task_sub.add_parser("new", help="Create a task document (same options and defaults as `task -n`)")
+    _add_new_subcommand_args(task_new, "task")
     task_new.set_defaults(func=command_tasks)
     task_counter = task_sub.add_parser("counter", help="Show the task id counter, or 'counter rebuild' it from existing tasks")
-    task_counter.add_argument("--root", default=".")
+    task_counter.add_argument("--root", default=argparse.SUPPRESS)
     task_counter.add_argument("--json", action="store_true")
     task_counter.add_argument("--dry-run", action="store_true")
     task_counter.set_defaults(func=command_tasks, counter_command="show")
     counter_sub = task_counter.add_subparsers(dest="counter_sub")
     counter_rebuild = counter_sub.add_parser("rebuild", help="Recompute the counter from existing tasks (may lower it)")
-    counter_rebuild.add_argument("--root", default=".")
+    counter_rebuild.add_argument("--root", default=argparse.SUPPRESS)
     counter_rebuild.add_argument("--json", action="store_true")
     counter_rebuild.add_argument("--dry-run", action="store_true")
     counter_rebuild.set_defaults(func=command_tasks, counter_command="rebuild")
     task_list = task_sub.add_parser("list", help="List tasks, optionally filtered by status")
     task_list.add_argument("--status", help="planned, active, standby, blocked, completed or cancelled (aliases accepted)")
+    task_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum tasks after filters (default: all; 0 = all)")
+    task_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                           help="Compact output: id, status, title and path only")
     task_show = task_sub.add_parser("show", help="Show one task: status, reason, allowed commands, handover")
     task_show.add_argument("task", help="Task id, e.g. TASK-042")
     for parser_ in (task_list, task_show):
-        parser_.add_argument("--root", default=".")
+        parser_.add_argument("--root", default=argparse.SUPPRESS)
         parser_.add_argument("--json", action="store_true")
         parser_.set_defaults(func=command_tasks)
     lifecycle_help = {
@@ -1685,7 +2386,7 @@ def build_parser() -> argparse.ArgumentParser:
         "standby": "Suspend a task, keeping its recovery context (id optional when one task is active)",
         "block": "Mark a task blocked, keeping its recovery context",
         "resume": "Reactivate a standby or blocked task and restore its saved handover",
-        "complete": "Mark a task completed (id optional when one task is active); does NOT verify acceptance criteria",
+        "complete": "Mark a task completed (id optional when one task is active) and optionally record --result/--validation summaries; does NOT verify acceptance criteria",
         "reopen": "Reopen a completed (-> active) or cancelled (-> planned) task",
         "cancel": "Mark a task cancelled",
     }
@@ -1694,10 +2395,23 @@ def build_parser() -> argparse.ArgumentParser:
         lc.add_argument("task", nargs="?" if name in {"standby", "complete"} else None, help="Task id" + (" (optional: the active task)" if name in {"standby", "complete"} else ""))
         if name in {"standby", "block", "cancel", "start", "resume", "reopen", "complete"}:
             lc.add_argument("--reason", help="Why (single line, recorded as status_reason for standby/block/cancel)")
+        if name == "complete":
+            result_group = lc.add_mutually_exclusive_group()
+            result_group.add_argument(
+                "--result",
+                help="Concise Result summary text written to the task's Result section (refuses to overwrite existing content)",
+            )
+            result_group.add_argument("--result-file", help="Read the Result summary from this UTF-8 file")
+            validation_group = lc.add_mutually_exclusive_group()
+            validation_group.add_argument(
+                "--validation",
+                help="Concise Validation summary text written to the task's Validation section (refuses to overwrite existing content)",
+            )
+            validation_group.add_argument("--validation-file", help="Read the validation summary from this UTF-8 file")
         if name in {"start", "resume", "reopen"}:
             lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
         lc.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
-        lc.add_argument("--root", default=".")
+        lc.add_argument("--root", default=argparse.SUPPRESS)
         lc.add_argument("--json", action="store_true")
         lc.set_defaults(func=command_tasks)
     task_evidence_p = task_sub.add_parser(
@@ -1722,26 +2436,32 @@ def build_parser() -> argparse.ArgumentParser:
             ev.add_argument("--shared", action="store_true", help="Record in the task file (default: private, local only)")
         if name == "list":
             ev.add_argument("--check", action="store_true", help="Exit 1 when a referenced file is missing")
-        ev.add_argument("--root", default=".")
+        ev.add_argument("--root", default=argparse.SUPPRESS)
         ev.add_argument("--json", action="store_true")
         ev.set_defaults(func=command_tasks)
-    tasks.set_defaults(func=command_tasks, command_parser=tasks)
-    tasks.add_argument("--root", default=".")
+    tasks.set_defaults(func=command_tasks)
+    tasks.add_argument("--root", default=argparse.SUPPRESS)
     tasks.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     tasks.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the task list as JSON")
+    tasks.add_argument("--limit", type=int, default=None,
+                       help="With the list: maximum tasks after filters (default: all; 0 = all)")
+    tasks.add_argument("--brief", action="store_true",
+                       help="With the list: compact output (id, status, title, path)")
     _add_creation_args(tasks, "task")
 
-    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (note -n) and work with wiki/notes; a bare `notes` shows this help and the note list")
-    notes.add_argument("--root", default=".")
+    notes = sub.add_parser("notes", aliases=["note"], help="Capture notes (notes -n) and work with wiki/notes; a bare `notes` shows the note list")
+    notes.add_argument("--root", default=argparse.SUPPRESS)
     notes.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     notes.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the note list as JSON")
+    notes.add_argument("--limit", type=int, default=None,
+                       help="With the list: maximum notes after filters (default: all; 0 = all)")
+    notes.add_argument("--brief", action="store_true",
+                       help="With the list: compact output (path, created date, title)")
     _add_creation_args(notes, "note")
-    notes.set_defaults(func=command_notes, command_parser=notes)
+    notes.set_defaults(func=command_notes)
     notes_sub = notes.add_subparsers(dest="notes_command")
-    notes_new = notes_sub.add_parser("new")
-    notes_new.add_argument("title")
-    notes_new.add_argument("--root", default=".")
-    notes_new.add_argument("--tag", dest="tags", action="append")
+    notes_new = notes_sub.add_parser("new", help="Create a note document (same options and defaults as `note -n`)")
+    _add_new_subcommand_args(notes_new, "note")
     notes_new.set_defaults(func=command_notes)
     notes_list = notes_sub.add_parser(
         "list",
@@ -1750,30 +2470,40 @@ def build_parser() -> argparse.ArgumentParser:
         "are marked [private]. Generated indexes, temporary files and backups are skipped. Read-only; the order is "
         "deterministic (creation date, then file name). Exit codes: 0 success (also with no notes), 2 error.",
     )
-    notes_list.add_argument("--root", default=".")
+    notes_list.add_argument("--root", default=argparse.SUPPRESS)
     notes_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     notes_list.add_argument("--tag", dest="tags", action="append", help="Only notes with this tag (repeatable: all must match)")
+    notes_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum notes after filters (default: all; 0 = all)")
+    notes_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                            help="Compact output: path, created date and title only")
     visibility = notes_list.add_mutually_exclusive_group()
     visibility.add_argument("--private", action="store_true", help="Only private notes")
     visibility.add_argument("--public", action="store_true", help="Only notes that are not private")
     notes_list.set_defaults(func=command_notes)
     notes_show = notes_sub.add_parser("show")
     notes_show.add_argument("name")
-    notes_show.add_argument("--root", default=".")
+    notes_show.add_argument("--root", default=argparse.SUPPRESS)
+    notes_show.add_argument("--json", action="store_true")
     notes_show.set_defaults(func=command_notes)
     notes_append = notes_sub.add_parser("append")
     notes_append.add_argument("name")
     notes_append.add_argument("--file")
     notes_append.add_argument("--heading")
-    notes_append.add_argument("--root", default=".")
+    notes_append.add_argument(
+        "--non-interactive", action="store_true", default=argparse.SUPPRESS,
+        help="Never prompt: fail fast instead of reading terminal input (pass --file; also LLIKI_NO_INPUT=1)",
+    )
+    notes_append.add_argument("--root", default=argparse.SUPPRESS)
+    notes_append.add_argument("--json", action="store_true")
     notes_append.set_defaults(func=command_notes)
     notes_search = notes_sub.add_parser("search")
     notes_search.add_argument("term")
-    notes_search.add_argument("--root", default=".")
+    notes_search.add_argument("--root", default=argparse.SUPPRESS)
     notes_search.add_argument("--json", action="store_true")
     notes_search.set_defaults(func=command_notes)
 
     sessions_p = sub.add_parser("sessions", help="Copy a local agent session into wiki/raw/sessions (private, copy only)")
+    sessions_p.add_argument("--json", action="store_true")
     sessions_sub = sessions_p.add_subparsers(dest="sessions_command")
     sessions_import = sessions_sub.add_parser("import", help="Import the last session of an agent, or an explicit source file/directory")
     sessions_import.add_argument("--agent", choices=session_import.AGENTS, help="Agent whose sessions to import (destination wiki/raw/sessions/<agent>/)")
@@ -1781,21 +2511,23 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_import.add_argument("--source", help="Explicit session file or directory (destination manual/ without --agent)")
     sessions_import.add_argument("--dry-run", action="store_true", help="Report only; create no files, folders or ignore entries")
     sessions_import.add_argument("--json", action="store_true")
-    sessions_import.add_argument("--root", default=".")
+    sessions_import.add_argument("--root", default=argparse.SUPPRESS)
     sessions_import.set_defaults(func=command_sessions)
     sessions_p.set_defaults(func=command_sessions)
 
-    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (exploratory -n); a bare `explore` shows this help and the document list")
-    explore.add_argument("--root", default=".")
+    explore = sub.add_parser("explore", aliases=["exploratory"], help="Exploratory work documents (explore -n); a bare `explore` shows the document list")
+    explore.add_argument("--root", default=argparse.SUPPRESS)
     explore.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
     explore.add_argument("--json", action="store_true", help="With -n: machine-readable result; without a subcommand: the exploratory list as JSON")
+    explore.add_argument("--limit", type=int, default=None,
+                         help="With the list: maximum exploratory documents after filters (default: all; 0 = all)")
+    explore.add_argument("--brief", action="store_true",
+                         help="With the list: compact output (path, created date, title)")
     _add_creation_args(explore, "exploratory")
-    explore.set_defaults(func=command_explore, command_parser=explore)
+    explore.set_defaults(func=command_explore)
     explore_sub = explore.add_subparsers(dest="explore_command")
-    explore_new = explore_sub.add_parser("new")
-    explore_new.add_argument("title")
-    explore_new.add_argument("--root", default=".")
-    explore_new.add_argument("--tag", dest="tags", action="append")
+    explore_new = explore_sub.add_parser("new", help="Create an exploratory document (same options and defaults as `explore -n`)")
+    _add_new_subcommand_args(explore_new, "exploratory")
     explore_new.set_defaults(func=command_explore)
     explore_list = explore_sub.add_parser(
         "list",
@@ -1805,9 +2537,12 @@ def build_parser() -> argparse.ArgumentParser:
         "skipped. Read-only; the order is deterministic (creation date, then file name). Exit codes: 0 success "
         "(also with no documents), 2 error.",
     )
-    explore_list.add_argument("--root", default=".")
+    explore_list.add_argument("--root", default=argparse.SUPPRESS)
     explore_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     explore_list.add_argument("--tag", dest="tags", action="append", help="Only documents with this tag (repeatable: all must match)")
+    explore_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum documents after filters (default: all; 0 = all)")
+    explore_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                              help="Compact output: path, created date and title only")
     explore_visibility = explore_list.add_mutually_exclusive_group()
     explore_visibility.add_argument("--private", action="store_true", help="Only private documents")
     explore_visibility.add_argument("--public", action="store_true", help="Only documents that are not private")
@@ -1815,6 +2550,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     for record_kind in (records.DECISION, records.LESSON):
         _add_records_parser(sub, record_kind)
+
+    learning = sub.add_parser("learning", help="Sync approved lessons to the configured local folder")
+    learning.add_argument("--json", action="store_true")
+    sync = learning.add_subparsers(required=True).add_parser("sync", help="Reconcile the complete shared snapshot")
+    sync.add_argument("--root", default=argparse.SUPPRESS)
+    sync.add_argument("--dry-run", action="store_true", help="Skip all shared folder access")
+    sync.add_argument("--json", action="store_true")
+    sync.set_defaults(func=command_learning)
 
     search = sub.add_parser(
         "search",
@@ -1831,16 +2574,20 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--include-private", action="store_true", help="Also search private documents (local use only; never in tracked output)")
     search.add_argument("--limit", type=int, default=knowledge_search.DEFAULT_LIMIT, help="Maximum results (default 20; 0 = all)")
     search.add_argument("--json", action="store_true", help="Stable machine-readable output (schema_version 1)")
-    search.add_argument("--root", default=".")
+    search.add_argument("--root", default=argparse.SUPPRESS)
     search.set_defaults(func=command_search)
 
     doc = sub.add_parser(
         "doc",
-        help="Mark existing documents stale, revision-needed or reviewed",
-        description="Record the validity of an EXISTING wiki document in front matter (revision_status, "
+        help="Create maintained docs or mark existing documents stale, revision-needed or reviewed",
+        description="Create a maintained document in wiki/docs with -n, or record the validity of an EXISTING wiki document in front matter (revision_status, "
         "revision_reason, last_reviewed). Content and other metadata are preserved; files without front matter "
         "get a minimal block. Exit codes: 0 success (also when nothing changed), 2 error.",
     )
+    doc.add_argument("--root", default=argparse.SUPPRESS)
+    doc.add_argument("--dry-run", action="store_true")
+    doc.add_argument("--json", action="store_true")
+    _add_creation_args(doc, "doc")
     doc_sub = doc.add_subparsers(dest="doc_command")
     for name, text in (
         ("stale", "Mark outdated: excluded from automatic context selection"),
@@ -1853,26 +2600,27 @@ def build_parser() -> argparse.ArgumentParser:
             doc_p.add_argument("--date", help="Review date YYYY-MM-DD (default: today)")
         else:
             doc_p.add_argument("--reason", help="Why the document is outdated (single line)")
-        doc_p.add_argument("--root", default=".")
-        doc_p.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
-        doc_p.add_argument("--json", action="store_true")
+        doc_p.add_argument("--root", default=argparse.SUPPRESS)
+        # Suppressed defaults keep --dry-run/--json supplied before the revision subcommand.
+        doc_p.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="Report only; write nothing")
+        doc_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         doc_p.set_defaults(func=command_doc)
-    doc.set_defaults(func=command_doc, dry_run=False, json=False, root=".")
+    doc.set_defaults(func=command_doc, dry_run=False)
 
     index = sub.add_parser("index", help="Refresh named folder indexes")
     index.add_argument("folder", nargs="?", help="wiki subfolder name; omit for all")
     index.add_argument("--all", action="store_true")
-    index.add_argument("--root", default=".")
+    index.add_argument("--root", default=argparse.SUPPRESS)
     index.add_argument("--json", action="store_true")
     index.add_argument("--check", action="store_true", help="Read-only (writes nothing): exit 1 if an index is missing or stale or a knowledge link is broken; add --json for a machine-readable report")
     index.set_defaults(func=command_index)
 
     integration = sub.add_parser("integration", help="Repository-local agent integration management")
-    integration.add_argument("--root", default=".")
+    integration.add_argument("--root", default=argparse.SUPPRESS)
     integration.add_argument("--json", action="store_true")
     integration_sub = integration.add_subparsers(dest="integration_command")
     integration_status = integration_sub.add_parser("status")
-    integration_status.add_argument("--root", default=".")
+    integration_status.add_argument("--root", default=argparse.SUPPRESS)
     integration_status.add_argument("--json", action="store_true")
     integration_status.set_defaults(func=command_integration)
     for name in ("install", "remove"):
@@ -1880,22 +2628,23 @@ def build_parser() -> argparse.ArgumentParser:
         sub_p.add_argument(
             "names", nargs="+", help="generic, claude, gemini, hermes, or a native AGENTS.md reader (no adapter)"
         )
-        sub_p.add_argument("--root", default=".")
+        sub_p.add_argument("--root", default=argparse.SUPPRESS)
         sub_p.add_argument("--json", action="store_true")
         if name == "install":
             sub_p.add_argument("--claude-hooks", action="store_true", help="Also merge lliki hooks (opt-in)")
         sub_p.set_defaults(func=command_integration)
     integration_hook = integration_sub.add_parser("hook", help="Internal lifecycle hook invoked by agent settings")
     integration_hook.add_argument("event", choices=["claude-session-start", "claude-task-completed", "claude-stop"])
-    integration_hook.add_argument("--root", default=".")
+    integration_hook.add_argument("--root", default=argparse.SUPPRESS)
     integration_hook.set_defaults(func=command_hook)
     integration.set_defaults(func=command_integration)
 
     readme = sub.add_parser("readme", help="Maintain the opt-in managed lliki section in README.md")
+    readme.add_argument("--json", action="store_true")
     readme_sub = readme.add_subparsers(dest="readme_command", required=True)
     for name, text in (("update", "Refresh an established README section"), ("remove", "Remove only the managed section")):
         readme_p = readme_sub.add_parser(name, help=text)
-        readme_p.add_argument("--root", default=".")
+        readme_p.add_argument("--root", default=argparse.SUPPRESS)
         readme_p.add_argument("--path", help="README to manage, relative to --root (disambiguates several candidates)")
         readme_p.add_argument("--dry-run", action="store_true")
         readme_p.add_argument("--json", action="store_true")
@@ -1911,22 +2660,31 @@ def build_parser() -> argparse.ArgumentParser:
         "context",
         help="Show agent routing state, or export portable task context (--task/--format/--max-tokens)",
         description="Without export options: show routing state (entry, active task, folder indexes). "
-        "With --task, --format, --max-tokens or --include*: print a deterministic, agent-independent context export "
-        "for a task on stdout (Markdown or JSON). Private content is excluded by default. Exit codes: 0 success, 2 error.",
+        "With --task, --format, --max-tokens, --include*, --session or --evidence-content: print a deterministic, "
+        "agent-independent context export for a task on stdout (Markdown or JSON). Private content is excluded by "
+        "default; --session explicitly includes one local raw session file verbatim (its own consent) and does "
+        "not itself enable private wiki content. Exit codes: 0 success, 2 error.",
     )
-    context.add_argument("--root", default=".")
+    context.add_argument("--root", default=argparse.SUPPRESS)
     context.add_argument("--json", action="store_true", help="Routing view as JSON (or the JSON export when an export option is given)")
     context.add_argument("--task", help="Task id (or file name); default: the scratchpad's active task")
     context.add_argument("--format", choices=["markdown", "json"], help="Export format (default markdown)")
-    context.add_argument("--max-tokens", type=int, help="Estimated token budget (default 6000; 0 = unlimited; chars/4 estimate)")
+    context.add_argument("--max-tokens", type=int,
+                         help="Estimated token budget (default: LLIKI_CONTEXT_MAX_TOKENS, else context.max_tokens, "
+                              "else 6000; 0 = unlimited; chars/4 estimate)")
     context.add_argument("--include", action="append", help="Also include this document (repeatable); a stale document is included with a warning")
     context.add_argument("--include-stale", action="store_true", help="Include stale documents that automatic selection finds, with a warning")
-    context.add_argument("--include-private", action="store_true", help="Include private documents and evidence (local use only; never share the result)")
+    context.add_argument("--include-private", action="store_true", help="Include private documents, evidence and local handover resume metadata (local use only; never share the result)")
+    context.add_argument("--session", metavar="FILE",
+                         help="Include one local raw session UTF-8 file verbatim as a session item (basename label; local use only)")
+    context.add_argument("-b", dest="session_start", metavar="POINTER",
+                         help="With --session: start at the line containing this literal prompt id/UUID/text, "
+                              "or at this 1-based line number when no line contains it; include to EOF")
     context.add_argument("--evidence-content", action="store_true", help="Include the text of available text evidence files (default: references only)")
     context.set_defaults(func=command_context)
 
     update = sub.add_parser("update", help="Safely update an existing wiki to the installed Lliki model")
-    update.add_argument("--root", default=".")
+    update.add_argument("--root", default=argparse.SUPPRESS)
     update.add_argument("--dry-run", action="store_true")
     update.add_argument("--json", action="store_true")
     update.add_argument("--max-depth", type=int, default=6)
@@ -1934,7 +2692,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
     cleanup = sub.add_parser("cleanup", help="Remove expired lliki-owned backups and abandoned temporary files")
-    cleanup.add_argument("--root", default=".")
+    cleanup.add_argument("--root", default=argparse.SUPPRESS)
     cleanup.add_argument("--dry-run", action="store_true", help="Report what would be removed; change nothing")
     cleanup.add_argument("--backups", action="store_true", help="Only consider recovery backups")
     cleanup.add_argument("--temporary", action="store_true", help="Only consider temporary files and stale locks")
@@ -1961,9 +2719,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     append.add_argument("target", help="Path below wiki/, note name, task id, exploratory name (or decision/lesson for an entry)")
     append.add_argument("text", nargs="?", metavar="TEXT", help="Text to append (Markdown ok)")
-    append.add_argument("--root", default=".")
+    append.add_argument("--root", default=argparse.SUPPRESS)
     append.add_argument("--file", help="Read the text from this UTF-8 file")
     append.add_argument("--stdin", action="store_true", help="Read the text from standard input")
+    append.add_argument(
+        "--non-interactive", action="store_true",
+        help="Never prompt: fail fast when no explicit input is given (also LLIKI_NO_INPUT=1)",
+    )
     append.add_argument("--heading", help="Add this heading line before the text")
     append.add_argument("--level", type=int, choices=range(2, 7), default=2, metavar="N", help="Heading level 2-6 (default 2: '## H')")
     append.add_argument("--dry-run", action="store_true", help="Show what would be appended; write nothing")
@@ -1971,7 +2733,26 @@ def build_parser() -> argparse.ArgumentParser:
     append.set_defaults(func=command_append)
     _allow_intermixed(append)
     _apply_command_summaries(sub)
+    _apply_command_output_defaults(sub)
     return parser
+
+
+def _apply_command_output_defaults(sub: argparse._SubParsersAction) -> None:
+    """Set the output-flag defaults on the top-level command parsers.
+
+    Nested subparsers keep every --json/--no-json/--pretty default suppressed, so
+    a flag given before OR after a subcommand keeps the same explicit precedence;
+    these defaults apply only when no explicit flag was given anywhere.
+    """
+    for command_parser in {id(parser): parser for parser in sub.choices.values()}.values():
+        actions = command_parser._option_string_actions
+        if "--json" not in actions:
+            continue
+        actions["--json"].default = None
+        if "--pretty" in actions:
+            actions["--pretty"].default = False
+        if "--no-json" in actions:
+            actions["--no-json"].default = None
 
 
 def _apply_command_summaries(sub: argparse._SubParsersAction) -> None:
@@ -2005,36 +2786,102 @@ def _command_helps(parser: argparse.ArgumentParser) -> dict:
 _COMMON_COMMANDS = ("init", "update", "doctor", "index", "tasks", "context", "prompt")
 
 
+def _argv_flag(argv: Sequence[str], flag: str) -> bool:
+    for token in argv:
+        if token == "--":
+            break
+        if token == flag:
+            return True
+    return False
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    global _USAGE_JSON, _USAGE_PRETTY
     _configure_stdio()
     argv = list(argv) if argv is not None else None
     if argv and argv[:1] == ["hook"]:  # alias kept for installed agent settings
         argv = ["integration", "hook"] + argv[1:]
+    raw = argv if argv is not None else sys.argv[1:]
+    _USAGE_JSON = _argv_flag(raw, "--json") or (
+        agent_profile.agent_profile_active() and not _argv_flag(raw, "--no-json")
+    )
+    _USAGE_PRETTY = _argv_flag(raw, "--pretty")
     parser = build_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except _CliUsageError as exc:
+        _emit_json_error(
+            None, "usage", exc.message,
+            hint="Run `lliki --help` or `lliki <command> --help` for usage.",
+        )
+        return 2
+    finally:
+        _USAGE_JSON = False
+        _USAGE_PRETTY = False
+    # Explicit --json/--no-json wins; otherwise commands that accept --json follow
+    # the LLIKI_AGENT profile default.
+    if hasattr(args, "json"):
+        args.json = agent_profile.resolve_json_flag(args.json)
+    # The interactive update check writes a launch counter even when offline, so
+    # it only runs for a human interactive terminal; JSON, agent (LLIKI_NO_INPUT
+    # or LLIKI_AGENT) and non-TTY invocations never touch the network or the update cache.
+    bare_list = any(
+        getattr(args, key, "") is None and not _wants_creation(args, key)
+        for key in ("notes_command", "tasks_command", "explore_command", "records_command")
+    )
+    non_interactive = bool(getattr(args, "non_interactive", False))
     if (
-        args.command not in {"version", "init", "update", "doctor", "search"}
+        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning"}
+        and not bare_list
+        and not _json_enabled(args)
+        and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1, LLIKI_AGENT=1 or --non-interactive
         and not getattr(args, "dry_run", False)  # dry runs have no network side effects
         and not getattr(args, "check", False)  # read-only checks stay offline
+        and getattr(args, "session", None) is None  # session exports stay offline
+        and getattr(args, "session_start", None) is None  # -b implies a session export (or its error)
         and sys.stdout.isatty()
     ):
         try:
-            notice = update_notice(__version__)
+            notice = update_notice(_package_version())
             if notice:
                 print(f"NOTE: {notice}", file=sys.stderr)
         except Exception:
             pass
     if not args.command:
+        from .branding import print_welcome, render_commands_panel
+
         print_welcome()
         helps = _command_helps(parser)
         print(render_commands_panel([(name, helps.get(name, "")) for name in _COMMON_COMMANDS]))
         print("\nRun `lliki --help` for all commands; setup runs via `lliki init`.")
         return 0
     try:
-        return int(args.func(args))
+        with git_info_cache():
+            code = int(args.func(args))
+        if (
+            code != 0 and _json_enabled(args) and not getattr(args, "_json_error_emitted", False)
+        ):
+            _emit_json_error(
+                args, "command-failed",
+                f"{getattr(args, 'command', 'command')}: command reported a non-zero result (exit {code})",
+                hint="Inspect the JSON document on stdout for details.",
+            )
+        return code
     except KeyboardInterrupt:
-        print("\nCancelled.", file=sys.stderr)
+        if _json_enabled(args):
+            _emit_json_error(args, "interrupted", "Cancelled.")
+        else:
+            print("\nCancelled.", file=sys.stderr)
         return 130
     except (ValueError, FileNotFoundError, PermissionError, OSError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        if _json_enabled(args):
+            code_name, hint = _error_details(exc)
+            _emit_json_error(args, code_name, str(exc), hint=hint)
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:  # never leak a traceback in --json mode
+        if _json_enabled(args):
+            _emit_json_error(args, "internal-error", str(exc) or exc.__class__.__name__)
+            return 2
+        raise

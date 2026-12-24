@@ -18,6 +18,11 @@ Value = Union[str, List[str]]
 _OPEN = re.compile(r"\A(\ufeff?)---[ \t]*\r?\n")
 _CLOSE = re.compile(r"^---[ \t]*(?:\r?\n|\Z)", re.MULTILINE)
 _KEY_LINE = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
+_BOM = "\ufeff"
+# The legacy scalar readers (tasks, indexing, doctor) match front matter with
+# this loose pattern and keep naive line parsing. Keep the pattern verbatim so
+# the compatibility layer changes BOM recognition only, never parse semantics.
+_LEGACY_BLOCK = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 
 class FrontMatterError(ValueError):
@@ -74,6 +79,23 @@ def split(text: str) -> tuple:
     if front is None:
         return None, text
     return front, text[front.end:]
+
+
+def legacy_block(text: str) -> Optional[str]:
+    """Front-matter block as the legacy line-based readers see it, or ``None``.
+
+    Compatibility adapter for ``tasks.parse_frontmatter``,
+    ``indexing.frontmatter_value`` and ``doctor._frontmatter_data``. It only
+    adds UTF-8 BOM recognition: one leading BOM is ignored, so a BOM-prefixed
+    document parses exactly like its BOM-free twin (CRLF was already accepted
+    by the legacy pattern). Every other legacy behaviour is preserved by the
+    callers: empty/unclosed blocks, duplicate-key precedence, inline comments,
+    block scalars, quotes and invalid UTF-8 are handled as before.
+    """
+    if text.startswith(_BOM):
+        text = text[len(_BOM):]
+    match = _LEGACY_BLOCK.match(text)
+    return match.group(1) if match else None
 
 
 def _unquote(raw: str) -> str:

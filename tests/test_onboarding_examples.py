@@ -16,8 +16,8 @@ from unittest import mock
 from lliki.cli import build_parser, main
 
 REPO = Path(__file__).resolve().parents[1]
-EXAMPLE = REPO / "examples" / "minimal-repo"
-WORKFLOW = REPO / "examples" / "github-actions" / "lliki-validate.yml"
+EXAMPLE = REPO / "wiki" / "docs" / "examples" / "minimal-repo"
+WORKFLOW = REPO / "wiki" / "docs" / "examples" / "github-actions" / "lliki-validate.yml"
 
 
 def cli(*argv: str, cwd: Path):

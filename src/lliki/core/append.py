@@ -21,7 +21,8 @@ from typing import Any, Dict, List, Optional
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
 from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact, safe_join, safe_relative
-from .indexing import label_from_text, refresh_folder
+from .indexing import is_examples_path, label_from_text, refresh_folder
+from .taskids import is_task_id
 from .tasks import load_tasks
 
 TARGETS = {
@@ -59,12 +60,17 @@ def _rel(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def _walk_markdown(folder: Path) -> List[Path]:
+def _walk_markdown(wiki: Path, folder: Path) -> List[Path]:
     found: List[Path] = []
     if not folder.is_dir() or folder.is_symlink():
         return found
     for current, dirs, files in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not (Path(current) / d).is_symlink())
+        dirs[:] = sorted(
+            d for d in dirs
+            if not d.startswith(".")
+            and not (Path(current) / d).is_symlink()
+            and not is_examples_path(wiki, Path(current) / d)
+        )
         found.extend(Path(current) / name for name in sorted(files) if _is_candidate(Path(current) / name))
     return found
 
@@ -78,12 +84,16 @@ def _short_name(root: Path, name: str) -> Path:
         if record.task_id.casefold() == wanted or record.path.stem.casefold() == wanted:
             exact.append(record.path)
     for folder in SHORT_NAME_FOLDERS:
-        exact.extend(p for p in _walk_markdown(wiki / folder) if p.stem.casefold() == wanted)
+        exact.extend(p for p in _walk_markdown(wiki, wiki / folder) if p.stem.casefold() == wanted)
     exact.extend(p for p in sorted(wiki.glob("*.md")) if _is_candidate(p) and p.stem.casefold() == wanted)
     exact = sorted(set(exact))
     matches = exact
-    if not matches:  # like `notes show`: part of a note or exploratory name
-        matches = sorted({p for folder in SUBSTRING_FOLDERS for p in _walk_markdown(wiki / folder) if wanted in p.stem.casefold()})
+    if not matches and wanted and not is_task_id(stem):  # unique note or exploratory substring
+        matches = sorted({
+            p for folder in SUBSTRING_FOLDERS
+            for p in _walk_markdown(wiki, wiki / folder)
+            if wanted in p.stem.casefold()
+        })
     if len(matches) > 1:
         raise TargetError(f"Ambiguous target {name!r}; candidates: " + ", ".join(_rel(root, p) for p in matches))
     if not matches:
@@ -184,12 +194,13 @@ def append_text(
     if kind is not None and block.startswith("## "):
         result = records.append_entry_text(root, kind, block, dry_run=dry_run)
         return {
-            "schema_version": JSON_SCHEMA_VERSION, "path": rel, "dry_run": dry_run, "changed": not dry_run,
+            "schema_version": JSON_SCHEMA_VERSION, "ok": True, "path": rel, "dry_run": dry_run, "changed": not dry_run,
             "heading": heading, "level": level, "front_matter_updated": False, "index_refreshed": False,
             "appended": result["entry"], "record": result["id"],
+            **({"warnings": result["warnings"]} if result["warnings"] else {}),
         }
     result: Dict[str, Any] = {
-        "schema_version": JSON_SCHEMA_VERSION, "path": rel, "dry_run": dry_run, "changed": False,
+        "schema_version": JSON_SCHEMA_VERSION, "ok": True, "path": rel, "dry_run": dry_run, "changed": False,
         "heading": heading, "level": level if heading else None, "front_matter_updated": False,
         "index_refreshed": False, "appended": block,
     }
@@ -212,6 +223,8 @@ def append_text(
     else:
         with file_lock(path):
             run()
+        if kind == records.LESSON:
+            records.project_lessons(root, result)
     return result
 
 

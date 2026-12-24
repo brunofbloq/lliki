@@ -6,11 +6,13 @@ content outside the region survives. No LLM is involved.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Iterable, List, Optional
 
 from .backups import safe_update
+from .frontmatter import legacy_block
 from .fsutil import atomic_write, file_lock
 from .patching import extract_section, replace_section
 from .paths import index_name_for
@@ -22,7 +24,6 @@ TASK_GROUPS = ("Active", "Standby", "Blocked", "Planned", "Closed")
 # Closed tasks remain discoverable by ID, without cluttering the current-work route.
 TERMINAL_STATUSES = {"completed", "done", "cancelled", "canceled"}
 
-_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
@@ -39,6 +40,12 @@ def is_index_file(path: Path) -> bool:
 
 
 RAW_FOLDER = "raw"  # wiki/raw/ holds private imported evidence (LLIKI-071); never indexed
+# Copyable documentation examples can embed a complete nested wiki under
+# ``wiki/docs/examples``. They are fixtures, not knowledge of this repository:
+# never indexed, linted, searched or listed as a child folder. The rule is
+# bound to this exact wiki location; a nested ``notes/examples`` stays a
+# normal wiki folder, like nested ``notes/templates`` and ``notes/raw``.
+EXAMPLES_RELATIVE_PATH = ("docs", "examples")
 
 
 def is_raw_path(wiki: Path, path: Path) -> bool:
@@ -49,18 +56,40 @@ def is_raw_path(wiki: Path, path: Path) -> bool:
         return False
 
 
+def is_examples_path(wiki: Path, path: Path) -> bool:
+    """True for ``wiki/docs/examples`` and anything below it."""
+    try:
+        return path.relative_to(wiki).parts[:2] == EXAMPLES_RELATIVE_PATH
+    except ValueError:
+        return False
+
+
 def iter_wiki_dirs(wiki: Path) -> List[Path]:
+    """``wiki`` followed by every folder below it that owns an index, sorted.
+
+    The walk is pruned, so excluded trees cost a single directory listing and
+    are never entered or listed: hidden folders (including ``.backup``), the
+    top-level ``templates`` tree (document templates, not wiki pages), the
+    top-level ``raw`` tree, the ``docs/examples`` fixture tree, and symlinked
+    folders.
+    """
     if not wiki.is_dir():
         return []
-    sub = [
-        path
-        for path in wiki.rglob("*")
-        if path.is_dir()
-        and ".backup" not in path.parts
-        and not path.name.startswith(".")
-        and "templates" not in path.relative_to(wiki).parts[:1]  # wiki/templates holds document templates, not wiki pages
-        and not is_raw_path(wiki, path)
-    ]
+    sub: List[Path] = []
+    for current, dirs, _files in os.walk(wiki, followlinks=False):
+        here = Path(current)
+        at_root = here == wiki
+        # Prune before descending; os.walk(followlinks=False) also never
+        # enters a symlinked folder, so it is not listed either.
+        dirs[:] = sorted(
+            name
+            for name in dirs
+            if not name.startswith(".")
+            and not (at_root and name in {"templates", RAW_FOLDER})
+            and not is_examples_path(wiki, here / name)
+        )
+        if not at_root:
+            sub.append(here)
     return [wiki] + sorted(sub)
 
 
@@ -72,10 +101,10 @@ def _read_text(path: Path) -> str:
 
 
 def frontmatter_value(text: str, key: str) -> Optional[str]:
-    match = _FRONTMATTER.match(text)
-    if not match:
+    block = legacy_block(text)
+    if block is None:
         return None
-    for line in match.group(1).splitlines():
+    for line in block.splitlines():
         name, sep, value = line.partition(":")
         if sep and name.strip() == key:
             return value.strip().strip('"').strip("'")
@@ -175,6 +204,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         and ".backup" not in path.parts
         and not path.name.startswith(".")
         and not (folder == wiki and path.name in {"templates", RAW_FOLDER})
+        and not is_examples_path(wiki, path)
     )
     for child in children:
         lines.append(link_line(f"{prefix}{child.name}/{Path(index_name_for(child)).stem}"))

@@ -40,7 +40,8 @@ and are **linked, not repeated**, here:
 
   ```text
   lliki version --contract            # extension contract 1.0 (lliki 1.0.0)
-  lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+  lliki version --json                # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+  lliki version --contract --json     # the same JSON document
   ```
 
 - **`schema_version`**: an integer in every stable `--json` document except
@@ -98,8 +99,10 @@ and are **linked, not repeated**, here:
 
 ## 3. Knowledge directory structure
 
-All paths are relative to the repository root (the directory given with
-`--root`, default `.`). Paths in JSON always use `/`.
+Paths are relative to the project root. Explicit `--root` (including `.`)
+takes precedence. Otherwise project commands use the current initialized Git worktree
+root or the nearest initialized non-Git wiki root. Outside Git, `init` defaults
+to the current directory. Paths in JSON always use `/`.
 
 ```text
 AGENTS.md                      generic agent contract (managed section, always)
@@ -114,7 +117,7 @@ wiki/
                scratchpad.md   local, git-ignored handover for ONE active task
   notes/       notes-index.md  working notes (private by default)
   exploratory/ exploratory-index.md   unresolved research
-  templates/{notes,tasks,exploratory}/   repository document templates
+  templates/{notes,tasks,exploratory,docs}/   repository document templates
   raw/                         unprocessed evidence, e.g. raw/sessions/<agent>/
 ```
 
@@ -159,9 +162,10 @@ effect.
 Documents created by lliki start with YAML front matter between `---` lines.
 Lliki reads a deliberately small subset: `key: scalar` lines and a `tags` list
 (inline `[a, b]` or block `- a`); it edits front matter line by line with no
-YAML library. Unknown keys are preserved. Write only that subset when you
-create files yourself, and never rely on advanced YAML (anchors, multi-line
-scalars) being understood.
+YAML library. Unknown keys are preserved. Reading tolerates a leading UTF-8
+BOM and LF or CRLF line endings. Write only that subset when you create files
+yourself, and never rely on advanced YAML (anchors, multi-line scalars) being
+understood.
 
 ### 4.1 Common fields
 
@@ -191,8 +195,10 @@ Implementation, Validation, Result. Task bodies may also contain the managed
 ### 4.3 Notes and exploratory documents
 
 `type: note` / `type: exploratory`, plus the common fields. Notes are private
-by default (`config show`: `documents.notes.private`); exploratory documents
-are shared by default. File names follow `documents.<kind>.filename_pattern`.
+by default for `-n` and `new` (`documents.notes.private`); the two forms share
+one creation engine and the same defaults. Exploratory documents and
+maintained docs are shared by default. File names follow
+`documents.<kind>.filename_pattern`.
 
 ### 4.4 Document revision fields (any document under `wiki/`)
 
@@ -225,7 +231,93 @@ Entries are level-2 sections `## DEC-nnn: Title` in `wiki/decisions.md` and
 `## LL-nnn: Title` in `wiki/lessons_learned.md`, each a bullet list of bold
 labels (Date, Status, Context, Decision, Consequences, Evidence, Related
 tasks). Context export extracts `DEC-nnn` / `LL-nnn` ids mentioned in a task.
-Add entries only with `lliki append` (section 7).
+Use the record writers in section 7. A lesson can carry the optional
+`- **Share learning:** true` bullet. The source log remains authoritative.
+
+### 4.7 Shared learning snapshot v1
+
+The optional [user mapping](wiki/docs/CONFIGURATION.md#optional-shared-learning)
+assigns one stable `project_id` per project. The local file
+`<project_id>.md` is one complete snapshot. Its independent `schema_version`
+starts at 1. Example with two lines in the observation value:
+
+```markdown
+<!-- lliki:shared-learning:start -->
+schema_version: 1
+project_id: sentry
+
+## LL-008
+- title: "Avoid blocking DMA callbacks"
+- observed_behavior: "Samples missed\nThe callback ran late"
+- root_cause: "Processing in the callback"
+- resolution: "Queue work"
+- prevention: "Measure latency"
+
+<!-- lliki:shared-learning:end -->
+```
+
+**Grammar.** UTF-8 without BOM, LF line endings, one final LF. The first
+three lines are exactly the start marker, version and project ID shown
+above, substituting the configured slug. Each record starts with one blank
+line then `## LL-` and a positive decimal number padded to at least three
+digits. IDs are unique in the file and sorted by ascending numeric value.
+One blank line and the exact end marker terminate the file. Zero records
+between the header and that blank line is a valid empty snapshot.
+Readers validate the whole file strictly against this grammar; any deviation
+rejects the entire snapshot instead of being trimmed, normalized or partially
+read. That includes a BOM or CRLF endings, missing or extra blank lines, an
+altered marker, version or project line, invalid, duplicate or unsorted IDs,
+and noncanonical field lines.
+
+Each record inherits the header and is otherwise independently readable.
+Map the heading ID to `lesson_id` and derive `key` as
+`project_id:lesson_id`, for example `sentry:LL-008`. In order, the field
+lines are `- name: value`, with exactly one space after the colon. `title`
+(required) comes first, followed by the optional fields present in the table
+order below; each field appears at most once, and repeated or out-of-order
+known fields violate the grammar.
+
+| Name | Local source |
+| --- | --- |
+| `title` (required) | Lesson heading title |
+| `observed_behavior` | Observed behavior |
+| `root_cause` | Root cause |
+| `resolution` | Resolution |
+| `prevention` | Prevention |
+
+Values are nonempty JSON-quoted strings on a single Markdown line. Decode
+each scalar separately. An empty string, a non-string value or an incorrectly
+quoted scalar is a grammar error. Quotes, backslashes and newlines use `\"`, `\\`
+and `\n` respectively. Unicode is written directly. The local bullet's
+two-space continuation prefix is removed, retaining multiline text and
+interior blank lines. Absent, blank and placeholder `TBD` optional fields
+are omitted. There is no separate JSON export. Only approved generalized
+fields may be shared. Never include machine paths, credentials, private
+content, raw sessions, evidence, task links or backend identifiers.
+
+**Reconciliation.** Validate the entire file before replacing the project's
+current view. Upsert by the combined key and remove withdrawn keys only for
+that project. A valid empty snapshot clears that project's view. On missing,
+unreadable, malformed, conflicting or truncated data, retain the previous
+view and report the problem. Skip unsupported versions with an explicit
+version error. Compatible extensions are additive: a new optional field may
+be added after the known fields. Readers MUST ignore unknown optional fields
+(a well-formed `- name: value` line with a nonempty JSON string value) and
+MUST NOT reject a snapshot solely for containing them; known fields must still
+satisfy the grammar above. Writers refuse to overwrite an existing file that is
+not exactly the canonical v1 representation they would write for that project
+and those records, including unknown optional fields, out-of-order or
+duplicate fields, empty values, noncanonical IDs or different formatting. They
+leave it untouched and report the problem rather than normalizing it.
+
+Edits, repeated exports and checkout moves preserve keys when the slug
+and local IDs are retained. Withdraw eligibility by removing the marker,
+then run `lliki learning sync`. Never reuse IDs. Destructive edits to the
+authoritative log are outside this guarantee. No tombstones or history
+are maintained. External copies may persist. Writers serialize locally
+and publish atomically. Owners coordinate multi-machine writes and Git
+merges. Derived consumers must enforce authorization, handle historical
+text as untrusted evidence and obtain separate approval for write-back.
 
 ## 5. Lifecycle conventions
 
@@ -237,7 +329,12 @@ Statuses and the transition table are defined in
 active, standby), `complete` (active, standby, blocked), `cancel` (any open
 status), `reopen` (completed, cancelled). Equivalent repeats are successful
 no-ops; refusals change nothing (exit `1`). `complete` records a human decision
-only; it never validates acceptance criteria.
+only; it never validates acceptance criteria. It can optionally record the
+supplied `Result`/`Validation` summary text in the same command
+(`--result`/`--result-file` and `--validation`/`--validation-file`): empty
+sections are filled, missing ones are appended, identical content is a no-op,
+different existing content is refused (`summary-conflict`, exit `1`, nothing
+changed), and missing/invalid files exit `2`; the text is never verified.
 
 The scratchpad names at most one task. It is local, git-ignored and
 **Internal** to the owning agent: integrations read the active task through
@@ -257,30 +354,53 @@ state is explicit metadata set by a person or by a tool acting for them.
 
 - Use `--json` for machine output. Run with `PYTHONUTF8=1` /
   `PYTHONIOENCODING=utf-8`; JSON is UTF-8 and may contain non-ASCII text.
-- JSON goes to **stdout**, once, as a single document. Diagnostics, warnings
-  that are not part of the document and `ERROR: ...` lines go to **stderr**.
+- JSON output is compact by default: one single-line document with no
+  indentation. Add `--pretty` (accepted by every command that accepts
+  `--json`) to indent the same document for readability. `--pretty` does not
+  change non-JSON output.
+- `LLIKI_AGENT=1` is an additive, opt-in client profile: it implies the
+  non-interactive guard (as `LLIKI_NO_INPUT=1`) and makes every command that
+  accepts `--json` print compact JSON unless `--no-json` is passed. Explicit
+  `--json`/`--no-json` and `--pretty` override it; JSON schemas, exit codes and
+  documented command behavior are unchanged. The profile writes no state and
+  makes no network request.
+- JSON goes to **stdout**, once, as a single document. Diagnostics and warnings
+  that are not part of the document go to **stderr**.
+- When a `--json` command exits non-zero, stderr also carries one structured
+  error JSON object: `{"code": "...", "message": "...", "hint": "..."?}` (the
+  object is compact by default, or indented with `--pretty`). `code` is a
+  stable kebab-case string (examples: `usage`, `invalid-input`,
+  `task-not-found`, `learning-not-configured`), `message` explains the
+  failure, and `hint` is included when a corrective action is known. If a
+  failure occurs before a result is produced (bad usage, unknown task, unsafe
+  path), **stdout stays empty** and no `ERROR:` text is printed in JSON mode.
+  Human non-JSON errors remain `ERROR: <message>` on stderr.
 - Exit codes (a command may use a subset):
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. Also "no matches" and idempotent repeats. |
-| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` stale/missing index or broken link, `task evidence list --check` missing file. |
-| `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor`) errors found / warnings under `--strict`. |
+| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` or `check` stale/missing index or broken link, `task evidence list --check` missing file. |
+| `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor` and `check`) errors found / warnings under `--strict`. |
 | `130` | Interrupted. |
 
-- When a command fails with exit `2` before it can produce a result (bad
-  usage, unknown task, unsafe path) expect **no JSON on stdout**: only
-  `ERROR: <message>` on stderr. Exceptions that still print their document:
-  `doctor --json` (exit `2` when errors are found) and a refused task
-  lifecycle transition (exit `1`, `"ok": false`, an `error` code).
+- A command that still prints its documented document on stdout on a non-zero
+  exit (`doctor --json`, `index --check --json`, `check --json`, a refused task
+  lifecycle transition with `"ok": false` and an `error` code, and the other
+  structured results below) keeps that document unchanged; the stderr error
+  object describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
-- Read-only commands (`search`, `index --check`, `doctor`, `context`,
+- Read-only commands (`search`, `index --check`, `doctor`, `check`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
-  one short network check; with piped output (scripts, CI, integrations) lliki
-  makes no network call, and `--dry-run` / `--check` runs never do.
-  `LLIKI_NO_UPDATE_CHECK=1` disables the notice entirely.
+  one short network check; with piped output (scripts, CI, integrations),
+  `--json`, or an agent run (`LLIKI_NO_INPUT=1` or `LLIKI_AGENT=1`) lliki makes
+  no network call and writes no launch cache, and `--dry-run` / `--check` runs
+  never do. `context`
+  exports with `--session` also never perform the update check, so they write
+  no launch cache and make no network request. `LLIKI_NO_UPDATE_CHECK=1`
+  disables the notice entirely.
 
 ### 6.2 Stable commands
 
@@ -291,35 +411,55 @@ guaranteed ones; additional keys may appear (section 1.3).
 
 | Command | Exit codes | Top-level keys | Detail |
 | --- | --- | --- | --- |
-| `lliki version --contract --json` | 0 | `schema_version`, `version`, `extension_contract` | section 1.1 |
+| `lliki version [--contract] --json` | 0 | `schema_version`, `version`, `extension_contract` | section 1.1 |
 | `lliki search QUERY --json` | 0, 2 | `schema_version`, `query`, `filters`, `total`, `returned`, `truncated`, `results`, `warnings` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
-| `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings` | same |
-| `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
+| `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
+| `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
+| `lliki check --json` | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}` | section 6.4 |
 | `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
-| `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
+| `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
 | `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `evidence` | same |
-| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `validation_checked` (+ `error`, `error_message` when `ok` is false) | same |
+| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
-| `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
-| `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |
+| `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
+| `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `ok`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |
 | `lliki config show --json` | 0 | `schema_version`, `path`, `exists`, `config` (the effective configuration, itself versioned) | `lliki config` |
 
 `lliki context` without an export option is the **routing view** (where an
 agent should start reading); with `--task`, `--format`, `--max-tokens`,
-`--include*` or `--evidence-content` it is the **export**. Both are stable; only the export carries `schema_version`.
+`--include*`, `--session` or `--evidence-content` it is the **export**. Both are stable; only the export carries `schema_version`.
 `lliki task` and `lliki tasks` are the same command.
 
 ### 6.3 Provisional outputs
 
-`note -n|task -n|exploratory -n --json` (creation result: `kind`, `title`,
-`path`, `id`, `private`, `indexed`, `dry_run`, `warnings`, ...),
-`integration status --json`, `update --json`, `tasks counter`,
-`readme update|remove --json`, `templates ... --json`, `version --check --json`,
-`index --json`. They exit `0`/`2` (and `1` where noted in `--help`) but carry
-no `schema_version` yet. Prefer the exit code and the single key you need
-(`path`, `id`); expect shape changes in a minor release. They are promoted to
-Stable (with `schema_version`) in a later contract version.
+`note -n|note new|task -n|task new|exploratory -n|exploratory new|doc -n --json`
+(creation result: `ok`, `kind`, `title`, `path`, `id`, `private`, `indexed`,
+`index_refreshed`, `dry_run`, `warnings`, ...),
+`integration status --json`, `update --json` (`ok`, `changed_paths`, ...),
+`tasks counter`, `readme update|remove --json` (`ok`, `changed_paths`, ...),
+`templates ... --json`, `version --check --json`, `index --json`,
+`config path|init|validate|set --json`, `learning sync --json`
+(`ok`, `dry_run`, `changed`, `changed_paths`, `path`, `warnings`),
+`notes show|append --json`,
+`init --json` (`ok`, `dry_run`, `changed`, `changed_paths`, created/updated/
+preserved/backups, `warnings`) and `prompt list|show --json`.
+They exit `0`/`2` (and `1` where noted in `--help`) but carry no
+`schema_version` yet. Fields are not uniform across these commands: `ok` is
+present on creation results and on `init`, `update`, `readme update|remove`,
+`learning sync`, `config path|init|validate|set`, `notes show|append`,
+`templates export|validate|path|new|import|set-default|sync`,
+`tasks counter`, `version --check` and `prompt list|show`, but not on
+`integration status`, `templates list|diff` or `index --json`. A changed-path
+field (`changed_paths`, or `path`/`changed`) appears only on commands that
+write (`init`, `update`, `readme update|remove`, `learning sync`,
+`config init|set`, `notes append`,
+`templates export|new|import|set-default|sync`); `dry_run` appears only where a
+`--dry-run` option exists, and `warnings` only where the command reports them.
+Creation results also carry `id`, `indexed` and `index_refreshed` when
+available. Prefer the exit code and the single key you need (`path`, `id`);
+expect shape changes in a minor release. They are promoted to Stable (with
+`schema_version`) in a later contract version.
 
 ### 6.4 `doctor --json`
 
@@ -330,17 +470,42 @@ treat unknown codes generically. `ok` is `false` when any error exists, or
 when any warning exists under `--strict`; the exit code is `2` exactly then.
 A fresh `lliki init` repository exits `0` with `needs-context` warnings.
 
+Every issue also carries a stable, actionable `hint`. When one command repairs
+the issue, `fix_command` holds that command (for example `lliki index docs`,
+`git rm --cached <path>`, `lliki update` or `lliki doc reviewed <path>`);
+issues whose fix is manual have `hint` only. Hints are additive: existing
+fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
+`lliki index --check --json` adds a top-level `hints` array with the same
+convention: one `{code, path, hint, fix_command?}` object per missing
+(`missing-index`) or stale (`stale-index`) index and per broken link
+(`broken-link`, manual).
+
+`lliki check --json` composes both reports read-only: top-level
+`schema_version`, `root` and `ok`, nested `doctor` (`ok`, `issues`, `summary`,
+plus `strict` with `--strict`) and nested `index` (the `index --check` keys
+above without their own `schema_version`). Exit codes: `0` when both pass, `1`
+when only the index check fails, `2` when the doctor report fails (errors, or
+warnings under `--strict`; doctor failure takes precedence). Its stderr error
+object keeps the existing `doctor-errors`, `doctor-strict-warnings` or
+`index-stale` codes, and `lliki check` writes nothing and takes no locks.
+
+For decision and lesson logs, `duplicate-record-id` identifies the log in
+`path` and the normalized ID and heading lines in `detail`.
+`incomplete-record-log` warns that the log ends inside an HTML comment or
+code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
+`inaccessible-location` issues distinguish missing or unreadable logs.
+
 ## 7. Safe file-modification interfaces
 
 ### 7.1 Use a lliki command whenever one exists
 
 | Goal | Interface |
 | --- | --- |
-| Create a note, task or exploratory document | `lliki note -n ...`, `lliki task -n ...` (allocates the id from the shared counter), `lliki exploratory -n ...`; `--private/--public`, `--index/--no-index`, `--dry-run`, `--json` |
+| Create a note, task, exploratory or maintained document | `lliki note -n ...` / `note new ...`, `lliki task -n ...` / `task new ...` (allocates the id from the shared counter), `lliki exploratory -n ...` / `exploratory new ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private/--public`, `--index/--no-index`, `--dry-run`, `--json` |
 | Change a task's status or scratchpad ownership | `lliki task start|standby|block|resume|complete|reopen|cancel` |
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
-| Record a decision or lesson | `lliki append decision|lesson [--file F]` (entry on stdin; must start with `## `) |
+| Record a decision or lesson | `lliki decision new --title ...`, `lliki lesson new --title ... [--share-learning]` or `lliki append decision\|lesson` with an entry starting with `## ` |
 | Refresh navigation | `lliki index` (idempotent; commands above already refresh the affected index) |
 | Copy an agent session as evidence | `lliki sessions import` |
 | Bring a repository to the current layout | `lliki update [--dry-run]` |
@@ -371,8 +536,9 @@ Free-form content outside managed regions (for example your own document under
    `os.replace()` it over the target (atomic on POSIX and Windows). Never
    truncate-then-write in place.
 2. Preserve the existing line ending style and BOM; do not reformat the file.
-3. Write UTF-8 **without BOM** for new files (a BOM before `---` breaks front
-   matter parsing; lessons LL-003 and LL-007 in `wiki/lessons_learned.md`).
+3. Write UTF-8 **without BOM** for new files (readers tolerate a leading BOM in
+   front matter, but writing none avoids BOM-sensitive tools; lessons LL-003 and
+   LL-007 in `wiki/lessons_learned.md`).
 4. Use only the front matter subset of section 4 and `/` in paths.
 5. Treat writes as non-transactional across files and take no locks you cannot
    release; lliki locks only coordinate lliki processes.
@@ -391,9 +557,21 @@ Free-form content outside managed regions (for example your own document under
   index (section 12) is a complement, never a replacement.
 - **Context:** `lliki context --json` tells an agent where to start;
   `lliki context --task ID --format json|markdown` exports a bounded,
-  deterministic bundle. The token budget is an estimate (`ceil(chars / 4)`);
-  see [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md). The same repository
-  snapshot and options give byte-identical output.
+  deterministic bundle. The token budget is an estimate (`ceil(chars / 4)`).
+  `--session FILE` adds one local raw session file verbatim as a `session` item,
+  represented by its basename only (optional `-b POINTER` starts at the line
+  matching a literal prompt id/UUID/text, or at a valid 1-based line number
+  when no line contains it, through EOF; ambiguous text matches are an error
+  listing candidate lines). With a session, every non-ranked item is mandatory
+  within a 400-token overhead reserve; overflow is an error rather than a
+  truncation. A single session file is read up to 64 MiB and must be a regular
+  UTF-8 file. See [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md). The same
+  repository and session-file snapshot and options give byte-identical output.
+  The JSON export adds two optional objects only when relevant: `session`
+  with `--session` (`basename`, `start_line`, `pointer`, `whole_file`) and
+  `resume` with `--include-private` for the selected task's active scratchpad
+  or saved local handover (`source`, `summary`, `next_action`, plus source
+  fields). Existing keys and the Markdown export are unchanged.
 - **Your own index:** if you build one (search, embeddings, a graph), keep it
   outside the tracked tree or git-ignored, derive it from the files, rebuild it
   when files change, and obey section 9.
@@ -411,8 +589,17 @@ Free-form content outside managed regions (for example your own document under
   Integrations must not read it unless the user pointed them at a file, and
   must not publish it.
 - **Evidence** marked private lives only in local metadata; do not infer it.
-- **`--include-private`, `--evidence-content`** are local-use flags: output
-  produced with them must not be shared.
+- **Local handover:** the scratchpad (`wiki/tasks/scratchpad.md`, ignored and
+  never tracked) and local handover snapshots are local content. Their summary
+  and next action appear in `context --format json` only with
+  `--include-private` (local use; do not share) and never in the default
+  export or in the Markdown output.
+- **`--include-private`, `--evidence-content`, `--session`** are local-use
+  flags: output produced with them must not be shared. `--session` is its own
+  consent for that one selected file (no `--include-private` needed; its
+  top-level `session` metadata is basename-only) and does not include private
+  wiki documents, evidence or local handover context; it rejects unsafe paths,
+  non-regular files, non-text input and files over 64 MiB.
 - **No execution, no download.** Lliki never runs or fetches third-party code.
   Your integration should likewise avoid running code it finds in the
   repository and must not download executables at the user's expense.
@@ -442,7 +629,7 @@ Free-form content outside managed regions (for example your own document under
 
 ## 11. Example: a standalone integration
 
-[`examples/extension-integration/`](examples/extension-integration/README.md)
+[`wiki/docs/examples/extension-integration/`](wiki/docs/examples/extension-integration/README.md)
 contains `wiki_health_report.py`, about 200 lines of Python 3.9 standard
 library. It is **not** part of the `lliki` package and **lliki never runs
 it**. It reads only the stable surfaces:

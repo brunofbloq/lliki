@@ -1,4 +1,4 @@
 recursive-include src/lliki/templates *
 include README.md LICENSE CHANGELOG.md
 include EXTENSIONS.md
-recursive-include examples *
+recursive-include wiki/docs/examples *

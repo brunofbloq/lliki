@@ -5,6 +5,7 @@ from typing import Callable, Iterable, Optional
 
 from lliki.integrations.install import install_selected
 
+from . import interaction
 from .agents import CONTRACTS, agent_proposals, resolve_agents
 from .gitignore import ensure_scratchpad_ignored
 from .gitinfo import exclude_locally
@@ -16,13 +17,17 @@ from .fsutil import atomic_write, display_path, file_lock, read_text_exact, safe
 from .patching import append_section, locate_section, replace_section
 from .prompts import format_prompt, load_prompts
 from .readme import update_readme
-from .resources import load_template_pack, read_template
+from .resources import load_template_pack, managed_template
 
 InputFn = Callable[[str], str]
 OutputFn = Callable[[str], None]
 
 
 def _ask_yes_no(prompt: str, default: bool, input_fn: InputFn, output_fn: OutputFn) -> bool:
+    interaction.ensure_prompt_allowed(
+        "a setup confirmation",
+        "Pass the non-interactive flags instead (init: --yes or --non-interactive; templates sync: --yes).",
+    )
     suffix = " [Y/n]: " if default else " [y/N]: "
     while True:
         value = input_fn(prompt + suffix).strip().lower()
@@ -152,7 +157,7 @@ def apply_template_pack(
         if item.agent and item.agent not in selected_agents:
             continue  # e.g. CLAUDE.md is never touched unless Claude is selected or established
         target = safe_join(root, item.target, label="template target")
-        template = read_template(item.template)
+        template = managed_template(root, item.template, item.section_id)
         if not target.exists():
             if not dry_run:
                 try:

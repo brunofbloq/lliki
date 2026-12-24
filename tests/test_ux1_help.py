@@ -32,6 +32,7 @@ Setup:
   init         Create or repair the wiki
   update       Update an existing wiki
   doctor       Run structural and compatibility checks
+  check        Run read-only combined validation (doctor + index --check)
   cleanup      Remove expired backups and temporary files
 
 Knowledge:
@@ -41,10 +42,11 @@ Knowledge:
   explore      Manage exploratory documents (alias: exploratory)
   decisions    Record and list architecture decisions (alias: decision)
   lessons      Record and list lessons learned (alias: lesson)
+  learning     Sync approved lessons to the configured local folder
 
 Maintain:
   search       Search repository knowledge
-  doc          Mark documents stale, revision-needed or reviewed
+  doc          Create maintained docs or mark documents stale, revision-needed or reviewed
   index        Refresh named folder indexes
   context      Show routing state or export task context
   append       Append text to a wiki document

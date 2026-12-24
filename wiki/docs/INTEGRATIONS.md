@@ -1,6 +1,6 @@
 # Agent integrations
 
-How lliki connects to coding agents, and how to build your own integration around it. Back to the [README](../README.md).
+How lliki connects to coding agents, and how to build your own integration around it. Back to the [README](../../README.md).
 
 ## Supported coding agents
 
@@ -12,7 +12,7 @@ How lliki connects to coding agents, and how to build your own integration aroun
 | Codex, Cursor, OpenCode, Pi, JetBrains Junie | `AGENTS.md`, read natively |
 | GitHub Copilot | `AGENTS.md`, read on some surfaces only (partial) |
 
-`AGENTS.md` is always created. Per-agent evidence is in [wiki/docs/AGENT_INTEGRATIONS.md](../wiki/docs/AGENT_INTEGRATIONS.md).
+`AGENTS.md` is always created. Per-agent evidence is in [wiki/docs/AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md).
 
 ## Custom setup
 
@@ -39,6 +39,7 @@ Scripts keep the non-interactive flags:
 
 ```bash
 lliki init --custom --integrate generic,claude,hermes --yes
+export LLIKI_NO_INPUT=1   # any prompt now fails fast instead of waiting
 ```
 
 The legacy `--runtime` and `--scratchpad` options are deprecated. New
@@ -55,6 +56,19 @@ Generated instructions teach the coding agent to:
 4. update durable project knowledge after meaningful events;
 5. use `lliki` internally for mechanical checks when efficient;
 6. avoid whole-wiki reads and whole-file rewrites.
+
+The managed contract also carries a concise maintenance loop: create/start a
+task (`lliki task -n` / `lliki task start`), export context
+(`lliki context --task ... --format json`), create docs (`lliki doc -n`),
+record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
+append a result (`lliki append TASK-... --heading Result --file ...`), complete
+(`lliki task complete --json`), validate with `lliki doctor --strict --json`
+and `lliki index --check --json`, and run non-interactively with
+`LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`; the
+`LLIKI_AGENT=1` profile enables those defaults together. Ordinary
+Markdown is edited directly under repository rules; the CLI is used for IDs,
+records, locks, indexes and validation. `lliki prompt show maintenance-loop`
+prints the same loop.
 
 Manual commands remain available when a token-free structural check is useful.
 
@@ -82,7 +96,7 @@ same wiki entry point and use the CLI internally when efficient.
 
 `AGENTS.md` is always created for compatible coding agents. Which agents read it
 natively, which need an adapter, and the documentation behind each claim are in
-[wiki/docs/AGENT_INTEGRATIONS.md](../wiki/docs/AGENT_INTEGRATIONS.md).
+[wiki/docs/AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md).
 
 ### Managing integrations
 
@@ -98,7 +112,7 @@ agent settings). `--claude-hooks` is opt-in, and `--json` is supported.
 
 ## Build integrations around lliki
 
-[EXTENSIONS.md](../EXTENSIONS.md) is the versioned extension contract: the
+[EXTENSIONS.md](../../EXTENSIONS.md) is the versioned extension contract: the
 knowledge directory layout, Markdown/front matter schemas, task and document
 lifecycles, stable `--json` outputs and exit codes, safe write interfaces,
 privacy boundaries and failure-isolation rules. An independent tool can
@@ -108,10 +122,10 @@ code. Integrations are opt-in and repository-local.
 
 ```bash
 lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
-python examples/extension-integration/wiki_health_report.py --root .
+python wiki/docs/examples/extension-integration/wiki_health_report.py --root .
 ```
 
-[`examples/extension-integration`](../examples/extension-integration) is a
+[`wiki/docs/examples/extension-integration`](examples/extension-integration) is a
 standalone, standard-library example (never run by lliki). CocoIndex/`ccc`
 semantic search stays an optional external reference integration.
 
@@ -122,6 +136,7 @@ lliki prompt list
 lliki prompt show initialize-project
 lliki prompt show migrate-legacy
 lliki prompt show complete-task
+lliki prompt show maintenance-loop
 lliki prompt show explore-impact
 lliki prompt show review-wiki
 ```

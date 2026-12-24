@@ -1,0 +1,719 @@
+# Command reference
+
+Every `lliki` command, grouped as in `lliki --help`, with the forms and flags used most. Back to the [README](../../README.md).
+
+## Command groups
+
+Run `lliki` for a read-only overview, `lliki --help` for the grouped command
+list, and `lliki <command> --help` for options. Many commands accept
+`--root ROOT` and support `--json` (compact single-line JSON; add `--pretty`
+to indent it). Output flags `--json`, `--no-json` and `--pretty` work either
+before or after a subcommand with the same precedence (for example
+`lliki tasks --json list` and `lliki tasks list --json`). Spell long options in
+full. Documented short flags such as `-n` still work.
+
+From a subdirectory, project commands use the current initialized Git worktree root.
+Outside Git they use the nearest ancestor (including the current directory)
+with `wiki/wiki-index.md` or legacy `wiki/index.md`. Discovery stops at nested
+Git boundaries. An explicit `--root` always wins, including `--root .`.
+`init` targets the current worktree root or, outside Git, the current directory.
+Use `init --root PATH` to choose another target. Global commands such as
+`version` and `config show` work without a project.
+
+### Setup
+
+| Command | Description |
+| --- | --- |
+| `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`, `--json`) |
+| `lliki update` | Safely update an existing wiki to the installed lliki model |
+| `lliki doctor` | Structural wiki health checks (`--strict`, `--stale`, `--json`) |
+| `lliki check` | Read-only combined validation: runs `doctor` and `index --check` (`--strict`, `--json`) |
+| `lliki cleanup` | Remove expired lliki-owned backups and abandoned temporary files (`--dry-run`, `--backups`, `--temporary`, `--retention-days`, `--json`) |
+
+### Knowledge
+
+| Command | Subcommands / forms | Description |
+| --- | --- | --- |
+| `lliki tasks` (`task`) | `new` / `-n` capture, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove` | Task lifecycle and index management |
+| `lliki notes` (`note`) | `new` / `-n` capture, `list`, `show`, `append`, `search` | Capture and list notes in `wiki/notes/` |
+| `lliki explore` (`exploratory`) | `new` / `-n` capture, `list` | Manage exploratory documents |
+| `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
+| `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
+| `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
+| `lliki learning` | `sync [--dry-run] [--json]` | Reconcile this project’s approved lessons |
+
+### Maintain
+
+| Command | Subcommands / forms | Description |
+| --- | --- | --- |
+| `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
+| `lliki doc` | `-n`, `stale`, `revision-needed`, `reviewed` | Create maintained docs or mark an existing wiki document's validity in front matter |
+| `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
+| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--session FILE`, `-b POINTER` | Show routing state or export task context |
+| `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
+
+### Config
+
+| Command | Subcommands / forms | Description |
+| --- | --- | --- |
+| `lliki config` | `path`, `init`, `show`, `validate`, `set` (all with `--json`) | Manage and validate user `config.json` |
+| `lliki templates` | `export`, `validate`, `path`, `list`, `new`, `import`, `set-default`, `diff`, `sync` (all with `--json`) | Manage user and repository templates |
+| `lliki integration` | `status`, `install`, `remove`, `hook` (internal) | Manage repository-local agent integrations |
+| `lliki readme` | `update`, `remove` | Maintain the opt-in managed lliki section in `README.md` |
+| `lliki prompt` | `list`, `show` | Show recommended LLM prompts and token estimates (`--json`) |
+| `lliki version` | `--check`, `--contract`, `--json` | Show installed version (`--json`: version document), check PyPI, or print the extension contract version |
+
+## Default setup
+
+Running bare `lliki` shows a read-only overview: welcome plus the common
+commands (`init`, `update`, `doctor`, `index`, `tasks`, `context`, `prompt`).
+It writes nothing. `lliki --help` lists every command in groups (Setup,
+Knowledge, Maintain, Config) with its aliases inline; `lliki <command> --help`
+shows the details of one command.
+
+Setup runs via:
+
+```bash
+lliki init
+```
+
+The TUI offers:
+
+```text
+[1] Default - create or repair the wiki; AGENTS.md (always created)
+[2] Custom  - also set up agents (Claude Code, Gemini CLI, Hermes) and options
+```
+
+Before anything is written, `init` prints a **setup summary** (mode, wiki
+directory, every agent file it will create or refresh, README and hook options)
+and asks `Proceed with this setup? [Y/n]`. Answering `n` leaves the repository
+unchanged. The same summary is printed by `init --dry-run`, which writes nothing.
+
+Default setup creates:
+
+```text
+AGENTS.md
+wiki/
+|-- wiki-index.md
+|-- wiki-rules.md
+|-- tasks/
+|   |-- tasks-index.md
+|   `-- scratchpad.md
+|-- decisions.md
+|-- lessons_learned.md
+|-- exploratory/
+|   `-- exploratory-index.md
+|-- notes/
+|   `-- notes-index.md
+|-- docs/
+|   |-- docs-index.md
+|   |-- project-overview.md
+|   |-- development-workflow.md
+|   `-- repository-rules.md
+`-- raw/                 (empty, private: excluded from Git locally)
+```
+
+It also adds `/wiki/tasks/scratchpad.md` to `.gitignore`, then prints the LLM
+initialization prompt and its estimated token usage.
+
+`wiki/raw/` holds unprocessed local evidence such as imported agent sessions
+(`wiki/raw/sessions/`, created by `lliki sessions import`). `init` and `update`
+create it when missing and add `/wiki/raw` to `.git/info/exclude` (a local ignore
+file, so the path is never disclosed in a tracked `.gitignore`); no placeholder
+file is written. Because Git does not track empty directories, a fresh clone has
+no `wiki/raw/` and `doctor` does not require one; `lliki update` recreates it.
+Index generation, search and context export never read it. To share a raw file
+deliberately, use `git add -f`.
+
+Non-interactive equivalents (never prompt, never read stdin; safe in CI):
+
+```bash
+lliki init --default --yes
+lliki init --non-interactive
+```
+
+`init --non-interactive` exits `0` on success and `2` for invalid arguments or
+an operation lliki refuses as unsafe; repeating it changes nothing.
+
+For agents and scripts, `LLIKI_NO_INPUT=1` (and `--non-interactive` on the
+prompt-capable commands) is a guard: any command that would prompt exits `2`
+with a concise message naming the input to pass, writes nothing and never reads
+the terminal. Explicit input (inline text, `--file`, `--stdin`) still works: a
+pipe or redirect is read, while an explicit `--stdin` (or `--file -` on
+`notes append`) whose stdin is a terminal exits `2` like a prompt instead of
+waiting for end-of-input. On a terminal, `lliki init` without
+`--yes`/`--non-interactive` fails fast under the guard; pass one of those flags
+explicitly. The managed agent guidance sets out the same rule. `LLIKI_AGENT=1`
+enables this guard together with the compact JSON default for commands that
+accept `--json`; see
+[CONFIGURATION.md](CONFIGURATION.md#agent-output-profile-lliki_agent1).
+
+## Examples and CI
+
+- [`wiki/docs/examples/minimal-repo`](examples/minimal-repo): a tiny initialized
+  repository to try `lliki init --non-interactive`, `lliki doctor --strict`
+  and `lliki index --check`.
+- [`wiki/docs/examples/github-actions/lliki-validate.yml`](examples/github-actions/lliki-validate.yml):
+  a copyable GitHub Actions workflow that validates a wiki read-only with
+  `lliki doctor --strict` and `lliki index --check`.
+
+## Token-free commands
+
+```bash
+lliki doctor
+lliki context
+lliki index
+lliki tasks          # the task list (read-only; `lliki index tasks` refreshes the index)
+lliki update
+lliki templates diff
+```
+
+Content creation needs no LLM either:
+
+```bash
+lliki task new "Implement API"
+lliki notes new "Toradex modem experiment"
+lliki explore new "Authentication alternatives"
+lliki notes list
+lliki notes search modem
+```
+
+`new` and `-n` are the same creation command for notes, tasks and exploratory
+documents, with the same input sources, options and configured privacy, prefix,
+template and index defaults; maintained docs use `lliki doc -n` only (there is
+no `doc new`). There is no separate legacy `new` behavior: `new` allocates ids
+from the configured task prefix (default `TASK`), follows
+`documents.<type>` configuration, and `note new` is private by default like
+`note -n`.
+
+## LLIKI maintenance loop
+
+Edit ordinary wiki Markdown directly under repository rules; use the `lliki`
+CLI for IDs, records, locks, indexes and validation:
+
+```bash
+lliki task -n "Title" --json                     # create a task
+lliki task start <id>                            # activate it (scratchpad route)
+lliki context --task <id> --format json          # deterministic context export
+lliki doc -n "Title"                             # maintained doc in wiki/docs
+lliki decisions new --title "..."                # decision; also: lliki lessons new --title "..."
+lliki append TASK-... --heading Result --file result.md   # concise task result
+lliki task complete --json                       # complete (records status only)
+lliki task complete --result "Fixed the parser." --validation "Ran the unit tests." --json
+lliki doctor --strict --json                     # structural validation
+lliki index --check --json                       # index and link validation
+```
+
+`task complete` can record the concise `Result` and `Validation` summaries in
+the same command with `--result TEXT`/`--result-file FILE` and
+`--validation TEXT`/`--validation-file FILE`; without those options it still
+only records the status decision. Empty or missing sections are filled or
+appended as `## Result` / `## Validation`; a section that already has different
+content is refused (exit 1, `summary-conflict`) instead of being overwritten,
+and missing or invalid files exit 2. `--dry-run` previews the same actions
+without writing, and `--json` adds a `summary` object only when a summary
+option is supplied.
+
+Run with `LLIKI_NO_INPUT=1` (or `--non-interactive`) in scripts and
+non-interactive agents; `--json` output is compact. `LLIKI_AGENT=1` turns on
+both defaults for a whole shell: the non-interactive guard plus compact JSON on
+every command that accepts `--json` (pass `--no-json` for human output or
+`--pretty` to indent). The same loop is available
+as `lliki prompt show maintenance-loop` and is included in the managed agent
+contract templates (`AGENTS.md`, `CLAUDE.md`, `.hermes.md`).
+
+## Bare categories show the list
+
+`lliki notes`, `lliki tasks`, `lliki explore`, `lliki decisions` and `lliki lessons`
+(and their aliases `note`, `task`, `exploratory`, `decision`, `lesson`) with no
+subcommand and no `-n`/`--file`/`--stdin` print the same list as `list`.
+Use `lliki <command> --help` for usage. Bare categories are read-only,
+`--json` returns the existing list format, and `--limit`/`--brief` work as on
+`list` (see [Brief and limited list output](#brief-and-limited-list-output)).
+A missing wiki folder is an error (`run lliki init/update first`, exit 2).
+
+> **Changed:** a bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md`.
+> Refresh it explicitly with `lliki index tasks` (or `lliki index` for every
+> folder); creating a task with `-n` still refreshes the index.
+
+`lliki explore list` lists `wiki/exploratory/` with the same conventions as
+`lliki notes list`: file name, creation date and title per line, `[private]`
+marking, a count footer, `--tag`, `--private`/`--public` and `--json`; it reads
+the folder, so non-indexed documents are listed too, and generated indexes,
+backups and temporary files are skipped.
+
+## List notes
+
+`lliki notes list` (also `lliki notes` or `lliki note`) lists every note
+in `wiki/notes/`, in the same style as `lliki tasks list`: one line per note
+with file name, creation date and title, `[private]` marking Git-excluded notes,
+and a count footer. Notes are found by reading the folder, so notes that were
+never added to `notes-index.md` are listed too; generated indexes, temporary
+files and backups are not. The title is the first `# H1`, else the front-matter
+title, else the file name; the date is the `created` front-matter value (or a
+date-prefixed file name). Nothing is written.
+
+```bash
+lliki notes list
+lliki notes list --tag hardware --public      # filters: --tag (repeatable), --private, --public
+lliki notes list --limit 10 --brief           # compact fields, at most 10 notes after filters
+lliki notes list --json                       # schema_version 1: count, notes[], filter, location
+lliki notes show battery-analysis.md          # the listed file name works as the note name
+```
+
+```text
+battery-analysis.md  2026-12-18  Battery analysis
+meeting-notes.md     2026-12-20  Meeting notes [private]
+2 note(s) in wiki/notes/
+```
+
+## Brief and limited list output
+
+`--limit N` and `--brief` are additive options on the list commands for
+`tasks`, `notes`, `explore`, `decisions` and `lessons`, with or without the
+`list` subcommand (the bare category commands accept them too). They never
+change existing filters, ordering or the default output unless one of them is
+used.
+
+- `--limit N` keeps at most `N` items **after** the existing filters and
+  deterministic order. `N` must be a non-negative integer; `0` means all
+  items. A negative value exits 2 with `--limit must be 0 (all) or positive`
+  and a non-integer is a usage error (exit 2). When items are left out, the
+  text footer appends `(showing N; use --limit 0 for all)`. In `--json` output
+  `tasks`, `notes` and `explore` add `returned` and `truncated` to the existing
+  envelope when `--limit` is supplied, keeping `count` as the filtered total;
+  `decisions` and `lessons` already report those keys.
+- `--brief` reduces every item to stable compact fields in both text and JSON,
+  keeping the same envelope, array keys and count footer:
+
+  | command | brief item fields |
+  | --- | --- |
+  | `tasks` | `id`, `status`, `title`, `path` |
+  | `notes`, `explore` | `path`, `created`, `title` |
+  | `decisions` | `id`, `date`, `status`, `title` |
+  | `lessons` | `id`, `date`, `title` |
+
+  Text output prints those fields on one line per item without the default
+  column padding, flags or reasons. `--brief` does not add or rename any JSON
+  envelope key. Without `--brief` the default text and `--json` item shapes
+  are unchanged.
+
+```bash
+lliki tasks list --status active --limit 5
+lliki notes list --brief --limit 10
+lliki explore list --brief --json
+lliki decisions list --status accepted --brief --json
+lliki lessons --brief --limit 3
+```
+
+## Capture notes, tasks, explorations and maintained docs
+
+`-n` (and `new` for notes, tasks and exploratory documents) creates a complete
+Markdown document in one command, with no title or file name needed:
+
+```bash
+lliki note -n "Investigate memory allocation"
+lliki note new "# Battery Research ... multiline Markdown"
+lliki note -n --file research.md          # or: cat research.md | lliki note -n --stdin
+lliki note -n "# Meeting" --template meeting
+lliki task -n "# Fix parser" --template bug --priority high
+lliki task new --template bug             # interactive: title, then one prompt per section
+lliki task -n "# Implement API" --prefix FEAT --filename custom-task.md
+lliki exploratory -n "# Investigate semantic search"
+lliki doc -n "# CAN architecture"
+lliki doc -n --file design.md
+lliki search architecture --scope docs
+lliki append wiki/docs/can-architecture.md "Bus topology"
+```
+
+- `new` (notes, tasks and exploratory documents) and `-n` use the same creation
+  engine, options and defaults (inline positional text, `--title`,
+  `--template`, `--tag`, `--filename`,
+  `--index`/`--no-index`, `--private`/`--public`, `--dry-run`, `--json`, and
+  for tasks `--priority`/`--prefix`). Content comes from inline positional
+  text, `--file`, `--stdin`, or multiline terminal input when no content is
+  supplied on a TTY. Piped stdin is used only with an explicit `--stdin`; a
+  non-TTY without content is refused. Under the non-interactive guard an
+  explicit `--stdin` whose stdin is a terminal is refused too (pipe the content
+  or pass inline text/`--file`). Content is stored as UTF-8 with its
+  Markdown intact (BOM dropped, CRLF normalized).
+- Title: `--title`, else the first `# H1` outside fenced code, else the
+  front-matter title of supplied content, else the `--filename` stem (or the
+  `--file` name), else the first text line, else a generated name. When the
+  title is inferred from the first content line (an H1 or a plain first line),
+  that line is removed from the body consistently whether or not it began with
+  `#`; the template or front matter renders the title. If the line would be
+  truncated or rewritten for the title (for example a long first line cut at a
+  word), the full original line stays in the body instead. An explicit
+  `--title` keeps the supplied content as written.
+- With an explicit `--template NAME` and no content in a terminal, lliki asks
+  for the title first (unless `--title` was given), then uses one plain-text
+  line prompt per template section heading (front matter and the `{title}`
+  heading are skipped); an empty answer leaves that section blank. Content
+  supplied via text, `--file` or `--stdin` never prompts and renders the
+  template as usual. A template with no usable section headings, and any
+  configured or built-in default template used without `--template`, keep the
+  single multiline raw-Markdown terminal prompt; section prompts require an
+  explicit `--template`. Without content on a non-TTY such a run is refused
+  like any other no-content creation and never reads piped stdin.
+- Non-interactive guard: with `LLIKI_NO_INPUT=1`, `LLIKI_AGENT=1` or
+  `--non-interactive`, a creation command that would prompt (a bare
+  `-n`/`new`, or an explicit `--template` without content) exits `2` with an
+  actionable message instead of reading the terminal. Supplying text, `--file`
+  or piped `--stdin` always works and never prompts; an explicit `--stdin` on a
+  terminal is refused instead of blocking until end-of-input.
+- File names follow `documents.<type>.filename_pattern` (`{date}-{slug}.md`
+  for notes, `{id}-{slug}.md` for tasks, `{slug}.md` for exploratory and docs) or
+  `--filename`. An existing file is never overwritten; the conflict is
+  reported. `--dry-run` shows the result and writes nothing; `--json` is
+  machine-readable.
+- Notes are private by default: front matter `private: true`, a local
+  `.git/info/exclude` entry (no tracked file is touched), and they never appear
+  in generated indexes. `--index` shares and lists the note (not private).
+  Tasks, exploratory documents and maintained docs are shared and indexed automatically
+  (`--no-index` skips the refresh, `--private` keeps one out of the indexes).
+  `lliki doctor` warns about private documents Git already tracks; it never
+  untracks them.
+- Maintained docs go in `wiki/docs/`. Configure `documents.docs` or add
+  templates in `wiki/templates/docs/`. The default template leaves review
+  status unspecified. Explicit `--private --index` is refused for all kinds.
+- Task ids are `PREFIX-NNN` (default `TASK-001`). One counter is shared by all
+  prefixes, allocated under a lock from `.git/lliki/task-counter.json`; outside
+  a Git repository root the next number is derived from existing tasks.
+  Existing ids such as `LLIKI-054` stay valid and are never renamed (the next
+  new task is `TASK-055`). `lliki tasks counter` shows the counter and reports
+  duplicate ids; `lliki tasks counter rebuild` recomputes it (it may lower it).
+
+## Decisions and lessons
+
+`lliki decisions` and `lliki lessons` (aliases `decision`, `lesson`) read and
+extend `wiki/decisions.md` and `wiki/lessons_learned.md`:
+
+```bash
+lliki decisions                                  # the list (id, date, status, title)
+lliki decisions list --status accepted --limit 10 [--brief] [--json]
+lliki decisions search "file lock" [--limit N] [--json]   # lexical, only this file's entries
+lliki decisions show DEC-012                     # print one entry (also: 12)
+lliki decisions new --title "Use a file lock" --context "Two writers" \
+    --options "No lock" --options "File lock" --decision "File lock" \
+    --consequences "Slightly slower" --evidence "tests/test_records.py" --task LLIKI-095
+lliki lessons new --title "Windows pipes need UTF-8" --observed "..." --root-cause "..." \
+    --resolution "..." --prevention "..." --evidence "..." --task LLIKI-095
+lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
+```
+
+- `new` appends `## DEC-<nnn>: <title>` / `## LL-<nnn>: <title>` followed by the
+  file's bullet fields (Decision: Date, Status, Context, Options considered,
+  Decision, Consequences, Evidence, Related tasks; Lesson: Date, Observed
+  behavior, Root cause, Resolution, Prevention, Evidence, Related tasks). The
+  date defaults to today (`--date`), the decision status to `Accepted`
+  (`--status`); `--options` and `--task` repeat; a `--task` that names an
+  existing task is written as a `[[tasks/...]]` link. `--file`/`--stdin` supply
+  the field bullets (`- **Context:** ...`) as Markdown; the per-field flags
+  override them. A field that is not supplied is written as `TBD`, never invented.
+  `--title` is required (exit 2 without it).
+- The id is the highest existing number plus one (three digits minimum), found
+  under the file lock together with the write, so concurrent calls get distinct
+  ids. Gaps and out-of-order entries are fine, ids are never reused, text inside
+  HTML comments (the commented template) and fenced code is ignored, existing
+  entries are never rewritten and no index is refreshed. `--dry-run` shows the
+  exact entry and the id that would be assigned.
+- `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
+- `lliki doctor` warns about repeated numeric IDs within each log and lists
+  the file and heading lines. It ignores commented and fenced examples. Empty
+  logs are valid. Unclosed comments or code fences make the scan incomplete.
+  Warnings cause `doctor --strict` to exit 2. Doctor never edits the logs.
+- Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
+  which still works (see below).
+
+### Sharing lessons
+
+Lessons remain local by default. After [configuring the authorized folder
+and project](CONFIGURATION.md#optional-shared-learning), review and generalize
+the title, observation, cause, resolution and prevention. Obtain owner
+approval for that scope. Remove paths, credentials, private information and
+raw evidence. Reference checks cannot detect all secrets.
+
+```bash
+lliki lesson new --title "Avoid blocking DMA callbacks" --share-learning \
+  --observed "Samples were missed" --root-cause "Blocking in the callback" \
+  --resolution "Queue work for a worker" --prevention "Measure callback latency"
+lliki learning sync
+lliki learning sync --json   # ok, dry_run, changed, changed_paths, path, warnings
+```
+
+`--share-learning` persists the optional bullet `- **Share learning:** true`
+even if sharing is currently disabled. Unmarked entries remain local.
+Every successful lesson write, including `append lesson` and append to the
+lesson log, refreshes the configured project's complete Markdown snapshot.
+A projection failure leaves the local lesson saved and reports a warning
+on stderr or in JSON `warnings`. Correct the problem and run `lliki learning
+sync` instead of recording the lesson again. Explicit sync exits 2 on
+failure or absent configuration. Dry runs skip projection entirely.
+
+For a reviewed manual edit, add or remove the marker and run `lliki learning
+sync`. Withdraw a lesson by removing its marker while keeping its local ID.
+Withdrawal cannot erase external copies. Empty or damaged source files,
+private logs, conflicting IDs, unclosed examples and invalid destinations
+require owner review. Keep marked entries in the standard bullet format.
+Use generalized prose without fenced examples, slash characters, wiki links,
+or credential assignments. Evidence and related tasks remain local.
+
+An authorized reader can search the folder directly, for example with
+`rg -n DMA ~/lliki-learning`. Cite the project and lesson ID from the
+[shared snapshot](../../EXTENSIONS.md#47-shared-learning-snapshot-v1), check
+applicability locally and treat historical text as evidence only. Use existing
+review workflows for skill proposals with their scope and supporting IDs.
+Global changes require explicit approval. Lliki never modifies skills to
+apply a lesson or automatically commits or pushes the snapshot. See the
+recorded [receiving-agent exercise](TRIAL_EVIDENCE.md).
+
+## Append to a wiki document
+
+```bash
+lliki append notes/idea.md "One more thought"       # a path below wiki/
+lliki append battery-analysis --file more.md         # a note name, like `notes show`
+lliki append LLIKI-070 --stdin --heading "Result"    # a task id; adds '## Result' first
+lliki append auth-alternatives "text" --heading "Update" --level 3   # '### Update'
+lliki append wiki/docs/architecture.md "text" --dry-run [--json]
+```
+
+`lliki append <target> [TEXT] [--file F | --stdin] [--heading H [--level N]]`
+adds text to the end of an **existing** Markdown file below `wiki/`. The target is
+a repository-relative path or a short name (note name, task id such as
+`TASK-001`, exploratory name, a document name in `wiki/docs`); an ambiguous name
+is refused with the list of candidates. A task ID requires an exact match.
+To disambiguate a task for lifecycle commands, use its full repository-relative
+path such as `wiki/tasks/TASK-001-first.md`. The existing content is preserved byte for
+byte and exactly one blank line separates it from the new text; `updated:` in the
+front matter is refreshed only if the file already has it. TEXT may be omitted only
+with `--file`/`--stdin` (or typed in an interactive terminal). With
+`LLIKI_NO_INPUT=1` or `--non-interactive`, omitted TEXT without
+`--file`/`--stdin` fails fast instead of reading the terminal, and an explicit
+`--stdin` whose stdin is a terminal fails fast too (a pipe still works).
+
+Refused, with nothing changed (exit 2): paths outside `wiki/`, symlinks and
+junctions, files that are not Markdown, binary or not UTF-8, generated indexes
+(`*-index.md`), `wiki/raw/`, files that end inside a `lliki:managed` /
+`lliki:generated` region, and files that do not exist (append never creates one).
+
+`lliki append decision|lesson` keeps working: the entry (beginning with `## `)
+arrives on stdin or `--file`; a heading without an id receives the next
+`DEC-nnn` / `LL-nnn`, an id that already exists in the file is refused, any other
+id is accepted as written. `lliki notes append` shares the same write path; its
+`--file -` reads the note text from stdin, and under the non-interactive guard
+a terminal stdin is refused instead of waiting.
+
+## Import a local agent session
+
+Copy an existing agent session into `wiki/raw/sessions/<agent>/` as private
+evidence. Copy only: bytes are preserved, nothing is parsed, summarized or
+indexed, and the original is never touched.
+
+```bash
+lliki sessions import --agent claude --last          # newest Claude Code session for this repo
+lliki sessions import --agent codex --source ./rollout.jsonl
+lliki sessions import --source ./session.jsonl [--dry-run] [--json]   # -> wiki/raw/sessions/manual/
+```
+
+`--last` works only for Claude Code (the one agent whose repository match is
+verified). Codex, OpenCode, Pi and Hermes are **source-only**: pass `--source`
+(or set `sessions.source_overrides.<agent>` in the config); OpenCode and Hermes
+shared SQLite databases are refused. Identical files are skipped,
+conflicting ones are reported and never overwritten, symlinks are not followed,
+shared SQLite databases are refused, and `--dry-run` writes nothing. The folder
+is added to `.git/info/exclude` and skipped by indexes; sessions can contain
+secrets, so review before sharing. Details and verification:
+`wiki/docs/SESSION_IMPORT.md`.
+
+## Search knowledge and mark it stale
+
+```bash
+lliki search "authentication" [--scope tasks] [--tag firmware] [--status active] [--json]
+lliki search --revision-status stale
+lliki doc stale wiki/docs/architecture.md --reason "Architecture changed"
+lliki doc revision-needed wiki/docs/api.md
+lliki doc reviewed wiki/docs/architecture.md
+lliki index --check [--json]     # read-only: exit 1 if an index is stale or a link is broken
+lliki doctor --stale
+```
+
+Search is deterministic and lexical (no AI, no index files): title, id and tag
+matches outrank body matches, and every result shows its snippet and revision
+state. Private documents are hidden unless `--include-private`. `lliki doc`
+records `revision_status`, `revision_reason` and `last_reviewed` in front
+matter without touching content or other metadata; documents without those
+fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
+`wiki/docs/KNOWLEDGE_SEARCH.md`.
+
+### Validation hints
+
+`lliki doctor --json` adds an actionable `hint` to every reported issue and,
+where one command repairs it, `fix_command` (for example `lliki index docs`,
+`git rm --cached wiki/notes/secret.md`, `lliki update` or
+`lliki doc reviewed wiki/docs/architecture.md`); manual issues keep the `hint`
+only. `lliki index --check --json` adds a top-level `hints` array with one
+object per missing or stale index and per broken link (`code`, `path`, `hint`
+and, for index fixes, `fix_command`). Hints are additive: existing report
+keys, issue codes, read-only behavior and exit codes are unchanged
+(`doctor --strict` still exits `2` on warnings), and the non-JSON output
+appends the hint after the existing line.
+
+### Combined read-only validation
+
+`lliki check` runs `lliki doctor` and `lliki index --check` together for CI
+and agents that want one command and one exit code. It is strictly read-only:
+no file, index, cache or state write and no lock.
+
+```bash
+lliki check                 # doctor plus index --check
+lliki check --strict        # doctor warnings fail too
+lliki check --json          # one combined structured result
+```
+
+`--strict` applies `doctor --strict` semantics. Exit codes: `0` when both pass
+(doctor warnings alone pass without `--strict`), `1` when only the index check
+fails (missing/stale index or broken knowledge link), `2` when the doctor
+report fails (errors, or warnings under `--strict`; doctor takes precedence)
+or on a usage/environment error. `--json` returns one compact document with
+`schema_version`, `root`, `ok`, `doctor` and `index`. The nested `index` is the
+standalone `index --check --json` report without its `schema_version`; the
+nested `doctor` carries only `ok`, `issues` and `summary` (plus `strict` with
+`--strict`), so the standalone `root`, `schema_version` and `inspection` fields
+are omitted. On failure stderr carries the existing structured
+error object (`doctor-errors`, `doctor-strict-warnings` or `index-stale`), and
+the hints described above are included. The standalone `lliki doctor` and
+`lliki index --check` commands and their exit codes/schemas are unchanged.
+
+## Continue interrupted work: context, lifecycle and evidence
+
+```bash
+lliki context --task TASK-042 --format markdown > context.md   # portable, deterministic export
+lliki context --task TASK-042 --max-tokens 4000 --format json
+lliki task list --status active
+lliki task list --limit 10 --brief                              # bounded compact list
+lliki task start TASK-042
+lliki task standby --reason "Agent stopped unexpectedly"        # id optional: the active task
+lliki task resume TASK-042                                      # restores the saved handover
+lliki task complete                                             # records the decision only
+lliki task complete --result "Fixed the parser." --validation "Ran 865 tests."  # decision + concise summaries
+lliki task evidence add TASK-042 wiki/raw/tests/results.log --type validation --shared
+lliki task evidence list TASK-042
+```
+
+`lliki context --task` prints the task, the documents it links to, ranked
+decisions, lessons and docs, evidence references and provenance paths in
+Markdown or JSON, within an estimated token budget (`chars / 4`). The budget
+resolves as `--max-tokens`, then `LLIKI_CONTEXT_MAX_TOKENS`, then
+`context.max_tokens` in config, then the built-in 6000 (`0` = unlimited).
+`LLIKI_AGENT=1` keeps this precedence and default budget, and only defaults the
+export format to compact JSON (`--format markdown` overrides). Stale
+documents are left out unless requested, revision-needed ones carry a warning,
+and private content is excluded by default. The export is deterministic, so
+any coding agent gets the same selection from the same repository.
+
+For resuming a task, `--include-private` adds a JSON `resume` object for the
+selected task: `source` is `scratchpad` when the active scratchpad names that
+task (with `path` and `active_task`), else `handover` when a saved local
+snapshot exists (with `saved_status` and `reason` where recorded); `summary`
+is the `## Current State` section and `next_action` the `## Next Action`
+section of that source, each present only when non-empty and not `None.`. The
+key is absent without `--include-private`, for an inactive scratchpad, or for
+another task's scratchpad; the Markdown export is unchanged. Scratchpad and
+handover text are local content and must not be shared.
+
+`lliki task complete --result/--result-file` and
+`--validation/--validation-file` record the concise summary text in the task's
+Result and Validation sections in one command. Empty or missing sections are
+filled/appended; existing different content is refused (exit 1,
+`summary-conflict`) with nothing changed, identical content is a no-op, and
+missing or invalid files exit 2. `--dry-run` previews the actions; without
+summary options the lifecycle behavior and JSON output are unchanged.
+
+### Raw-session handover
+
+Link one raw session file into the context export. `--session FILE` includes the
+whole file verbatim; `-b POINTER` starts at the selected line and includes
+through the end of the file. Write the output to a fresh file outside the
+tracked project and check the exit status before using it: the shell creates or
+overwrites the output even when the command fails. Keep it local, since session
+text may itself contain sensitive paths or other private data.
+
+```bash
+lliki context --root /path/to/project --task TASK-042 \
+  --session /path/to/private/session.jsonl \
+  --format markdown > handover.md
+lliki context --root /path/to/project --task TASK-042 \
+  --session /path/to/private/session.jsonl -b 11111111-2222-3333-4444-555555555555 \
+  --format markdown > handover-tail.md
+```
+
+`--session` accepts a single existing regular local UTF-8 file up to 64 MiB and
+is its own consent: it works without `--include-private` and does not itself
+enable private wiki documents or evidence (those still need `--include-private`).
+The Markdown export's privacy note reflects this: when a session is included it
+says private wiki content is excluded unless `--include-private` was given and
+the explicitly selected session file is included verbatim; without a session
+the note is unchanged.
+Use a direct absolute path or a path relative to the working directory. Avoid `..`,
+network paths, and symlinks or junctions. Only ordinary OS alias ancestors on
+the path to your home or temporary directory, and well-known OS alias roots (for
+example macOS `/var` -> `/private/var`, `/tmp` -> `/private/tmp` and `/etc` ->
+`/private/etc`), are resolved; any other link, including a sibling alias, a link
+inside the repository, or the selected file itself, is refused. Directories,
+missing or empty files, non-UTF-8 files and binary controls are rejected. The
+file is not parsed as an agent-specific schema, and its text is preserved
+verbatim (BOM, whitespace and line endings).
+
+`-b POINTER` is only valid with `--session`. It first searches lines for the
+literal prompt id, UUID or distinctive text (a case-sensitive substring). One
+matching line wins; several matching lines fail with an ambiguity error listing
+the 1-based candidate line numbers (the first 50 plus the total when there are
+more). Only when no line contains the pointer is a valid 1-based line number
+within the file used as the fallback. The selected
+line through EOF is included verbatim; no match or an out-of-range line number
+is an error. The item is labeled by basename only, never by directory or
+absolute path, and the export saves nothing to the wiki or shared learning.
+The JSON export also carries a top-level `session` object when `--session` is
+used: `basename` (never a directory), `start_line`, `pointer` (the `-b` value,
+or `null`) and `whole_file` (`true` when the export starts at line 1, so a
+pointer resolving to line 1 counts as whole file).
+Session exports stay offline: the interactive update check is skipped, so no
+launch cache is written and no PyPI request is made.
+
+Recorded trial evidence: [handover and shared-learning trials](TRIAL_EVIDENCE.md).
+
+With `--session`, the session and every non-ranked item are mandatory and 400
+estimated tokens are reserved for export overhead. Optional ranked items are
+included only while they fit (others are reported under `omitted` with reason
+`token-budget`), and no item is truncated or summarized. If mandatory context
+exceeds the estimate, the command exits 2 with no export and reports the
+estimated requirement. `--max-tokens` stays optional: the budget resolves as
+`--max-tokens`, then `LLIKI_CONTEXT_MAX_TOKENS`, then `context.max_tokens` in
+config, then the built-in 6000 (0 disables the budget); raise it or pass 0 when
+session content is large.
+Without `--session` the usual truncation policy applies.
+
+`lliki task` changes a task's status and keeps the single active scratchpad in
+step: `standby` and `block` save the handover locally and clear the active
+task, `resume` restores it, and starting another task is refused unless you
+pass `--standby-current`. Completing a task does not mean its acceptance
+criteria passed; record validation in the task. Evidence references never copy,
+parse or delete the file and are private unless `--shared`. Local handover and
+private references live under `.git/lliki/` (never tracked). Contract, JSON
+shapes and exit codes: `wiki/docs/TASK_CONTINUITY.md`.
+
+Use `--json` on any command that lists its options (including `learning sync`,
+`config set|validate`, `templates ...`, `notes show|append`, `prompt list|show`
+and `init`) when an agent or script needs machine-readable output. JSON is
+compact single-line by default; add `--pretty` for indented output. With
+`LLIKI_AGENT=1`, commands that accept `--json` print compact JSON by default;
+`--no-json` restores their human-readable output (either flag position wins
+over the profile). When a
+`--json` command exits non-zero, stderr carries a compact structured error
+object with `code`, `message` and (when known) `hint`; a documented JSON
+result printed on stdout stays unchanged. `lliki version --check` queries PyPI
+explicitly; background update notices fire at most once per 24 h after the
+first two launches and never transmit repository data
+(`LLIKI_NO_UPDATE_CHECK=1` disables them). They run only for an interactive
+terminal and are skipped for `--json`, `LLIKI_NO_INPUT=1` and piped output.

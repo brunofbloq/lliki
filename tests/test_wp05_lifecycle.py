@@ -121,7 +121,8 @@ class CrashRecoveryFlowTests(LifecycleBase):
         before = self.t1.read_bytes()
         for command in (("start", "TASK-001"), ("standby", "--reason", "r"), ("resume", "TASK-001"), ("complete",)):
             self.assertEqual(self.task(*command)[0], 0, command)
-        after = self.t1.read_text(encoding="utf-8", newline="")
+        with self.t1.open("r", encoding="utf-8", newline="") as handle:
+            after = handle.read()
         self.assertIn("IMPLEMENTATION-NOTES", after)
         self.assertIn("VALIDATION-NOTES", after)
         self.assertIn("# keep me\r\nowner: Alice", after)
@@ -347,6 +348,218 @@ class IndexAndShowTests(LifecycleBase):
         self.assertEqual(self.make("task")[0], 0)
         self.assertEqual(self.make("tasks", "counter")[0], 0)
         self.assertEqual(self.make("tasks", "new", "Third")[0], 0)
+
+
+class CompletionSummaryTests(LifecycleBase):
+    def test_complete_with_result_and_validation_in_one_command(self):
+        self.task("start", "TASK-001")
+        code, out, err = self.task(
+            "complete", "--result", "Fixed the parser.\n\n- Added tests",
+            "--validation", "Ran `python -m unittest`: 12 tests passed.", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["to"], "completed")
+        self.assertFalse(data["validation_checked"])
+        self.assertEqual(data["summary"], {
+            "result": {"action": "updated", "section": "Result"},
+            "validation": {"action": "updated", "section": "Validation"},
+        })
+        self.assertFalse(any("no recorded validation" in warning for warning in data["warnings"]))
+        self.assertEqual(self.status_of("TASK-001"), "completed")
+        self.assertEqual(self.route()["mode"], "new-work")
+        text = self.t1.read_text(encoding="utf-8")
+        self.assertIn("# Result\n\nFixed the parser.\n\n- Added tests", text)
+        self.assertIn("# Validation\n\nRan `python -m unittest`: 12 tests passed.", text)
+        self.assertEqual(text.count("# Result"), 1)
+        self.assertEqual(text.count("# Validation"), 1)
+
+    def test_summary_text_can_come_from_result_files(self):
+        result_file = Path(self._tmp.name) / "result.md"
+        result_file.write_text("File result summary\n\nDetails.\n", encoding="utf-8")
+        validation_file = Path(self._tmp.name) / "validation.md"
+        validation_file.write_text("File validation summary.\n", encoding="utf-8")
+        self.task("start", "TASK-001")
+        code, out, err = self.task(
+            "complete", "--result-file", str(result_file), "--validation-file", str(validation_file), "--json",
+        )
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["summary"]["result"]["action"], "updated")
+        self.assertEqual(data["summary"]["validation"]["action"], "updated")
+        text = self.t1.read_text(encoding="utf-8")
+        self.assertIn("# Result\n\nFile result summary\n\nDetails.", text)
+        self.assertIn("# Validation\n\nFile validation summary.", text)
+
+    def test_missing_invalid_empty_and_conflicting_summary_inputs(self):
+        self.task("start", "TASK-001")
+        before = self.digest(self.t1)
+        missing = Path(self._tmp.name) / "missing.md"
+        code, out, err = self.task("complete", "--result-file", str(missing), "--json")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        payload = json.loads(err)
+        self.assertEqual(payload["code"], "not-found")
+        self.assertIn("--result-file", payload["message"])
+        self.assertEqual(self.digest(self.t1), before)
+        self.assertEqual(self.status_of("TASK-001"), "active")
+        self.assertEqual(self.route()["mode"], "resume")
+
+        bad = Path(self._tmp.name) / "bad.md"
+        bad.write_bytes(b"\xff\xfe\x00bad")
+        code, out, err = self.task("complete", "--result-file", str(bad), "--json")
+        self.assertEqual(code, 2)
+        payload = json.loads(err)
+        self.assertEqual(payload["code"], "invalid-input")
+        self.assertIn("--result-file file is invalid", payload["message"])
+        self.assertEqual(self.digest(self.t1), before)
+
+        empty = Path(self._tmp.name) / "empty.md"
+        empty.write_text("\n\n", encoding="utf-8")
+        code, out, err = self.task("complete", "--validation-file", str(empty), "--json")
+        self.assertEqual(code, 2)
+        payload = json.loads(err)
+        self.assertEqual(payload["code"], "invalid-input")
+        self.assertIn("must not be empty", payload["message"])
+        self.assertEqual(self.digest(self.t1), before)
+
+        result_file = Path(self._tmp.name) / "result.md"
+        result_file.write_text("x", encoding="utf-8")
+        code, out, err = self.task(
+            "complete", "--result", "inline", "--result-file", str(result_file), "--json",
+        )
+        self.assertEqual(code, 2)
+        payload = json.loads(err)
+        self.assertEqual(payload["code"], "usage")
+        self.assertEqual(self.digest(self.t1), before)
+        self.assertEqual(self.status_of("TASK-001"), "active")
+
+    def test_existing_result_content_is_refused_and_identical_is_noop(self):
+        self.task("start", "TASK-001")
+        text = self.t1.read_text(encoding="utf-8").replace("# Result\n", "# Result\n\nExisting result text.\n")
+        self.t1.write_text(text, encoding="utf-8")
+        before, pad = self.digest(self.t1), self.scratch()
+        code, out, err = self.task("complete", "--result", "Replacement.", "--json")
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"], "summary-conflict")
+        self.assertEqual(data["summary"], {"result": {"action": "conflict", "section": "Result"}})
+        self.assertIn("already has content", err)
+        payload = json.loads(err)
+        self.assertEqual(payload["code"], "summary-conflict")
+        self.assertIn("omit the conflicting summary option", payload["hint"])
+        self.assertEqual(self.digest(self.t1), before)
+        self.assertEqual(self.status_of("TASK-001"), "active")
+        self.assertEqual(self.scratch(), pad)
+        self.assertEqual(self.route()["mode"], "resume")
+
+        code, out, err = self.task("complete", "--result", "Existing result text.", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["summary"]["result"]["action"], "unchanged")
+        self.assertEqual(self.status_of("TASK-001"), "completed")
+        self.assertEqual(self.t1.read_text(encoding="utf-8").count("Existing result text."), 1)
+
+    def test_missing_sections_are_appended_without_duplicates_and_idempotent(self):
+        code, _, err = self.make("tasks", "-n", "# Third thing\n\nBody.", "--title", "Third thing")
+        self.assertEqual(code, 0, err)
+        t3 = self.task_file("TASK-003")
+        self.assertEqual(self.task("start", "TASK-003")[0], 0)
+        code, out, err = self.task(
+            "complete", "--result", "Done.", "--validation", "Checks passed.", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        text = t3.read_text(encoding="utf-8")
+        self.assertIn("## Result\n\nDone.", text)
+        self.assertIn("## Validation\n\nChecks passed.", text)
+        self.assertEqual(text.count("## Result"), 1)
+        self.assertEqual(text.count("## Validation"), 1)
+        first = self.digest(t3)
+        code, out, err = self.task(
+            "complete", "TASK-003", "--result", "Done.", "--validation", "Checks passed.", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertTrue(data["idempotent"])
+        self.assertFalse(data["changed"])
+        self.assertEqual(data["summary"], {
+            "result": {"action": "unchanged", "section": "Result"},
+            "validation": {"action": "unchanged", "section": "Validation"},
+        })
+        self.assertEqual(self.digest(t3), first)
+
+    def test_dry_run_previews_summary_without_writing(self):
+        self.task("start", "TASK-001")
+        witness = {p: p.read_bytes() for p in (self.root / "wiki").rglob("*") if p.is_file()}
+        code, out, err = self.task(
+            "complete", "--result", "Dry run result.", "--validation", "Dry run validation.", "--dry-run", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertTrue(data["dry_run"])
+        self.assertTrue(data["changed"])
+        self.assertEqual(data["summary"], {
+            "result": {"action": "updated", "section": "Result"},
+            "validation": {"action": "updated", "section": "Validation"},
+        })
+        self.assertEqual(witness, {p: p.read_bytes() for p in (self.root / "wiki").rglob("*") if p.is_file()})
+        self.assertEqual(self.status_of("TASK-001"), "active")
+        code, out, err = self.task("complete", "--result", "Dry run result.", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertIn("would update Result section", out)
+
+    def test_without_summary_flags_json_is_unchanged(self):
+        self.task("start", "TASK-002")
+        code, out, err = self.task("complete", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertNotIn("summary", data)
+        self.assertTrue(any("no recorded validation" in warning for warning in data["warnings"]))
+
+    def test_crlf_and_existing_body_preserved_with_summary(self):
+        self.task("start", "TASK-001")
+        text = self.t1.read_text(encoding="utf-8").replace(
+            "# Validation\n", "# Validation\n\nEXISTING-VALIDATION\n"
+        )
+        self.t1.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+        code, out, err = self.task("complete", "--result", "CRLF result\nsecond line", "--json")
+        self.assertEqual(code, 0, err)
+        with self.t1.open("r", encoding="utf-8", newline="") as handle:
+            after = handle.read()
+        self.assertIn("EXISTING-VALIDATION", after)
+        self.assertIn("CRLF result\r\nsecond line", after)
+        self.assertNotIn("\n", after.replace("\r\n", ""))
+
+    def test_validation_conflict_and_duplicate_headings_refused(self):
+        self.task("start", "TASK-001")
+        text = self.t1.read_text(encoding="utf-8").replace(
+            "# Validation\n", "# Validation\n\nExisting validation.\n"
+        )
+        self.t1.write_text(text, encoding="utf-8")
+        before = self.digest(self.t1)
+        code, out, err = self.task("complete", "--validation", "New validation.", "--json")
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertEqual(data["summary"], {"validation": {"action": "conflict", "section": "Validation"}})
+        self.assertEqual(self.digest(self.t1), before)
+        self.assertEqual(self.status_of("TASK-001"), "active")
+
+        self.set_status("TASK-002", "active")
+        text = self.t2.read_text(encoding="utf-8") + "\n## Result\n\nOne.\n"
+        self.t2.write_text(text, encoding="utf-8")
+        before = self.digest(self.t2)
+        code, out, err = self.task("complete", "TASK-002", "--result", "Two.", "--json")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("2 Result headings", err)
+        self.assertEqual(self.digest(self.t2), before)
+        self.assertEqual(self.status_of("TASK-002"), "active")
+
+    def test_summary_options_are_rejected_for_other_transitions(self):
+        with self.assertRaises(lifecycle.LifecycleError):
+            lifecycle.transition(self.root, "standby", "TASK-001", result="x")
 
 
 LEGACY_SCRATCHPAD = """# Active Task Scratchpad
