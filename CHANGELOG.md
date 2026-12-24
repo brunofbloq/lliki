@@ -8,11 +8,11 @@
   into `wiki/docs/` and the root `examples/` tree into `wiki/docs/examples/`,
   updating repository, test, packaging (`MANIFEST.in`) and relative links.
   The `wiki/docs/examples` fixture tree is excluded from wiki indexing,
-  doctor, search, context collections and append short-name resolution so its
-  nested `minimal-repo/wiki` does not create indexes or diagnostics in this
-  repository. The local `.agents/skills/ccc/` skill and its
-  `skills-lock.json` are no longer tracked (both stay in the checkout through
-  `.git/info/exclude`).
+  doctor, doctor's repository inspection, search, context collections and
+  append short-name resolution so its nested `minimal-repo/wiki` does not
+  create indexes or diagnostics in this repository. The local
+  `.agents/skills/ccc/` skill and its `skills-lock.json` are no longer tracked
+  (both stay in the checkout through `.git/info/exclude`).
 
 - Pruned the `wiki/` traversals behind folder indexes and `doctor`:
   `indexing.iter_wiki_dirs` and the two doctor document loops (main loop and

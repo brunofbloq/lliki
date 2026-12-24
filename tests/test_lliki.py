@@ -277,6 +277,20 @@ class LlikiTests(unittest.TestCase):
             found = find_legacy_locations(root)
             self.assertNotIn("wiki/tasks", found["legacy_dirs"])
 
+    def test_legacy_inspection_skips_docs_examples_fixture_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            initialize_repository(root, SetupConfig(), interactive=False, yes=True)
+            (root / "wiki/docs/examples/minimal-repo/wiki").mkdir(parents=True)
+            (root / "wiki/docs/examples/minimal-repo/.context").mkdir()
+            (root / "nested/wiki").mkdir(parents=True)
+            from lliki.core.inspection import find_legacy_locations
+            found = find_legacy_locations(root)
+            self.assertIn("wiki", found["wiki_dirs"])
+            self.assertIn("nested/wiki", found["wiki_dirs"])
+            self.assertNotIn("wiki/docs/examples/minimal-repo/wiki", found["wiki_dirs"])
+            self.assertFalse(any("examples" in path for path in found["wiki_dirs"] + found["legacy_dirs"]))
+
     def test_removed_deprecated_commands_are_rejected(self):
         for argv in (["state", "show"], ["inspect"], ["init", "--scratchpad"], ["init", "--runtime", "assisted"]):
             with tempfile.TemporaryDirectory() as temp:
