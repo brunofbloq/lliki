@@ -53,6 +53,14 @@ PYTHONPATH=src python tests/bench_cli.py --repeat 15
 PYTHONPATH=src python tests/bench_cli.py --baseline-ref 6aa604f --current-ref ceb6759 --repeat 15
 ```
 
+Traversal-count benchmark for the pruned wiki walks (also not collected by
+unittest discovery; reports `scandir`/`open` counts and in-process timings for
+`iter_wiki_dirs`, `doctor` and `index` dry-run):
+
+```bash
+PYTHONPATH=src python tests/bench_traversal.py --repeat 5
+```
+
 Recorded results and limitations: [docs/BENCHMARKS.md](../../docs/BENCHMARKS.md).
 
 Useful Lliki structural checks while working in this repository:

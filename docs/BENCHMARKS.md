@@ -116,3 +116,89 @@ form is larger than the human text form and wall times are within noise.
   Git invocation counts. `tests/test_gitinfo_overhead.py` covers the combined
   `git_info` lookup, in-scope caching and per-invocation reset for `task show`,
   not the Git call count of each benchmarked command.
+
+## Optimization Phase 4: traversal pruning (75bd69d → f315a07)
+
+Recorded 2026-12-24 on the same Linux machine and Python 3.14.10. Phase 4
+replaces the `Path.rglob` walk in `indexing.iter_wiki_dirs` and the two doctor
+document loops with pruned `os.walk(..., followlinks=False)` walks. Only the
+pruning is in scope; read-reuse is not implemented.
+
+### Method
+
+- **Traversal counts and timings**: `tests/bench_traversal.py` builds a
+  deterministic synthetic repository with 190 included wiki documents (plus
+  generated indexes and tasks) and four excluded trees: `wiki/tasks/.backup`
+  (150 folders × 4 `.md`), `wiki/raw/sessions` (120 × 4), `wiki/templates`
+  (80 × 3) and `wiki/.obsidian` (40 × 2) — 390 excluded folders and 1400
+  excluded Markdown files. It counts `scandir`, `listdir` and `open` calls
+  below `wiki/` with `sys.addaudithook` and times in-process calls with a warm
+  cache. The baseline ref was extracted with `git archive` and the same script
+  ran against both sources.
+- **CLI impact**: `tests/bench_cli.py --baseline-ref 75bd69d --current-ref
+  f315a07 --repeat 11`, alternating paired runs; every timed pair produced
+  identical stdout, stderr and exit code (`same` = yes for all nine commands).
+- **Document-count scaling**: `tests/bench_wp04.py 100 300 1000` against the
+  extracted baseline and the current source.
+
+Reproduce (from the repository root):
+
+```bash
+PYTHONPATH=src python tests/bench_traversal.py --repeat 5
+git archive 75bd69d | tar -x -C /tmp/lliki-base
+PYTHONPATH=/tmp/lliki-base/src python tests/bench_traversal.py --repeat 5
+PYTHONPATH=src python tests/bench_cli.py --baseline-ref 75bd69d --current-ref f315a07 --repeat 11
+PYTHONPATH=src python tests/bench_wp04.py 100 300 1000
+```
+
+### Counts (synthetic excluded-tree repository)
+
+| Operation | Metric | Before | After |
+| --- | --- | ---: | ---: |
+| `iter_wiki_dirs(wiki)` | `scandir` calls under `wiki/` | 800 | 5 |
+| | folders returned | 45 | 5 |
+| | median ms (200 runs) | 22.4 | 0.19 |
+| doctor main-loop document listing | `scandir` calls | 800 | 127 |
+| | `*.md` files listed | 1602 | 522 |
+| | median ms (50 runs) | 14.4 | 5.7 |
+| doctor orphan-check document listing | `scandir` calls | 800 | 46 |
+| | `*.md` files listed | 1602 | 282 |
+| | median ms (50 runs) | 14.4 | 2.6 |
+| `refresh_indexes(root, dry_run=True)` | `scandir` calls | 890 | 15 |
+| | `open` calls under `wiki/` | 337 | 217 |
+| | median ms | 42.9 | 10.4 |
+| `run_doctor(root)` | `scandir` calls | 3617 | 600 |
+| | `open` calls under `wiki/` | 1056 | 1056 |
+| | median ms (5 runs) | 221.0 | 123.5 |
+| | issues reported | 318 | 278 |
+
+The orphan-check listing after pruning is the main-loop listing minus the 240
+`wiki/templates` files (522 − 240 = 282). `run_doctor` opened exactly the same
+set of wiki files before and after (identical sorted opened-path digest) and
+reported the same issues except 40 fewer `WIKI001-missing-folder-index`: the
+hidden `wiki/.obsidian/chunk-*` folders that the old `iter_wiki_dirs` listed
+(it dropped a hidden folder entry but kept its non-hidden descendants) are no
+longer treated as wiki folders. `templates`, `.obsidian` documents and nested
+`notes/templates`/`notes/raw` stay covered by the loops, as the unchanged
+`open` count shows.
+
+### CLI impact
+
+`tests/bench_cli.py` (seeded fixture without large excluded trees, repeat 11):
+deltas range from -3.2 to +3.4 ms across the nine commands, all within
+run-to-run noise; outputs were identical. `tests/bench_wp04.py` (100/300/1000
+documents, no excluded trees): before/after values differ by at most 4 ms
+(for 1000 documents: `search` 181→182 ms, `index --check` 183→179 ms, index
+refresh 60→57 ms). Neither fixture contains an excluded tree of significant
+size, so no CLI-level gain is claimed from them; the gain above is on an
+excluded-tree repository, where the same traversals run on every `index` and
+`doctor` invocation.
+
+### Limitations
+
+- One Linux machine, Python 3.14.10, warm filesystem cache, one synthetic
+  tree; absolute numbers differ elsewhere and are not a hardware claim.
+- The synthetic tree is deliberately dominated by excluded trees to isolate
+  traversal cost; real repositories have a different included/excluded mix.
+- `run_doctor` in-process time includes Git subprocess calls and other
+  non-traversal work; the `scandir`/`open` counts isolate traversal.

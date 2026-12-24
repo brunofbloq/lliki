@@ -12,7 +12,7 @@ and measures, in-process, for the lliki source first on ``PYTHONPATH``:
 
 Usage::
 
-    PYTHONPATH=src python tests/bench_traversal.py [--repeats N] [--json OUT]
+    PYTHONPATH=src python tests/bench_traversal.py [--repeat N] [--json OUT]
 
 To compare two refs, extract each with ``git archive`` and run the script with
 that ``src`` on ``PYTHONPATH`` (the baseline ref has no ``_iter_wiki_markdown``
@@ -104,10 +104,12 @@ def build_tree(root: Path) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repeats", type=int, default=5, help="timed runs per operation (default: 5)")
+    parser.add_argument("--repeat", type=int, default=5, help="timed runs per operation (default: 5)")
     parser.add_argument("--json", dest="json_path", help="write the full result as JSON")
     parser.add_argument("--dump-issues", help="write the sorted doctor issues as JSON")
     args = parser.parse_args(argv)
+    if args.repeat < 1:
+        parser.error("--repeat must be at least 1")
 
     with tempfile.TemporaryDirectory(prefix="lliki-p4-traversal-") as temp:
         root = Path(temp).resolve() / "repo"
@@ -134,7 +136,7 @@ def main(argv=None) -> int:
         result = {
             "lliki_source": str(Path(lliki.__file__).resolve()),
             "python": sys.version.split()[0],
-            "repeats": args.repeats,
+            "repeat": args.repeat,
             "tree": {
                 "included_docs": 190,
                 "excluded_dirs": 150 + 120 + 80 + 40,
@@ -151,7 +153,7 @@ def main(argv=None) -> int:
             "folders": len(folders),
             "relative": sorted(folder.relative_to(wiki).as_posix() for folder in folders),
             "counts": folder_counts,
-            "median_ms": median_ms(lambda: iter_wiki_dirs(wiki), args.repeats),
+            "median_ms": median_ms(lambda: iter_wiki_dirs(wiki), args.repeat),
             "median_ms_many": median_ms(lambda: iter_wiki_dirs(wiki), 200),
         }
 
@@ -167,7 +169,7 @@ def main(argv=None) -> int:
             "issue_codes": sorted({issue["code"] for issue in issues}),
             "issues_sha256": hashlib.sha256(json.dumps(issues, sort_keys=True).encode()).hexdigest(),
             "open_paths_sha256": hashlib.sha256(json.dumps(doctor_opened).encode()).hexdigest(),
-            "median_ms": median_ms(lambda: run_doctor(root), args.repeats),
+            "median_ms": median_ms(lambda: run_doctor(root), args.repeat),
         }
         if args.dump_issues:
             Path(args.dump_issues).write_text(json.dumps(issues, indent=2), encoding="utf-8")
@@ -175,7 +177,7 @@ def main(argv=None) -> int:
         _, index_counts, _ = counted(lambda: refresh_indexes(root, dry_run=True))
         result["refresh_indexes_dry_run"] = {
             "counts": index_counts,
-            "median_ms": median_ms(lambda: refresh_indexes(root, dry_run=True), args.repeats),
+            "median_ms": median_ms(lambda: refresh_indexes(root, dry_run=True), args.repeat),
         }
 
         if hasattr(doctor, "_iter_wiki_markdown"):
