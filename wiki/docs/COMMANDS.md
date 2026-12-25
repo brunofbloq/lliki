@@ -399,6 +399,8 @@ lliki decisions new --title "Use a file lock" --context "Two writers" \
     --consequences "Slightly slower" --evidence "tests/test_records.py" --task LLIKI-095
 lliki lessons new --title "Windows pipes need UTF-8" --observed "..." --root-cause "..." \
     --resolution "..." --prevention "..." --evidence "..." --task LLIKI-095
+lliki lessons new --title "Pipes drop UTF-8" --type pitfall --observed "..."
+lliki lessons list --type "confirmed behaviour" [--json]
 lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
 ```
 
@@ -412,6 +414,12 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   the field bullets (`- **Context:** ...`) as Markdown; the per-field flags
   override them. A field that is not supplied is written as `TBD`, never invented.
   `--title` is required (exit 2 without it).
+- Lessons take an optional `--type`: `pitfall`, `failed approach` or `confirmed
+  behaviour` (hyphens, underscores and US spelling are accepted). It is written
+  as a `- **Type:**` bullet after the standard fields. Untyped lessons stay valid;
+  `lessons list --type` keeps one type and leaves untyped entries out, and the
+  JSON gives each typed lesson a `type` key (untyped lessons have no key). An unknown type is
+  refused with exit 2 and nothing is written.
 - The id is the highest existing number plus one (three digits minimum), found
   under the file lock together with the write, so concurrent calls get distinct
   ids. Gaps and out-of-order entries are fine, ids are never reused, text inside

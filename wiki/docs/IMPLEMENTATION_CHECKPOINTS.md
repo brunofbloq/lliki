@@ -8,8 +8,8 @@ switches.
 
 ## 2. Low-Token Routing
 
-Completed: `wiki/index.md` is the new-work knowledge map,
-`wiki/tasks/dashboard.md` is the compact current-work routing index, and agents
+Completed: `wiki/wiki-index.md` is the new-work knowledge map,
+`wiki/tasks/tasks-index.md` is the compact current-work routing index, and agents
 are instructed to avoid whole-wiki and whole-repository reads.
 
 ## 3. Durable Knowledge Promotion

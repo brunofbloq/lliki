@@ -1,0 +1,237 @@
+"""TASK-099: lesson types, one known-issues list, doc path and supersession checks,
+completion advisories. Advisory only: nothing here rewrites a maintained document."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unittest
+
+try:
+    from wp03_support import IsolatedHome, git, snapshot
+except ImportError:
+    from tests.wp03_support import IsolatedHome, git, snapshot
+
+from lliki.core import docrefs
+
+
+def codes(data):
+    return [(issue["code"], issue["path"], issue.get("detail")) for issue in data["issues"]]
+
+
+class LessonTypeTests(IsolatedHome):
+    def lessons(self):
+        return (self.root / "wiki" / "lessons_learned.md").read_text(encoding="utf-8")
+
+    def test_typed_and_untyped_lessons_are_written_and_listed(self):
+        code, out, err = self.make("lessons", "new", "--title", "Typed", "--type", "pitfall", "--json")
+        self.assertEqual(code, 0, err)
+        code, _, err = self.make("lessons", "new", "--title", "Untyped")
+        self.assertEqual(code, 0, err)
+        text = self.lessons()
+        self.assertEqual(len(re.findall(r"^- \*\*Type:\*\* pitfall$", text, re.MULTILINE)), 1)
+        self.assertIn("## LL-002: Untyped", text)
+        entries = json.loads(self.make("lessons", "list", "--json")[1])["entries"]
+        self.assertEqual([(e["id"], e.get("type")) for e in entries], [("LL-001", "pitfall"), ("LL-002", None)])
+
+    def test_filter_keeps_only_that_type_and_leaves_out_untyped(self):
+        self.make("lessons", "new", "--title", "A", "--type", "pitfall")
+        self.make("lessons", "new", "--title", "B", "--type", "confirmed_behavior")
+        self.make("lessons", "new", "--title", "C")
+        code, out, _ = self.make("lessons", "list", "--type", "confirmed behaviour", "--json")
+        data = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual([e["id"] for e in data["entries"]], ["LL-002"])
+        self.assertEqual(data["filter"], {"type": "confirmed behaviour"})
+        code, _, _ = self.make("lessons", "list", "--type", "failed-approach")
+        self.assertEqual(code, 0)
+
+    def test_spellings_are_normalized(self):
+        for given, stored in (("Failed-Approach", "failed approach"), ("confirmed behavior", "confirmed behaviour"),
+                              ("PITFALL", "pitfall")):
+            with self.subTest(given=given):
+                self.make("lessons", "new", "--title", given, "--type", given)
+                self.assertIn(f"- **Type:** {stored}", self.lessons())
+
+    def test_invalid_type_is_refused_and_nothing_is_written(self):
+        self.make("lessons", "new", "--title", "Seed")
+        before = snapshot(self.root)
+        code, _, err = self.make("lessons", "new", "--title", "Bad", "--type", "opinion")
+        self.assertEqual(code, 2)
+        self.assertIn("--type must be one of", err)
+        self.assertEqual(snapshot(self.root), before)
+        code, _, _ = self.make("lessons", "list", "--type", "opinion")
+        self.assertEqual(code, 2)
+
+    def test_type_is_refused_for_decisions(self):
+        # argparse rejects the unknown option for decisions (usage error, exit 2)
+        with self.assertRaises(SystemExit) as raised:
+            self.make("decisions", "new", "--title", "X", "--type", "pitfall")
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_body_type_bullet_is_validated_and_normalized(self):
+        body = self.root / "body.md"
+        body.write_text("- **Type:** Pitfall\n- **Observed behavior:** seen\n", encoding="utf-8")
+        code, _, err = self.make("lessons", "new", "--title", "From body", "--file", str(body))
+        self.assertEqual(code, 0, err)
+        self.assertIn("- **Type:** pitfall", self.lessons())
+        body.write_text("- **Type:** nonsense\n", encoding="utf-8")
+        code, _, _ = self.make("lessons", "new", "--title", "Bad body", "--file", str(body))
+        self.assertEqual(code, 2)
+
+
+class KnownIssuesTemplateTests(IsolatedHome):
+    def test_known_issues_is_a_create_only_template_that_is_not_a_task(self):
+        path = self.root / "wiki" / "tasks" / "known-issues.md"
+        self.assertTrue(path.is_file())
+        self.assertFalse(path.read_text(encoding="utf-8").startswith("---"))
+        code, out, _ = self.make("tasks", "list", "--json")
+        self.assertEqual(code, 0)
+        self.assertNotIn("known-issues", out)
+
+    def test_update_recreates_a_missing_known_issues_file_and_keeps_edits(self):
+        path = self.root / "wiki" / "tasks" / "known-issues.md"
+        path.unlink()
+        self.assertIn(("missing-file", "wiki/tasks/known-issues.md", None), codes(json.loads(self.make("doctor", "--json")[1])))
+        self.assertEqual(self.make("update", "--json")[0], 0)
+        self.assertTrue(path.is_file())
+        path.write_text("# Known Issues\n\nkept\n", encoding="utf-8")
+        self.assertEqual(self.make("update", "--json")[0], 0)
+        self.assertIn("kept", path.read_text(encoding="utf-8"))
+
+
+class DocPathDoctorTests(IsolatedHome):
+    def write_doc(self, body: str, name: str = "paths.md") -> None:
+        (self.root / "wiki" / "docs" / name).write_text(body, encoding="utf-8")
+
+    def doc_issues(self):
+        data = json.loads(self.make("doctor", "--json")[1])
+        return sorted(detail for code, path, detail in codes(data) if code == "doc-missing-path")
+
+    def test_missing_live_reference_is_reported_and_common_false_positives_are_not(self):
+        (self.root / "src").mkdir()
+        (self.root / "src" / "present.py").write_text("x = 1\n", encoding="utf-8")
+        self.write_doc(
+            "# Paths\n\n"
+            "Live: `src/gone.py` is the entry point.\n\n"
+            "Present: `src/present.py` exists.\n\n"
+            "```text\nfenced/only.py appears in a code block\n```\n\n"
+            "For example `src/illustration.py` is one name.\n\n"
+            "Placeholder `src/<name>.py`, glob `src/*.py`, dotted `src/...py`, the pair `and/or`.\n\n"
+            "Link to [the spec](https://example.invalid/spec.md) and [relative](../tasks/x.md).\n\n"
+            "Generated and local: `.git/config`, `wiki/tasks/scratchpad.md`, `wiki/templates/docs/`.\n\n"
+            "Legacy: `wiki/index.md` was renamed.\n\n"
+            "Do not create `wiki/tasks/archive/`.\n"
+        )
+        self.assertEqual(self.doc_issues(), ["src/gone.py"])
+
+    def test_markdown_link_is_resolved_from_the_document_folder(self):
+        (self.root / "wiki" / "docs" / "examples").mkdir()
+        (self.root / "wiki" / "docs" / "examples" / "shared.md").write_text("ok\n", encoding="utf-8")
+        self.write_doc("Link [shared](examples/shared.md) resolves from this folder.\n")
+        self.assertEqual(self.doc_issues(), [])
+        self.write_doc("Link [gone](examples/gone.md) is broken.\n")
+        self.assertEqual(self.doc_issues(), ["examples/gone.md"])
+
+    def test_fix_clears_the_warning(self):
+        self.write_doc("Live: `src/gone.py`.\n")
+        self.assertEqual(self.doc_issues(), ["src/gone.py"])
+        (self.root / "src").mkdir()
+        (self.root / "src" / "gone.py").write_text("", encoding="utf-8")
+        self.assertEqual(self.doc_issues(), [])
+
+    def test_only_maintained_docs_are_checked(self):
+        self.write_doc("Live: `src/gone.py`.\n")
+        (self.root / "wiki" / "notes.md").write_text("Live: `src/gone.py`.\n", encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertEqual([path for code, path, _ in codes(data) if code == "doc-missing-path"], ["wiki/docs/paths.md"])
+
+
+class SupersessionTests(unittest.TestCase):
+    DECISIONS = (
+        "# Log\n\n"
+        "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n\n"
+        "## DEC-002: Replaces the first\n\n- **Date:** 2026-01-02\n- **Status:** Accepted\n"
+        "- **Consequences:** This supersedes DEC-001 entirely.\n\n"
+        "## DEC-003: Narrow change\n\n- **Date:** 2026-01-03\n- **Status:** Accepted; partly superseded by DEC-004\n\n"
+        "## DEC-004: Narrow change to three\n\n- **Date:** 2026-01-04\n- **Status:** Accepted\n"
+        "- **Consequences:** This supersedes only a sentence of DEC-003; the rest of DEC-003 stands.\n\n"
+        "## DEC-005: Not a replacement\n\n- **Date:** 2026-01-05\n- **Status:** Accepted\n"
+        "- **Consequences:** This does not supersede DEC-001.\n"
+    )
+
+    def test_unmarked_replacements_are_found_and_marked_ones_are_not(self):
+        found = docrefs.unmarked_supersessions(self.DECISIONS)
+        self.assertEqual(found, [("DEC-002", "DEC-001", "Accepted")])
+
+
+class SupersessionDoctorTests(IsolatedHome):
+    def test_doctor_warns_and_clears_after_the_status_is_marked(self):
+        path = self.root / "wiki" / "decisions.md"
+        path.write_text(SupersessionTests.DECISIONS, encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertIn(("decision-supersession-unmarked", "wiki/decisions.md",
+                       "DEC-002 supersedes DEC-001, whose Status does not say superseded"), codes(data))
+        path.write_text(SupersessionTests.DECISIONS.replace(
+            "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Accepted",
+            "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Superseded by DEC-002"), encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertFalse([c for c in codes(data) if c[0] == "decision-supersession-unmarked"])
+
+
+class CompletionAdvisoryTests(IsolatedHome):
+    use_git = True
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "tool.py").write_text("print('v1')\n", encoding="utf-8")
+        (self.root / "wiki" / "docs" / "tool-doc.md").write_text(
+            "# Tool\n\nRun `tool.py` to start.\n\n- [ ] Verify the tool on Windows\n- [x] Document flags\n",
+            encoding="utf-8")
+        self.assertEqual(self.make("tasks", "-n", "# Work\n\nBody.", "--title", "Work")[0], 0)
+        self.assertEqual(git(self.root, "add", "-A").returncode, 0)
+        self.assertEqual(git(self.root, "commit", "-q", "-m", "init").returncode, 0)
+
+    def digest(self):
+        return hashlib.sha256((self.root / "wiki" / "docs" / "tool-doc.md").read_bytes()).hexdigest()
+
+    def test_advisory_names_docs_that_mention_changed_files_and_unticked_boxes(self):
+        self.assertEqual(self.make("task", "start", "TASK-001")[0], 0)
+        (self.root / "tool.py").write_text("print('v2')\n", encoding="utf-8")  # working-tree change
+        before = self.digest()
+        code, out, err = self.make("task", "complete", "TASK-001", "--json")
+        self.assertEqual(code, 0, err)
+        notes = json.loads(out)["advisories"]
+        self.assertTrue(any("wiki/docs/tool-doc.md names tool.py" in note for note in notes), notes)
+        self.assertTrue(any("1 unticked checkbox" in note and "tool-doc.md" in note for note in notes), notes)
+        self.assertEqual(self.digest(), before, "advisory must never edit the document")
+        self.assertFalse(any("wiki/tasks/" in note for note in notes))
+
+    def test_advisory_is_printed_as_note_and_absent_without_changes(self):
+        self.assertEqual(self.make("task", "start", "TASK-001")[0], 0)
+        code, out, _ = self.make("task", "complete", "TASK-001")
+        self.assertEqual(code, 0)
+        self.assertIn("NOTE: wiki/docs/tool-doc.md has 1 unticked checkbox", out + _)
+
+    def test_dry_run_and_non_completion_have_no_advisories(self):
+        self.assertEqual(self.make("task", "start", "TASK-001")[0], 0)
+        data = json.loads(self.make("task", "standby", "TASK-001", "--json")[1])
+        self.assertEqual(data["advisories"], [])
+
+
+class CompletionAdvisoryOutsideGitTests(IsolatedHome):
+    use_git = False
+
+    def test_without_git_only_checkbox_notes_are_given(self):
+        (self.root / "wiki" / "docs" / "todo.md").write_text("- [ ] one\n- [ ] two\n", encoding="utf-8")
+        self.assertEqual(self.make("tasks", "-n", "# Solo\n\nBody.", "--title", "Solo")[0], 0)
+        self.assertEqual(self.make("task", "start", "TASK-001")[0], 0)
+        code, out, err = self.make("task", "complete", "TASK-001", "--json")
+        self.assertEqual(code, 0, err)
+        notes = json.loads(out)["advisories"]
+        self.assertTrue(any("todo.md has 2 unticked" in note for note in notes), notes)
+        self.assertFalse(any("names" in note for note in notes))
+
+
+if __name__ == "__main__":
+    unittest.main()

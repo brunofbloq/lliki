@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
-from . import records
+from . import docrefs, records
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
@@ -120,6 +120,14 @@ _STATIC_HINTS: Dict[str, tuple] = {
     "invalid-backup-metadata": ("Fix or remove the invalid backup metadata so recovery can proceed.", None),
     "revision-status-invalid": ("Set revision_status to current, stale or revision-needed.", None),
     "document-unreadable": ("Make the document readable as UTF-8 text.", None),
+    "doc-missing-path": (
+        "Point the reference at the current repository path, or write an illustrative path as a placeholder or inside an example.",
+        None,
+    ),
+    "decision-supersession-unmarked": (
+        "Set the superseded entry's Status to `Superseded by DEC-nnn` (or `Accepted; partly superseded by DEC-nnn`).",
+        None,
+    ),
     WIKI002: ("Fix or remove the broken wiki link, or restore the target document.", None),
     WIKI004: ("Run `lliki update` to migrate legacy paths, or remove the superseded path.", "lliki update"),
     WIKI006: ("Remove or rename the stray index.md; each folder uses its named <folder>-index.md.", None),
@@ -411,6 +419,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         _check_index_contract(root, wiki, issues)
 
         record_logs = {kind.path: kind for kind in records.KINDS.values()}
+        top_level = {entry.name for entry in root.iterdir()}
         for path in _iter_wiki_markdown(wiki):
             if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
@@ -427,6 +436,17 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                 continue
             if relative in record_logs:
                 _check_record_ids(record_logs[relative], text, issues)
+            if relative == records.DECISION.path:
+                for new_id, target, _status in docrefs.unmarked_supersessions(text):
+                    issues.append(_issue("warning", "decision-supersession-unmarked", relative,
+                                         f"{new_id} supersedes {target}, whose Status does not say superseded"))
+            if relative.startswith("wiki/docs/"):
+                for ref, is_link in docrefs.path_references(text, top_level):
+                    if docrefs.is_never_checked(ref) or (root / ref).exists():
+                        continue
+                    if is_link and (path.parent / ref).exists():
+                        continue  # a Markdown link is relative to its own document
+                    issues.append(_issue("warning", "doc-missing-path", relative, ref))
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
             marker_ids = _MANAGED_MARKER.findall(text)

@@ -2,7 +2,7 @@
 # Maintained Documentation
 
 Only validated and actively maintained project documentation belongs here.
-Use `wiki/index.md` as the routing page and link authoritative documents rather
+Use `wiki/wiki-index.md` as the routing page and link authoritative documents rather
 than duplicating their content.
 
 ## Core Documents

@@ -1456,7 +1456,7 @@ def _print_records(kind: records.RecordKind, data: dict, brief: bool = False) ->
                 cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
                 if kind.has_status:
                     cells.append(f"{entry.get('status') or '-':<{status_width}}")
-                cells.append(entry["title"])
+                cells.append(f"{entry['title']} [{entry['type']}]" if entry.get("type") else entry["title"])
                 print("  ".join(cells))
     else:
         print(f"No {kind.plural}.")
@@ -1500,7 +1500,10 @@ def command_records(args: argparse.Namespace) -> int:
     root = _root(args.root)
     command = getattr(args, "records_command", None)
     if command in {None, "list"}:
-        data = records.list_records(root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0))
+        data = records.list_records(
+            root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0),
+            lesson_type=getattr(args, "lesson_type", None),
+        )
         brief = bool(getattr(args, "brief", False))
         if brief:
             fields = ("id", "date", "status", "title") if kind.has_status else ("id", "date", "title")
@@ -1530,6 +1533,7 @@ def command_records(args: argparse.Namespace) -> int:
         root, kind, title=args.title, values=_record_values(kind, args), body=body,
         tasks=args.tasks or (), date=args.date, dry_run=args.dry_run,
         share_learning=getattr(args, "share_learning", False),
+        lesson_type=getattr(args, "lesson_type", None),
     )
     if args.json:
         _print_json(result, args)
@@ -2126,6 +2130,11 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
         listing.add_argument("--status", action="append", help="Only entries whose status starts with this word, e.g. accepted or superseded (repeatable = any)")
     else:
         listing.set_defaults(status=None)
+    if kind == records.LESSON:
+        listing.add_argument("--type", dest="lesson_type", default=argparse.SUPPRESS,
+                             help="Only lessons of this type: pitfall, 'failed approach' or 'confirmed behaviour' (untyped lessons are left out)")
+    else:
+        listing.set_defaults(lesson_type=None)
     listing.set_defaults(func=command_records, record_kind=kind.name)
 
     search = commands.add_parser("search", help=f"Search the {noun} entries",
@@ -2156,6 +2165,7 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     new.add_argument("--title", required=True, help="Entry title (single line)")
     new.add_argument("--date", help="Entry date YYYY-MM-DD (default: today)")
     if kind == records.LESSON:
+        new.add_argument("--type", dest="lesson_type", help="Lesson type: pitfall, 'failed approach' or 'confirmed behaviour' (optional; untyped lessons stay valid)")
         new.add_argument("--share-learning", action="store_true", help="Mark this reviewed, generalized lesson for sharing when configured")
     for label, dest in kind.flags:
         flag = "--" + dest.replace("_", "-")

@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "template_pack_version": "0.4.0",
+  "template_pack_version": "0.5.0",
   "directories": [
     "wiki",
     "wiki/tasks",
@@ -60,6 +60,12 @@
     {
       "template": "wiki/tasks/scratchpad.md",
       "target": "wiki/tasks/scratchpad.md",
+      "strategy": "create-only",
+      "needs_context": false
+    },
+    {
+      "template": "wiki/tasks/known-issues.md",
+      "target": "wiki/tasks/known-issues.md",
       "strategy": "create-only",
       "needs_context": false
     },

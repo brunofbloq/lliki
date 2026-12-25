@@ -220,6 +220,11 @@ that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
+Open items that no single task owns are listed once in
+`wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
+entry is deleted only when it is resolved, and the fix is recorded in the task or
+decision that resolved it; handovers link to the file instead of copying entries.
+
 Linked worktrees (TASK-098): each worktree has its own scratchpad, which is
 never a link and never shared. To move a task to another worktree of the same
 clone, run `lliki task standby` in the source worktree, then `lliki task start`
@@ -240,6 +245,12 @@ backup. The tasks index gets a `Standby` group only while a standby task
 exists. `complete` records the human decision only: it never checks
 acceptance criteria, writes no validation text and warns when the task's
 Validation section is empty.
+
+`complete` also returns `advisories` (and prints `NOTE:` lines): advice only,
+nothing is edited. It lists each maintained document in `wiki/docs/` that names a
+file this task changed (the working tree plus the branch since it forked from
+`main` or `master`; the task records and the decision and lesson logs are not
+counted) and each document with unticked checkboxes. Review them by hand.
 
 `complete` can also record the task's concise summary in the same command.
 `--result`/`--result-file` writes the `Result` section and
@@ -283,7 +294,7 @@ Exit codes: `0` success (also an idempotent repeat), `1` transition refused
  "scratchpad": {"action": "unchanged|claimed|restored|cleared", "active_task": null},
  "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null},
  "switched": {"standby": "TASK-001"}, "index": "refreshed", "dry_run": false,
- "warnings": [], "validation_checked": false}
+ "warnings": [], "advisories": [], "validation_checked": false}
 ```
 
 (`switched` only with `--standby-current`.) With a summary option, `complete`

@@ -32,7 +32,7 @@ STATUS_ALIASES = {
     "canceled": "cancelled",
 }
 # Non-task files that live in wiki/tasks/.
-IGNORED_TASK_FILENAMES = {"scratchpad.md", "resume.md", "dashboard.md", "tasks-index.md"}
+IGNORED_TASK_FILENAMES = {"scratchpad.md", "resume.md", "dashboard.md", "tasks-index.md", "known-issues.md"}
 TASK_BACKUP_DIRNAME = ".backup"
 
 

@@ -34,11 +34,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import docappend, frontmatter, localstate, patching
+from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
 from .context import scratchpad_route
 from .fsutil import atomic_write, file_lock, read_text_exact
-from .gitinfo import linked_worktrees
+from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
 from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks
@@ -405,6 +405,7 @@ def _result(record: TaskRecord, rel: str, command: str, before: str, after: str,
         "scratchpad": {"action": "unchanged", "active_task": None},
         "handover": {"saved": False, "restored": False, "orphan_saved": False, "location": None},
         "index": None,
+        "advisories": [],
         "dry_run": False,
         "warnings": [],
         "validation_checked": False,
@@ -725,7 +726,50 @@ def transition(
                 result["index"] = refresh_folder(root, task_path.parent) or "unchanged"
     if already and not result["changed"] and switched is None:
         result["idempotent"] = True
+    if final == "completed" and not already:
+        result["advisories"] = completion_advisories(root)
     return result
+
+
+def _is_record(root: Path, path: Path) -> bool:
+    try:
+        rel = path.relative_to(root).as_posix()
+    except ValueError:
+        return False
+    return rel.startswith("wiki/tasks/") or rel in {"wiki/decisions.md", "wiki/lessons_learned.md"}
+
+
+def completion_advisories(root: Path) -> List[str]:
+    """Advisory notes for maintained docs in ``wiki/docs/``: a document that names a
+    file changed on this branch or in the working tree, and documents with unticked
+    checkboxes. Nothing is edited; a repository without Git gets only the checkbox
+    notes."""
+    changed = changed_paths(root)
+    if changed:  # the records themselves change on every completion: not evidence of stale docs
+        changed = {path for path in changed if not _is_record(root, path)}
+    top_level = {entry.name for entry in root.iterdir()}
+    notes: List[str] = []
+    docs_dir = root / "wiki" / "docs"
+    if not docs_dir.is_dir():
+        return notes
+    for doc in sorted(docs_dir.glob("*.md")):
+        try:
+            text = read_text_exact(doc)
+        except (OSError, ValueError):
+            continue
+        rel = doc.relative_to(root).as_posix()
+        if changed:
+            named = sorted({
+                ref for ref, is_link in docrefs.path_references(text, top_level)
+                if (root / ref).resolve() in changed or (is_link and (doc.parent / ref).resolve() in changed)
+            })
+            if named:
+                notes.append(f"{rel} names {', '.join(named)}, which this task changed: check that the text still "
+                             "describes it (nothing was edited)")
+        boxes = docrefs.unticked_checkboxes(text)
+        if boxes:
+            notes.append(f"{rel} has {boxes} unticked checkbox(es): if the work is done, tick or remove them by hand")
+    return notes
 
 
 def _reason_changes(text: str, status: str, reason: Optional[str]) -> bool:
@@ -822,4 +866,6 @@ def format_result(result: Dict[str, Any]) -> str:
             lines.append(f"  summary: {'would add' if result['dry_run'] else 'added'} {title} section")
     for warning in result["warnings"]:
         lines.append(f"  WARNING: {warning}")
+    for note in result.get("advisories") or []:
+        lines.append(f"  NOTE: {note}")
     return "\n".join(lines)

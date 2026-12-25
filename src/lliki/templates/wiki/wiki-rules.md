@@ -76,6 +76,13 @@ Each piece of project knowledge should have one authoritative home.
   `wiki/tasks/scratchpad.md`.
 - Task files preserve stable intent and concise final outcomes; do not use them
   as execution logs.
+- Progress, status and next-step wording live only in task files, the generated
+  tasks index and the scratchpad. Maintained documents in `wiki/docs/` describe
+  current behaviour and link to tasks; they never record a stage, a count or
+  "not yet implemented".
+- Open items that no single task owns live only in `wiki/tasks/known-issues.md`.
+  An entry leaves that list only when it is resolved. Handovers and task files
+  link to it instead of copying an entry.
 
 Reference existing knowledge with links instead of copying it into multiple
 files.
@@ -139,6 +146,12 @@ logs here. Replace stale state; reset after task completion.
 Deterministic structural lint is owned by `lliki doctor`. It checks local files
 without an LLM, network service, credential, vector store, or embedding system.
 
+Structural checks include repository paths named by `wiki/docs/` that do not
+exist (`doc-missing-path`) and superseded decisions whose Status is not marked
+(`decision-supersession-unmarked`). Both are heuristics over text: fenced code,
+examples, placeholders and generated or local paths are not reported. Mismatches
+between a document and the code are not detectable mechanically.
+
 Semantic lint is owned by the `review-wiki` prompt. It checks meaning,
 freshness, contradictions, evidence, and information placement. Semantic lint
 must make focused evidence-supported corrections and must not rewrite the whole
@@ -160,6 +173,14 @@ Use at task completion or when a conclusion becomes durable.
 8. Reset `wiki/tasks/scratchpad.md` to its inactive template.
 9. Do not copy scratchpad history or long evidence dumps into the completed
    task.
+10. `lliki task complete` prints advisory notes for maintained docs that name a
+    file the task changed or still have unticked checkboxes. Review them by hand;
+    nothing is rewritten automatically.
+
+Superseding a decision: the new entry says `supersedes DEC-nnn` and the replaced
+entry's Status becomes `Superseded by DEC-nnn` (or `Accepted; partly superseded
+by DEC-nnn` for a narrow change). Lessons may carry a `Type` (pitfall, failed
+approach, confirmed behaviour); untyped lessons remain valid.
 
 ## Provenance
 

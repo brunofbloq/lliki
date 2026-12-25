@@ -19,6 +19,32 @@
   copied, linked or refused; scratchpads stay per worktree. See TASK-098 and
   DEC-051.
 
+- Lessons may carry an optional `Type` (`pitfall`, `failed approach` or
+  `confirmed behaviour`; other spellings are normalized and unknown values are
+  refused with nothing written). `lliki lessons new --type` sets it and
+  `lliki lessons list --type` filters; untyped lessons stay valid and the JSON
+  adds a `type` key only to typed lessons. Decisions do not take `--type`. See
+  TASK-099 and DEC-052.
+- `wiki/tasks/known-issues.md` is one list of open issues that no task owns.
+  An entry leaves it only when resolved; handovers and task files link to it.
+  It is a new managed create-only file (template pack 0.4.0 to 0.5.0): run
+  `lliki update` in existing repositories to create it, until then `doctor`
+  reports `missing-file`. The file is ignored by the task loader.
+- `doctor` warns `doc-missing-path` for a repository path named in `wiki/docs/`
+  that does not exist, and `decision-supersession-unmarked` when a decision says
+  it supersedes another whose Status does not say so. Both are text heuristics:
+  examples, historical wording, fenced code, placeholders and globs are skipped,
+  and mismatches between a document and the code are not detected.
+- `lliki task complete` returns advisory notes (`advisories` in the JSON result,
+  `NOTE:` lines in text) for maintained docs that name a file the task changed
+  or still have unticked checkboxes. Nothing is edited.
+- Wiki rules: progress and status wording belongs only in task files, the tasks
+  index and the scratchpad; superseded decisions are marked in their Status.
+  Six partially superseded decisions (DEC-005, DEC-009, DEC-017, DEC-035,
+  DEC-042, DEC-047) are marked, and stale repository statements in
+  `wiki/docs/` (DESIGN, docs-index, SAFETY, TRIAL_EVIDENCE,
+  IMPLEMENTATION_CHECKPOINTS) are corrected.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill

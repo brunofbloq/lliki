@@ -1,6 +1,8 @@
 # Lessons Learned
 
-Record only confirmed, reusable, and non-obvious findings.
+Record only confirmed, reusable, and non-obvious findings. The optional `Type` field is
+`pitfall` (a trap that cost time), `failed approach` (tried and did not work) or `confirmed behaviour`
+(observed and verified). Untyped entries stay valid; filter with `lliki lessons list --type TYPE`.
 
 ## LL-003: PowerShell UTF-8 Writes Can Add BOMs That Break Front Matter
 
@@ -100,3 +102,25 @@ Record only confirmed, reusable, and non-obvious findings.
 - **Prevention:** On this platform prefer Python or .NET writers for source/config edits; verify `tomllib` parses `pyproject.toml` before release build.
 - **Evidence:** `git log` commits `50e8baa`/`7f9d0dd`, Release workflow run 5, `python -m build` output above.
 - **Related tasks:** Release v0.4.0/v0.4.1 operations
+
+## LL-008: Rewriting the scratchpad without its Task section silently drops the handover
+
+- **Date:** 2026-12-25
+- **Observed behavior:** After a hand edit that removed the `## Task` section, `task standby` saved no snapshot and the task was no longer reported as active.
+- **Root cause:** The route to the active task is read only from the `## Task` file line; without it the command treats the scratchpad as not owning the task.
+- **Resolution:** Not changed (see KI-001). Keep the Task section when editing by hand.
+- **Prevention:** Edit only the Current State, Next Action and Blocker sections of the scratchpad.
+- **Evidence:** Reproduced 2026-12-25 with two linked worktrees in a scratch repository: marker text kept, no file under .git/lliki/handover, no `## Task` heading.
+- **Related tasks:** [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap]]
+- **Type:** pitfall
+
+## LL-009: Standby in one linked worktree is restored by start in another; unsaved work is not transferred
+
+- **Date:** 2026-12-25
+- **Observed behavior:** After `task standby` in one worktree, `task start` in a second worktree restored the saved Current State. Work still active in the first worktree without a standby was not copied.
+- **Root cause:** Snapshots are written to the Git common directory (DEC-031), which linked worktrees share; each scratchpad is per worktree.
+- **Resolution:** Documented in TASK_CONTINUITY.md; `task show` and the activation warning name the other worktree (DEC-051).
+- **Prevention:** Run `lliki task standby` in the source worktree before starting the task in another one.
+- **Evidence:** tests/test_worktree_handover.py; scratch reproduction in two and three linked worktrees on 2026-12-25.
+- **Related tasks:** [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap]]
+- **Type:** confirmed behaviour

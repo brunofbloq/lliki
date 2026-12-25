@@ -1,6 +1,8 @@
 # Architecture Decision Log
 
-This file is append-only. Supersede decisions; do not erase history.
+This file is append-only. Supersede decisions; do not erase history. A replaced entry's Status becomes
+`Superseded by DEC-nnn` (or `Accepted; partly superseded by DEC-nnn` for a narrow change), and the new entry
+says `supersedes DEC-nnn`. `lliki doctor` warns when the replaced entry does not say so.
 
 <!--
 ## DEC-001: Decision title
