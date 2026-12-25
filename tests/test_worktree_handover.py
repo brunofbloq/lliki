@@ -33,7 +33,8 @@ class LinkedWorktreeTests(IsolatedHome):
         self.task_id = "TASK-001"
         self.assertEqual(git(self.root, "add", "-A").returncode, 0)
         self.assertEqual(git(self.root, "commit", "-q", "-m", "init").returncode, 0)
-        base = Path(tempfile.mkdtemp(prefix="lliki-worktrees-"))
+        # resolve: on macOS /var is a link to /private/var, and git reports the resolved path
+        base = Path(tempfile.mkdtemp(prefix="lliki-worktrees-")).resolve()
         self.addCleanup(shutil.rmtree, base, True)
         self.wt_a = base / "a"
         self.wt_b = base / "b"
