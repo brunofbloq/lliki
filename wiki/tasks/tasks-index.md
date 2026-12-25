@@ -15,6 +15,8 @@
 ## Planned
 
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
+- [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap|TASK-098 - Handover across linked worktrees: reproduce and close the gap]]
+- [[tasks/TASK-099-lesson-types-one-known-issues-list-stale-doc-advisories-and|TASK-099 - Lesson types, one known-issues list, stale-doc advisories and doctor path checks]]
 
 ## Closed
 
@@ -51,6 +53,7 @@
 - [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074]]
 - [[tasks/LLIKI-090-session-last-for-all-agents|LLIKI-090]]
 - [[tasks/LLIKI-091-note-filename-title-precedence|LLIKI-091]]
+- [[tasks/TASK-097-preflight-task-transitions-so-a-refused-start-changes|TASK-097]]
 
 ## Current Task
 

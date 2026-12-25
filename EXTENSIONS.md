@@ -328,7 +328,9 @@ Statuses and the transition table are defined in
 `resume` (standby, blocked), `standby` (active, blocked), `block` (planned,
 active, standby), `complete` (active, standby, blocked), `cancel` (any open
 status), `reopen` (completed, cancelled). Equivalent repeats are successful
-no-ops; refusals change nothing (exit `1`). `complete` records a human decision
+no-ops; refusals change nothing (exit `1`). A symlinked or non-regular file
+among the targets a command would write refuses it before any change
+(`unsafe-target`, exit `1`). `complete` records a human decision
 only; it never validates acceptance criteria. It can optionally record the
 supplied `Result`/`Validation` summary text in the same command
 (`--result`/`--result-file` and `--validation`/`--validation-file`): empty

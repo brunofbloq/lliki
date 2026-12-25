@@ -55,6 +55,11 @@ def _path(root: Path, kind: str, key: str) -> Path:
     return state_base(root) / kind / f"{key}.json"
 
 
+def state_path(root: Path, kind: str, key: str) -> Path:
+    """The file :func:`write` would use (for preflight checks; nothing is created)."""
+    return _path(root, kind, key)
+
+
 def _ensure_fallback_ignore(root: Path) -> None:
     if git_info(root) is None:
         marker = root / STATE_DIRNAME / ".gitignore"

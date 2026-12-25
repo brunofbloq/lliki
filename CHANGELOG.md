@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Task lifecycle commands preflight every file they will write before the first
+  change. A symlinked (or other non-regular) scratchpad, task file, tasks index,
+  handover snapshot or switched-out task now refuses the whole command with
+  `unsafe-target` (exit 1 instead of a generic exit 2) and leaves the tree
+  unchanged, so `lliki task start` no longer marks a task `active` and then fails
+  on the scratchpad. The message says what to do (copy the content, replace the
+  link with a regular file, rerun; hand over with `standby`/`resume`). See
+  TASK-097 and DEC-050.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill

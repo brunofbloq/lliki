@@ -246,6 +246,16 @@ without writing. The supplied text is recorded, not verified:
 Supplying `--validation`/`--validation-file` removes the "no recorded
 validation" warning for that completion.
 
+Before any effect, a transition preflights every file it will write: the task
+file, the scratchpad and its handover snapshot when the scratchpad is written,
+the tasks index when the call changes something, and the task that a
+`--standby-current` switch suspends. A symlink or other non-regular file at one
+of them refuses the whole command with `unsafe-target` (exit 1, nothing changed,
+`--dry-run` included). lliki never writes through a link; the message says how
+to replace the link with a regular file. Do not share one scratchpad between
+worktrees through a link: hand over with `standby` and `resume` (DEC-031,
+DEC-050).
+
 Exit codes: `0` success (also an idempotent repeat), `1` transition refused
 (nothing changed), `2` usage or environment error.
 
@@ -268,7 +278,7 @@ adds `"summary": {"result": {"action": "updated|appended|unchanged|conflict", "s
 (and/or `"validation"` for the Validation field) only for the supplied field(s);
 without summary options the `summary` key is absent. A refusal prints the same
 shape with `"ok": false`, `error` (`transition-not-allowed`,
-`another-task-active`, `unknown-status`, `summary-conflict`) and
+`another-task-active`, `unknown-status`, `summary-conflict`, `unsafe-target`) and
 `error_message` to stdout in `--json` mode.
 
 ## Task evidence (F15)

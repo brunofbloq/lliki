@@ -22,6 +22,9 @@ Scratchpad policy (roadmap 1.4, DEC-030):
 
 Order of effects: snapshot, task file, scratchpad, tasks index. A repeat of an
 interrupted command completes the remaining effects (all steps are idempotent).
+Before the first effect, every file the command will write is preflighted: a
+symlink (or other non-regular file) there is refused with nothing changed, so a
+refused command never leaves the task active without its scratchpad.
 """
 from __future__ import annotations
 
@@ -36,7 +39,7 @@ from .backups import safe_update
 from .context import scratchpad_route
 from .fsutil import atomic_write, file_lock, read_text_exact
 from .indexing import refresh_folder
-from .paths import SCRATCHPAD_RELATIVE_PATH, scratchpad_path
+from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
 from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks
 
 SCHEMA_VERSION = 1
@@ -431,8 +434,46 @@ def _active_rel(root: Path) -> Optional[str]:
     return active if mode == "resume" else None
 
 
+def _orphan_key(text: str) -> str:
+    return "orphan-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def _shown(root: Path, path: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _preflight_writes(
+    root: Path, command: str, record: TaskRecord, rel: str, before: str, targets: List[Path]
+) -> None:
+    """Refuse before anything is written when a write target is a symlink or
+    another non-regular file. Nothing is changed by a refusal."""
+    for path in targets:
+        if not path.is_symlink() and not (path.exists() and not path.is_file()):
+            continue
+        shown = _shown(root, path)
+        data = _result(record, rel, command, before, before, ok=False,
+                       error="unsafe-target", path=shown)
+        if path.is_symlink():
+            raise Refused(
+                f"Refusing to write through symlink: {shown}. `lliki task {command}` changed nothing. "
+                f"lliki never writes through a link, so {shown} must be a regular file: keep its content if "
+                f"you need it (`cp -L {shown} <somewhere>`), replace the link (`rm {shown}`) and run the "
+                "command again. Hand over work between worktrees with `lliki task standby` and "
+                "`lliki task resume` instead of sharing a file (DEC-031).",
+                data,
+            )
+        raise Refused(
+            f"{shown} is not a regular file, so `lliki task {command}` cannot write it; move it aside, "
+            "then run the command again. Nothing was changed.",
+            data,
+        )
+
+
 def _save_snapshot(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str, kind: str = "task") -> str:
-    key = localstate.task_key(record.task_id) if kind == "task" else "orphan-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    key = localstate.task_key(record.task_id) if kind == "task" else _orphan_key(text)
     localstate.write(root, localstate.HANDOVER, key, {
         "kind": kind,
         "task_id": record.task_id,
@@ -520,16 +561,34 @@ def transition(
     result = _result(record, rel, command, before, final, reason=reason, dry_run=dry_run, idempotent=already)
     result["scratchpad"]["active_task"] = active_rel
 
+    other = find_task(root, Path(active_rel).stem) if activating and active_rel and not owns else None
+    if other is not None and not standby_current:
+        raise Refused(
+            f"{other.task_id} is the active task in the scratchpad: run `lliki task standby` first, "
+            f"or pass --standby-current to suspend it and continue with {record.task_id}",
+            _result(record, rel, command, before, before, ok=False, error="another-task-active",
+                    active_task={"id": other.task_id, "path": active_rel}),
+        )
+
+    # Preflight every file this call will write, before the first effect.
+    scratch_written = activating or (owns and final in {"standby", "blocked", "completed", "cancelled"})
+    targets: List[Path] = [record.path]
+    if scratch_written:
+        targets.append(scratchpad_path(root))
+        targets.append(localstate.state_path(root, localstate.HANDOVER, localstate.task_key(record.task_id)))
+    if not already or reason is not None:
+        targets.append(index_path_for(record.path.parent))
+    if other is not None:
+        targets.append(other.path)
+        targets.append(localstate.state_path(root, localstate.HANDOVER, localstate.task_key(other.task_id)))
+    elif activating and not owns:
+        previous = _read_scratchpad(root)
+        if previous is not None and not _is_inert(previous):
+            targets.append(localstate.state_path(root, localstate.HANDOVER, _orphan_key(previous)))
+    _preflight_writes(root, command, record, rel, before, targets)
+
     switched: Optional[Dict[str, Any]] = None
-    if activating and active_rel and not owns:
-        other = find_task(root, Path(active_rel).stem)
-        if not standby_current:
-            raise Refused(
-                f"{other.task_id} is the active task in the scratchpad: run `lliki task standby` first, "
-                f"or pass --standby-current to suspend it and continue with {record.task_id}",
-                _result(record, rel, command, before, before, ok=False, error="another-task-active",
-                        active_task={"id": other.task_id, "path": active_rel}),
-            )
+    if other is not None:
         switched = transition(root, "standby", other.task_id, reason=reason or f"Switched to {record.task_id}", dry_run=dry_run)
         result["switched"] = {"standby": other.task_id}
         result["handover"]["saved"] = True
