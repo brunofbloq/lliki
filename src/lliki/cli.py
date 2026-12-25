@@ -1067,6 +1067,8 @@ def _lifecycle(args: argparse.Namespace) -> int:
                 print(f"  reason: {data['reason']}")
             print(f"  scratchpad: {'this is the active task' if data['active'] else 'not the active task'}"
                   f"; saved handover: {'yes' if data['handover_available'] else 'no'}")
+            for other in data["active_in_other_worktrees"]:
+                print(f"  active in another worktree: {other} (its unsaved scratchpad is not visible here)")
             print(f"  allowed commands: {', '.join(data['allowed']) or 'none'}")
             ev = data["evidence"]
             print(f"  evidence: {ev['shared']} shared, {ev['private']} private, {ev['missing']} missing")

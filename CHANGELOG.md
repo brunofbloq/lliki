@@ -10,6 +10,14 @@
   on the scratchpad. The message says what to do (copy the content, replace the
   link with a regular file, rerun; hand over with `standby`/`resume`). See
   TASK-097 and DEC-050.
+- Linked worktrees: `standby` in one worktree and `start`/`resume` in another
+  already restore the handover (snapshots live in the Git common directory);
+  this is now tested and documented. A task left active in another worktree
+  without a standby is now named: `task show --json` gains
+  `active_in_other_worktrees` (text output adds a line), and an activation that
+  leaves the task active elsewhere warns with the `standby` step. Nothing is
+  copied, linked or refused; scratchpads stay per worktree. See TASK-098 and
+  DEC-051.
 
 ## 1.1.0 - 2026-12-24
 

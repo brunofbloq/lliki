@@ -220,6 +220,19 @@ that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
+Linked worktrees (TASK-098): each worktree has its own scratchpad, which is
+never a link and never shared. To move a task to another worktree of the same
+clone, run `lliki task standby` in the source worktree, then `lliki task start`
+(or `resume`) in the target: the snapshot is found through the common directory,
+so the saved `## Current State` and next action come back. A task that is still
+active in another worktree has unsaved scratchpad content that is not copied.
+`task show` lists such worktrees in `active_in_other_worktrees` (the text output
+adds a line), and an activation that happens while another worktree holds the
+task says so in `warnings`. Only the path is reported; the other scratchpad is
+read but never followed through a link and never changed. Across clones or
+machines only committed files travel (the committed task `status` and the wiki),
+never snapshots.
+
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason) and `completed` (date). Body, other keys,
 comments and line endings are preserved; the write is atomic with a recovery

@@ -53,6 +53,29 @@ def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
     return completed.stdout.decode("utf-8", errors="replace").strip("\r\n")
 
 
+def linked_worktrees(root: Path) -> List[Path]:
+    """Worktree roots of the repository that contains ``root``: the main checkout
+    (when the common directory is its ``.git``) and each linked worktree that
+    still exists. Read from Git's ``worktrees/*/gitdir`` records, so no Git
+    process runs (the cached :func:`git_info` supplies the common directory)."""
+    info = git_info(root)
+    if info is None:
+        return []
+    found: List[Path] = []
+    if info.common_dir.name == ".git":
+        found.append(info.common_dir.parent)
+    records = info.common_dir / "worktrees"
+    if records.is_dir():
+        for entry in sorted(records.iterdir()):
+            try:
+                pointer = (entry / "gitdir").read_text(encoding="utf-8").strip()
+            except (OSError, ValueError):
+                continue
+            if pointer:
+                found.append(Path(pointer).parent)  # ``<worktree>/.git`` -> ``<worktree>``
+    return [path for path in found if path.is_dir()]
+
+
 def _resolve(root: Path, value: str) -> Path:
     path = Path(value)
     return (path if path.is_absolute() else root / path).resolve()

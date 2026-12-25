@@ -38,6 +38,7 @@ from . import docappend, frontmatter, localstate, patching
 from .backups import safe_update
 from .context import scratchpad_route
 from .fsutil import atomic_write, file_lock, read_text_exact
+from .gitinfo import linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
 from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks
@@ -434,6 +435,38 @@ def _active_rel(root: Path) -> Optional[str]:
     return active if mode == "resume" else None
 
 
+def other_worktrees_active(root: Path, rel: str) -> List[str]:
+    """Other linked worktrees whose own scratchpad names ``rel`` as its active
+    task and whose task file says ``active``.
+
+    Read-only, and only to name them: a scratchpad that is a symlink is skipped
+    (never followed), and nothing from it is copied. Scratchpads are per
+    worktree, so this is the only way to see unsaved work elsewhere."""
+    here = root.resolve()
+    found: List[str] = []
+    for worktree in linked_worktrees(root):
+        try:
+            other = worktree.resolve()
+        except OSError:
+            continue
+        if other == here:
+            continue
+        scratch = other / SCRATCHPAD_RELATIVE_PATH
+        if scratch.is_symlink() or not scratch.is_file():
+            continue
+        mode, active = scratchpad_route(other)
+        if mode != "resume" or active != rel:
+            continue
+        task_file = other / rel
+        try:
+            status = canonical_status(str(frontmatter.scalar(frontmatter.parse(read_text_exact(task_file)), "status")))
+        except (OSError, ValueError):
+            continue
+        if status == "active":
+            found.append(str(worktree))
+    return found
+
+
 def _orphan_key(text: str) -> str:
     return "orphan-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
@@ -595,6 +628,7 @@ def transition(
         active_rel, owns = None, False  # the standby above cleared the designation
 
     today = date.today().isoformat()
+    claims = other_worktrees_active(root, rel) if activating and not owns else []
 
     task_path = record.path
     with file_lock(task_path):
@@ -633,6 +667,12 @@ def transition(
 
         if activating:
             if not owns:
+                for shown in claims:
+                    warnings.append(
+                        f"{record.task_id} is also the active task in another worktree ({shown}). Its unsaved "
+                        "scratchpad content stays there and was not copied here; run "
+                        f"`lliki task standby {record.task_id}` in that worktree to save its handover"
+                    )
                 previous = scratch_text
                 if previous is not None and not _is_inert(previous) and not dry_run:
                     # Unsaved working state that belongs to no known task: keep it.
@@ -741,6 +781,7 @@ def show_task(root: Path, ref: str) -> Dict[str, Any]:
     data["schema_version"] = SCHEMA_VERSION
     data["allowed"] = allowed_commands(data["status"])
     data["handover_available"] = handover_available(root, record)
+    data["active_in_other_worktrees"] = other_worktrees_active(root, data["path"])
     from . import evidence
 
     data["evidence"] = evidence.summary(root, record)
