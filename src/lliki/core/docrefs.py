@@ -112,6 +112,7 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
     ``supersedes DEC-n`` while DEC-n's Status line does not say "superseded".
 
     A status such as ``Accepted; partly superseded by DEC-049`` counts as marked."""
+    text = "\n".join(_outside_fences(text))  # fenced examples neither open blocks nor supply clauses
     headings = list(_DECISION_HEADING.finditer(text))
     blocks = {}
     for index, match in enumerate(headings):

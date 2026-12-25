@@ -164,6 +164,16 @@ class SupersessionTests(unittest.TestCase):
         found = docrefs.unmarked_supersessions(self.DECISIONS)
         self.assertEqual(found, [("DEC-002", "DEC-001", "Accepted")])
 
+    def test_fenced_examples_do_not_supersede_or_open_blocks(self):
+        text = (
+            "# Log\n\n"
+            "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n"
+            "- **Consequences:** Example follows.\n\n"
+            "```markdown\n## DEC-009: Example\n- **Consequences:** This supersedes DEC-001.\n```\n\n"
+            "## DEC-002: Real\n\n- **Date:** 2026-01-02\n- **Status:** Accepted\n"
+        )
+        self.assertEqual(docrefs.unmarked_supersessions(text), [])
+
 
 class SupersessionDoctorTests(IsolatedHome):
     def test_doctor_warns_and_clears_after_the_status_is_marked(self):
