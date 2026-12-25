@@ -1487,6 +1487,8 @@ def _record_values(kind: records.RecordKind, args: argparse.Namespace) -> dict:
     for label, dest in kind.flags:
         value = getattr(args, dest, None)
         if isinstance(value, list):
+            if kind is records.DECISION and dest == "options":
+                records.check_options(value)
             value = "; ".join(item.strip() for item in value if item and item.strip())
         if value:
             values[label] = value
@@ -2170,7 +2172,7 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     for label, dest in kind.flags:
         flag = "--" + dest.replace("_", "-")
         if dest == "options":
-            new.add_argument(flag, dest=dest, action="append", help=f"{label} (repeatable; joined with '; ')")
+            new.add_argument(flag, dest=dest, action="append", help=f"{label} (repeatable; one rejected option each, written 'Option — why not: reason'; joined with '; ')")
         elif dest == "status":
             new.add_argument(flag, dest=dest, help=f"{label} (default {records.DEFAULT_STATUS})")
         else:

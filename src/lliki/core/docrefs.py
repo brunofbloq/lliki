@@ -107,17 +107,56 @@ def unticked_checkboxes(text: str) -> int:
     return sum(1 for line in _outside_fences(text) if _CHECKBOX.match(line))
 
 
-def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
-    """``(superseding, superseded, status_text)`` for every decision that says it
-    ``supersedes DEC-n`` while DEC-n's Status line does not say "superseded".
+WHY_NOT = re.compile(r"\bwhy not:[ \t]*\S", re.IGNORECASE)
+OPTION_SEPARATOR = "; "
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_OPTIONS_FIELD = re.compile(
+    r"^-[ \t]+\*\*Options considered:\*\*[ \t]*(.*?)(?=^-[ \t]+\*\*|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL
+)
 
-    A status such as ``Accepted; partly superseded by DEC-049`` counts as marked."""
-    text = "\n".join(_outside_fences(text))  # fenced examples neither open blocks nor supply clauses
+
+def has_reason(option: str) -> bool:
+    """True when a rejected option carries its reason as ``... why not: <reason>``."""
+    return WHY_NOT.search(option) is not None
+
+
+def options_without_reasons(text: str) -> List[Tuple[str, str]]:
+    """``(decision, option)`` for options that lack a "why not" reason in decisions
+    written in the reasoned format (at least one option in the field has one).
+    Entries that never used the format are not reported, so old entries stay quiet."""
+    problems: List[Tuple[str, str]] = []
+    for new_id, block in _decision_blocks(text).items():
+        field = _OPTIONS_FIELD.search(block)
+        if field is None:
+            continue
+        value = " ".join(field.group(1).split())
+        if not value or value.upper() == "TBD":
+            continue
+        items = [item.strip(" .") for item in value.split(OPTION_SEPARATOR) if item.strip(" .")]
+        if not any(has_reason(item) for item in items):
+            continue
+        problems.extend((new_id, item) for item in items if not has_reason(item))
+    return problems
+
+
+def _decision_blocks(text: str) -> "dict[str, str]":
+    """Decision id -> its text. HTML comments (template examples) and fenced code are
+    removed first, so neither opens a block or supplies a clause."""
+    text = "\n".join(_outside_fences(_HTML_COMMENT.sub("", text)))
     headings = list(_DECISION_HEADING.finditer(text))
     blocks = {}
     for index, match in enumerate(headings):
         end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
         blocks[match.group(1)] = text[match.start():end]
+    return blocks
+
+
+def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
+    """``(superseding, superseded, status_text)`` for every decision that says it
+    ``supersedes DEC-n`` while DEC-n's Status line does not say "superseded".
+
+    A status such as ``Accepted; partly superseded by DEC-049`` counts as marked."""
+    blocks = _decision_blocks(text)
     problems: List[Tuple[str, str, str]] = []
     for new_id, block in blocks.items():
         for clause in _SUPERSEDES.finditer(block):

@@ -182,6 +182,11 @@ entry's Status becomes `Superseded by DEC-nnn` (or `Accepted; partly superseded
 by DEC-nnn` for a narrow change). Lessons may carry a `Type` (pitfall, failed
 approach, confirmed behaviour); untyped lessons remain valid.
 
+Each rejected option in a decision's `Options considered` carries its reason (`Option — why not: reason`); the
+chosen option belongs in `Decision`. `decisions new --options` refuses an option without a reason, or one whose
+reason contains `; `. Entries
+written before this rule keep their text, and doctor reports the gap only as advisory information.
+
 ## Provenance
 
 For implementation-sensitive or high-impact claims, preserve enough evidence to

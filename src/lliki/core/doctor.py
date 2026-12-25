@@ -124,6 +124,10 @@ _STATIC_HINTS: Dict[str, tuple] = {
         "Point the reference at the current repository path, or write an illustrative path as a placeholder or inside an example.",
         None,
     ),
+    "decision-option-without-reason": (
+        "Give this rejected option its reason as `Option — why not: reason` (advisory; the entry is otherwise valid).",
+        None,
+    ),
     "decision-supersession-unmarked": (
         "Set the superseded entry's Status to `Superseded by DEC-nnn` (or `Accepted; partly superseded by DEC-nnn`).",
         None,
@@ -437,6 +441,8 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             if relative in record_logs:
                 _check_record_ids(record_logs[relative], text, issues)
             if relative == records.DECISION.path:
+                for new_id, option in docrefs.options_without_reasons(text):
+                    issues.append(_issue("info", "decision-option-without-reason", relative, f"{new_id}: {option}"))
                 for new_id, target, _status in docrefs.unmarked_supersessions(text):
                     issues.append(_issue("warning", "decision-supersession-unmarked", relative,
                                          f"{new_id} supersedes {target}, whose Status does not say superseded"))

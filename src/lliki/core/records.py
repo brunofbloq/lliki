@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .. import JSON_SCHEMA_VERSION
+from . import docrefs
 from . import search as knowledge_search
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 from .knowledge import KnowledgeDocument, KnowledgeError, Revision, UNSPECIFIED
@@ -92,6 +93,8 @@ LESSON_TYPE_LABEL = "Type"
 LESSON_TYPES = ("pitfall", "failed approach", "confirmed behaviour")
 _LESSON_TYPE_ALIASES = {"confirmed behavior": "confirmed behaviour"}
 DEFAULT_STATUS = "Accepted"
+# Each rejected option carries its reason: "Option — why not: reason" (DEC-054).
+OPTION_REASON_FORMAT = "'Option — why not: reason'"
 
 
 class RecordError(ValueError):
@@ -627,6 +630,23 @@ def create_record(
         return text, kind.format_id(number), title, tbd
 
     return _commit(root, kind, build, dry_run=dry_run)
+
+
+def check_options(options: Sequence[str]) -> None:
+    """Refuse a rejected option that gives no reason (``decisions new --options``)."""
+    options = [option for option in options if option and option.strip()]
+    joined = [option.strip() for option in options if docrefs.OPTION_SEPARATOR in option]
+    if joined:
+        raise RecordError(
+            f"A rejected option cannot contain {docrefs.OPTION_SEPARATOR!r} (options are joined with it); "
+            f"use a comma or a full stop in the reason. Refused: {'; '.join(joined)}"
+        )
+    missing = [option.strip() for option in options if not docrefs.has_reason(option)]
+    if missing:
+        raise RecordError(
+            f"Each rejected option needs its reason, written {OPTION_REASON_FORMAT}; nothing was written. "
+            f"Missing in: {'; '.join(missing)}"
+        )
 
 
 def _validated_date(value: str) -> str:

@@ -45,6 +45,17 @@
   `wiki/docs/` (DESIGN, docs-index, SAFETY, TRIAL_EVIDENCE,
   IMPLEMENTATION_CHECKPOINTS) are corrected.
 
+- Decisions give a reason for every rejected option: `Options considered` is
+  written `Option — why not: reason`, options separated by `; ` (a reason is written without `; `), and the chosen
+  option goes in `Decision`. `lliki decisions new --options` refuses an option
+  without a reason, or with `; ` inside it (exit 2, nothing written). `lliki doctor` reports an option
+  without a reason as advisory `info` (`decision-option-without-reason`) only in
+  an entry that already gives reasons for some options; existing entries are not
+  rewritten and `--strict` is unaffected. The template, the managed rules and the
+  header of `wiki/decisions.md` show the format; template pack 0.6.0 carries the
+  rules to existing repositories through `lliki update`. DEC-050 to DEC-053 were
+  rewritten in this form, and DEC-054 records the rule. See DEC-054.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill

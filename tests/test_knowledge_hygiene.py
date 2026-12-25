@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import unittest
+from pathlib import Path
 
 try:
     from wp03_support import IsolatedHome, git, snapshot
@@ -13,6 +14,8 @@ except ImportError:
     from tests.wp03_support import IsolatedHome, git, snapshot
 
 from lliki.core import docrefs
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def codes(data):
@@ -245,3 +248,80 @@ class CompletionAdvisoryOutsideGitTests(IsolatedHome):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DecisionReasonTests(IsolatedHome):
+    """DEC-054: every rejected option in a new decision carries its 'why not'."""
+
+    def decisions(self):
+        return (self.root / "wiki" / "decisions.md").read_text(encoding="utf-8")
+
+    def test_new_refuses_an_option_without_a_reason_and_writes_nothing(self):
+        before = self.decisions()
+        code, _, err = self.make("decisions", "new", "--title", "Pick", "--options", "Use X")
+        self.assertEqual(code, 2, err)
+        self.assertIn("why not", err)
+        self.assertEqual(self.decisions(), before)
+
+    def test_new_writes_each_reasoned_option_joined_with_a_semicolon(self):
+        code, _, err = self.make(
+            "decisions", "new", "--title", "Pick",
+            "--options", "Use X — why not: too slow", "--options", "Use Y — why not: no tests",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "- **Options considered:** Use X — why not: too slow; Use Y — why not: no tests", self.decisions()
+        )
+
+    def test_new_refuses_a_reason_that_contains_the_option_separator(self):
+        before = self.decisions()
+        code, _, err = self.make(
+            "decisions", "new", "--title", "Pick", "--options", "Use X — why not: slow; and risky",
+        )
+        self.assertEqual(code, 2, err)
+        self.assertIn("cannot contain '; '", err)
+        self.assertEqual(self.decisions(), before)
+
+    def test_legacy_entries_without_reasons_are_not_reported(self):
+        text = self.decisions() + (
+            "\n## DEC-900: Legacy\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n"
+            "- **Options considered:** Plain alternative; another one\n"
+        )
+        (self.root / "wiki" / "decisions.md").write_text(text, encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertFalse([item for item in codes(data) if item[0] == "decision-option-without-reason"])
+
+    def test_mixed_entry_gets_one_advisory_info_and_is_not_a_warning(self):
+        before = json.loads(self.make("doctor", "--json")[1])["summary"]["warnings"]
+        text = self.decisions() + (
+            "\n## DEC-901: Mixed\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n"
+            "- **Options considered:** Use X — why not: too slow; Use Y\n"
+        )
+        (self.root / "wiki" / "decisions.md").write_text(text, encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        found = [issue for issue in data["issues"] if issue["code"] == "decision-option-without-reason"]
+        self.assertEqual([(issue["severity"], issue["detail"]) for issue in found], [("info", "DEC-901: Use Y")])
+        self.assertEqual(data["summary"]["warnings"], before, "the advisory must not add a warning")
+
+    def test_template_and_rules_describe_the_reasoned_format(self):
+        template = (ROOT / "src" / "lliki" / "templates" / "wiki" / "decisions.md").read_text(encoding="utf-8")
+        rules = (ROOT / "src" / "lliki" / "templates" / "wiki" / "wiki-rules.md").read_text(encoding="utf-8")
+        self.assertIn("why not: reason", template)
+        self.assertIn("why not: reason", rules)
+
+
+class ReasonHelperTests(unittest.TestCase):
+    def test_only_mixed_reasoned_entries_report_their_unreasoned_options(self):
+        text = (
+            "## DEC-010: A\n\n- **Status:** Accepted\n- **Options considered:** Plain\n\n"
+            "## DEC-011: B\n\n- **Status:** Accepted\n- **Options considered:** TBD\n\n"
+            "## DEC-012: C\n\n- **Status:** Accepted\n- **Options considered:** X — why not: r; Plain Y\n"
+        )
+        self.assertEqual(docrefs.options_without_reasons(text), [("DEC-012", "Plain Y")])
+
+    def test_fenced_option_lines_are_ignored(self):
+        text = (
+            "## DEC-020: A\n\n- **Status:** Accepted\n- **Options considered:** X — why not: r\n"
+            "```\n## DEC-021: Example\n- **Options considered:** Plain\n```\n"
+        )
+        self.assertEqual(docrefs.options_without_reasons(text), [])
