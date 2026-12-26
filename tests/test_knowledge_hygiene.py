@@ -364,3 +364,17 @@ class ReasonHelperTests(unittest.TestCase):
             "```\n## DEC-021: Example\n- **Options considered:** Plain\n```\n"
         )
         self.assertEqual(docrefs.options_without_reasons(text), [])
+
+
+class ScratchpadRuleTests(unittest.TestCase):
+    """TASK-101: the scratchpad is updated after each meaningful step (rules and contract)."""
+    RULE = "Update the scratchpad after each meaningful step"
+
+    def test_rules_and_agent_contract_state_the_rule_in_template_and_repository(self):
+        for path in (
+            ROOT / "src" / "lliki" / "templates" / "wiki" / "wiki-rules.md",
+            ROOT / "wiki" / "wiki-rules.md",
+            ROOT / "src" / "lliki" / "templates" / "CLAUDE.md",
+            ROOT / "CLAUDE.md",
+        ):
+            self.assertIn(self.RULE, path.read_text(encoding="utf-8"), path)

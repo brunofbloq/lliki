@@ -140,6 +140,9 @@ task reference, current state, one concrete next action, and blocker (or
 than a substitute for this checkpoint. Parallel tasks use separate worktrees.
 Do not store transcripts, copied task specifications, or chronological progress
 logs here. Replace stale state; reset after task completion.
+Update the scratchpad after each meaningful step (a decision, a changed file, a validation run,
+a blocker, a change of plan), so a stop at any point leaves a current task reference, state and next action.
+Replace the previous state; do not append a log of steps.
 
 ## Lint Workflow
 

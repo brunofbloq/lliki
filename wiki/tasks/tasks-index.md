@@ -15,7 +15,6 @@
 ## Planned
 
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
-- [[tasks/TASK-101-scratchpad-update-rule-after-each-meaningful-step|TASK-101 - Scratchpad update rule after each meaningful step]]
 - [[tasks/TASK-102-advisory-check-for-documented-statements-backed-by-a-file|TASK-102 - Advisory check for documented statements backed by a file]]
 
 ## Closed
@@ -57,6 +56,7 @@
 - [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap|TASK-098]]
 - [[tasks/TASK-099-lesson-types-one-known-issues-list-stale-doc-advisories-and|TASK-099]]
 - [[tasks/TASK-100-explicit-takeover-from-another-linked-worktree|TASK-100]]
+- [[tasks/TASK-101-scratchpad-update-rule-after-each-meaningful-step|TASK-101]]
 
 ## Current Task
 

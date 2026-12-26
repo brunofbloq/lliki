@@ -69,6 +69,10 @@
   (exit 1, nothing changed). It is never automatic, and the flag is only for
   `resume`. See TASK-100 and DEC-055.
 
+- The wiki rules and the agent contract (`CLAUDE.md`) say to update the scratchpad after each
+  meaningful step, so a stop leaves a current task reference, state and next action. Template pack
+  0.7.0 carries the rule to existing repositories through `lliki update`. See TASK-101.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill
