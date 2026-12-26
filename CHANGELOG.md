@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-26
 
 - Task lifecycle commands preflight every file they will write before the first
   change. A symlinked (or other non-regular) scratchpad, task file, tasks index,
@@ -80,6 +80,12 @@
   exist; an unknown COMMIT is reported as information. Only explicit markers are
   read; the marker records a person's check and does not verify the statement.
   Template pack 0.8.0 carries the rule through `lliki update`. See TASK-102 and DEC-056.
+- A FIFO, device or oversized file named as a task file no longer blocks
+  `task show` or `task start`. In this worktree and in other linked worktrees only
+  regular files are read as task records or foreign task files, and foreign reads
+  are size-bounded; a special file is skipped.
+- `wiki/docs/lliki-demo-cheatsheet.md` is a short cheat sheet for demonstrating
+  lliki, linked from `wiki/docs/docs-index.md`.
 
 ## 1.1.0 - 2026-12-24
 
