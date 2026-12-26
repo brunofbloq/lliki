@@ -11,7 +11,7 @@ import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional, Set
 
 from .fsutil import atomic_write, file_lock, read_text_exact
 
@@ -51,6 +51,101 @@ def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
     if completed.returncode != 0:
         return None
     return completed.stdout.decode("utf-8", errors="replace").strip("\r\n")
+
+
+def linked_worktrees(root: Path, *, include_main: bool = True) -> List[Path]:
+    """Worktree roots of the repository that contains ``root``: the main checkout
+    (when the common directory is its ``.git`` and ``include_main``) and each
+    linked worktree that still exists. Read from Git's ``worktrees/*/gitdir``
+    records, so no Git process runs (the cached :func:`git_info` supplies the
+    common directory)."""
+    info = git_info(root)
+    if info is None:
+        return []
+    found: List[Path] = []
+    if include_main and info.common_dir.name == ".git":
+        found.append(info.common_dir.parent)
+    records = info.common_dir / "worktrees"
+    if records.is_dir():
+        for entry in sorted(records.iterdir()):
+            try:
+                pointer = (entry / "gitdir").read_text(encoding="utf-8").strip()
+            except (OSError, ValueError):
+                continue
+            if pointer:
+                found.append(Path(pointer).parent)  # ``<worktree>/.git`` -> ``<worktree>``
+    return [path for path in found if path.is_dir()]
+
+
+def uncommitted_paths(worktree: Path) -> Optional[List[str]]:
+    """Names of files with uncommitted changes in ``worktree`` (staged, unstaged or
+    untracked), sorted. Names only: no file is read or copied. ``None`` when Git
+    cannot answer. ``--no-optional-locks`` keeps the other worktree's index untouched."""
+    try:
+        completed = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(worktree), "status", "--porcelain=v1", "-z",
+             "--untracked-files=all"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15.0, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0:
+        return None
+    names: List[str] = []
+    tokens = completed.stdout.decode("utf-8", errors="replace").split("\0")
+    index = 0
+    while index < len(tokens):
+        entry = tokens[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        if entry[0] in "RC" or entry[1] in "RC":
+            index += 1  # a rename or copy is followed by its original path, which is not listed
+        names.append(entry[3:])
+    return sorted(set(names))
+
+
+def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
+    """Whether ``path`` changed after commit ``ref``: ``"changed"`` (committed on this
+    branch after ``ref``, or uncommitted), ``"unchanged"``, ``"unknown-ref"`` when
+    ``ref`` is not a commit here, or ``None`` outside a Git worktree. ``ref`` must be
+    a plain name (no leading dash). Read-only."""
+    info = git_info(root)
+    if info is None:
+        return None
+    try:
+        relative = path.resolve().relative_to(info.toplevel).as_posix()
+    except ValueError:
+        return None
+    if not ref or ref.startswith("-") or _git(info.toplevel, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") is None:
+        return "unknown-ref"
+    committed = _git(info.toplevel, "log", "--format=%H", f"{ref}..HEAD", "--", relative) or ""
+    uncommitted = _git(info.toplevel, "status", "--porcelain", "--", relative) or ""
+    return "changed" if committed.strip() or uncommitted.strip() else "unchanged"
+
+
+def changed_paths(root: Path) -> Optional[Set[Path]]:
+    """Absolute paths changed in the working tree (staged, unstaged or untracked)
+    or on this branch since it forked from ``main`` or ``master``. ``None``
+    outside Git. Read-only."""
+    info = git_info(root)
+    if info is None:
+        return None
+    top = info.toplevel
+    names: Set[str] = set()
+    for line in (_git(top, "status", "--porcelain=v1", "--untracked-files=all") or "").splitlines():
+        body = line[3:]
+        if " -> " in body:
+            body = body.split(" -> ", 1)[1]
+        if body.strip():
+            names.add(body.strip().strip('"'))
+    for ref in ("main", "master"):
+        base = _git(top, "merge-base", "HEAD", ref)
+        if base:
+            names.update(line.strip() for line in (_git(top, "diff", "--name-only", f"{base}...HEAD") or "").splitlines()
+                         if line.strip())
+            break
+    return {(top / name).resolve() for name in names}
 
 
 def _resolve(root: Path, value: str) -> Path:

@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
-from . import records
+from . import docrefs, gitinfo, records
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
@@ -120,6 +120,30 @@ _STATIC_HINTS: Dict[str, tuple] = {
     "invalid-backup-metadata": ("Fix or remove the invalid backup metadata so recovery can proceed.", None),
     "revision-status-invalid": ("Set revision_status to current, stale or revision-needed.", None),
     "document-unreadable": ("Make the document readable as UTF-8 text.", None),
+    "doc-missing-path": (
+        "Point the reference at the current repository path, or write an illustrative path as a placeholder or inside an example.",
+        None,
+    ),
+    "doc-backing-missing": (
+        "Point the backed-by marker at an existing repository file, or remove the marker.",
+        None,
+    ),
+    "doc-backing-changed": (
+        "Check the statement against the changed file, then update the marker's reviewed commit (or reword the statement).",
+        None,
+    ),
+    "doc-backing-unknown-reference": (
+        "Use a commit that exists in this repository in the marker's reviewed field.",
+        None,
+    ),
+    "decision-option-without-reason": (
+        "Give this rejected option its reason as `Option — why not: reason` (advisory; the entry is otherwise valid).",
+        None,
+    ),
+    "decision-supersession-unmarked": (
+        "Set the superseded entry's Status to `Superseded by DEC-nnn` (or `Accepted; partly superseded by DEC-nnn`).",
+        None,
+    ),
     WIKI002: ("Fix or remove the broken wiki link, or restore the target document.", None),
     WIKI004: ("Run `lliki update` to migrate legacy paths, or remove the superseded path.", "lliki update"),
     WIKI006: ("Remove or rename the stray index.md; each folder uses its named <folder>-index.md.", None),
@@ -325,6 +349,11 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
     return found
 
 
+# Managed files reported as warnings, not errors, when missing: local state, and files a
+# newer template pack added (repositories upgraded without `lliki update` are not broken).
+_SOFT_MISSING_FILES = frozenset({SCRATCHPAD_RELATIVE_PATH, "wiki/tasks/known-issues.md"})
+
+
 def run_doctor(root: Path) -> Dict[str, Any]:
     pack = load_template_pack()
     issues: List[Dict[str, str]] = []
@@ -339,7 +368,9 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         if not path.exists():
             if item.target == SCRATCHPAD_RELATIVE_PATH and has_scratchpad_ignore(root):
                 continue  # ignored local state: absent in a clean clone is expected (DEC-038)
-            severity = "warning" if item.target == SCRATCHPAD_RELATIVE_PATH else "error"
+            # Files added by a newer template pack are missing in repositories that have not
+            # run `lliki update` yet: not broken, so a warning (plain `doctor` keeps exit 0).
+            severity = "warning" if item.target in _SOFT_MISSING_FILES else "error"
             detail = None
             if item.agent == "generic" and (agents - {"generic"}):
                 # Claude-centric repository awaiting the shared neutral contract:
@@ -411,6 +442,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         _check_index_contract(root, wiki, issues)
 
         record_logs = {kind.path: kind for kind in records.KINDS.values()}
+        top_level = {entry.name for entry in root.iterdir()}
         for path in _iter_wiki_markdown(wiki):
             if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
@@ -427,6 +459,32 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                 continue
             if relative in record_logs:
                 _check_record_ids(record_logs[relative], text, issues)
+            if relative == records.DECISION.path:
+                for new_id, option in docrefs.options_without_reasons(text):
+                    issues.append(_issue("info", "decision-option-without-reason", relative, f"{new_id}: {option}"))
+                for new_id, target, _status in docrefs.unmarked_supersessions(text):
+                    issues.append(_issue("warning", "decision-supersession-unmarked", relative,
+                                         f"{new_id} supersedes {target}, whose Status does not say superseded"))
+            if relative.startswith("wiki/docs/"):
+                for files, reviewed in docrefs.backing_markers(text):
+                    for name in files:
+                        target = root / name
+                        if Path(name).is_absolute() or ".." in Path(name).parts or not target.is_file():
+                            issues.append(_issue("warning", "doc-backing-missing", relative, name))
+                            continue
+                        state = gitinfo.changed_since(root, reviewed, target)
+                        if state == "changed":
+                            issues.append(_issue("warning", "doc-backing-changed", relative,
+                                                 f"{name} changed after its review at {reviewed}"))
+                        elif state == "unknown-ref":
+                            issues.append(_issue("info", "doc-backing-unknown-reference", relative,
+                                                 f"{name}: reviewed commit {reviewed} is not in this repository"))
+                for ref, is_link in docrefs.path_references(text, top_level):
+                    if docrefs.is_never_checked(ref) or (root / ref).exists():
+                        continue
+                    if is_link and (path.parent / ref).exists():
+                        continue  # a Markdown link is relative to its own document
+                    issues.append(_issue("warning", "doc-missing-path", relative, ref))
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
             marker_ids = _MANAGED_MARKER.findall(text)

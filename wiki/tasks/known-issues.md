@@ -1,0 +1,20 @@
+# Known Issues
+
+Open issues that no single task owns. An entry leaves this list only when it is
+resolved: delete it and record the fix in the task or decision that resolved it.
+Handovers and task files link here (`[[tasks/known-issues]]`) instead of copying
+an entry. This file has no front matter because it is not a task.
+
+## KI-001: A scratchpad without its `## Task` file line is not recognised as active
+
+- **Found in:** TASK-098 (2026-12-25)
+- **Impact:** `task standby` saves no handover snapshot for such a scratchpad, so its saved context does not reach another worktree, and `task show` does not report the task as active elsewhere. The scratchpad text is left in place; nothing is deleted.
+- **Workaround:** Keep the `## Task` section and its `- **File:**` line when editing the scratchpad by hand.
+
+<!--
+## KI-001: Short title
+
+- **Found in:** TASK-000 (YYYY-MM-DD)
+- **Impact:** What goes wrong, and for whom
+- **Workaround:** What to do until it is fixed, or TBD
+-->

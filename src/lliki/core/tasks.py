@@ -32,7 +32,7 @@ STATUS_ALIASES = {
     "canceled": "cancelled",
 }
 # Non-task files that live in wiki/tasks/.
-IGNORED_TASK_FILENAMES = {"scratchpad.md", "resume.md", "dashboard.md", "tasks-index.md"}
+IGNORED_TASK_FILENAMES = {"scratchpad.md", "resume.md", "dashboard.md", "tasks-index.md", "known-issues.md"}
 TASK_BACKUP_DIRNAME = ".backup"
 
 
@@ -129,7 +129,8 @@ def load_tasks(root: Path) -> List[TaskRecord]:
         return []
     records: List[TaskRecord] = []
     for path in sorted(task_dir.glob("*.md")):
-        if not _is_task_candidate(path):
+        # A FIFO or device named *.md would block the read: only regular files are task records.
+        if not _is_task_candidate(path) or not path.is_file():
             continue
         record = parse_frontmatter(path)
         if record:

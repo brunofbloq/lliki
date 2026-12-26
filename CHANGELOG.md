@@ -1,5 +1,86 @@
 # Changelog
 
+## Unreleased
+
+- Task lifecycle commands preflight every file they will write before the first
+  change. A symlinked (or other non-regular) scratchpad, task file, tasks index,
+  handover snapshot or switched-out task now refuses the whole command with
+  `unsafe-target` (exit 1 instead of a generic exit 2) and leaves the tree
+  unchanged, so `lliki task start` no longer marks a task `active` and then fails
+  on the scratchpad. The message says what to do (copy the content, replace the
+  link with a regular file, rerun; hand over with `standby`/`resume`). See
+  TASK-097 and DEC-050.
+- Linked worktrees: `standby` in one worktree and `start`/`resume` in another
+  already restore the handover (snapshots live in the Git common directory);
+  this is now tested and documented. A task left active in another worktree
+  without a standby is now named: `task show --json` gains
+  `active_in_other_worktrees` (text output adds a line), and an activation that
+  leaves the task active elsewhere warns with the `standby` step. Nothing is
+  copied, linked or refused; scratchpads stay per worktree. See TASK-098 and
+  DEC-051.
+
+- Lessons may carry an optional `Type` (`pitfall`, `failed approach` or
+  `confirmed behaviour`; other spellings are normalized and unknown values are
+  refused with nothing written). `lliki lessons new --type` sets it and
+  `lliki lessons list --type` filters; untyped lessons stay valid and the JSON
+  adds a `type` key only to typed lessons. Decisions do not take `--type`. See
+  TASK-099 and DEC-052.
+- `wiki/tasks/known-issues.md` is one list of open issues that no task owns.
+  An entry leaves it only when resolved; handovers and task files link to it.
+  It is a new managed create-only file (template pack 0.4.0 to 0.6.0): run
+  `lliki update` in existing repositories to create it. Until then `doctor`
+  reports `missing-file` as a warning, so plain `doctor` still exits 0 (other
+  missing managed files stay errors). The file is ignored by the task loader.
+- `doctor` warns `doc-missing-path` for a repository path named in `wiki/docs/`
+  that does not exist, and `decision-supersession-unmarked` when a decision says
+  it supersedes another whose Status does not say so. Negated mentions ("supersedes
+  nothing from DEC-001", "we do not write `supersedes DEC-001`") are not counted.
+  Both are text heuristics: examples, historical wording, fenced code, placeholders
+  and globs are skipped,
+  and mismatches between a document and the code are not detected.
+- `lliki task complete` returns advisory notes (`advisories` in the JSON result,
+  `NOTE:` lines in text) for maintained docs that name a file the task changed
+  or still have unticked checkboxes. Nothing is edited.
+- Wiki rules: progress and status wording belongs only in task files, the tasks
+  index and the scratchpad; superseded decisions are marked in their Status.
+  Six partially superseded decisions (DEC-005, DEC-009, DEC-017, DEC-035,
+  DEC-042, DEC-047) are marked, and stale repository statements in
+  `wiki/docs/` (DESIGN, docs-index, SAFETY, TRIAL_EVIDENCE,
+  IMPLEMENTATION_CHECKPOINTS) are corrected.
+
+- Decisions give a reason for every rejected option: `Options considered` is
+  written `Option — why not: reason`, options separated by `; ` (a reason is written without `; `), and the chosen
+  option goes in `Decision`. `lliki decisions new --options` refuses an option
+  without a reason, or with `; ` inside it (exit 2, nothing written). `lliki doctor` reports an option
+  without a reason as advisory `info` (`decision-option-without-reason`) only in
+  an entry that already gives reasons for some options; existing entries are not
+  rewritten and `--strict` is unaffected. The template, the managed rules and the
+  header of `wiki/decisions.md` show the format; template pack 0.6.0 carries the
+  rules to existing repositories through `lliki update`. DEC-050 to DEC-053 were
+  rewritten in this form, and DEC-054 records the rule. See DEC-054.
+
+- Explicit takeover: `lliki task resume TASK --from-worktree PATH` copies another
+  linked worktree's unsaved scratchpad into this one, labelled as unsaved and
+  possibly outdated. The source's uncommitted files are listed by name, never
+  copied; this worktree's own saved handover is kept and any unsaved local
+  content is preserved first. The source is never changed. A PATH that is not a
+  linked worktree of this repository, this worktree itself, a symlinked or
+  non-regular source scratchpad, or one that does not name the task is refused
+  (exit 1, nothing changed). It is never automatic, and the flag is only for
+  `resume`. See TASK-100 and DEC-055.
+
+- The wiki rules and the agent contract (`CLAUDE.md`) say to update the scratchpad after each
+  meaningful step, so a stop leaves a current task reference, state and next action. Template pack
+  0.7.0 carries the rule to existing repositories through `lliki update`. See TASK-101.
+
+- A maintained statement can name the file that backs it with an HTML comment
+  reading `backed-by: path[, path]; reviewed: COMMIT` placed after the statement.
+  `lliki doctor` warns `doc-backing-changed` when a named file changed after COMMIT
+  (committed or uncommitted) and `doc-backing-missing` when a named path does not
+  exist; an unknown COMMIT is reported as information. Only explicit markers are
+  read; the marker records a person's check and does not verify the statement.
+  Template pack 0.8.0 carries the rule through `lliki update`. See TASK-102 and DEC-056.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill

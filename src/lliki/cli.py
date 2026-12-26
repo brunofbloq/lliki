@@ -1067,6 +1067,8 @@ def _lifecycle(args: argparse.Namespace) -> int:
                 print(f"  reason: {data['reason']}")
             print(f"  scratchpad: {'this is the active task' if data['active'] else 'not the active task'}"
                   f"; saved handover: {'yes' if data['handover_available'] else 'no'}")
+            for other in data["active_in_other_worktrees"]:
+                print(f"  active in another worktree: {other} (its unsaved scratchpad is not visible here)")
             print(f"  allowed commands: {', '.join(data['allowed']) or 'none'}")
             ev = data["evidence"]
             print(f"  evidence: {ev['shared']} shared, {ev['private']} private, {ev['missing']} missing")
@@ -1078,6 +1080,7 @@ def _lifecycle(args: argparse.Namespace) -> int:
             result=getattr(args, "result", None), result_file=getattr(args, "result_file", None),
             validation=getattr(args, "validation", None),
             validation_file=getattr(args, "validation_file", None),
+            from_worktree=getattr(args, "from_worktree", None),
         )
     except lifecycle.Refused as refused:
         if args.json:
@@ -1454,7 +1457,7 @@ def _print_records(kind: records.RecordKind, data: dict, brief: bool = False) ->
                 cells = [f"{entry['id']:<{id_width}}", f"{entry['date'] or '-':<10}"]
                 if kind.has_status:
                     cells.append(f"{entry.get('status') or '-':<{status_width}}")
-                cells.append(entry["title"])
+                cells.append(f"{entry['title']} [{entry['type']}]" if entry.get("type") else entry["title"])
                 print("  ".join(cells))
     else:
         print(f"No {kind.plural}.")
@@ -1485,6 +1488,8 @@ def _record_values(kind: records.RecordKind, args: argparse.Namespace) -> dict:
     for label, dest in kind.flags:
         value = getattr(args, dest, None)
         if isinstance(value, list):
+            if kind is records.DECISION and dest == "options":
+                records.check_options(value)
             value = "; ".join(item.strip() for item in value if item and item.strip())
         if value:
             values[label] = value
@@ -1498,7 +1503,10 @@ def command_records(args: argparse.Namespace) -> int:
     root = _root(args.root)
     command = getattr(args, "records_command", None)
     if command in {None, "list"}:
-        data = records.list_records(root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0))
+        data = records.list_records(
+            root, kind, status=getattr(args, "status", None) or (), limit=getattr(args, "limit", 0),
+            lesson_type=getattr(args, "lesson_type", None),
+        )
         brief = bool(getattr(args, "brief", False))
         if brief:
             fields = ("id", "date", "status", "title") if kind.has_status else ("id", "date", "title")
@@ -1528,6 +1536,7 @@ def command_records(args: argparse.Namespace) -> int:
         root, kind, title=args.title, values=_record_values(kind, args), body=body,
         tasks=args.tasks or (), date=args.date, dry_run=args.dry_run,
         share_learning=getattr(args, "share_learning", False),
+        lesson_type=getattr(args, "lesson_type", None),
     )
     if args.json:
         _print_json(result, args)
@@ -2124,6 +2133,11 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
         listing.add_argument("--status", action="append", help="Only entries whose status starts with this word, e.g. accepted or superseded (repeatable = any)")
     else:
         listing.set_defaults(status=None)
+    if kind == records.LESSON:
+        listing.add_argument("--type", dest="lesson_type", default=argparse.SUPPRESS,
+                             help="Only lessons of this type: pitfall, 'failed approach' or 'confirmed behaviour' (untyped lessons are left out)")
+    else:
+        listing.set_defaults(lesson_type=None)
     listing.set_defaults(func=command_records, record_kind=kind.name)
 
     search = commands.add_parser("search", help=f"Search the {noun} entries",
@@ -2154,11 +2168,12 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     new.add_argument("--title", required=True, help="Entry title (single line)")
     new.add_argument("--date", help="Entry date YYYY-MM-DD (default: today)")
     if kind == records.LESSON:
+        new.add_argument("--type", dest="lesson_type", help="Lesson type: pitfall, 'failed approach' or 'confirmed behaviour' (optional; untyped lessons stay valid)")
         new.add_argument("--share-learning", action="store_true", help="Mark this reviewed, generalized lesson for sharing when configured")
     for label, dest in kind.flags:
         flag = "--" + dest.replace("_", "-")
         if dest == "options":
-            new.add_argument(flag, dest=dest, action="append", help=f"{label} (repeatable; joined with '; ')")
+            new.add_argument(flag, dest=dest, action="append", help=f"{label} (repeatable; one rejected option each, written 'Option — why not: reason'; joined with '; ')")
         elif dest == "status":
             new.add_argument(flag, dest=dest, help=f"{label} (default {records.DEFAULT_STATUS})")
         else:
@@ -2410,6 +2425,8 @@ def build_parser() -> argparse.ArgumentParser:
             validation_group.add_argument("--validation-file", help="Read the validation summary from this UTF-8 file")
         if name in {"start", "resume", "reopen"}:
             lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
+        if name == "resume":
+            lc.add_argument("--from-worktree", metavar="PATH", help="Explicit takeover: copy another linked worktree's unsaved scratchpad into this one, labelled unsaved and possibly outdated; its uncommitted files are listed, not copied; nothing is automatic")
         lc.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
         lc.add_argument("--root", default=argparse.SUPPRESS)
         lc.add_argument("--json", action="store_true")

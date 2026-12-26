@@ -51,6 +51,12 @@
 - [[tasks/LLIKI-074-wp07-open-extension-contract|LLIKI-074]]
 - [[tasks/LLIKI-090-session-last-for-all-agents|LLIKI-090]]
 - [[tasks/LLIKI-091-note-filename-title-precedence|LLIKI-091]]
+- [[tasks/TASK-097-preflight-task-transitions-so-a-refused-start-changes|TASK-097]]
+- [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap|TASK-098]]
+- [[tasks/TASK-099-lesson-types-one-known-issues-list-stale-doc-advisories-and|TASK-099]]
+- [[tasks/TASK-100-explicit-takeover-from-another-linked-worktree|TASK-100]]
+- [[tasks/TASK-101-scratchpad-update-rule-after-each-meaningful-step|TASK-101]]
+- [[tasks/TASK-102-advisory-check-for-documented-statements-backed-by-a-file|TASK-102]]
 
 ## Current Task
 

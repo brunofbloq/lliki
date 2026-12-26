@@ -266,8 +266,8 @@ class NewRecordTests(RecordsBase):
     def test_decision_entry_has_the_files_structure_and_every_field(self):
         (self.root / "wiki/tasks/LLIKI-095-demo.md").write_text(
             '---\nid: LLIKI-095\ntitle: Demo\nstatus: active\n---\n# Demo\n', encoding="utf-8")
-        self.new("decisions", "--title", "Use the lock", "--context", "Two writers", "--options", "No lock",
-                 "--options", "File lock", "--decision", "File lock", "--consequences", "Slower\nbut safe",
+        self.new("decisions", "--title", "Use the lock", "--context", "Two writers", "--options", "No lock — why not: two writers can still interleave",
+                 "--options", "Database table — why not: adds a dependency for two writers", "--decision", "File lock", "--consequences", "Slower\nbut safe",
                  "--evidence", "`tests/test_records.py`", "--task", "LLIKI-095", "--task", "NOPE-1")
         text = self.decisions.read_text(encoding="utf-8")
         self.assertTrue(text.endswith(
@@ -275,7 +275,7 @@ class NewRecordTests(RecordsBase):
             "- **Date:** 2026-12-20\n"
             "- **Status:** Accepted\n"
             "- **Context:** Two writers\n"
-            "- **Options considered:** No lock; File lock\n"
+            "- **Options considered:** No lock — why not: two writers can still interleave; Database table — why not: adds a dependency for two writers\n"
             "- **Decision:** File lock\n"
             "- **Consequences:** Slower\n  but safe\n"
             "- **Evidence:** `tests/test_records.py`\n"

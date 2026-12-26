@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .. import JSON_SCHEMA_VERSION
+from . import docrefs
 from . import search as knowledge_search
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 from .knowledge import KnowledgeDocument, KnowledgeError, Revision, UNSPECIFIED
@@ -86,7 +87,14 @@ LESSON = RecordKind(
 )
 KINDS: Dict[str, RecordKind] = {DECISION.name: DECISION, LESSON.name: LESSON}
 KIND_ALIASES = {"decision": "decision", "decisions": "decision", "lesson": "lesson", "lessons": "lesson"}
+# Optional lesson type (TASK-099). Untyped lessons are valid; the type is an extra
+# field written after the standard fields, so existing entries are unchanged.
+LESSON_TYPE_LABEL = "Type"
+LESSON_TYPES = ("pitfall", "failed approach", "confirmed behaviour")
+_LESSON_TYPE_ALIASES = {"confirmed behavior": "confirmed behaviour"}
 DEFAULT_STATUS = "Accepted"
+# Each rejected option carries its reason: "Option — why not: reason" (DEC-054).
+OPTION_REASON_FORMAT = "'Option — why not: reason'"
 
 
 class RecordError(ValueError):
@@ -178,6 +186,24 @@ class Entry:
     def status(self) -> str:
         return self.field("Status").split("\n")[0].strip()
 
+    @property
+    def lesson_type(self) -> str:
+        """The known lesson type (one of LESSON_TYPES), or ``""`` when untyped or unknown."""
+        try:
+            return normalize_lesson_type(self.field(LESSON_TYPE_LABEL).split("\n")[0])
+        except RecordError:
+            return ""
+
+
+def normalize_lesson_type(value: str) -> str:
+    """``pitfall``, ``failed approach`` or ``confirmed behaviour``; hyphens,
+    underscores and US spelling are accepted, case is ignored."""
+    folded = re.sub(r"[\s_-]+", " ", value.strip().casefold())
+    folded = _LESSON_TYPE_ALIASES.get(folded, folded)
+    if folded not in LESSON_TYPES:
+        raise RecordError(f"--type must be one of: {', '.join(LESSON_TYPES)} (got {value.strip()!r})")
+    return folded
+
 
 def _parse_fields(lines: Sequence[str]) -> List[Tuple[str, str]]:
     fields: List[Tuple[str, List[str]]] = []
@@ -247,26 +273,39 @@ def _summary(entry: Entry) -> Dict[str, object]:
     data: Dict[str, object] = {"id": entry.id, "number": entry.number, "title": entry.title, "date": entry.date or None}
     if entry.kind.has_status:
         data["status"] = entry.status or None
+    if entry.kind is LESSON and entry.lesson_type:
+        data["type"] = entry.lesson_type  # only typed lessons carry the key, so untyped JSON is unchanged
     data["line"] = entry.start + 1
     return data
 
 
-def list_records(root: Path, kind: RecordKind, *, status: Sequence[str] = (), limit: int = 0) -> Dict[str, object]:
+def list_records(
+    root: Path, kind: RecordKind, *, status: Sequence[str] = (), limit: int = 0, lesson_type: Optional[str] = None
+) -> Dict[str, object]:
     """Every entry, ascending by numeric id. Read-only. ``status`` (decisions
     only) keeps entries whose Status starts with one of the given words, case
-    and accent insensitive; ``limit`` 0 means all."""
+    and accent insensitive; ``lesson_type`` (lessons only) keeps one type;
+    ``limit`` 0 means all."""
     if status and not kind.has_status:
         raise RecordError("--status applies to decisions only")
+    if lesson_type is not None and kind is not LESSON:
+        raise RecordError("--type applies to lessons only")
+    wanted_type = normalize_lesson_type(lesson_type) if lesson_type is not None else None
     if limit < 0:
         raise RecordError("--limit must be 0 (all) or positive")
     loaded = load(root, kind)
     entries = [e for e in loaded.entries if not status or _status_matches(e, status)]
+    if wanted_type is not None:
+        entries = [e for e in entries if e.lesson_type == wanted_type]
     shown = entries if limit == 0 else entries[:limit]
     return {
         "schema_version": JSON_SCHEMA_VERSION,
         "kind": kind.name,
         "location": kind.path,
-        "filter": {"status": [s.strip() for s in status if s.strip()]} if kind.has_status else {},
+        "filter": (
+            {"status": [s.strip() for s in status if s.strip()]} if kind.has_status
+            else ({"type": wanted_type} if kind is LESSON else {})
+        ),
         "count": len(entries),
         "returned": len(shown),
         "truncated": len(shown) < len(entries),
@@ -536,6 +575,7 @@ def create_record(
     date: Optional[str] = None,
     dry_run: bool = False,
     share_learning: bool = False,
+    lesson_type: Optional[str] = None,
     today: Optional[_date] = None,
 ) -> Dict[str, object]:
     """Append a new entry with the next id. ``values`` are the per-field flag
@@ -555,6 +595,14 @@ def create_record(
         if kind != LESSON:
             raise RecordError("Only lessons can be shared")
         extras.append((SHARE_FIELD, "true"))
+    if lesson_type is not None and kind is not LESSON:
+        raise RecordError("--type applies to lessons only")
+    if kind is LESSON:
+        supplied = lesson_type if lesson_type is not None else next(
+            (value for name, value in extras if name.casefold() == LESSON_TYPE_LABEL.casefold()), None)
+        extras = [(name, value) for name, value in extras if name.casefold() != LESSON_TYPE_LABEL.casefold()]
+        if supplied is not None:
+            extras.insert(0, (LESSON_TYPE_LABEL, normalize_lesson_type(supplied)))
     for label, value in (values or {}).items():
         if value is not None and str(value).strip():
             merged[label] = str(value).strip()
@@ -582,6 +630,23 @@ def create_record(
         return text, kind.format_id(number), title, tbd
 
     return _commit(root, kind, build, dry_run=dry_run)
+
+
+def check_options(options: Sequence[str]) -> None:
+    """Refuse a rejected option that gives no reason (``decisions new --options``)."""
+    options = [option for option in options if option and option.strip()]
+    joined = [option.strip() for option in options if docrefs.OPTION_SEPARATOR in option]
+    if joined:
+        raise RecordError(
+            f"A rejected option cannot contain {docrefs.OPTION_SEPARATOR!r} (options are joined with it); "
+            f"use a comma or a full stop in the reason. Refused: {'; '.join(joined)}"
+        )
+    missing = [option.strip() for option in options if not docrefs.has_reason(option)]
+    if missing:
+        raise RecordError(
+            f"Each rejected option needs its reason, written {OPTION_REASON_FORMAT}; nothing was written. "
+            f"Missing in: {'; '.join(missing)}"
+        )
 
 
 def _validated_date(value: str) -> str:

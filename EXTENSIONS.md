@@ -232,7 +232,10 @@ Entries are level-2 sections `## DEC-nnn: Title` in `wiki/decisions.md` and
 labels (Date, Status, Context, Decision, Consequences, Evidence, Related
 tasks). Context export extracts `DEC-nnn` / `LL-nnn` ids mentioned in a task.
 Use the record writers in section 7. A lesson can carry the optional
-`- **Share learning:** true` bullet. The source log remains authoritative.
+`- **Share learning:** true` bullet and the optional `- **Type:**` bullet
+(`pitfall`, `failed approach`, `confirmed behaviour`); untyped lessons stay valid
+and `lessons list --json` gives a typed lesson a `type` key (untyped lessons have none). The source log remains
+authoritative.
 
 ### 4.7 Shared learning snapshot v1
 
@@ -328,13 +331,21 @@ Statuses and the transition table are defined in
 `resume` (standby, blocked), `standby` (active, blocked), `block` (planned,
 active, standby), `complete` (active, standby, blocked), `cancel` (any open
 status), `reopen` (completed, cancelled). Equivalent repeats are successful
-no-ops; refusals change nothing (exit `1`). `complete` records a human decision
+no-ops; refusals change nothing (exit `1`). A symlinked or non-regular file
+among the targets a command would write refuses it before any change
+(`unsafe-target`, exit `1`). `complete` records a human decision
 only; it never validates acceptance criteria. It can optionally record the
 supplied `Result`/`Validation` summary text in the same command
 (`--result`/`--result-file` and `--validation`/`--validation-file`): empty
 sections are filled, missing ones are appended, identical content is a no-op,
 different existing content is refused (`summary-conflict`, exit `1`, nothing
 changed), and missing/invalid files exit `2`; the text is never verified.
+`resume --from-worktree PATH` (DEC-055) copies another linked worktree's unsaved scratchpad
+labelled as unsaved and possibly outdated; the JSON gains a `takeover` object (`from`,
+`uncommitted` names listed but not copied, `local_snapshot_kept`, `unsaved`) only for that
+call. Refusals: `takeover-not-linked`, `takeover-unsafe-source`, `takeover-not-active` and
+`takeover-owned` (exit `1`, nothing changed); the flag on another command is a usage error
+(exit `2`).
 
 The scratchpad names at most one task. It is local, git-ignored and
 **Internal** to the owning agent: integrations read the active task through
@@ -419,8 +430,8 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
-| `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `evidence` | same |
-| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `error`, `error_message` when `ok` is false) | same |
+| `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `active_in_other_worktrees`, `evidence` | same |
+| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
 | `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
 | `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `ok`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |

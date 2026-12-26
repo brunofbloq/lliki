@@ -1,6 +1,13 @@
 # Architecture Decision Log
 
-This file is append-only. Supersede decisions; do not erase history.
+This file is append-only. Supersede decisions; do not erase history. A replaced entry's Status becomes
+`Superseded by DEC-nnn` (or `Accepted; partly superseded by DEC-nnn` for a narrow change), and the new entry
+says `supersedes DEC-nnn`. `lliki doctor` warns when the replaced entry does not say so.
+
+Each rejected option in `Options considered` carries its reason as `Option — why not: reason`, with options
+separated by `; ` (so a reason is written without `; `). The chosen option goes in `Decision`, not in the list. Entries written before this rule keep
+their text; `lliki doctor` reports options without a reason only in entries that already give reasons for some
+options (advisory).
 
 ## DEC-001: Add `lliki update` as the Existing-Wiki Migration Entry Point
 
@@ -89,7 +96,7 @@ This file is append-only. Supersede decisions; do not erase history.
 ## DEC-005: Named Folder Indexes as Mandatory Wiki Collection Nodes
 
 - **Date:** 2026-09-29
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-007
 - **Context:** 0.3 indexes (`index.md`, `dashboard.md`) were ambiguous across
   folders, mixed routing with generated state, and gave agents no bounded entry
   point per collection.
@@ -146,7 +153,7 @@ This file is append-only. Supersede decisions; do not erase history.
 ## DEC-009: Compact Command Surface; Bare Commands Perform Their Default Action
 
 - **Date:** 2026-09-29
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-044
 - **Context:** The surface carried deprecated stubs (`state`, `--runtime`, `--scratchpad`, `--update-index`), mandatory subcommands for single-action verbs, an `inspect` CLI duplicating doctor's read-only role, and `hook` as a top-level command only agents invoke.
 - **Options considered:** Keep the 0.3 surface for familiarity; delete deprecated stubs and simplify; alias everything to `doctor`.
 - **Decision:** Remove deprecated commands and flags outright (0.4 unreleased, no compat duty). Bare `tasks` refreshes the tasks index, bare `index` refreshes all folder indexes, bare `integration` shows status. `inspect` is deleted; `doctor --json` carries `inspection.locations/signals`. `hook` becomes `lliki integration hook` with a rewrite alias for installed settings.json.
@@ -234,7 +241,7 @@ This file is append-only. Supersede decisions; do not erase history.
 ## DEC-017: Input Capture and Metadata Conventions for Creation Commands
 
 - **Date:** 2026-12-19
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-037
 - **Context:** Open Questions 3 and 5 of LLIKI-070: behavior of a bare `-n` without a terminal and the creation metadata fields.
 - **Options considered:** Reading stdin implicitly when piped; new metadata fields; using `--filename` as a title source.
 - **Decision:** A bare `-n` without an interactive terminal is refused; piped input requires `--stdin` (no hang risk in CI). Metadata stays the existing front matter (`type`, `title`, `created`, `updated`, `tags`; tasks add `id`, `status`, `priority`) plus `private: true` where applicable. Front matter inside supplied content is not kept (only its `title` is used, after the first H1) and a warning names the dropped keys. The title fallback "file name stem" uses the supplied `--file` name only (amended by DEC-037: an explicit `--filename` stem also counts, ahead of the `--file` name). Input is UTF-8 (BOM dropped, CRLF normalized, 2 MiB limit); stdin is read as bytes.
@@ -432,7 +439,7 @@ This file is append-only. Supersede decisions; do not erase history.
 ## DEC-035: Stable and Provisional Surfaces; Additive schema_version and `version --contract`
 
 - **Date:** 2026-12-19
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-049
 - **Context:** LLIKI-074 Open Questions 3 and 4: which commands are stable at v0.9 and whether the contract version is exposed by a command. `doctor --json`, the `context --json` routing view, `sessions import --json` and `config show --json` carried no top-level `schema_version`; DEC-029 (and a WP05 test) require the routing view to stay unchanged.
 - **Options considered:** Declare only the already versioned outputs stable; add `schema_version` everywhere including creation outputs; change `version --json` to print JSON (breaks a script that passes `--json` without `--check` and parses text).
 - **Decision:** Stable (documented, `schema_version`, locked by tests): `version --contract`, `search`, `index --check`, `doctor`, `context` export, plus the `context` routing view (stable key set, deliberately unversioned per DEC-029), `task list|show` and every lifecycle transition, `task evidence`, `doc`, `sessions import`, `config show`. Provisional (documented, no `schema_version`, shape may change in a minor contract release): creation `-n --json` results, `integration status`, `update`, `readme`, `templates`, `tasks counter`, `version --check`, `index --json` refresh output. Added `schema_version` (value 1, as the first key) to `doctor --json`, `sessions import --json` and `config show --json` (not to the routing view); the non-JSON `config show` output is unchanged. The contract version is printed only by the new, purely additive `lliki version --contract [--json]`; plain `lliki version`, `--version` and `version --json` behave as before.
@@ -509,7 +516,7 @@ This file is append-only. Supersede decisions; do not erase history.
 ## DEC-042: `notes list` Follows `tasks list` and Reads the Folder; Top-Level Help Is Generated and Grouped
 
 - **Date:** 2026-12-20
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-044
 - **Context:** `notes list` existed but printed `path  title` lines (or a bare JSON array), listed notes in reverse name order, was not discoverable (a bare `notes` was an error) and `lliki --help` was a flat, version-dependent argparse listing of 19 commands plus aliases.
 - **Options considered:** Keep the bare JSON array for compatibility; list from `notes-index.md`; hide private notes by default (the first brief) versus list them marked (the accepted review); hand-write the help text versus generate it.
 - **Decision (user decision):** `notes list` reads `wiki/notes/*.md` itself (indexed or not, private notes included and marked `[private]`; generated indexes, hidden/temporary files, `.bak`/`.BAK` backups, symlinks and subfolders skipped), is read-only, and prints one line per note (file name, creation date, title) with a `N note(s) in wiki/notes/` footer like `tasks list`. Order: creation date (undated first), then file name. Filters: `--tag` (repeatable, all must match), `--private`, `--public`. `--json` prints an object (`schema_version`, `filter`, `location`, `count`, `notes`, `warnings`) instead of the former bare array; each note has `path`, `name`, `filename`, `title`, `created`, `updated`, `tags`, `private`. Title: first H1, else front-matter title, else file name; date: front-matter `created`, else a date-prefixed file name. A bare `notes`/`note` shows the list plus a usage hint. The note list is not part of the extension contract (EXTENSIONS.md), so no contract field changed; `search` and `context` keep excluding private notes. The top-level `--help` is rendered by `_GroupedHelpParser` from the registered sub-commands (one-line summaries in `COMMAND_GROUPS`, aliases inline, always `options:`), a command missing from the table is listed under `Other`, and per-command help is untouched.
@@ -564,7 +571,7 @@ This file is append-only. Supersede decisions; do not erase history.
 ## DEC-047: One Public 1.0.0 Release Instead of a Per-Milestone Release Chain; the v0.5-v0.9 Markers Are Deleted
 
 - **Date:** 2026-12-20
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-048
 - **Context:** The roadmap planned the milestones v0.5 to v0.9 and then v1.0, each with a local planning marker, and `pyproject.toml` was set to `0.9.0` while the features were developed (DEC-041). PyPI only has `0.2.1` to `0.4.1`; the intermediate milestones were never published. Publishing five more versions that nobody installed would add release overhead and changelog sections for states no user ever ran.
 - **Options considered:** Release every milestone in order (0.5.0 to 0.9.0, then 1.0.0); release one intermediate version and then 1.0.0; publish a single version, 1.0.0, that covers everything since 0.4.1.
 - **Decision (user decision):** Publish one version, `1.0.0`. The v0.5 to v0.9 milestone markers were deleted and there is no per-milestone release. `pyproject.toml` `version` is `1.0.0` (the one authorized edit of that protected file for this change; nothing else in it, in packaging, `.github/`, `scripts/` or `MANIFEST.in` changed). `CHANGELOG.md` has one `1.0.0 - 2026-12-20` entry for a user upgrading from 0.4.1, with upgrade notes first, above a fresh empty `Unreleased` header. This preparation creates no tag and pushes nothing; the tag `v1.0.0` (which starts the Release workflow) is created by the orchestrator later and PyPI publication is done by the user.
@@ -593,3 +600,80 @@ This file is append-only. Supersede decisions; do not erase history.
 - **Consequences:** A script that passed `--json` to plain `version` and parsed text now receives the documented JSON document; `version --contract --json` and `version --check --json` keep their shapes; the new stable output carries `schema_version` without bumping any existing one.
 - **Evidence:** `src/lliki/cli.py` (`_version_document`, `command_version`), `EXTENSIONS.md` sections 1.1 and 6.2, `docs/COMMANDS.md`, `tests/test_ux1_version.py`, `tests/test_agent_profile.py`, `tests/test_output_flag_precedence.py`.
 - **Related tasks:** [[tasks/LLIKI-074-wp07-open-extension-contract]]
+
+## DEC-050: Task Transitions Preflight Every Write Target; Refused Symlink Targets Are Exit 1 With Recovery Steps
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** With `wiki/tasks/scratchpad.md` symlinked (benchmark LL-003), `lliki task start` wrote the task file first and was refused only when the scratchpad write came, leaving the task `active` with a backup and no scratchpad. Every transition had the same ordering problem.
+- **Options considered:** Write the scratchpad first — why not: a later failure still leaves a half-finished state; preflight only the scratchpad — why not: misses the snapshot, the index and the switched-out task; keep the generic write error — why not: exit 2 with no guidance on what to do.
+- **Decision:** Before the first effect, a lifecycle command preflights each file it will write: the task file, the scratchpad and its handover snapshot when the scratchpad is written, the tasks index when the call changes something, the switched-out task and its snapshot, and the orphan snapshot when unsaved scratchpad text would be kept. A symlink (or other non-regular file) at any of them refuses the whole command (`Refused`, exit 1, JSON `error: unsafe-target`, nothing changed, `--dry-run` included). The message names the file, states that nothing changed, and gives the recovery steps (copy the content with `cp -L`, `rm` the link, rerun; use `standby`/`resume` for handover between worktrees). The rule that lliki never writes through a link is unchanged. Transitions that do not write the scratchpad are not refused because of it.
+- **Consequences:** A refused command leaves no half-finished task. Exit code for this refusal moves from 2 (generic error) to 1 (refused, nothing changed), matching the other lifecycle refusals; `EXTENSIONS.md` defines these codes and is not changed by this record. Preflight is a best-effort check against the state visible at the time of the call; a file that becomes a link between preflight and write still fails, and the idempotent repeat completes the remaining effects.
+- **Evidence:** `src/lliki/core/lifecycle.py` (`_preflight_writes`, `transition`), `src/lliki/core/localstate.py` (`state_path`), `tests/test_lifecycle_preflight.py` (fails on the previous code for the scratchpad, task-file and index cases, passes now).
+- **Related tasks:** [[tasks/TASK-097-preflight-task-transitions-so-a-refused-start-changes]]
+
+## DEC-051: Linked-Worktree Handover Uses Standby and Start; Unsaved Work Elsewhere Is Named, Never Copied or Refused
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** TASK-098 reproduced two linked worktrees of one clone. `standby` in the source and `start` (or `resume`) in the target already restore the saved `## Current State` (DEC-031 snapshots live in the Git common directory). The gap: a task left `active` in one worktree without a standby is invisible from another; `start` there claims a fresh scratchpad and nothing says the other worktree holds unsaved work. Benchmark evidence (PHASE2-LOG, LL-003) shows agents working around this by linking the scratchpad between worktrees.
+- **Options considered:** Share or link one scratchpad between worktrees — why not: the scratchpad is per worktree, and links are refused by design; snapshot the other worktree's scratchpad automatically on start — why not: copies unsaved content across worktrees without the owner's action; refuse activation while another worktree is active — why not: blocks legitimate continuation after an abandoned worktree, and changes the exit code of a working path.
+- **Decision:** The handover path is standby in the source, then start or resume in the target. `task show --json` gains `active_in_other_worktrees` (paths of other linked worktrees whose own scratchpad names the task as active and whose task file says `active`); the text output adds one line per path. An activation (`start`, `resume`, `reopen` to active) that leaves another worktree holding the task adds a warning naming that worktree and the `standby` step. Only the path is reported: the other scratchpad is read but not followed through a symlink, and nothing is copied or changed. Snapshots are not shared automatically and nothing is refused for this reason. Across clones and machines only committed files travel.
+- **Consequences:** Unsaved work in another worktree stays there until its owner runs `standby`; the warning arrives after the activation has happened, so it is information, not a guard. `task show` now reads other worktrees' scratchpads and their `worktrees/*/gitdir` records under the common directory (no extra Git process), and the JSON gains one key (additive under DEC-035). A scratchpad rewritten without its `## Task` file line is not recognised as active, so its task is not reported and `standby` does not snapshot it (recorded as a known issue).
+- **Evidence:** `src/lliki/core/lifecycle.py` (`other_worktrees_active`, `show_task`, the activation warning), `src/lliki/core/gitinfo.py` (`linked_worktrees`), `tests/test_worktree_handover.py` (standby restored across worktrees; unsaved work named and not copied; standby, symlink and current-worktree cases), `wiki/docs/TASK_CONTINUITY.md`.
+- **Related tasks:** [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap]]
+
+## DEC-052: Lesson Types Are an Optional Extra Field; Known Issues Are One Taskless List
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Lessons need a type (pitfall, failed approach, confirmed behaviour) so they can be filtered. Existing lessons are append-only and untyped; the knowledge set also needs one list of open items that no task owns, which must not become a second status board.
+- **Options considered:** A required type with TBD defaults — why not: every old entry would become invalid or noisy; a separate lessons file per type — why not: splits one log; per-task notes for open items — why not: the benchmark shows them repeated in handovers; a list in `wiki/docs/` for open items — why not: would mix open status into maintained docs, which the rules forbid.
+- **Decision:** `Type` is an optional bullet on lessons, one of `pitfall`, `failed approach` or `confirmed behaviour` (other spellings normalized, anything else refused with nothing written); `lessons list --type` filters and leaves untyped entries out. `wiki/tasks/known-issues.md` is the only list of open issues not owned by a task; an entry is removed only when resolved, and handovers link to it. The file is a create-only managed template; `known-issues.md` is in the ignored task filenames. Template pack version 0.4.0 becomes 0.5.0 (`lliki update` creates the file in existing repositories).
+- **Consequences:** The lesson evidence is small (the benchmark sample is tiny and its recall gap was partly a scoring artefact), so the type is advisory and nothing is gated on it. Repositories that run `doctor` before `lliki update` see one `missing-file` error for the new file, the same as any new managed file. Lesson JSON gains `type` (additive).
+- **Evidence:** `src/lliki/core/records.py` (`normalize_lesson_type`, `list_records`, `create_record`), `src/lliki/templates/template-pack.json`, `tests/test_knowledge_hygiene.py` (`LessonTypeTests`, `KnownIssuesTemplateTests`), LL-008 and LL-009 (typed examples).
+- **Related tasks:** [[tasks/TASK-099-lesson-types-one-known-issues-list-stale-doc-advisories-and]]
+
+## DEC-053: Doc Path and Supersession Checks Are Text Heuristics; Completion Advice Is Never an Edit
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The benchmark found stale statements that nothing flagged: a stage count after completion, a decision that was replaced but still Accepted, an unticked check already covered by a test, and a doc naming a renamed file. Some are mechanically visible; behaviour mismatches are not.
+- **Options considered:** An LLM review in doctor — why not: not deterministic, and it needs a service; a full Markdown link checker — why not: large, and most of its findings would be history; auto-rewriting stale text — why not: the author decides what the text should say.
+- **Decision:** `doctor` warns `doc-missing-path` for a path in `wiki/docs/` that does not exist. Only inline code spans and Markdown link targets count; link targets resolve from the document's folder, code spans from the repository root; a path is checked only when its first segment exists at the root or is a usual project folder; fenced code, lines saying example, legacy, renamed, retired, superseded, such as, does not, placeholders, globs, URLs and generated or local locations are skipped. `decision-supersession-unmarked` warns when a decision says it supersedes another whose Status does not say superseded. Completion returns advisory notes only (never edits): maintained docs that name a file this branch changed (task records and the decision and lesson logs excluded), and docs with unticked checkboxes. Progress and status wording is forbidden in maintained docs by a rule, not detected.
+- **Consequences:** The checks are heuristics and say so. Recall is lower than a full check by design. Six partially superseded decisions and five repository doc statements were corrected so `doctor --strict` is clean here; `IMPLEMENTATION_CHECKPOINTS.md` is still a status log and should move its content to task files (follow-up). Advisories can be noisy on large branches; they are notes, not failures.
+- **Evidence:** `src/lliki/core/docrefs.py`, `src/lliki/core/doctor.py`, `src/lliki/core/lifecycle.py` (`completion_advisories`), `tests/test_knowledge_hygiene.py` (`DocPathDoctorTests`, `SupersessionTests`, `CompletionAdvisoryTests`), `wiki/docs/TASK_CONTINUITY.md`.
+- **Related tasks:** [[tasks/TASK-099-lesson-types-one-known-issues-list-stale-doc-advisories-and]]
+
+## DEC-054: Each Rejected Option Carries Its Reason; Old Entries Are Not Rewritten
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Decisions record what was rejected, but nothing required the reason for each rejected option. Without it a later reader cannot tell whether the option was rejected for cost, risk or scope, and a rejected option can be proposed again without the old objection being answered.
+- **Options considered:** Leave the format as free text — why not: nothing can check that a reason was given, so the rule would rely on memory alone; Nested bullets under Options considered — why not: would need a change to how field bullets are read, which this change does not need; Make a missing reason a doctor error — why not: old entries would fail strict checks, and the rule applies to new entries only, so the signal stays advisory; Check --file and --stdin text item by item — why not: free-form Markdown has no reliable item separator, so flag values are checked and file text is covered by the advisory
+- **Decision:** Each rejected option in `Options considered` is written `Option — why not: reason`, options separated by `; `. The chosen option goes in `Decision`. `decisions new --options` refuses an option without a reason (exit 2, nothing written). The template and the managed rules show the format. `lliki doctor` reports an option without a reason as `info` only in an entry that already gives reasons for some options, so entries that never used the format stay quiet and `--strict` is unaffected. Existing entries keep their text; DEC-050 to DEC-053 were rewritten in this form as part of this change.
+- **Consequences:** New decisions carry a reason per rejected option, enforced at creation for flag input. Free-form text supplied by `--file` or `--stdin` is not checked item by item (Markdown has no reliable separator), so a missed reason there is reported only by the advisory. Template pack 0.6.0 updates the managed rules in existing repositories through `lliki update`; the append-only `decisions.md` header of existing repositories is not rewritten, which is intended.
+- **Evidence:** `src/lliki/core/docrefs.py` (`has_reason`, `options_without_reasons`), `src/lliki/core/records.py` (`check_options`), `src/lliki/core/doctor.py` (`decision-option-without-reason`), `tests/test_knowledge_hygiene.py` (`DecisionReasonTests`, `ReasonHelperTests`).
+- **Related tasks:** [[tasks/TASK-099-lesson-types-one-known-issues-list-stale-doc-advisories-and]]
+
+## DEC-055: Explicit Takeover Copies Another Worktree's Scratchpad Only on Request, Labelled Unsaved
+
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** DEC-051 left unsaved work in another linked worktree visible but never copied, so a person who wants that work to continue had no supported way to move it. Standby needs the owner to act, and that is not always possible (the other worktree may be abandoned or on another machine's checkout).
+- **Options considered:** Copy automatically on start — why not: copies unsaved content without the owner's action, which DEC-051 already rejected; Also copy the other worktree's uncommitted files — why not: copies work its owner has not reviewed, and may copy large or secret files; Move the source scratchpad or mark its task standby — why not: changes another worktree without its owner, and loses its current state; Add the flag to start as well — why not: start is for planned tasks, and handing over a standby task does not need a wider surface
+- **Decision:** `lliki task resume TASK --from-worktree PATH` is the only takeover. It is explicit and never automatic, works only for a task on standby or blocked here, and only from a linked worktree of this repository whose scratchpad names the task as active. The copied text is labelled as unsaved, possibly outdated and not verified, with a banner. The source's uncommitted files are listed by name in the output and the JSON, and are not copied. This worktree's own saved handover is kept, and any unsaved local content is preserved as a snapshot first. The source is never changed. Symlinked or non-regular source scratchpads are refused without following them.
+- **Consequences:** A takeover can carry stale text into the new worktree, which is why the banner is part of the content, and why the source still says the task is active until its owner runs standby. The JSON gains a `takeover` object only for this call. The command reads another worktree's scratchpad, which the activation warning already does for `show`, but this time the content is copied, so the refusals (not linked, symlink, not regular, not active) are the safety boundary.
+- **Evidence:** `src/lliki/core/lifecycle.py` (`takeover_source`, `takeover_banner`, `transition`), `src/lliki/core/gitinfo.py` (`uncommitted_paths`, `linked_worktrees(include_main=...)`), `tests/test_worktree_handover.py` (`TakeoverTests`: copy with labels and kept snapshot, refused non-worktree paths, symlink and FIFO sources, unnamed task, no automatic copy, flag on other commands).
+- **Related tasks:** [[tasks/TASK-100-explicit-takeover-from-another-linked-worktree]]
+
+## DEC-056: Statements Name Their Backing Files; Doctor Warns When Those Files Change After Review
+
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** A maintained statement such as "retries stop after three attempts" can go stale when its code changes, and nothing connects the two. A reviewer of the PR asked for a way for a statement to name what backs it, and for doctor to warn when that backing changed after the statement was last checked.
+- **Options considered:** Find backing files from the prose automatically — why not: a statement names files only in free text, so links would be guessed and noisy; Record a checksum of the backing file — why not: a checksum changes on any edit and cannot say which commit was checked; Link statements to test names — why not: test names change, and resolving them needs a parser for every test language
+- **Decision:** A statement names its backing files with an HTML comment reading `backed-by: path[, path]; reviewed: COMMIT` placed after it in a `wiki/docs/` document. Doctor warns `doc-backing-changed` when a named file has a committed change after COMMIT or an uncommitted change, `doc-backing-missing` when a named path is absent or outside the repository, and reports an unknown COMMIT as information. Markers are read only when written, so no statement is linked by guesswork. The marker records a person's check; it never verifies the statement.
+- **Consequences:** Warnings fire only for explicit markers, which keeps false positives low, and they count toward `--strict` like other warnings, so a stale marker blocks a strict run until it is checked again. Outside Git nothing is checked. The check reads Git history for each marked file, which costs one short Git call per marker and only in repositories that use markers.
+- **Evidence:** `src/lliki/core/docrefs.py` (`backing_markers`), `src/lliki/core/gitinfo.py` (`changed_since`), `src/lliki/core/doctor.py` (the `wiki/docs/` loop), `tests/test_knowledge_hygiene.py` (`BackingMarkerParserTests`, `BackingMarkerDoctorTests`, `BackingMarkerOutsideGitTests`), `wiki/docs/TASK_CONTINUITY.md` (one marker, reviewed at the takeover commit).
+- **Related tasks:** [[tasks/TASK-102-advisory-check-for-documented-statements-backed-by-a-file]]

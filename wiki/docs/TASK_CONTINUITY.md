@@ -220,6 +220,39 @@ that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
+Open items that no single task owns are listed once in
+`wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
+entry is deleted only when it is resolved, and the fix is recorded in the task or
+decision that resolved it; handovers link to the file instead of copying entries.
+
+Linked worktrees (TASK-098): each worktree has its own scratchpad, which is
+never a link and never shared. To move a task to another worktree of the same
+clone, run `lliki task standby` in the source worktree, then `lliki task start`
+(or `resume`) in the target: the snapshot is found through the common directory,
+so the saved `## Current State` and next action come back. A task that is still
+active in another worktree has unsaved scratchpad content that is not copied.
+`task show` lists such worktrees in `active_in_other_worktrees` (the text output
+adds a line), and an activation that happens while another worktree holds the
+task says so in `warnings`. Only the path is reported; the other scratchpad is
+read but never followed through a link and never changed. Across clones or
+machines only committed files travel (the committed task `status` and the wiki),
+never snapshots.
+
+Explicit takeover (TASK-100, DEC-055): `lliki task resume TASK --from-worktree PATH`
+copies the unsaved scratchpad of another linked worktree that names TASK as its
+active task into this worktree. It is never automatic and only for a task that is
+on standby or blocked here. The copied text carries a banner: taken over from that
+path, unsaved, possibly outdated and not verified. The source's uncommitted files
+are listed by name (the command output and the JSON `takeover` object) and are not
+copied. This worktree's own saved handover is kept, not restored, and any unsaved
+scratchpad content here is preserved as a local snapshot first. The source is never
+changed and still says the task is active, so run `lliki task standby` there to hand
+it over fully. A PATH that is not a linked worktree of this repository, this
+worktree itself, a symlinked or non-regular source scratchpad, or one that does not
+name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
+a usage error.
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: f28114a -->
+
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason) and `completed` (date). Body, other keys,
 comments and line endings are preserved; the write is atomic with a recovery
@@ -227,6 +260,12 @@ backup. The tasks index gets a `Standby` group only while a standby task
 exists. `complete` records the human decision only: it never checks
 acceptance criteria, writes no validation text and warns when the task's
 Validation section is empty.
+
+`complete` also returns `advisories` (and prints `NOTE:` lines): advice only,
+nothing is edited. It lists each maintained document in `wiki/docs/` that names a
+file this task changed (the working tree plus the branch since it forked from
+`main` or `master`; the task records and the decision and lesson logs are not
+counted) and each document with unticked checkboxes. Review them by hand.
 
 `complete` can also record the task's concise summary in the same command.
 `--result`/`--result-file` writes the `Result` section and
@@ -246,6 +285,16 @@ without writing. The supplied text is recorded, not verified:
 Supplying `--validation`/`--validation-file` removes the "no recorded
 validation" warning for that completion.
 
+Before any effect, a transition preflights every file it will write: the task
+file, the scratchpad and its handover snapshot when the scratchpad is written,
+the tasks index when the call changes something, and the task that a
+`--standby-current` switch suspends. A symlink or other non-regular file at one
+of them refuses the whole command with `unsafe-target` (exit 1, nothing changed,
+`--dry-run` included). lliki never writes through a link; the message says how
+to replace the link with a regular file. Do not share one scratchpad between
+worktrees through a link: hand over with `standby` and `resume` (DEC-031,
+DEC-050).
+
 Exit codes: `0` success (also an idempotent repeat), `1` transition refused
 (nothing changed), `2` usage or environment error.
 
@@ -260,7 +309,7 @@ Exit codes: `0` success (also an idempotent repeat), `1` transition refused
  "scratchpad": {"action": "unchanged|claimed|restored|cleared", "active_task": null},
  "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null},
  "switched": {"standby": "TASK-001"}, "index": "refreshed", "dry_run": false,
- "warnings": [], "validation_checked": false}
+ "warnings": [], "advisories": [], "validation_checked": false}
 ```
 
 (`switched` only with `--standby-current`.) With a summary option, `complete`
@@ -268,7 +317,7 @@ adds `"summary": {"result": {"action": "updated|appended|unchanged|conflict", "s
 (and/or `"validation"` for the Validation field) only for the supplied field(s);
 without summary options the `summary` key is absent. A refusal prints the same
 shape with `"ok": false`, `error` (`transition-not-allowed`,
-`another-task-active`, `unknown-status`, `summary-conflict`) and
+`another-task-active`, `unknown-status`, `summary-conflict`, `unsafe-target`) and
 `error_message` to stdout in `--json` mode.
 
 ## Task evidence (F15)

@@ -82,7 +82,7 @@ managed guidance (mentioning `shared_learning.directory`, `rg`, applicability,
   contained 0 occurrences of the lesson title, key or resolution text;
 - the receiver repository was clean and had no local copy of the lesson.
 
-The receiver task concerned dropped battery ADC readings and `src/adc.c`, where
+The receiver task concerned dropped battery ADC readings and `adc.c` (trial repository), where
 `ADC_IRQHandler` called `expensive_filter()` inline in interrupt context.
 
 A fresh receiving agent (Claude Code) was given the receiver project, the user
@@ -91,7 +91,7 @@ and direct reads), it:
 
 - found shared lesson `sentry:LL-001` (`project_id: sentry`, `LL-001`,
   "Avoid blocking DMA callbacks");
-- checked applicability against `src/adc.c` and the receiver's `bms` mapping,
+- checked applicability against `adc.c` (trial repository) and the receiver's `bms` mapping,
   matching the inline processing in `ADC_IRQHandler` to the lesson root cause;
 - applied the lesson locally: the interrupt handler now stores raw readings in
   a 256-entry ring buffer and `ADC_ProcessPending()` filters them outside
@@ -100,7 +100,7 @@ and direct reads), it:
 - added a concise local lesson `LL-002` in the receiver's
   `wiki/lessons_learned.md` citing shared provenance `project_id: sentry`,
   `LL-001` and the applicability check;
-- left only `src/adc.c` and `wiki/lessons_learned.md` modified (`git status`);
+- left only `adc.c` (trial repository) and `wiki/lessons_learned.md` modified (`git status`);
   the shared snapshot and receiver `AGENTS.md` were unchanged, and no skill or
   global agent instruction was modified.
 

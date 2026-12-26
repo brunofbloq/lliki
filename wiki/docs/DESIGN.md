@@ -37,10 +37,10 @@ semantic claims about the project.
 It is ignored by Git and stores compact handover/debug context for one active
 task in the current worktree.
 
-`wiki/index.md` is the first stop for new work or a workstream switch. It is a
+`wiki/wiki-index.md` is the first stop for new work or a workstream switch. It is a
 stable knowledge map, not a mutable status board.
 
-`wiki/tasks/dashboard.md` is a compact generated routing index for active,
+`wiki/tasks/tasks-index.md` is a compact generated routing index (it replaced `dashboard.md`) for active,
 blocked, and planned work. It intentionally omits completed-history bloat so
 agents do not pay for irrelevant task history by default.
 
@@ -90,8 +90,7 @@ when stale details accumulate, and is reset when the task is completed.
 Task files are stable specifications plus concise final results. During active
 work, checkpoint progress, blockers, and next actions belong in
 `wiki/tasks/scratchpad.md`; durable rationale belongs in `wiki/decisions.md`;
-reusable findings belong in `wiki/lessons_learned.md`. Lliki does not create a
-`wiki/tasks/archive/` folder.
+reusable findings belong in `wiki/lessons_learned.md`. Lliki does not create a `wiki/tasks/archive/` folder.
 
 Lliki never creates `.lliki/`, `state.json`, or runtime logs. Existing
 `.lliki/` directories are reported as legacy local state and left for the user

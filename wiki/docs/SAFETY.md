@@ -31,9 +31,7 @@ After upgrading lliki, run:
 lliki update
 ```
 
-The command applies deterministic safe updates, migrates the 0.3 layout
-(`wiki/index.md` -> `wiki/wiki-index.md`, `wiki/tasks/dashboard.md` and the
-former `resume.md` -> `tasks-index.md`, docs/exploratory named indexes) without
+The command applies deterministic safe updates and migrates the 0.3 layout (legacy names: `wiki/index.md` -> `wiki/wiki-index.md`, `wiki/tasks/dashboard.md` and the former `resume.md` -> `tasks-index.md`, docs/exploratory named indexes) without
 losing manually maintained content, creates missing helper files, fixes the
 scratchpad `.gitignore` rule, refreshes indexes, and runs structural
 checks. It reports legacy `.lliki/` state and mutable wiki-index sections

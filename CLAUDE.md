@@ -39,6 +39,10 @@ The scratchpad is local, ignored by Git, non-authoritative, and limited to one
 active task and one writing agent per worktree. Parallel tasks should use
 separate worktrees.
 
+Update the scratchpad after each meaningful step (a decision, a changed file, a validation run,
+a blocker, a change of plan), so a stop at any point leaves a current task reference, state and next
+action. Replace the previous state; do not append a log of steps.
+
 ## Evidence and Scope
 
 Prefer explicit user instructions and repository evidence over assumptions.
