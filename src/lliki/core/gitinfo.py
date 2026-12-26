@@ -105,6 +105,25 @@ def uncommitted_paths(worktree: Path) -> Optional[List[str]]:
     return sorted(set(names))
 
 
+def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
+    """Whether ``path`` changed after commit ``ref``: ``"changed"`` (committed on this
+    branch after ``ref``, or uncommitted), ``"unchanged"``, ``"unknown-ref"`` when
+    ``ref`` is not a commit here, or ``None`` outside a Git worktree. ``ref`` must be
+    a plain name (no leading dash). Read-only."""
+    info = git_info(root)
+    if info is None:
+        return None
+    try:
+        relative = path.resolve().relative_to(info.toplevel).as_posix()
+    except ValueError:
+        return None
+    if not ref or ref.startswith("-") or _git(info.toplevel, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") is None:
+        return "unknown-ref"
+    committed = _git(info.toplevel, "log", "--format=%H", f"{ref}..HEAD", "--", relative) or ""
+    uncommitted = _git(info.toplevel, "status", "--porcelain", "--", relative) or ""
+    return "changed" if committed.strip() or uncommitted.strip() else "unchanged"
+
+
 def changed_paths(root: Path) -> Optional[Set[Path]]:
     """Absolute paths changed in the working tree (staged, unstaged or untracked)
     or on this branch since it forked from ``main`` or ``master``. ``None``

@@ -378,3 +378,96 @@ class ScratchpadRuleTests(unittest.TestCase):
             ROOT / "CLAUDE.md",
         ):
             self.assertIn(self.RULE, path.read_text(encoding="utf-8"), path)
+
+
+class BackingMarkerParserTests(unittest.TestCase):
+    def test_markers_name_their_files_and_reviewed_commit_outside_fences(self):
+        text = (
+            "Retries stop after three attempts. <!-- backed-by: src/a.py, tests/test_a.py; reviewed: abc1234 -->\n"
+            "```\n<!-- backed-by: src/ignored.py; reviewed: abc1234 -->\n```\n"
+            "No marker here.\n"
+        )
+        self.assertEqual(docrefs.backing_markers(text), [(["src/a.py", "tests/test_a.py"], "abc1234")])
+
+    def test_a_marker_without_a_reviewed_commit_is_not_a_marker(self):
+        self.assertEqual(docrefs.backing_markers("Claim. <!-- backed-by: src/a.py -->"), [])
+
+
+class BackingMarkerDoctorTests(IsolatedHome):
+    """TASK-102: a statement names the file that backs it; doctor warns (advisory) when
+    that file changed after the commit where a person last reviewed the statement."""
+    use_git = True
+
+    def commit_all(self, message):
+        self.assertEqual(git(self.root, "add", "-A").returncode, 0)
+        self.assertEqual(git(self.root, "commit", "-q", "-m", message).returncode, 0)
+
+    def head(self):
+        return git(self.root, "rev-parse", "HEAD").stdout.strip()
+
+    def write_doc(self, reviewed):
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            "# Claims\n\nRetries stop after three attempts.\n"
+            f"<!-- backed-by: src/retry.py, tests/test_retry.py; reviewed: {reviewed} -->\n", encoding="utf-8")
+
+    def backing(self):
+        data = json.loads(self.make("doctor", "--json")[1])
+        return [(issue["severity"], issue["code"], issue.get("detail")) for issue in data["issues"]
+                if issue["code"].startswith("doc-backing")]
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "src").mkdir()
+        (self.root / "tests").mkdir(exist_ok=True)
+        (self.root / "src" / "retry.py").write_text("ATTEMPTS = 3\n", encoding="utf-8")
+        (self.root / "tests" / "test_retry.py").write_text("# test\n", encoding="utf-8")
+        self.commit_all("code")
+
+    def test_an_unchanged_backing_file_is_quiet(self):
+        self.write_doc(self.head())
+        self.commit_all("doc")
+        self.assertEqual(self.backing(), [])
+
+    def test_a_committed_change_after_review_warns(self):
+        reviewed = self.head()
+        self.write_doc(reviewed)
+        self.commit_all("doc")
+        (self.root / "src" / "retry.py").write_text("ATTEMPTS = 5\n", encoding="utf-8")
+        self.commit_all("retry count changed")
+        found = self.backing()
+        self.assertEqual(found, [("warning", "doc-backing-changed", f"src/retry.py changed after its review at {reviewed}")])
+
+    def test_an_uncommitted_change_after_review_also_warns(self):
+        self.write_doc(self.head())
+        self.commit_all("doc")
+        (self.root / "tests" / "test_retry.py").write_text("# edited\n", encoding="utf-8")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
+    def test_an_unknown_reviewed_commit_is_information_not_a_warning(self):
+        self.write_doc("deadbeef0")
+        self.commit_all("doc")
+        found = self.backing()  # one notice per backing file
+        self.assertEqual([(severity, code) for severity, code, _ in found],
+                         [("info", "doc-backing-unknown-reference")] * 2)
+
+    def test_a_missing_or_outside_backing_path_warns(self):
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            "Claim. <!-- backed-by: src/none.py, ../outside.py; reviewed: " + self.head() + " -->\n", encoding="utf-8")
+        self.commit_all("doc")
+        self.assertEqual(sorted(detail for _, code, detail in self.backing()), ["../outside.py", "src/none.py"])
+
+
+class BackingMarkerOutsideGitTests(IsolatedHome):
+    use_git = False
+
+    def test_markers_are_not_checked_outside_git(self):
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            "Claim. <!-- backed-by: wiki/wiki-index.md; reviewed: deadbeef -->\n", encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertFalse([i for i in data["issues"] if i["code"].startswith("doc-backing")])
+
+
+class BackingMarkerRuleTests(unittest.TestCase):
+    def test_template_and_repository_rules_describe_the_marker(self):
+        for path in (ROOT / "src" / "lliki" / "templates" / "wiki" / "wiki-rules.md", ROOT / "wiki" / "wiki-rules.md"):
+            self.assertIn("<!-- backed-by: path[, path]; reviewed: COMMIT -->", path.read_text(encoding="utf-8"), path)

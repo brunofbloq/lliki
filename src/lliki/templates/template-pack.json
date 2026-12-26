@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "template_pack_version": "0.7.0",
+  "template_pack_version": "0.8.0",
   "directories": [
     "wiki",
     "wiki/tasks",

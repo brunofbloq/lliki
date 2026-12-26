@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
-from . import docrefs, records
+from . import docrefs, gitinfo, records
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
@@ -122,6 +122,18 @@ _STATIC_HINTS: Dict[str, tuple] = {
     "document-unreadable": ("Make the document readable as UTF-8 text.", None),
     "doc-missing-path": (
         "Point the reference at the current repository path, or write an illustrative path as a placeholder or inside an example.",
+        None,
+    ),
+    "doc-backing-missing": (
+        "Point the backed-by marker at an existing repository file, or remove the marker.",
+        None,
+    ),
+    "doc-backing-changed": (
+        "Check the statement against the changed file, then update the marker's reviewed commit (or reword the statement).",
+        None,
+    ),
+    "doc-backing-unknown-reference": (
+        "Use a commit that exists in this repository in the marker's reviewed field.",
         None,
     ),
     "decision-option-without-reason": (
@@ -454,6 +466,19 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                     issues.append(_issue("warning", "decision-supersession-unmarked", relative,
                                          f"{new_id} supersedes {target}, whose Status does not say superseded"))
             if relative.startswith("wiki/docs/"):
+                for files, reviewed in docrefs.backing_markers(text):
+                    for name in files:
+                        target = root / name
+                        if Path(name).is_absolute() or ".." in Path(name).parts or not target.is_file():
+                            issues.append(_issue("warning", "doc-backing-missing", relative, name))
+                            continue
+                        state = gitinfo.changed_since(root, reviewed, target)
+                        if state == "changed":
+                            issues.append(_issue("warning", "doc-backing-changed", relative,
+                                                 f"{name} changed after its review at {reviewed}"))
+                        elif state == "unknown-ref":
+                            issues.append(_issue("info", "doc-backing-unknown-reference", relative,
+                                                 f"{name}: reviewed commit {reviewed} is not in this repository"))
                 for ref, is_link in docrefs.path_references(text, top_level):
                     if docrefs.is_never_checked(ref) or (root / ref).exists():
                         continue

@@ -155,6 +155,12 @@ exist (`doc-missing-path`) and superseded decisions whose Status is not marked
 examples, placeholders and generated or local paths are not reported. Mismatches
 between a document and the code are not detectable mechanically.
 
+A statement can name the file that backs it: place `<!-- backed-by: path[, path]; reviewed: COMMIT -->`
+after the statement. `lliki doctor` warns (`doc-backing-missing`, `doc-backing-changed`) when a named file is
+missing, or changed after COMMIT (committed or uncommitted), and reports an unknown COMMIT as information. The
+marker records that a person checked the statement against the file at COMMIT; it does not verify the statement.
+Update the marker when the statement is checked again.
+
 Semantic lint is owned by the `review-wiki` prompt. It checks meaning,
 freshness, contradictions, evidence, and information placement. Semantic lint
 must make focused evidence-supported corrections and must not rewrite the whole

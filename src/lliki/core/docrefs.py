@@ -120,6 +120,24 @@ _OPTIONS_FIELD = re.compile(
 )
 
 
+_BACKED_BY = re.compile(
+    r"<!--\s*backed-by:\s*(?P<files>[^;>]+?)\s*;\s*reviewed:\s*(?P<ref>[0-9A-Za-z][0-9A-Za-z._/-]*)\s*-->"
+)
+
+
+def backing_markers(text: str) -> List[Tuple[List[str], str]]:
+    """``(files, reviewed_ref)`` for each ``<!-- backed-by: a, b; reviewed: REF -->``
+    marker outside fenced code. A marker records that a person checked the statement
+    beside it against those files at commit REF; it is not a verification."""
+    found: List[Tuple[List[str], str]] = []
+    for line in _outside_fences(text):
+        for match in _BACKED_BY.finditer(line):
+            files = [name.strip() for name in match.group("files").split(",") if name.strip()]
+            if files:
+                found.append((files, match.group("ref")))
+    return found
+
+
 def has_reason(option: str) -> bool:
     """True when a rejected option carries its reason as ``... why not: <reason>``."""
     return WHY_NOT.search(option) is not None

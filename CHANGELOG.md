@@ -73,6 +73,14 @@
   meaningful step, so a stop leaves a current task reference, state and next action. Template pack
   0.7.0 carries the rule to existing repositories through `lliki update`. See TASK-101.
 
+- A maintained statement can name the file that backs it with an HTML comment
+  reading `backed-by: path[, path]; reviewed: COMMIT` placed after the statement.
+  `lliki doctor` warns `doc-backing-changed` when a named file changed after COMMIT
+  (committed or uncommitted) and `doc-backing-missing` when a named path does not
+  exist; an unknown COMMIT is reported as information. Only explicit markers are
+  read; the marker records a person's check and does not verify the statement.
+  Template pack 0.8.0 carries the rule through `lliki update`. See TASK-102 and DEC-056.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill
