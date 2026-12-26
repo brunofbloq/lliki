@@ -1080,6 +1080,7 @@ def _lifecycle(args: argparse.Namespace) -> int:
             result=getattr(args, "result", None), result_file=getattr(args, "result_file", None),
             validation=getattr(args, "validation", None),
             validation_file=getattr(args, "validation_file", None),
+            from_worktree=getattr(args, "from_worktree", None),
         )
     except lifecycle.Refused as refused:
         if args.json:
@@ -2424,6 +2425,8 @@ def build_parser() -> argparse.ArgumentParser:
             validation_group.add_argument("--validation-file", help="Read the validation summary from this UTF-8 file")
         if name in {"start", "resume", "reopen"}:
             lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
+        if name == "resume":
+            lc.add_argument("--from-worktree", metavar="PATH", help="Explicit takeover: copy another linked worktree's unsaved scratchpad into this one, labelled unsaved and possibly outdated; its uncommitted files are listed, not copied; nothing is automatic")
         lc.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
         lc.add_argument("--root", default=argparse.SUPPRESS)
         lc.add_argument("--json", action="store_true")

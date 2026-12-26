@@ -340,6 +340,12 @@ supplied `Result`/`Validation` summary text in the same command
 sections are filled, missing ones are appended, identical content is a no-op,
 different existing content is refused (`summary-conflict`, exit `1`, nothing
 changed), and missing/invalid files exit `2`; the text is never verified.
+`resume --from-worktree PATH` (DEC-055) copies another linked worktree's unsaved scratchpad
+labelled as unsaved and possibly outdated; the JSON gains a `takeover` object (`from`,
+`uncommitted` names listed but not copied, `local_snapshot_kept`, `unsaved`) only for that
+call. Refusals: `takeover-not-linked`, `takeover-unsafe-source`, `takeover-not-active` and
+`takeover-owned` (exit `1`, nothing changed); the flag on another command is a usage error
+(exit `2`).
 
 The scratchpad names at most one task. It is local, git-ignored and
 **Internal** to the owning agent: integrations read the active task through

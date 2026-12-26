@@ -38,6 +38,7 @@ from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
 from .context import scratchpad_route
 from .fsutil import atomic_write, file_lock, read_text_exact
+from .gitinfo import linked_worktrees, uncommitted_paths
 from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
@@ -512,6 +513,86 @@ def _preflight_writes(
         )
 
 
+TAKEOVER_LISTED_FILES = 10
+
+
+class Takeover:
+    """A validated ``--from-worktree`` source: read once, nothing written there."""
+
+    def __init__(self, path: Path, text: str, uncommitted: Optional[List[str]]):
+        self.path = path
+        self.text = text
+        self.uncommitted = uncommitted
+
+
+def takeover_source(root: Path, rel: str, source: str) -> Takeover:
+    """Validate ``lliki task resume TASK --from-worktree PATH`` before anything is written.
+
+    Only a linked worktree of this repository can be a source, never this one, and
+    its scratchpad must be a plain, bounded, UTF-8 file that names ``rel`` as its
+    active task. A symlink or other non-regular file is refused, not followed. The
+    source's uncommitted files are listed by name only and never copied."""
+    try:
+        wanted = Path(source).expanduser().resolve()
+    except (OSError, RuntimeError):
+        raise Refused(f"cannot resolve --from-worktree {source!r}", _takeover_refusal(rel, "takeover-not-linked")) from None
+    linked = {path.resolve() for path in linked_worktrees(root, include_main=False)}
+    if wanted == root.resolve():
+        raise Refused("--from-worktree names this worktree; a takeover needs another linked worktree",
+                      _takeover_refusal(rel, "takeover-not-linked"))
+    if wanted not in linked:
+        raise Refused(f"{wanted} is not a linked worktree of this repository (see `git worktree list`); nothing was copied",
+                      _takeover_refusal(rel, "takeover-not-linked"))
+    scratch = wanted / SCRATCHPAD_RELATIVE_PATH
+    if scratch.is_symlink():
+        raise Refused(f"{scratch} is a symlink; it is refused and not followed, nothing was copied",
+                      _takeover_refusal(rel, "takeover-unsafe-source"))
+    if not scratch.is_file():
+        raise Refused(f"{scratch} is missing or not a regular file; nothing was copied",
+                      _takeover_refusal(rel, "takeover-unsafe-source"))
+    if scratch.stat().st_size > _FOREIGN_READ_LIMIT:
+        raise Refused(f"{scratch} is larger than {_FOREIGN_READ_LIMIT} bytes; nothing was copied",
+                      _takeover_refusal(rel, "takeover-unsafe-source"))
+    mode, active = scratchpad_route(wanted)
+    if mode != "resume" or active != rel:
+        raise Refused(f"the scratchpad in {wanted} does not name {rel} as its active task; nothing was copied",
+                      _takeover_refusal(rel, "takeover-not-active"))
+    try:
+        text = read_text_exact(scratch).replace("\r\n", "\n")
+    except ValueError:
+        raise Refused(f"{scratch} is not valid UTF-8; nothing was copied",
+                      _takeover_refusal(rel, "takeover-unsafe-source")) from None
+    return Takeover(wanted, text, uncommitted_paths(wanted))
+
+
+def _takeover_refusal(rel: str, error: str) -> Dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "ok": False, "command": "resume", "error": error,
+            "task": {"path": rel}, "changed": False}
+
+
+def takeover_banner(takeover: Takeover, today: str) -> str:
+    if takeover.uncommitted is None:
+        listed = "unknown (Git did not answer)"
+    elif not takeover.uncommitted:
+        listed = "none"
+    else:
+        shown = ", ".join(f"`{name}`" for name in takeover.uncommitted[:TAKEOVER_LISTED_FILES])
+        extra = len(takeover.uncommitted) - TAKEOVER_LISTED_FILES
+        listed = shown + (f" and {extra} more" if extra > 0 else "")
+    return (f"Taken over from `{takeover.path}` on {today} with `lliki task resume --from-worktree`. This is that "
+            "worktree's unsaved scratchpad, possibly outdated and not verified here: check it against the repository "
+            f"and the task before acting on it. Uncommitted files there (listed, not copied): {listed}.")
+
+
+def _with_banner_after_task(text: str, banner: str) -> str:
+    matches = list(_SECTION.finditer(text))
+    for index, match in enumerate(matches):
+        if match.group(1).strip().lower() == "task":
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+            return text[:end].rstrip("\n") + f"\n\n> {banner}\n\n" + text[end:].lstrip("\n")
+    return f"> {banner}\n\n" + text
+
+
 def _save_snapshot(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str, kind: str = "task") -> str:
     key = localstate.task_key(record.task_id) if kind == "task" else _orphan_key(text)
     localstate.write(root, localstate.HANDOVER, key, {
@@ -552,8 +633,12 @@ def transition(
     result_file: Optional[str] = None,
     validation: Optional[str] = None,
     validation_file: Optional[str] = None,
+    from_worktree: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Apply one lifecycle command; see the module docstring.
+
+    ``from_worktree`` (``resume`` only) takes over another linked worktree's
+    unsaved scratchpad explicitly; it is never automatic.
 
     ``result``/``result_file`` and ``validation``/``validation_file`` are only
     valid for ``complete`` and write the task's summary sections without
@@ -564,6 +649,8 @@ def transition(
     """
     if command not in TRANSITIONS:
         raise LifecycleError(f"Unknown lifecycle command {command!r}")
+    if from_worktree is not None and command != "resume":
+        raise LifecycleError("--from-worktree applies to `lliki task resume` only")
     if command != "complete" and any(
         value is not None for value in (result, result_file, validation, validation_file)
     ):
@@ -598,6 +685,14 @@ def transition(
     activating = final == "active" and command in {"start", "resume", "reopen"} and not (command == "reopen" and already)
     active_rel = _active_rel(root)
     owns = active_rel == rel
+    takeover: Optional[Takeover] = None
+    if from_worktree is not None:
+        if owns:
+            raise Refused(
+                f"this worktree already holds {record.task_id} as its active task; a takeover is not needed",
+                _result(record, rel, command, before, before, ok=False, error="takeover-owned"),
+            )
+        takeover = takeover_source(root, rel, from_worktree)
     result = _result(record, rel, command, before, final, reason=reason, dry_run=dry_run, idempotent=already)
     result["scratchpad"]["active_task"] = active_rel
 
@@ -674,7 +769,7 @@ def transition(
 
         if activating:
             if not owns:
-                for shown in claims:
+                for shown in claims if takeover is None else []:
                     warnings.append(
                         f"{record.task_id} is also the active task in another worktree ({shown}). Its unsaved "
                         "scratchpad content stays there and was not copied here; run "
@@ -689,7 +784,22 @@ def transition(
                 elif previous is not None and not _is_inert(previous):
                     result["handover"]["orphan_saved"] = True
                 snap = _snapshot(root, record)
-                if snap is not None:
+                if takeover is not None:
+                    banner = takeover_banner(takeover, today)
+                    new_scratch = _with_banner_after_task(_with_task_section(takeover.text, record, rel), banner)
+                    result["takeover"] = {
+                        "from": str(takeover.path),
+                        "uncommitted": takeover.uncommitted,
+                        "local_snapshot_kept": snap is not None,
+                        "unsaved": True,
+                    }
+                    for shown in claims:
+                        warnings.append(
+                            f"{record.task_id} was taken over from {takeover.path}, which still lists it as active and "
+                            f"keeps its scratchpad; run `lliki task standby {record.task_id}` there to hand over fully"
+                        )
+                    action = "taken-over"
+                elif snap is not None:
                     new_scratch = _with_task_section(snap["scratchpad"], record, rel)
                     result["handover"]["restored"] = True
                     action = "restored"
@@ -853,12 +963,24 @@ def format_result(result: Dict[str, Any]) -> str:
     labels = {
         "claimed": f"  scratchpad: {task['id']} is now the active task",
         "restored": f"  scratchpad: {task['id']} is active again; saved recovery context restored",
+        "taken-over": f"  scratchpad: {task['id']} is active; the other worktree's unsaved scratchpad was copied in (possibly outdated, see the banner)",
         "cleared": "  scratchpad: active task cleared; recovery context saved locally",
     }
     if scratch["action"] in labels:
         lines.append(labels[scratch["action"]])
     if result.get("switched"):
         lines.append(f"  suspended {result['switched']['standby']} first (--standby-current)")
+    takeover = result.get("takeover")
+    if takeover:
+        lines.append(f"  taken over from: {takeover['from']} (unsaved; not verified here)")
+        if takeover["uncommitted"] is None:
+            lines.append("  uncommitted there: unknown (Git did not answer); nothing was copied")
+        elif takeover["uncommitted"]:
+            lines.append("  uncommitted there (listed, not copied): " + ", ".join(takeover["uncommitted"]))
+        else:
+            lines.append("  uncommitted there: none")
+        if takeover["local_snapshot_kept"]:
+            lines.append("  this worktree's own saved handover was kept, not restored")
     for field, title in (("result", "Result"), ("validation", "Validation")):
         entry = (result.get("summary") or {}).get(field)
         if not entry:

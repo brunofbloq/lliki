@@ -53,16 +53,17 @@ def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
     return completed.stdout.decode("utf-8", errors="replace").strip("\r\n")
 
 
-def linked_worktrees(root: Path) -> List[Path]:
+def linked_worktrees(root: Path, *, include_main: bool = True) -> List[Path]:
     """Worktree roots of the repository that contains ``root``: the main checkout
-    (when the common directory is its ``.git``) and each linked worktree that
-    still exists. Read from Git's ``worktrees/*/gitdir`` records, so no Git
-    process runs (the cached :func:`git_info` supplies the common directory)."""
+    (when the common directory is its ``.git`` and ``include_main``) and each
+    linked worktree that still exists. Read from Git's ``worktrees/*/gitdir``
+    records, so no Git process runs (the cached :func:`git_info` supplies the
+    common directory)."""
     info = git_info(root)
     if info is None:
         return []
     found: List[Path] = []
-    if info.common_dir.name == ".git":
+    if include_main and info.common_dir.name == ".git":
         found.append(info.common_dir.parent)
     records = info.common_dir / "worktrees"
     if records.is_dir():
@@ -74,6 +75,34 @@ def linked_worktrees(root: Path) -> List[Path]:
             if pointer:
                 found.append(Path(pointer).parent)  # ``<worktree>/.git`` -> ``<worktree>``
     return [path for path in found if path.is_dir()]
+
+
+def uncommitted_paths(worktree: Path) -> Optional[List[str]]:
+    """Names of files with uncommitted changes in ``worktree`` (staged, unstaged or
+    untracked), sorted. Names only: no file is read or copied. ``None`` when Git
+    cannot answer. ``--no-optional-locks`` keeps the other worktree's index untouched."""
+    try:
+        completed = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(worktree), "status", "--porcelain=v1", "-z",
+             "--untracked-files=all"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15.0, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0:
+        return None
+    names: List[str] = []
+    tokens = completed.stdout.decode("utf-8", errors="replace").split("\0")
+    index = 0
+    while index < len(tokens):
+        entry = tokens[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        if entry[0] in "RC" or entry[1] in "RC":
+            index += 1  # a rename or copy is followed by its original path, which is not listed
+        names.append(entry[3:])
+    return sorted(set(names))
 
 
 def changed_paths(root: Path) -> Optional[Set[Path]]:

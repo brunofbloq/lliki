@@ -126,6 +126,135 @@ class LinkedWorktreeTests(IsolatedHome):
         self.assertEqual(json.loads(out)["active_in_other_worktrees"], [])
 
 
+class TakeoverTests(IsolatedHome):
+    """DEC-055: an explicit `task resume TASK --from-worktree PATH` copies another
+    linked worktree's unsaved scratchpad, labelled, and never anything else."""
+    use_git = True
+
+    def setUp(self):
+        super().setUp()
+        code, _, err = self.make("tasks", "-n", "# First thing\n\nBody.", "--title", "First thing")
+        self.assertEqual(code, 0, err)
+        self.task_id = "TASK-001"
+        self.assertEqual(git(self.root, "add", "-A").returncode, 0)
+        self.assertEqual(git(self.root, "commit", "-q", "-m", "init").returncode, 0)
+        base = Path(tempfile.mkdtemp(prefix="lliki-takeover-")).resolve()
+        self.addCleanup(shutil.rmtree, base, True)
+        self.wt_a = base / "a"
+        self.wt_b = base / "b"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", str(self.wt_a), "-b", "take-a").returncode, 0)
+        self.assertEqual(git(self.root, "worktree", "add", "-q", str(self.wt_b), "-b", "take-b").returncode, 0)
+        self.outside = base / "outside"
+        self.outside.mkdir()
+
+    def scratch(self, wt: Path) -> Path:
+        return wt / "wiki" / "tasks" / "scratchpad.md"
+
+    def task(self, wt: Path, *argv):
+        return run("task", *argv, "--root", str(wt))
+
+    def digest(self, path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def standby_in_b(self):
+        """wt_b ends with the task on standby and its own saved handover."""
+        self.assertEqual(self.task(self.wt_b, "start", self.task_id)[0], 0)
+        self.assertEqual(self.task(self.wt_b, "standby", self.task_id, "--reason", "own")[0], 0)
+
+    def test_takeover_copies_labelled_content_lists_uncommitted_files_and_keeps_both_sides(self):
+        self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
+        self.scratch(self.wt_a).write_text(
+            self.scratch(self.wt_a).read_text(encoding="utf-8").replace("Started on", f"{MARKER}. Started on", 1),
+            encoding="utf-8")
+        (self.wt_a / "draft-notes.txt").write_text("uncommitted\n", encoding="utf-8")
+        a_before = self.digest(self.scratch(self.wt_a))
+        self.standby_in_b()
+        own_snapshot = self.task(self.wt_b, "show", self.task_id, "--json")[0]
+        self.assertEqual(own_snapshot, 0)
+
+        code, out, err = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["scratchpad"]["action"], "taken-over")
+        self.assertEqual(data["takeover"]["from"], str(self.wt_a))
+        # The source's own task file and index are uncommitted too (start edits them): all are listed.
+        self.assertIn("draft-notes.txt", data["takeover"]["uncommitted"])
+        self.assertIn(f"wiki/tasks/TASK-001-first-thing.md", data["takeover"]["uncommitted"])
+        self.assertTrue(data["takeover"]["local_snapshot_kept"])
+        self.assertTrue(data["takeover"]["unsaved"])
+        text_b = self.scratch(self.wt_b).read_text(encoding="utf-8")
+        self.assertIn(MARKER, text_b)
+        self.assertIn("Taken over from", text_b)
+        self.assertIn("possibly outdated", text_b)
+        self.assertIn("`draft-notes.txt`", text_b)
+        self.assertFalse((self.wt_b / "draft-notes.txt").exists(), "uncommitted files must not be copied")
+        self.assertEqual(self.digest(self.scratch(self.wt_a)), a_before, "the source worktree must not change")
+
+    def test_the_takeover_is_refused_for_paths_that_are_not_linked_worktrees(self):
+        self.standby_in_b()
+        b_before = self.digest(self.scratch(self.wt_b))
+        for bad in (self.outside, self.root, self.wt_b):
+            code, out, err = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(bad), "--json")
+            self.assertEqual(code, 1, (bad, err))
+            self.assertIn(json.loads(out)["error"], {"takeover-not-linked"}, bad)
+        self.assertEqual(self.digest(self.scratch(self.wt_b)), b_before)
+
+    def test_a_symlinked_source_scratchpad_is_refused_not_followed(self):
+        self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
+        real = self.outside / "scratchpad.md"
+        shutil.copyfile(self.scratch(self.wt_a), real)
+        self.scratch(self.wt_a).unlink()
+        os.symlink(real, self.scratch(self.wt_a))
+        self.standby_in_b()
+        b_before = self.digest(self.scratch(self.wt_b))
+        code, out, err = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(json.loads(out)["error"], "takeover-unsafe-source")
+        self.assertEqual(self.digest(self.scratch(self.wt_b)), b_before)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files need a POSIX system")
+    def test_a_fifo_source_scratchpad_is_refused_without_blocking(self):
+        self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
+        self.scratch(self.wt_a).unlink()
+        os.mkfifo(self.scratch(self.wt_a))  # reading this would block forever
+        self.standby_in_b()
+        outcome = {}
+        worker = threading.Thread(target=lambda: outcome.update(
+            r=self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")), daemon=True)
+        worker.start()
+        worker.join(30)
+        self.assertFalse(worker.is_alive(), "the takeover blocked on another worktree's FIFO")
+        self.assertEqual(outcome["r"][0], 1)
+        self.assertEqual(json.loads(outcome["r"][1])["error"], "takeover-unsafe-source")
+
+    def test_a_source_whose_scratchpad_does_not_name_the_task_is_refused(self):
+        self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
+        self.assertEqual(self.task(self.wt_a, "standby", self.task_id)[0], 0)  # no longer active there
+        self.standby_in_b()
+        code, out, _ = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"], "takeover-not-active")
+
+    def test_resume_without_the_flag_never_copies_another_worktree(self):
+        self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
+        self.scratch(self.wt_a).write_text(
+            self.scratch(self.wt_a).read_text(encoding="utf-8").replace("Started on", f"{MARKER}. Started on", 1),
+            encoding="utf-8")
+        self.standby_in_b()
+        code, out, err = self.task(self.wt_b, "resume", self.task_id, "--json")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("takeover", json.loads(out))
+        text_b = self.scratch(self.wt_b).read_text(encoding="utf-8")
+        self.assertNotIn(MARKER, text_b)
+        self.assertNotIn("Taken over", text_b)
+
+    def test_the_flag_is_refused_for_other_commands(self):
+        from lliki.core import lifecycle
+        from lliki.core.lifecycle import LifecycleError
+        with self.assertRaises(LifecycleError):
+            lifecycle.transition(self.wt_b, "start", self.task_id, from_worktree=str(self.wt_a))
+
+
 class NonGitRepositoryTests(IsolatedHome):
     use_git = False
 

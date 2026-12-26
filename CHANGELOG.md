@@ -59,6 +59,16 @@
   rules to existing repositories through `lliki update`. DEC-050 to DEC-053 were
   rewritten in this form, and DEC-054 records the rule. See DEC-054.
 
+- Explicit takeover: `lliki task resume TASK --from-worktree PATH` copies another
+  linked worktree's unsaved scratchpad into this one, labelled as unsaved and
+  possibly outdated. The source's uncommitted files are listed by name, never
+  copied; this worktree's own saved handover is kept and any unsaved local
+  content is preserved first. The source is never changed. A PATH that is not a
+  linked worktree of this repository, this worktree itself, a symlinked or
+  non-regular source scratchpad, or one that does not name the task is refused
+  (exit 1, nothing changed). It is never automatic, and the flag is only for
+  `resume`. See TASK-100 and DEC-055.
+
 ## 1.1.0 - 2026-12-24
 
 - Reorganized documentation and examples, and made the `ccc` agent skill

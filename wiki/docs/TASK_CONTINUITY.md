@@ -238,6 +238,20 @@ read but never followed through a link and never changed. Across clones or
 machines only committed files travel (the committed task `status` and the wiki),
 never snapshots.
 
+Explicit takeover (TASK-100, DEC-055): `lliki task resume TASK --from-worktree PATH`
+copies the unsaved scratchpad of another linked worktree that names TASK as its
+active task into this worktree. It is never automatic and only for a task that is
+on standby or blocked here. The copied text carries a banner: taken over from that
+path, unsaved, possibly outdated and not verified. The source's uncommitted files
+are listed by name (the command output and the JSON `takeover` object) and are not
+copied. This worktree's own saved handover is kept, not restored, and any unsaved
+scratchpad content here is preserved as a local snapshot first. The source is never
+changed and still says the task is active, so run `lliki task standby` there to hand
+it over fully. A PATH that is not a linked worktree of this repository, this
+worktree itself, a symlinked or non-regular source scratchpad, or one that does not
+name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
+a usage error.
+
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason) and `completed` (date). Body, other keys,
 comments and line endings are preserved; the write is atomic with a recovery

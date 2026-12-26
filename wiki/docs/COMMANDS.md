@@ -603,6 +603,7 @@ lliki task list --limit 10 --brief                              # bounded compac
 lliki task start TASK-042
 lliki task standby --reason "Agent stopped unexpectedly"        # id optional: the active task
 lliki task resume TASK-042                                      # restores the saved handover
+lliki task resume TASK-042 --from-worktree ../lliki-b           # explicit takeover of another worktree's unsaved scratchpad
 lliki task complete                                             # records the decision only
 lliki task complete --result "Fixed the parser." --validation "Ran 865 tests."  # decision + concise summaries
 lliki task evidence add TASK-042 wiki/raw/tests/results.log --type validation --shared
