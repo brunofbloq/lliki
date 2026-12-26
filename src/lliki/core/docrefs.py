@@ -40,7 +40,12 @@ _COMMON_ROOTS = frozenset({
 })
 _CHECKBOX = re.compile(r"^\s*[-*][ \t]+\[ \]")
 _DECISION_HEADING = re.compile(r"^##[ \t]+(DEC-\d+)\b", re.MULTILINE)
-_SUPERSEDES = re.compile(r"\bsupersedes\b([^.\n]*)", re.IGNORECASE)
+# The clause after "supersedes" ends at a sentence or clause break (. ; or a line end),
+# so "supersedes nothing from DEC-001; DEC-001 stays" does not name DEC-001.
+_SUPERSEDES = re.compile(r"\bsupersedes\b([^.;\n]*)", re.IGNORECASE)
+_CLAUSE_BREAK = re.compile(r"[.;\n]")
+_NEGATION = re.compile(r"\b(?:not|no|never|nothing|none|neither|nor)\b", re.IGNORECASE)
+_NEGATED_CLAUSE = re.compile(r"^\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
 _DEC_ID = re.compile(r"\bDEC-\d+\b")
 _STATUS_LINE = re.compile(r"^-[ \t]+\*\*Status:\*\*[ \t]*(.*)$", re.MULTILINE)
 
@@ -151,6 +156,17 @@ def _decision_blocks(text: str) -> "dict[str, str]":
     return blocks
 
 
+def _claims_supersession(block: str, clause: "re.Match[str]") -> bool:
+    """False for a negated mention: "supersedes nothing from DEC-n", or a "supersedes"
+    inside a sentence that already says not/no/never ("we do not write `supersedes`")."""
+    if _NEGATED_CLAUSE.match(clause.group(1)):
+        return False
+    sentence_start = 0
+    for brk in _CLAUSE_BREAK.finditer(block, 0, clause.start()):
+        sentence_start = brk.end()
+    return _NEGATION.search(block, sentence_start, clause.start()) is None
+
+
 def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
     """``(superseding, superseded, status_text)`` for every decision that says it
     ``supersedes DEC-n`` while DEC-n's Status line does not say "superseded".
@@ -160,6 +176,8 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
     problems: List[Tuple[str, str, str]] = []
     for new_id, block in blocks.items():
         for clause in _SUPERSEDES.finditer(block):
+            if not _claims_supersession(block, clause):
+                continue
             for target in _DEC_ID.findall(clause.group(1)):
                 if target == new_id or target not in blocks:
                     continue

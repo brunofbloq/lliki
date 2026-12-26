@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -98,6 +99,27 @@ class LinkedWorktreeTests(IsolatedHome):
         code, out, _ = self.task(self.wt_b, "show", self.task_id, "--json")
         self.assertEqual(json.loads(out)["active_in_other_worktrees"], [])
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files need a POSIX system")
+    def test_a_fifo_task_file_elsewhere_does_not_block_show_or_start(self):
+        self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
+        task_file = next((self.wt_a / "wiki" / "tasks").glob("TASK-001-*.md"))
+        task_file.unlink()
+        os.mkfifo(task_file)  # reading this blocks forever: it must never be opened
+        outcome = {}
+
+        def show_then_start():
+            outcome["show"] = self.task(self.wt_b, "show", self.task_id, "--json")
+            outcome["start"] = self.task(self.wt_b, "start", self.task_id, "--json")
+
+        worker = threading.Thread(target=show_then_start, daemon=True)
+        worker.start()
+        worker.join(30)
+        self.assertFalse(worker.is_alive(), "task show/start blocked on another worktree's FIFO")
+        code, out, _ = outcome["show"]
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["active_in_other_worktrees"], [])
+        self.assertEqual(outcome["start"][0], 0, outcome["start"][2])
+
     def test_the_current_worktree_is_never_reported_as_another(self):
         self.assertEqual(self.task(self.root, "start", self.task_id)[0], 0)
         code, out, _ = self.task(self.root, "show", self.task_id, "--json")
@@ -106,6 +128,26 @@ class LinkedWorktreeTests(IsolatedHome):
 
 class NonGitRepositoryTests(IsolatedHome):
     use_git = False
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files need a POSIX system")
+    def test_a_fifo_task_file_in_this_worktree_does_not_block_task_commands(self):
+        for title in ("One", "Two"):
+            self.assertEqual(self.make("tasks", "-n", f"# {title}\n\nBody.", "--title", title)[0], 0)
+        second = next((self.root / "wiki" / "tasks").glob("TASK-002-*.md"))
+        second.unlink()
+        os.mkfifo(second)  # reading this blocks forever
+        outcome = {}
+
+        def show_then_start():
+            outcome["show"] = self.make("task", "show", "TASK-001", "--json")
+            outcome["start"] = self.make("task", "start", "TASK-001", "--json")
+
+        worker = threading.Thread(target=show_then_start, daemon=True)
+        worker.start()
+        worker.join(30)
+        self.assertFalse(worker.is_alive(), "task show/start blocked on a FIFO task file")
+        self.assertEqual(outcome["show"][0], 0)
+        self.assertEqual(outcome["start"][0], 0, outcome["start"][2])
 
     def test_show_reports_no_other_worktrees_outside_git(self):
         code, _, err = self.make("tasks", "-n", "# Solo\n\nBody.", "--title", "Solo")

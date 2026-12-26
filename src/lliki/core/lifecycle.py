@@ -44,6 +44,8 @@ from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
 from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks
 
 SCHEMA_VERSION = 1
+# Largest task file read from another linked worktree (only its status is needed).
+_FOREIGN_READ_LIMIT = 1_000_000
 MAX_REASON = 500
 
 # command -> {current canonical status: resulting status}
@@ -459,7 +461,11 @@ def other_worktrees_active(root: Path, rel: str) -> List[str]:
         if mode != "resume" or active != rel:
             continue
         task_file = other / rel
+        # Another worktree's file is foreign input: a FIFO or device would block the read,
+        # and a link could point anywhere. Only a plain, bounded file is read.
         try:
+            if task_file.is_symlink() or not task_file.is_file() or task_file.stat().st_size > _FOREIGN_READ_LIMIT:
+                continue
             status = canonical_status(str(frontmatter.scalar(frontmatter.parse(read_text_exact(task_file)), "status")))
         except (OSError, ValueError):
             continue

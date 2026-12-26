@@ -92,6 +92,21 @@ class KnownIssuesTemplateTests(IsolatedHome):
         self.assertEqual(code, 0)
         self.assertNotIn("known-issues", out)
 
+    def test_missing_known_issues_keeps_plain_doctor_at_exit_zero(self):
+        # A repository upgraded without `lliki update` is not broken: plain doctor stays 0.
+        (self.root / "wiki" / "tasks" / "known-issues.md").unlink()
+        code, out, _ = self.make("doctor", "--json")
+        self.assertEqual(code, 0, out)
+        severities = [i["severity"] for i in json.loads(out)["issues"]
+                      if (i["code"], i["path"]) == ("missing-file", "wiki/tasks/known-issues.md")]
+        self.assertEqual(severities, ["warning"])
+
+    def test_other_missing_managed_files_are_still_errors(self):
+        (self.root / "wiki" / "decisions.md").unlink()
+        code, out, _ = self.make("doctor", "--json")
+        self.assertEqual(code, 2)
+        self.assertIn(("missing-file", "wiki/decisions.md", None), codes(json.loads(out)))
+
     def test_update_recreates_a_missing_known_issues_file_and_keeps_edits(self):
         path = self.root / "wiki" / "tasks" / "known-issues.md"
         path.unlink()
@@ -177,8 +192,32 @@ class SupersessionTests(unittest.TestCase):
         )
         self.assertEqual(docrefs.unmarked_supersessions(text), [])
 
+    # Negated mentions are not replacements: a semicolon ends the clause, and a
+    # "supersedes" inside a sentence that already says "not" is quoted history.
+    NEGATED = (
+        "# Log\n\n"
+        "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n\n"
+        "## DEC-002: Scope note\n\n- **Date:** 2026-01-02\n- **Status:** Accepted\n"
+        "- **Consequences:** DEC-002 supersedes nothing from DEC-001; DEC-001 stays in force.\n\n"
+        "## DEC-003: Process note\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n"
+        "- **Consequences:** We do not write `supersedes DEC-001` in commit titles.\n"
+    )
+
+    def test_negated_mentions_are_not_replacements(self):
+        self.assertEqual(docrefs.unmarked_supersessions(self.NEGATED), [])
+
+    def test_a_positive_claim_followed_by_a_semicolon_is_still_found(self):
+        text = self.NEGATED.replace("supersedes nothing from DEC-001; DEC-001 stays in force.",
+                                    "supersedes DEC-001; the old rule is replaced.")
+        self.assertEqual(docrefs.unmarked_supersessions(text), [("DEC-002", "DEC-001", "Accepted")])
+
 
 class SupersessionDoctorTests(IsolatedHome):
+    def test_doctor_does_not_warn_about_a_negated_mention(self):
+        (self.root / "wiki" / "decisions.md").write_text(SupersessionTests.NEGATED, encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertFalse([c for c in codes(data) if c[0] == "decision-supersession-unmarked"], codes(data))
+
     def test_doctor_warns_and_clears_after_the_status_is_marked(self):
         path = self.root / "wiki" / "decisions.md"
         path.write_text(SupersessionTests.DECISIONS, encoding="utf-8")

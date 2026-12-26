@@ -337,6 +337,11 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
     return found
 
 
+# Managed files reported as warnings, not errors, when missing: local state, and files a
+# newer template pack added (repositories upgraded without `lliki update` are not broken).
+_SOFT_MISSING_FILES = frozenset({SCRATCHPAD_RELATIVE_PATH, "wiki/tasks/known-issues.md"})
+
+
 def run_doctor(root: Path) -> Dict[str, Any]:
     pack = load_template_pack()
     issues: List[Dict[str, str]] = []
@@ -351,7 +356,9 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         if not path.exists():
             if item.target == SCRATCHPAD_RELATIVE_PATH and has_scratchpad_ignore(root):
                 continue  # ignored local state: absent in a clean clone is expected (DEC-038)
-            severity = "warning" if item.target == SCRATCHPAD_RELATIVE_PATH else "error"
+            # Files added by a newer template pack are missing in repositories that have not
+            # run `lliki update` yet: not broken, so a warning (plain `doctor` keeps exit 0).
+            severity = "warning" if item.target in _SOFT_MISSING_FILES else "error"
             detail = None
             if item.agent == "generic" and (agents - {"generic"}):
                 # Claude-centric repository awaiting the shared neutral contract:

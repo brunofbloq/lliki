@@ -129,7 +129,8 @@ def load_tasks(root: Path) -> List[TaskRecord]:
         return []
     records: List[TaskRecord] = []
     for path in sorted(task_dir.glob("*.md")):
-        if not _is_task_candidate(path):
+        # A FIFO or device named *.md would block the read: only regular files are task records.
+        if not _is_task_candidate(path) or not path.is_file():
             continue
         record = parse_frontmatter(path)
         if record:

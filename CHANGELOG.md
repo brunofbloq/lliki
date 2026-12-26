@@ -27,13 +27,16 @@
   TASK-099 and DEC-052.
 - `wiki/tasks/known-issues.md` is one list of open issues that no task owns.
   An entry leaves it only when resolved; handovers and task files link to it.
-  It is a new managed create-only file (template pack 0.4.0 to 0.5.0): run
-  `lliki update` in existing repositories to create it, until then `doctor`
-  reports `missing-file`. The file is ignored by the task loader.
+  It is a new managed create-only file (template pack 0.4.0 to 0.6.0): run
+  `lliki update` in existing repositories to create it. Until then `doctor`
+  reports `missing-file` as a warning, so plain `doctor` still exits 0 (other
+  missing managed files stay errors). The file is ignored by the task loader.
 - `doctor` warns `doc-missing-path` for a repository path named in `wiki/docs/`
   that does not exist, and `decision-supersession-unmarked` when a decision says
-  it supersedes another whose Status does not say so. Both are text heuristics:
-  examples, historical wording, fenced code, placeholders and globs are skipped,
+  it supersedes another whose Status does not say so. Negated mentions ("supersedes
+  nothing from DEC-001", "we do not write `supersedes DEC-001`") are not counted.
+  Both are text heuristics: examples, historical wording, fenced code, placeholders
+  and globs are skipped,
   and mismatches between a document and the code are not detected.
 - `lliki task complete` returns advisory notes (`advisories` in the JSON result,
   `NOTE:` lines in text) for maintained docs that name a file the task changed
