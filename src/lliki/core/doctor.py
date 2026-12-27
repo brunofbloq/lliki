@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from . import docrefs, gitinfo, records
+from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .fsutil import display_path
@@ -74,6 +75,8 @@ _STATIC_HINTS: Dict[str, tuple] = {
         None,
     ),
     "incomplete-record-log": ("Close the unclosed HTML comment or code fence at the end of the log.", None),
+    "known-issue-missing": (
+        "Correct the issue number, or remove the reference if the issue was resolved.", None),
     "duplicate-record-id": ("Keep one entry per ID; renumber or merge the duplicate entry.", None),
     "missing-scratchpad": ("Run `lliki update` to recreate the scratchpad template.", "lliki update"),
     "non-utf8": ("Convert the file to UTF-8 text.", None),
@@ -441,7 +444,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
     if wiki.exists():
         _check_index_contract(root, wiki, issues)
 
-        record_logs = {kind.path: kind for kind in records.KINDS.values()}
+        record_logs = {kind.path: kind for kind in (*records.KINDS.values(), issues_log.ISSUE)}
         top_level = {entry.name for entry in root.iterdir()}
         for path in _iter_wiki_markdown(wiki):
             if ".backup" in path.parts or is_raw_path(wiki, path):
@@ -534,6 +537,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                 if status and status not in SUPPORTED_STATUSES:
                     issues.append(_issue("warning", "task-invalid-status", relative, status))
 
+        _check_issue_references(root, issues)
         _check_orphans(root, wiki, issues)
         _check_tracked_private(root, issues)
     apply_issue_hints(issues)
@@ -555,6 +559,29 @@ _REPORTED_ARTIFACT_CODES = {
     "stale-lock",
     "invalid-backup-metadata",
 }
+
+
+def _check_issue_references(root: Path, issues: List[Dict[str, str]]) -> None:
+    """Warn when an unfinished task names a known issue that is not listed.
+    Finished tasks are skipped: a resolved entry leaves the list by design."""
+    from .tasks import canonical_status, load_tasks
+
+    try:
+        records_found = load_tasks(root)
+    except (OSError, UnicodeDecodeError):
+        return
+    listed = {entry.id for entry, _text in issues_log.read_entries(root)}
+    for record in records_found:
+        if record.private or canonical_status(record.status) in {"completed", "cancelled"}:
+            continue
+        try:
+            text = record.path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for ident in issues_log.references(text):
+            if ident not in listed:
+                issues.append(_issue("warning", "known-issue-missing",
+                                     record.path.relative_to(root).as_posix(), ident))
 
 
 def _check_evidence(root: Path, issues: List[Dict[str, str]]) -> None:

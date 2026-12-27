@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.1 - Unreleased
+
+- Context export: a task that links `wiki/decisions.md` or
+  `wiki/lessons_learned.md` no longer pulls in the whole log, which could use the
+  entire budget and push out the decisions the task names. Only entries named by
+  id are exported; the log is listed under `omitted` (reason `record-log`) and
+  `--include` still exports it. See TASK-103 and DEC-057.
+- Context export: current decisions, known issues and lessons named by the task
+  come before linked documents. A decision whose Status starts with `Superseded`
+  is one line with that Status instead of its replaced text, and is never ranked.
+  Omitted entries show their title.
+- Context export: a task that names `KI-001` gets that known issue and no other
+  one. An id that is not listed is a warning.
+- Context export: the commented template entry of a new `decisions.md` is no
+  longer exported as a decision.
+- `doctor` warns `duplicate-record-id` for the known-issues list too, and
+  `known-issue-missing` when an unfinished task names an issue that is not listed.
+- Wiki rules: while testing, agents log confirmed problems outside the task in the
+  known-issues list with steps to reproduce, and never a security hole. Template
+  pack 0.9.0 carries the rule through `lliki update`.
+
 ## 1.2.0 - 2026-12-26
 
 - Task lifecycle commands preflight every file they will write before the first

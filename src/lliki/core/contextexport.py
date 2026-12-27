@@ -17,12 +17,20 @@ budget, later ones are reported as omitted):
    ``--session`` is consent for that file and does not by itself include
    private wiki content;
 3. documents the task links to (``[[wikilinks]]``, Markdown links, backticked
-   repository paths) and decision/lesson ids it mentions (``DEC-012``,
-   ``LL-003``): automatic selection, so ``stale`` documents are excluded;
+   repository paths) and decision, known-issue and lesson ids it mentions
+   (``DEC-012``, ``KI-001``, ``LL-003``): automatic selection, so ``stale``
+   documents are excluded. Entries come before whole documents: current
+   decisions, known issues, lessons, replaced decisions, then documents. A
+   link to ``wiki/decisions.md`` or ``wiki/lessons_learned.md`` selects only
+   the entries named by id, never the whole log (``--include`` still does);
 4. evidence references (shared always; private only with ``--include-private``);
 5. repository instructions (``AGENTS.md``, ``CLAUDE.md``);
 6. ranked decisions and lessons, then ranked docs: lexical match of the task
    title and tags (fixed weights, see :func:`_rank`), top few per kind.
+
+A decision whose Status starts with ``Superseded`` is never ranked. When the
+task names it, one line with its Status is exported instead of the entry
+(``compact`` in JSON), so replaced text is not presented as current (DEC-057).
 
 Revision state follows :func:`lliki.core.knowledge.selection_policy`.
 Private documents (``private: true``) and ``wiki/raw`` are never included by
@@ -54,7 +62,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from . import frontmatter
+from . import frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
 from .knowledge import KnowledgeDocument, discover, selection_policy
 from .paths import scratchpad_path
@@ -84,12 +92,18 @@ PRIORITY = {
     "ranked": 6,
 }
 
+# Order inside one priority: entries before documents, replaced decisions last among entries.
+_KIND_ORDER = {"decision": 0, "issue": 1, "lesson": 2}
+_REPLACED_ORDER = 3
+_DOCUMENT_ORDER = 4
+_ENTRY_KINDS = frozenset(_KIND_ORDER)
+_RECORD_SCOPES = frozenset({"decisions", "lessons"})
+
 _NON_NEGATIVE_INT = re.compile(r"^[0-9]+$")
 _WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 _MDLINK = re.compile(r"\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _ENTRY_ID = re.compile(r"\b(DEC|LL)-(\d{1,4})\b")
-_ENTRY_HEADING = re.compile(r"^##\s+((?:DEC|LL)-\d{1,4})\b[:\s]*(.*?)\s*$")
 _STOPWORDS = {
     "with", "from", "that", "this", "into", "over", "task", "work", "wp01", "wp02", "wp03", "wp04", "wp05",
     "wp06", "wp07", "and", "the", "for", "not", "are", "all", "development", "implementation", "feature",
@@ -131,7 +145,7 @@ def resolve_max_tokens(explicit: Optional[int] = None, environ: Optional[Mapping
 
 @dataclass
 class Item:
-    kind: str  # task | document | decision | lesson | instructions | evidence | session
+    kind: str  # task | document | decision | issue | lesson | instructions | evidence | session
     path: str
     title: str
     selection: List[str]  # why it is here (several reasons possible)
@@ -205,27 +219,24 @@ def _document_item(doc: KnowledgeDocument, reasons: List[str], priority: int, *,
     )
 
 
-def _entries(doc: KnowledgeDocument) -> List[Tuple[str, str, str]]:
-    """``(id, heading, text)`` for each ``## DEC-xxx`` / ``## LL-xxx`` section."""
-    lines = _body(doc).split("\n")
-    found: List[Tuple[str, str, List[str]]] = []
-    current: Optional[Tuple[str, str, List[str]]] = None
-    fence = None
-    for line in lines:
-        match = _FENCE.match(line)
-        if fence is None and match:
-            fence = (match.group(1)[0], len(match.group(1)))
-        elif fence is not None and match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1]:
-            fence = None
-        heading = None if fence is not None else _ENTRY_HEADING.match(line.rstrip("\r"))
-        if heading:
-            current = (heading.group(1), heading.group(2), [line])
-            found.append(current)
-        elif line.startswith("## ") and fence is None:
-            current = None
-        elif current is not None:
-            current[2].append(line)
-    return [(ident, title, "\n".join(chunk).strip("\n")) for ident, title, chunk in found]
+def _entries(doc: KnowledgeDocument) -> List[Tuple[str, str, str, str]]:
+    """``(id, heading, text, status)`` for each ``## DEC-xxx`` / ``## LL-xxx``
+    entry. Headings in fenced code or HTML comments (the template entry of a new
+    log) are not entries."""
+    kind = records.DECISION if doc.scope == "decisions" else records.LESSON
+    scanned = records.scan(_body(doc))
+    return [(entry.id, entry.title, "\n".join(scanned.visible[entry.start:entry.end]).strip("\n"), entry.status)
+            for entry in records.parse_entries(kind, scanned)]
+
+
+def _is_replaced(status: str) -> bool:
+    """True for a fully replaced decision; ``Accepted; partly superseded by ...`` is still in force."""
+    return status.casefold().startswith("superseded")
+
+
+def _sort_key(item: "Item") -> Tuple[int, int, str, str]:
+    order = _REPLACED_ORDER if item.extra.get("compact") else _KIND_ORDER.get(item.kind, _DOCUMENT_ORDER)
+    return (item.priority, order, item.path, item.id)
 
 
 def _task_terms(record: TaskRecord, tags: Sequence[str]) -> Tuple[List[str], List[str]]:
@@ -574,8 +585,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     order_seen: List[str] = []
 
     def add(item: Item) -> None:
-        existing = items.get(item.path if item.kind not in {"decision", "lesson"} else f"{item.path}#{item.id}")
-        key = item.path if item.kind not in {"decision", "lesson"} else f"{item.path}#{item.id}"
+        key = item.path if item.kind not in _ENTRY_KINDS else f"{item.path}#{item.id}"
+        existing = items.get(key)
         if existing is not None:
             for reason in item.selection:
                 if reason not in existing.selection:
@@ -590,7 +601,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         policy = selection_policy(doc.revision.status, explicit=explicit)
         if not policy["eligible"]:
             omitted.append({
-                "path": doc.rel, "kind": kind, "reason": "stale",
+                "path": doc.rel, "kind": kind, "title": doc.title, "reason": "stale",
                 "detail": "stale document excluded from automatic selection; request it with --include or --include-stale",
             })
             return False
@@ -641,6 +652,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     # task links
     reference_files: List[str] = []
     entry_refs: List[str] = []
+    issue_refs: List[str] = []
     if record is not None and task_doc is not None:
         # The managed Evidence section is reported as evidence references, not as links.
         link_text = re.sub(r"<!-- lliki:managed:start id=task-evidence -->.*?<!-- lliki:managed:end id=task-evidence -->",
@@ -650,6 +662,14 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         for rel in linked:
             if rel == task_doc.rel:
                 continue
+            if all_docs[rel].scope in _RECORD_SCOPES:
+                if rel not in items:
+                    omitted.append({
+                        "path": rel, "kind": "document", "title": all_docs[rel].title, "reason": "record-log",
+                        "detail": "a link to the whole log selects only entries the task names by id; "
+                                  "use --include for the whole file",
+                    })
+                continue
             consider(all_docs[rel], ["linked"], PRIORITY["linked"], explicit_all)
         visible = _strip_fences(link_text)
         reference_files = others[:MAX_REFERENCES]
@@ -657,6 +677,22 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             ident = f"{match.group(1)}-{match.group(2).zfill(3)}"
             if ident not in entry_refs:
                 entry_refs.append(ident)
+        issue_refs = issues.references(link_text)
+
+    # known issues the task names (KI-001): those entries only
+    if issue_refs:
+        listed = issues.read_entries(root)
+        for ident in issue_refs:
+            matches = [(entry, text) for entry, text in listed if entry.id == ident]
+            if not matches:
+                warnings.append(f"{ident} is not listed in {issues.ISSUE.path} (resolved, or a wrong number)")
+                continue
+            entry, text = matches[0]
+            item = Item(kind="issue", path=issues.ISSUE.path, title=f"{ident}: {entry.title}".strip(": "),
+                        selection=["linked"], priority=PRIORITY["linked"], content=text, id=ident)
+            if len(matches) > 1:
+                item.warnings.append(f"{ident} is used by {len(matches)} entries; only the first is shown")
+            add(item)
 
     # decisions and lessons: explicit id mentions first, then ranked entries
     title_terms: List[str] = []
@@ -667,20 +703,25 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     ranked_entries: List[Tuple[int, str, str, KnowledgeDocument, str, str, str]] = []
     for doc in entry_docs:
         kind = "decision" if doc.scope == "decisions" else "lesson"
-        for ident, heading, text in _entries(doc):
+        for ident, heading, text, status in _entries(doc):
+            replaced = kind == "decision" and _is_replaced(status)
             if ident in entry_refs:
                 policy = selection_policy(doc.revision.status, explicit=explicit_all)
                 if not policy["eligible"]:
-                    omitted.append({"path": doc.rel, "kind": kind, "id": ident, "reason": "stale",
+                    omitted.append({"path": doc.rel, "kind": kind, "id": ident,
+                                    "title": f"{ident}: {heading}".strip(": "), "reason": "stale",
                                     "detail": "stale document excluded from automatic selection"})
                     continue
                 item = Item(kind=kind, path=doc.rel, title=f"{ident}: {heading}".strip(": "), selection=["linked"],
                             priority=PRIORITY["linked"], content=text, id=ident, revision=_revision_dict(doc))
+                if replaced:
+                    item.content = f"{ident} is no longer in force. Status: {status}"
+                    item.extra["compact"] = True
                 if policy["warning"]:
                     item.warnings.append(str(policy["warning"]))
                 add(item)
                 continue
-            if not (title_terms or tag_terms):
+            if replaced or not (title_terms or tag_terms):
                 continue
             score = _rank(f"{ident} {heading}", doc.tags, doc.rel, heading, text, title_terms, tag_terms)
             if score:
@@ -694,7 +735,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             break
         policy = selection_policy(doc.revision.status, explicit=explicit_all)
         if not policy["eligible"]:
-            omitted.append({"path": rel, "kind": kind, "id": ident, "reason": "stale",
+            omitted.append({"path": rel, "kind": kind, "id": ident,
+                            "title": f"{ident}: {heading}".strip(": "), "reason": "stale",
                             "detail": "stale document excluded from automatic selection"})
             continue
         item = Item(kind=kind, path=rel, title=f"{ident}: {heading}".strip(": "), selection=["ranked"],
@@ -763,10 +805,10 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         warnings.extend(listing.get("warnings", []))
 
     # ----------------------------------------------------------- budget
-    ordered = sorted(items.values(), key=lambda it: (it.priority, it.path, it.id))
+    ordered = sorted(items.values(), key=_sort_key)
     # Keep the selected session separate from the path-deduplicated wiki items.
     if session_item is not None:
-        ordered = sorted(ordered + [session_item], key=lambda item: (item.priority, item.path, item.id))
+        ordered = sorted(ordered + [session_item], key=_sort_key)
     for item in ordered:
         item.full_tokens = estimate_tokens(item.content) + estimate_tokens(item.title) + 20
         item.tokens = item.full_tokens
@@ -787,7 +829,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if remaining is not None:
                 remaining -= item.full_tokens
             continue
-        if session_item is None and item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson"} \
+        if session_item is None and item.kind in {"task", "document", "instructions", "evidence", "decision", "lesson", "issue"} \
                 and remaining is not None and remaining >= MIN_TRUNCATE_TOKENS:
             keep_chars = max(0, (remaining - 30) * 4)
             cut = item.content[:keep_chars].rstrip()
@@ -800,7 +842,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             included.append(item)
             remaining -= item.tokens
             continue
-        omitted.append({"path": item.path, "kind": item.kind, "id": item.id, "reason": "token-budget",
+        omitted.append({"path": item.path, "kind": item.kind, "id": item.id, "title": item.title,
+                        "reason": "token-budget",
                         "detail": f"needs about {item.full_tokens} tokens; {max(remaining or 0, 0)} left"})
     selected = {(i.path, i.id) for i in ordered}
     omitted[:] = [o for o in omitted if not (o["reason"] == "stale" and (o["path"], o.get("id", "")) in selected)]
@@ -935,6 +978,8 @@ def render_markdown(data: Dict[str, Any]) -> str:
                 lines.append(f"- {entry['count']} private item(s): {entry['detail']}")
             else:
                 name = entry["path"] + (f" ({entry['id']})" if entry.get("id") else "")
-                lines.append(f"- `{name}`: {entry['reason']} - {entry['detail']}")
+                title = entry.get("title") or ""
+                label = f" {title}" if title and title != entry["path"] else ""
+                lines.append(f"- `{name}`{label}: {entry['reason']} - {entry['detail']}")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"

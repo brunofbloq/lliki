@@ -80,9 +80,9 @@ Each piece of project knowledge should have one authoritative home.
   tasks index and the scratchpad. Maintained documents in `wiki/docs/` describe
   current behaviour and link to tasks; they never record a stage, a count or
   "not yet implemented".
-- Open items that no single task owns live only in `wiki/tasks/known-issues.md`.
-  An entry leaves that list only when it is resolved. Handovers and task files
-  link to it instead of copying an entry.
+- While testing, fix problems inside the task. Log other confirmed ones, never a
+  security hole, in `wiki/tasks/known-issues.md` with steps to reproduce. Name
+  them (`KI-nnn`), do not copy them; delete them when resolved.
 
 Reference existing knowledge with links instead of copying it into multiple
 files.

@@ -500,7 +500,7 @@ warnings under `--strict`; doctor failure takes precedence). Its stderr error
 object keeps the existing `doctor-errors`, `doctor-strict-warnings` or
 `index-stale` codes, and `lliki check` writes nothing and takes no locks.
 
-For decision and lesson logs, `duplicate-record-id` identifies the log in
+For decision and lesson logs and the known-issues list, `duplicate-record-id` identifies the log in
 `path` and the normalized ID and heading lines in `detail`.
 `incomplete-record-log` warns that the log ends inside an HTML comment or
 code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and

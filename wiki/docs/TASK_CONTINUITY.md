@@ -27,27 +27,37 @@ the export holds repository-level context and a warning. No timestamps, `\n`
 line ends and sorted ordering: the same repository snapshot and options always
 give identical output, whatever agent or platform runs it.
 
-Selection, in priority order (details: DEC-029):
+Selection, in priority order (details: DEC-029, DEC-057):
 
 1. the task document;
 2. documents named with `--include` (repository path, `/` or `\`, or relative
    to `wiki/`), and the raw session selected with `--session` (one `session`
    item, labeled by basename only; see below);
 3. documents the task links to (`[[wikilinks]]`, Markdown links, backticked
-   paths) and decision/lesson ids it mentions (`DEC-012`, `LL-003`); linked
-   repository files outside `wiki/` are listed as references only;
+   paths) and decision, known-issue and lesson ids it mentions (`DEC-012`,
+   `KI-001`, `LL-003`); linked repository files outside `wiki/` are listed as
+   references only. Entries come first: current decisions, known issues,
+   lessons, replaced decisions, then whole documents;
 4. evidence references (shared; private only with `--include-private`);
 5. `AGENTS.md` and `CLAUDE.md`;
 6. up to four lexically ranked decision/lesson entries and four `docs`
    documents (task title and tag terms; weights title 10, tags 6, path 5,
    headings 4, body 1 up to 5; two distinct matching terms or one tag needed).
 
+A link to `wiki/decisions.md` or `wiki/lessons_learned.md` never exports the
+whole log, only the entries the task names by id; the log is listed under
+`omitted` with reason `record-log`, and `--include` still exports it. A decision
+whose Status starts with `Superseded` is not ranked, and when the task names it
+the export holds one line with that Status (`"compact": true` in JSON) instead
+of the replaced text. An issue id that is not in the known-issues list is a
+warning.
+
 Revision state (`knowledge.selection_policy`): `current` and `unspecified`
 documents are eligible; `revision-needed` is included with a warning; `stale`
 is excluded from automatic selection and reported under `omitted` (reason
 `stale`), but included with a warning when named with `--include` or when
-`--include-stale` is given. Documents are deduplicated by path (decision and
-lesson entries by path and id); `selection` lists every reason.
+`--include-stale` is given. Documents are deduplicated by path (decision,
+issue and lesson entries by path and id); `selection` lists every reason.
 
 Privacy: documents with `private: true`, `wiki/raw/` and private tasks are
 excluded by default and reported only as a count (`"reason": "private"`,
@@ -123,13 +133,13 @@ JSON (`--format json`):
   "task": {"id": "", "title": "", "status": "active", "path": "wiki/tasks/x.md", "selected_by": "explicit|scratchpad"},
   "options": {"max_tokens": 6000, "include": [], "include_stale": false, "include_private": false, "evidence_content": false},
   "budget": {"max_tokens": 6000, "estimated_tokens": 0, "approximation": "ceil(characters / 4); ...", "truncated": false},
-  "items": [{"kind": "task|document|decision|lesson|instructions|evidence|session", "path": "", "title": "", "id": "",
+  "items": [{"kind": "task|document|decision|issue|lesson|instructions|evidence|session", "path": "", "title": "", "id": "",
              "selection": ["task|explicit|linked|ranked|instructions|evidence-content|session"], "score": 0,
              "revision": {"status": "unspecified", "reason": "", "last_reviewed": "", "updated": ""},
              "warnings": [], "truncated": false, "tokens": 0, "content": ""}],
   "references": {"files": [], "evidence": [{"path": "", "type": "general", "description": "", "visibility": "shared",
                                             "available": true, "is_directory": false}]},
-  "omitted": [{"path": "", "kind": "", "id": "", "reason": "stale|token-budget|not-found|not-text|private", "detail": ""}],
+  "omitted": [{"path": "", "kind": "", "id": "", "title": "", "reason": "stale|record-log|token-budget|not-found|not-text|private", "detail": ""}],
   "warnings": []
 }
 ```
@@ -223,7 +233,12 @@ replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
 entry is deleted only when it is resolved, and the fix is recorded in the task or
-decision that resolved it; handovers link to the file instead of copying entries.
+decision that resolved it; handovers and tasks name the entry instead of copying
+it, and the context export of a task that names `KI-nnn` holds that entry only.
+`lliki doctor` warns `duplicate-record-id` when two entries share an id, and
+`known-issue-missing` when an unfinished, non-private task names an id that is not
+listed. Agents on parallel branches can pick the same id: let one agent write the
+list, or renumber after the merge.
 
 Linked worktrees (TASK-098): each worktree has its own scratchpad, which is
 never a link and never shared. To move a task to another worktree of the same
