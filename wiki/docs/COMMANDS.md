@@ -615,6 +615,13 @@ lliki task verify rerun TASK-042 --yes                                 # repeat 
 
 Recorded checks are described in [VERIFY.md](VERIFY.md).
 
+```bash
+lliki task summary TASK-042 --base main             # Markdown for the reviewer; runs nothing
+lliki task verify contrast TASK-042 --yes           # do the new tests fail on the old code?
+```
+
+See [CHANGE_SUMMARY.md](CHANGE_SUMMARY.md).
+
 ### Known issues
 
 ```bash

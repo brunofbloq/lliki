@@ -49,7 +49,7 @@ from .core import taskids
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import issues, verify
+from .core import changesummary, contrast, issues, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -1185,8 +1185,37 @@ def _evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def _confirm_stored(args: argparse.Namespace, checks: Sequence[dict], heading: str) -> bool:
+    """Show the stored commands and ask before they run. ``--yes`` answers in advance."""
+    print(heading, file=sys.stderr)
+    for check in checks:
+        where = f"  (in {check['cwd']})" if check.get("cwd", ".") != "." else ""
+        print(f"  {check['number']}  {verify.command_text(check['command'])}{where}", file=sys.stderr)
+    if args.yes:
+        return True
+    if args.json or not sys.stdin.isatty():
+        raise CliError("This runs stored commands: check the list above, then add --yes",
+                       code="confirmation-required", hint="Add --yes after reading the commands.")
+    interaction.ensure_prompt_allowed("permission to run the commands", "Add --yes after reading them.")
+    if input("Run them? [y/N] ").strip().lower() in {"y", "yes"}:
+        return True
+    print("Nothing was run.")
+    return False
+
+
+def _summary(args: argparse.Namespace) -> int:
+    """``lliki task summary``. Exit codes: 0 success, 2 usage or environment error."""
+    root = _root(args.root)
+    data = changesummary.summarize(root, find_task(root, args.task), base_ref=args.base)
+    if args.json:
+        _print_json(data, args)
+    else:
+        print(changesummary.render(data), end="")
+    return 0
+
+
 def _verify(args: argparse.Namespace) -> int:
-    """``lliki task verify run|status|rerun|forget``. Exit codes: 0 success, 1 a check
+    """``lliki task verify run|status|rerun|contrast|forget``. Exit codes: 0 success, 1 a check
     failed (or ``status --check`` found one that is not valid), 2 usage or environment error."""
     root = _root(args.root)
     record = find_task(root, args.task)
@@ -1218,6 +1247,23 @@ def _verify(args: argparse.Namespace) -> int:
         else:
             print(f"Removed check {args.number} of {record.task_id}.")
         return 0
+    if action == "contrast":
+        check = contrast.choose(root, record, args.number)
+        if not _confirm_stored(args, [check], "This runs, on the code from before the change, in a temporary worktree:"):
+            return 0
+        result = contrast.run(root, record, check, base_ref=args.base)
+        if args.json:
+            _print_json(result, args)
+        else:
+            for wanted in (contrast.PASSES, contrast.INCONCLUSIVE):
+                names = [name for name, state in result["tests"].items() if state == wanted]
+                for name in names[:8]:
+                    print(f"{wanted:<13} {name}")
+                if len(names) > 8:
+                    print(f"{wanted:<13} and {len(names) - 8} more (all with --json)")
+            print(contrast.describe(result))
+            print(result["note"])
+        return 0
     if action == "run":
         result = verify.run(root, record, args.argv_command, watch=args.watch or (), timeout=args.timeout,
                             cwd=args.cwd, shared=args.shared)
@@ -1227,18 +1273,8 @@ def _verify(args: argparse.Namespace) -> int:
         if not checks:
             print("Every recorded check is still valid; nothing to run.", file=sys.stderr)
         else:
-            print("This runs, from the records on this machine:", file=sys.stderr)
-            for check in checks:
-                where = f"  (in {check['cwd']})" if check.get("cwd", ".") != "." else ""
-                print(f"  {check['number']}  {verify.command_text(check['command'])}{where}", file=sys.stderr)
-            if not args.yes:
-                if args.json or not sys.stdin.isatty():
-                    raise CliError("rerun runs stored commands: check the list above, then add --yes",
-                                   code="confirmation-required", hint="Add --yes after reading the commands.")
-                interaction.ensure_prompt_allowed("permission to run the commands", "Add --yes after reading them.")
-                if input("Run them? [y/N] ").strip().lower() not in {"y", "yes"}:
-                    print("Nothing was run.")
-                    return 0
+            if not _confirm_stored(args, checks, "This runs, from the records on this machine:"):
+                return 0
         result = verify.rerun(root, record, checks)
         results = result["results"]
     if args.json:
@@ -1385,6 +1421,8 @@ def command_tasks(args: argparse.Namespace) -> int:
         return _evidence(args)
     if getattr(args, "tasks_command", None) == "verify":
         return _verify(args)
+    if getattr(args, "tasks_command", None) == "summary":
+        return _summary(args)
     if getattr(args, "tasks_command", None) in {"list", "show", *LIFECYCLE_COMMANDS}:
         return _lifecycle(args)
     if _wants_creation(args, "tasks_command"):
@@ -2364,7 +2402,7 @@ def _add_issues_parser(sub: argparse._SubParsersAction) -> None:
 
 def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
     parser = task_sub.add_parser(
-        "verify", help="Record a check for a task and see later whether its result still holds (run/status/rerun/forget)",
+        "verify", help="Record a check for a task and see later whether its result still holds (run/status/rerun/contrast/forget)",
         description="Record what a check returned and which files it read. Records stay on this machine, outside the "
         "tracked files; command output is never stored. " + verify.SCOPE_NOTE)
     commands = parser.add_subparsers(dest="verify_command", required=True)
@@ -2397,8 +2435,28 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
     rerun.add_argument("numbers", nargs="*", type=int, metavar="N", help="Check numbers from `verify status`")
     rerun.add_argument("--all", action="store_true", help="Also the checks that are still valid")
     rerun.add_argument("--yes", action="store_true", help="Run without asking; read the commands first")
+    compare = action(
+        "contrast", help="Run a recorded check on the code from before the change, to see whether the new tests notice it",
+        description="Runs one valid recorded check on the old code with the change's test files copied in, in a temporary "
+        "worktree. " + contrast.NOTE[0].upper() + contrast.NOTE[1:] + " Shows the stored command and asks first.")
+    compare.add_argument("number", nargs="?", type=int, metavar="N", help="Check number (optional when there is one)")
+    compare.add_argument("--base", metavar="REF", help="Branch or commit the change started from (default: main or master)")
+    compare.add_argument("--yes", action="store_true", help="Run without asking; read the command first")
     forget = action("forget", help="Remove one record")
     forget.add_argument("number", type=int, metavar="N", help="Check number from `verify status`")
+
+
+def _add_summary_parser(task_sub: argparse._SubParsersAction) -> None:
+    parser = task_sub.add_parser(
+        "summary", help="Print a short change summary for reviewers: goal, checks, gaps and out-of-scope files",
+        description="Markdown for a pull request, built from the task, its recorded checks and Git; runs no check. "
+        "Files outside the task's `Allowed Paths` section are listed when it has one. It shows the recorded commands: "
+        "read it before you share it.")
+    parser.add_argument("task", help="Task id, e.g. TASK-042")
+    parser.add_argument("--base", metavar="REF", help="Branch or commit the change started from (default: main or master)")
+    parser.add_argument("--root", default=argparse.SUPPRESS)
+    parser.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    parser.set_defaults(func=command_tasks)
 
 
 def _split_command(argv: Sequence[str]) -> Tuple[list, Optional[list]]:
@@ -2593,7 +2651,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("--json", action="store_true")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify/summary), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document (same options and defaults as `task -n`)")
     _add_new_subcommand_args(task_new, "task")
@@ -2681,6 +2739,7 @@ def build_parser() -> argparse.ArgumentParser:
         ev.add_argument("--json", action="store_true")
         ev.set_defaults(func=command_tasks)
     _add_verify_parser(task_sub)
+    _add_summary_parser(task_sub)
     tasks.set_defaults(func=command_tasks)
     tasks.add_argument("--root", default=argparse.SUPPRESS)
     tasks.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")

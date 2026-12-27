@@ -30,7 +30,8 @@ class VerifyCase(IsolatedHome):
 
     def setUp(self):
         super().setUp()
-        os.environ.pop("PYTHONPYCACHEPREFIX", None)  # restored by IsolatedHome
+        for name in ("PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE"):  # restored by IsolatedHome
+            os.environ.pop(name, None)
         self.write("src/mod.py", "def value():\n    return 1\n")
         self.write("src/other.py", "x = 1\n")
         self.write("tests/__init__.py", "")

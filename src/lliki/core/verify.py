@@ -16,7 +16,7 @@ Which files count:
 
 Safety rules (tested in ``tests/test_verify.py``):
 
-* only :func:`run` and :func:`rerun` start a command. ``status``, ``doctor``,
+* only :func:`run`, :func:`rerun` and ``contrast`` (:mod:`contrast`) start a command. ``status``, ``doctor``,
   ``context``, the lifecycle commands and the hooks never do;
 * commands run without a shell, with a timeout, and with standard input closed;
 * records are private (Git common directory, DEC-031). Command output is shown
@@ -339,6 +339,8 @@ def _store(root: Path, record: TaskRecord, check: Dict[str, Any]) -> Dict[str, A
         checks = _load(root, record)
         old = next((item for item in checks if _same_check(item, check)), None)
         check["number"] = old["number"] if old else max((item["number"] for item in checks), default=0) + 1
+        if old and old.get("contrast") and "contrast" not in check:
+            check["contrast"] = old["contrast"]  # it stands or falls with the test files, not with this run
         checks = sorted([item for item in checks if item is not old] + [check], key=lambda item: item["number"])
         localstate.write(root, VERIFY, key, {"task_id": record.task_id, "checks": checks}, locked=True)
     return check
@@ -361,7 +363,7 @@ def _judge(files: Files, check: Dict[str, Any]) -> Tuple[str, List[str]]:
 
 
 def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, Any]:
-    return {
+    data = {
         "number": check["number"],
         "state": state,
         "command": check["command"],
@@ -376,6 +378,31 @@ def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, 
         "watched": "every file" if check.get("everything") else len(check.get("files") or {}),
         "changed": changed,
     }
+    if check.get("contrast"):
+        data["contrast"] = check["contrast"]
+    return data
+
+
+def execute_watched(command: Sequence[str], folder: Path, root: Path, *, timeout: float,
+                    env: Optional[Dict[str, str]] = None, caches: Optional[Files] = None) -> Tuple[Outcome, Seen]:
+    """Run ``command`` in ``folder`` and report which files below ``root`` it opened."""
+    env = dict(os.environ if env is None else env)
+    hook_dir = os.path.realpath(tempfile.mkdtemp(prefix="lliki-verify-"))
+    try:
+        (Path(hook_dir) / "reports").mkdir()
+        roots = sorted({os.path.normcase(str(root)) + os.sep, os.path.normcase(os.path.realpath(root)) + os.sep})
+        (Path(hook_dir) / "sitecustomize.py").write_text(verifyhook.source(hook_dir, roots), encoding="utf-8")
+        python = _is_python(command, env, folder)
+        if python:
+            if caches is not None:
+                _drop_ambiguous_caches(caches, env.get("PYTHONPYCACHEPREFIX"))
+            env["PYTHONPATH"] = hook_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        outcome, pid = execute(command, folder, timeout=timeout, env=env)
+        if outcome.result == "not-started":
+            raise VerifyError(f"Cannot start {command[0]!r}: {outcome.output}")
+        return outcome, _read_reports(Path(hook_dir) / "reports", root, pid, python)
+    finally:
+        shutil.rmtree(hook_dir, ignore_errors=True)
 
 
 def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequence[str] = (),
@@ -397,24 +424,9 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
     if before_all is None and not watch:
         raise VerifyError("Without a Git repository, name the files to watch with --watch PATH")
 
-    env = dict(os.environ)
     wall = time.time()
-    hook_dir = os.path.realpath(tempfile.mkdtemp(prefix="lliki-verify-"))
-    try:
-        (Path(hook_dir) / "reports").mkdir()
-        roots = sorted({os.path.normcase(str(root)) + os.sep, os.path.normcase(os.path.realpath(root)) + os.sep})
-        (Path(hook_dir) / "sitecustomize.py").write_text(verifyhook.source(hook_dir, roots), encoding="utf-8")
-        python = _is_python(command, env, folder)
-        if python:
-            if before_all is not None:
-                _drop_ambiguous_caches(before_files, env.get("PYTHONPYCACHEPREFIX"))
-            env["PYTHONPATH"] = hook_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        outcome, pid = execute(command, folder, timeout=timeout, env=env)
-        if outcome.result == "not-started":
-            raise VerifyError(f"Cannot start {command[0]!r}: {outcome.output}")
-        seen = _read_reports(Path(hook_dir) / "reports", root, pid, python)
-    finally:
-        shutil.rmtree(hook_dir, ignore_errors=True)
+    caches = before_files if before_all is not None else None
+    outcome, seen = execute_watched(command, folder, root, timeout=timeout, caches=caches)
 
     after = Files(root)
     if os.name == "nt":  # reported paths are lower case there; use the names Git knows

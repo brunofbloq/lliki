@@ -59,6 +59,7 @@
 - [[tasks/TASK-102-advisory-check-for-documented-statements-backed-by-a-file|TASK-102]]
 - [[tasks/TASK-103-export-only-the-entries-a-task-names-and-known-issues|TASK-103]]
 - [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop|TASK-104]]
+- [[tasks/TASK-105-change-summary-for-reviewers|TASK-105]]
 
 ## Current Task
 

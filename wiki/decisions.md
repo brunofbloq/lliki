@@ -710,3 +710,25 @@ options (advisory).
 - **Consequences:** This replaces the ownership rule of DEC-052; its file and format stay. Two clones can still pick the same number, which doctor reports after the merge.
 - **Evidence:** `src/lliki/core/issues.py`, `tests/test_issues.py`.
 - **Related tasks:** [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop]]
+
+## DEC-060: The Change Summary Reports Facts and Gaps from Records and Git
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A reviewer of an agent's change has to find out what was asked, which checks ran on this code and which files were not expected to change.
+- **Options considered:** Write the summary with a language model — why not: the core has no model or network dependency, and a reviewer needs facts that can be checked; Block a commit that touches a file outside the scope — why not: a wrong path list would stop good work, and lliki does not own the commit; Put the allowed paths in the front matter — why not: agents and people read the task body, and lists there are edited by hand
+- **Decision:** lliki task summary prints Markdown or JSON from the task, its recorded checks and a Git comparison with the merge base, including uncommitted and new files. It runs no check, names what is missing, and caps every list. An optional Allowed Paths section makes it list the changed files outside those paths; record files are always allowed. Private tasks are refused.
+- **Consequences:** The summary covers checks recorded on the machine where it runs. It shows recorded command lines, which are private by default, so the author must read it before sharing. It cannot notice an unwanted change inside an allowed file.
+- **Evidence:** `src/lliki/core/changesummary.py`, `src/lliki/core/change.py`, `tests/test_change_summary.py`.
+- **Related tasks:** [[tasks/TASK-105-change-summary-for-reviewers]]
+
+## DEC-061: New Tests Are Tried on the Old Code in a Temporary Worktree
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A passing test shows little when it would also pass without the change. Running the new tests on the old code answers that, but the result is easy to misread: some tests protect existing behaviour on purpose, and some cannot run there at all.
+- **Options considered:** Stash the change in the working tree — why not: a crash could lose uncommitted work; Report only the exit code — why not: one failing test would hide many that pass; Call a test that passes on the old code weak — why not: in a trial on 20 lliki commits most such tests checked on purpose that nothing else broke; Count a missing import or attribute as a failure — why not: it says that the name is new, not that the test checks its behaviour
+- **Decision:** lliki task verify contrast runs one valid recorded check in a temporary detached worktree at the merge base, with the change's test files copied in and repository hooks off. unittest and pytest results are reported per new or changed test as fails, passes or inconclusive; other commands as a whole, only when they pass on the old code first. If the audit hook sees the command open files of the current checkout, all results are inconclusive. The stored command is shown and needs consent.
+- **Consequences:** Projects whose tests need untracked files or installed dependencies inside the checkout get inconclusive results. The result is stored with the check and is marked outdated when the test files change.
+- **Evidence:** `src/lliki/core/contrast.py`, `tests/test_change_summary.py`. On this change set: 13 new tests of TASK-103, 9 fail and 4 pass on the old code; 7 of TASK-104, all fail.
+- **Related tasks:** [[tasks/TASK-105-change-summary-for-reviewers]]

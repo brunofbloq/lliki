@@ -15,6 +15,7 @@ running anything. See DEC-058.
 lliki task verify run TASK [--watch PATH]... [--timeout SECONDS] [--cwd PATH] [--shared] [--json] -- COMMAND [ARG ...]
 lliki task verify status TASK [--check] [--json]
 lliki task verify rerun TASK [N ...] [--all] [--yes] [--json]
+lliki task verify contrast TASK [N] [--base REF] [--yes] [--json]
 lliki task verify forget TASK N [--json]
 ```
 
@@ -43,6 +44,12 @@ machine has no record of one.
 Dependency lockfiles in the repository root are always added. Files that Git
 ignores, and files the command wrote itself, are not watched unless you name them.
 
+The environment is not stored. A command that needs `PYTHONPATH` or another variable
+needs it again for `rerun`.
+
+`contrast` runs a check on the code from before the change; see
+[CHANGE_SUMMARY.md](CHANGE_SUMMARY.md).
+
 ## What `valid` does not cover
 
 - files that did not exist and were not looked for by name, such as a new test;
@@ -56,9 +63,10 @@ of the same content, leaves a result valid.
 
 ## Safety
 
-- Only `run` and `rerun` start a command. `status`, `doctor`, `context`, the
+- Only `run`, `rerun` and `contrast` start a command. `status`, `doctor`, `context`, the
   lifecycle commands and the agent hooks never do.
-- `rerun` prints the stored commands and asks. Without a terminal it needs `--yes`.
+- `rerun` and `contrast` print the stored commands and ask. Without a terminal they
+  need `--yes`.
 - Commands run without a shell, without standard input, and stop after 900 seconds
   (`--timeout`).
 - Records live in `<git-common-dir>/lliki/verify/`, which Git never tracks or

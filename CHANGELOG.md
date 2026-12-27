@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0 - Unreleased
+
+- `lliki task summary TASK` prints a short Markdown page for the reviewer of a
+  change: goal, decisions, recorded checks and whether they still hold, what is
+  missing, open known issues and the size of the change. It runs no check. See
+  `wiki/docs/CHANGE_SUMMARY.md` and DEC-060.
+- A task can list the paths it may change in an `Allowed Paths` section. The
+  summary then names every changed file outside them.
+- `lliki task verify contrast TASK` runs a recorded check on the code from before
+  the change with the new tests, in a temporary worktree, and reports for each new
+  `unittest` or `pytest` test whether it fails, passes or cannot run there. A test
+  that passes there protects existing behaviour but does not show that the change
+  works. See DEC-061.
+- Agent contracts name `task summary`. Template pack 0.11.0.
+
 ## 1.3.0 - Unreleased
 
 - `lliki task verify run TASK -- COMMAND` records a check: command, exit code,

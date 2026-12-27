@@ -39,6 +39,7 @@ for IDs, records, locks, indexes and validation:
 - append a task result: `lliki append TASK-... --heading Result --file result.md`
 - record a check: `lliki task verify run <id> -- <command>`; before repeating one,
   `lliki task verify status <id>` shows whether its result still holds
+- summarise a change for its reviewer: `lliki task summary <id>`
 - complete a task: `lliki task complete --json`
 - validate: `lliki doctor --strict --json`, `lliki index --check --json`
 
