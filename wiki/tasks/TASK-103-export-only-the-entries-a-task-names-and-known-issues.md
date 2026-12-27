@@ -48,7 +48,7 @@ Implemented as specified. Tasks that relied on a link to export a whole log now 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python -m unittest discover -s tests -p test_context_entries.py`: passed, 13 tests at `1fce5d7ee88d` (2026-12-27)
+- `python -m unittest discover -s tests -p test_context_entries.py`: passed, 13 tests at `a5fe471e64bf` (2026-12-27)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->

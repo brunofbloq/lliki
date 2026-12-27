@@ -48,8 +48,8 @@ Implemented as specified. Most of this repository's tests load most modules, so 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python -m unittest discover -s tests -p test_issues.py`: passed, 7 tests at `1fce5d7ee88d` (2026-12-27)
-- `python -m unittest discover -s tests -p test_verify.py`: passed, 29 tests at `1fce5d7ee88d` (2026-12-27)
+- `python -m unittest discover -s tests -p test_issues.py`: passed, 7 tests at `a5fe471e64bf` (2026-12-27)
+- `python -m unittest discover -s tests -p test_verify.py`: passed, 29 tests at `a5fe471e64bf` (2026-12-27)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
