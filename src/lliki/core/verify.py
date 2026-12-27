@@ -41,7 +41,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from . import localstate, verifyhook
+from . import change, localstate, verifyhook
 from .evidence import normalize
 from .fsutil import atomic_write, file_lock, read_text_exact
 from .gitinfo import _git, git_info
@@ -70,6 +70,18 @@ SCOPE_NOTE = "valid = passed, and the files it read are unchanged; packages, env
 
 class VerifyError(ValueError):
     """Invalid request; exit code 2."""
+
+
+def count_tests(output: str) -> Optional[int]:
+    """Tests that ran, from the last summary line of unittest or pytest; ``None`` for other output."""
+    found = re.findall(r"^Ran (\d+) tests? in ", output, re.MULTILINE)
+    if found:
+        return int(found[-1])
+    lines = re.findall(r"^=*\s*((?:\d+ [a-z]+(?:, )?)+) in [\d.]+s", output, re.MULTILINE)
+    if not lines:
+        return None
+    return sum(int(number) for number, word in re.findall(r"(\d+) ([a-z]+)", lines[-1])
+               if word in {"passed", "failed", "xfailed", "xpassed"})
 
 
 class Outcome(NamedTuple):
@@ -377,6 +389,8 @@ def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, 
         "recorded": check["recorded"],
         "watched": "every file" if check.get("everything") else len(check.get("files") or {}),
         "changed": changed,
+        "tests": check.get("tests"),
+        "shared": bool(check.get("shared")),
     }
     if check.get("contrast"):
         data["contrast"] = check["contrast"]
@@ -413,6 +427,9 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         raise VerifyError("Give the command after --, e.g. lliki task verify run TASK-042 -- python -m unittest")
     if any("\0" in part for part in command):
         raise VerifyError("The command contains a NUL character")
+    if shared and re.search(r"<!--|-->|[`\r\n]", command_text(command)):
+        raise VerifyError("This command cannot be written to the task file (it contains a line break, a backtick or "
+                          "a comment marker). Run it without --shared")
     if not timeout > 0:
         raise VerifyError("--timeout must be a positive number of seconds")
     root = root.resolve()
@@ -468,11 +485,13 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "seconds": outcome.seconds,
         "timeout": timeout,
         "commit": _git(root, "rev-parse", "--short=12", "HEAD"),
-        "uncommitted": bool((_git(root, "status", "--porcelain") or "").strip()),
+        "uncommitted": change.uncommitted(root),
         "recorded": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "files": hashes,
         "watch": watch,
         "everything": everything,
+        "tests": count_tests(outcome.output),
+        "shared": shared,
     })
     warnings: List[str] = []
     if everything:
@@ -496,19 +515,18 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
 def _share(record: TaskRecord, check: Dict[str, Any]) -> None:
     """One line per command in the task file: command, result, commit and date. No output."""
     command = command_text(check["command"])
-    if any(token in command for token in ("<!--", "-->", "`", "\n", "\r")):
-        raise VerifyError("The result was recorded privately, but this command cannot be written to the task file "
-                          "(it contains a line break, a backtick or a comment marker)")
     start = f"- `{command}`: "
-    line = (f"{start}{check['result']} at `{check['commit'] or 'no commit'}`"
+    line = (f"{start}{check['result']}{_tests(check)} at `{check['commit'] or 'no commit'}`"
             f"{' with uncommitted changes' if check['uncommitted'] else ''} ({check['recorded'][:10]})")
+    from .completion import section_level
+
     begin, end = marker_pair(SECTION_ID)
     with file_lock(record.path):
         text = read_text_exact(record.path)
         section = extract_section(text, SECTION_ID)
         lines = [item.rstrip("\r") for item in (section or "").split("\n") if item.startswith("- ")]
         lines = [item for item in lines if not item.startswith(start)] + [line]
-        block = "\n".join([begin, "## Recorded checks", "", *lines, end])
+        block = "\n".join([begin, "#" * section_level(text) + " Recorded checks", "", *lines, end])
         updated = append_block(text, block) if section is None else replace_section(text, block, SECTION_ID)[0]
         if updated != text:
             atomic_write(record.path, updated)
@@ -518,15 +536,29 @@ def _share(record: TaskRecord, check: Dict[str, Any]) -> None:
 
 def status(root: Path, record: TaskRecord) -> Dict[str, Any]:
     """The state of every recorded check. Runs nothing but read-only Git commands."""
+    from . import completion
+
     root = root.resolve()
     files = Files(root)
     checks = [_public(check, *_judge(files, check)) for check in _load(root, record)]
     counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
-    unrecorded = not checks and _has_validation(read_text_exact(record.path))
+    text = read_text_exact(record.path)
+    unrecorded = not checks and _has_validation(text) and extract_section(text, SECTION_ID) is None
     return {
         "schema_version": SCHEMA_VERSION, "ok": True, "command": "verify status", "task": record.task_id,
-        "counts": counts, "checks": checks, "unrecorded": unrecorded, "note": SCOPE_NOTE, "warnings": [],
+        "counts": counts, "checks": checks, "unrecorded": unrecorded,
+        "evidence": completion.moved_on(root, text), "note": SCOPE_NOTE, "warnings": [],
     }
+
+
+def has_records(root: Path, record: TaskRecord, text: str) -> bool:
+    """A check is recorded on this machine, or ``text`` (the task file) holds a shared line."""
+    if extract_section(text, SECTION_ID) is not None:
+        return True
+    try:
+        return bool(_load(root, record))
+    except (OSError, ValueError):
+        return False
 
 
 def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
@@ -542,10 +574,15 @@ def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
         f"{count} {state}" for state, count in counts.items() if count)
 
 
+def _tests(check: Dict[str, Any]) -> str:
+    count = check.get("tests")
+    return "" if count is None else f", {count} test{'' if count == 1 else 's'}"
+
+
 def format_check(check: Dict[str, Any]) -> str:
     where = f" (in {check['cwd']})" if check["cwd"] != "." else ""
     commit = f"{check['commit'] or 'no commit'}{' + uncommitted changes' if check['uncommitted'] else ''}"
-    detail = f"{check['result']}, {check['seconds']} s at {commit}"
+    detail = f"{check['result']}{_tests(check)}, {check['seconds']} s at {commit}"
     if check["changed"]:
         more = len(check["changed"]) - 3
         detail += "; changed since: " + ", ".join(check["changed"][:3]) + (f" and {more} more" if more > 0 else "")
@@ -573,7 +610,8 @@ def rerun(root: Path, record: TaskRecord, checks: Sequence[Dict[str, Any]]) -> D
     results = []
     for check in checks:
         results.append(run(root, record, check["command"], watch=check.get("watch") or (),
-                           timeout=float(check.get("timeout") or DEFAULT_TIMEOUT), cwd=check.get("cwd")))
+                           timeout=float(check.get("timeout") or DEFAULT_TIMEOUT), cwd=check.get("cwd"),
+                           shared=bool(check.get("shared"))))
     return {
         "schema_version": SCHEMA_VERSION, "ok": all(item["ok"] for item in results), "command": "verify rerun",
         "task": record.task_id, "results": results, "warnings": [],

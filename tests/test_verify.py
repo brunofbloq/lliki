@@ -285,7 +285,7 @@ class SafetyTests(VerifyCase):
         self.record(*command, options=("--shared",), code=1)
         text = next((self.root / "wiki" / "tasks").glob("TASK-001*.md")).read_text(encoding="utf-8")
         self.assertEqual(text.count("tests.test_mod`"), 1)
-        self.assertIn("failed at `", text)
+        self.assertIn("failed, 1 test at `", text)
         self.assertNotIn("AssertionError", text)
         self.lliki("doctor", code=0)
         self.lliki("task", "verify", "run", "TASK-001", "--shared", "--", PY, "-c", "'<!-- x -->'", code=2)

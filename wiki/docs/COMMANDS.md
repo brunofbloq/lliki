@@ -34,7 +34,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
-| `lliki tasks` (`task`) | `new` / `-n` capture, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove` | Task lifecycle and index management |
+| `lliki tasks` (`task`) | `new` / `-n` capture, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove\|capture` | Task lifecycle and index management |
 | `lliki notes` (`note`) | `new` / `-n` capture, `list`, `show`, `append`, `search` | Capture and list notes in `wiki/notes/` |
 | `lliki explore` (`exploratory`) | `new` / `-n` capture, `list` | Manage exploratory documents |
 | `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
@@ -198,7 +198,7 @@ lliki context --task <id> --format json          # deterministic context export
 lliki doc -n "Title"                             # maintained doc in wiki/docs
 lliki decisions new --title "..."                # decision; also: lliki lessons new --title "..."
 lliki append TASK-... --heading Result --file result.md   # concise task result
-lliki task complete --json                       # complete (records status only)
+lliki task complete --json                       # complete, and write the completion evidence
 lliki task complete --result "Fixed the parser." --validation "Ran the unit tests." --json
 lliki doctor --strict --json                     # structural validation
 lliki index --check --json                       # index and link validation
@@ -206,8 +206,8 @@ lliki index --check --json                       # index and link validation
 
 `task complete` can record the concise `Result` and `Validation` summaries in
 the same command with `--result TEXT`/`--result-file FILE` and
-`--validation TEXT`/`--validation-file FILE`; without those options it still
-only records the status decision. Empty or missing sections are filled or
+`--validation TEXT`/`--validation-file FILE`; without those options it
+records the status and the completion evidence. Empty or missing sections are filled or
 appended as `## Result` / `## Validation`; a section that already has different
 content is refused (exit 1, `summary-conflict`) instead of being overwritten,
 and missing or invalid files exit 2. `--dry-run` previews the same actions
@@ -604,10 +604,12 @@ lliki task start TASK-042
 lliki task standby --reason "Agent stopped unexpectedly"        # id optional: the active task
 lliki task resume TASK-042                                      # restores the saved handover
 lliki task resume TASK-042 --from-worktree ../lliki-b           # explicit takeover of another worktree's unsaved scratchpad
-lliki task complete                                             # records the decision only
+lliki task complete                                             # records the status and the completion evidence
 lliki task complete --result "Fixed the parser." --validation "Ran 865 tests."  # decision + concise summaries
 lliki task evidence add TASK-042 wiki/raw/tests/results.log --type validation --shared
 lliki task evidence list TASK-042
+lliki task complete --not-verified "Windows"                    # says what was not checked
+lliki task evidence capture TASK-042 --base main --commit HEAD  # writes the evidence again, for these commits
 lliki task verify run TASK-042 -- python -m unittest tests.test_auth   # record a check
 lliki task verify status TASK-042                                      # does the result still hold? runs nothing
 lliki task verify rerun TASK-042 --yes                                 # repeat the checks that are not valid

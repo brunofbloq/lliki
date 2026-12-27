@@ -62,7 +62,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from . import frontmatter, issues, records
+from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
 from .knowledge import KnowledgeDocument, discover, selection_policy
 from .paths import scratchpad_path
@@ -626,6 +626,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             task_doc = load_document(root, record.path, "tasks", record.path.read_bytes().decode("utf-8"))
         task_front = task_doc.front
         item = _document_item(task_doc, ["task"], PRIORITY["task"], kind="task")
+        item.content = completion.shorten(root, item.content)
         item.id = record.task_id
         policy = selection_policy(task_doc.revision.status, explicit=True)
         if policy["warning"]:
@@ -657,6 +658,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         # The managed Evidence section is reported as evidence references, not as links.
         link_text = re.sub(r"<!-- lliki:managed:start id=task-evidence -->.*?<!-- lliki:managed:end id=task-evidence -->",
                            "", task_doc.text, flags=re.DOTALL)
+        # The files a finished task changed are evidence, not things to read next.
+        link_text = completion.without(link_text)
         linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden)
         private_omitted += hidden_links
         for rel in linked:

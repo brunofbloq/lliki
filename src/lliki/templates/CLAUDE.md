@@ -96,10 +96,11 @@ for IDs, records, locks, indexes and validation:
 - record a decision or lesson: `lliki decisions new --title "..."`,
   `lliki lessons new --title "..."`
 - append a task result: `lliki append TASK-... --heading Result --file result.md`
-- record a check: `lliki task verify run <id> -- <command>`; before repeating one,
-  `lliki task verify status <id>` shows whether its result still holds
+- record a check: `lliki task verify run <id> --shared -- <command>` (no secrets in
+  it); before repeating one, `lliki task verify status <id>` shows whether it still holds
 - summarise a change for its reviewer: `lliki task summary <id>`
-- complete a task: `lliki task complete --json`
+- complete a task: `lliki task complete --json --not-verified "..."`; it writes the
+  evidence (commits, file hashes, checks), so do not write that by hand
 - validate: `lliki doctor --strict --json`, `lliki index --check --json`
 
 Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`

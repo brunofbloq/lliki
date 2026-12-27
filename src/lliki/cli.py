@@ -49,7 +49,7 @@ from .core import taskids
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import changesummary, contrast, issues, verify
+from .core import changesummary, completion, contrast, issues, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -1100,6 +1100,7 @@ def _lifecycle(args: argparse.Namespace) -> int:
             validation=getattr(args, "validation", None),
             validation_file=getattr(args, "validation_file", None),
             from_worktree=getattr(args, "from_worktree", None),
+            base=getattr(args, "base", None), not_verified=getattr(args, "not_verified", None),
         )
     except lifecycle.Refused as refused:
         if args.json:
@@ -1127,6 +1128,14 @@ def _evidence(args: argparse.Namespace) -> int:
     root = _root(args.root)
     record = find_task(root, args.task)
     action = args.evidence_command
+    if action == "capture":
+        result = completion.record_evidence(root, record, base=args.base, commit=args.commit,
+                                            not_verified=args.not_verified, dry_run=args.dry_run)
+        if args.json:
+            _print_json(result, args)
+        else:
+            print(result["block"])
+        return 0
     try:
         if action == "add":
             result = task_evidence.add(
@@ -1234,6 +1243,8 @@ def _verify(args: argparse.Namespace) -> int:
                 print(f"unrecorded: {record.task_id} describes a validation, but no check is recorded on this machine.")
             else:
                 print(f"{record.task_id} has no recorded checks on this machine.")
+            if result["evidence"]:
+                print(completion.line(result["evidence"]))
         if args.check and not valid:
             if args.json:
                 _emit_json_error(args, "checks-not-valid", "Not every recorded check is valid",
@@ -2705,6 +2716,8 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Concise Validation summary text written to the task's Validation section (refuses to overwrite existing content)",
             )
             validation_group.add_argument("--validation-file", help="Read the validation summary from this UTF-8 file")
+            lc.add_argument("--not-verified", metavar="TEXT", help="What was not checked, for the completion evidence (one line)")
+            lc.add_argument("--base", metavar="REF", help="First commit of the work, for the completion evidence (default: the commit saved by `task start`)")
         if name in {"start", "resume", "reopen"}:
             lc.add_argument("--standby-current", action="store_true", help="Suspend the scratchpad's current task first instead of refusing")
         if name == "resume":
@@ -2715,7 +2728,7 @@ def build_parser() -> argparse.ArgumentParser:
         lc.set_defaults(func=command_tasks)
     task_evidence_p = task_sub.add_parser(
         "evidence",
-        help="Link existing repository files to a task as evidence (add/list/remove); files are never modified",
+        help="Link existing repository files to a task as evidence (add/list/remove), or write its completion evidence (capture)",
         description="Reference existing files as task evidence. References are portable repository-relative paths; "
         "private references (default) stay in local ignored metadata, --shared ones are written to the task's managed "
         "Evidence section. Removing a reference never deletes the file; availability is not validation. "
@@ -2723,10 +2736,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evidence_sub = task_evidence_p.add_subparsers(dest="evidence_command", required=True)
     for name, text in (("add", "Link an existing file"), ("list", "List references and detect missing files"),
-                       ("remove", "Drop a reference (the file is kept)")):
+                       ("remove", "Drop a reference (the file is kept)"),
+                       ("capture", "Write the completion evidence again: commits, changed files with hashes, checks")):
         ev = evidence_sub.add_parser(name, help=text)
         ev.add_argument("task", help="Task id")
-        if name != "list":
+        if name == "capture":
+            ev.add_argument("--base", metavar="REF", help="First commit of the work (default: the commit saved by `task start`)")
+            ev.add_argument("--commit", metavar="REF", help="Last commit of the work (default: the files as they are now)")
+            ev.add_argument("--not-verified", metavar="TEXT", help="What was not checked (one line; default: keep the present text)")
+            ev.add_argument("--dry-run", action="store_true", help="Show the block; write nothing")
+        elif name != "list":
             ev.add_argument("path", help="Repository file, e.g. wiki/raw/tests/results.log")
             ev.add_argument("--dry-run", action="store_true", help="Report only; write nothing")
         if name == "add":

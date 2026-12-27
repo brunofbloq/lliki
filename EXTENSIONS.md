@@ -141,7 +141,7 @@ Rules an integration can depend on:
 
 | Region | Marker | Rule |
 | --- | --- | --- |
-| Managed section | `<!-- lliki:managed:start id=ID -->` ... `<!-- lliki:managed:end id=ID -->` | Owned by lliki (ids include `generic-agent-contract`, `wiki-rules`, `docs-index`, `task-evidence`, `task-checks`). **Never edit inside.** `lliki update` / the owning command rewrites it. |
+| Managed section | `<!-- lliki:managed:start id=ID -->` ... `<!-- lliki:managed:end id=ID -->` | Owned by lliki (ids include `generic-agent-contract`, `wiki-rules`, `docs-index`, `task-evidence`, `task-checks`, `task-completion`). **Never edit inside.** `lliki update` / the owning command rewrites it. |
 | Generated region | `<!-- lliki:generated:start id=folder-index -->` ... `:end` | Rebuilt deterministically by `lliki index` and by commands that create, change or complete documents. Never edit inside. |
 | Everything else | none | User content. Lliki preserves it byte-for-byte. Edit it freely, atomically (section 7.3). |
 
@@ -187,6 +187,7 @@ understood.
 | `priority` | `low`, `normal`, `high`, or other free text. |
 | `status_reason` | optional, written with a reason for standby, blocked, cancelled. |
 | `completed` | optional date, written by `task complete`. |
+| `base_commit` | optional, the current commit when `task start` ran; the default start of the completion evidence. |
 | `private` | optional boolean; a private task cannot have shared evidence. |
 
 Body headings used by templates: Goal, Context, Acceptance Criteria,
@@ -432,9 +433,10 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `checks` when the task has recorded checks, + optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
 | `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `active_in_other_worktrees`, `evidence`, `checks` (one line, or null) | same |
-| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `error`, `error_message` when `ok` is false) | same |
+| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `completion{start, end, uncommitted, files}` when it wrote the completion evidence, + `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
-| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks`, `unrecorded`, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget) | [VERIFY.md](wiki/docs/VERIFY.md) |
+| `lliki task evidence capture TASK --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `start`, `end`, `uncommitted`, `files`, `block`, `changed`, `dry_run`, `warnings` | same |
+| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget) | [VERIFY.md](wiki/docs/VERIFY.md) |
 | `lliki task summary TASK [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
 | `lliki issues [list] --json` | 0, 2 | the record list of `lliki decisions list`, with `task` per entry; `new` and `resolve` also carry `ok` and `warnings` | [COMMANDS.md](wiki/docs/COMMANDS.md) |
 | `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |

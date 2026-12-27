@@ -190,6 +190,7 @@ lliki task block TASK [--reason TEXT]
 lliki task resume TASK [--standby-current]
 lliki task complete [TASK] [--result TEXT | --result-file FILE]
                            [--validation TEXT | --validation-file FILE]
+                           [--not-verified TEXT] [--base REF]
 lliki task reopen TASK [--standby-current]
 lliki task cancel TASK [--reason TEXT]
 ```
@@ -269,12 +270,13 @@ a usage error.
 <!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 69b3538 -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
-blocked, cancelled with a reason) and `completed` (date). Body, other keys,
+blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,
 comments and line endings are preserved; the write is atomic with a recovery
 backup. The tasks index gets a `Standby` group only while a standby task
-exists. `complete` records the human decision only: it never checks
-acceptance criteria, writes no validation text and warns when the task's
-Validation section is empty.
+exists. `complete` never checks acceptance
+criteria and writes no validation text. It writes the completion evidence (below)
+and warns when the task's Validation section is empty, or describes a validation
+without a recorded check.
 
 `complete` also returns `advisories` (and prints `NOTE:` lines): advice only,
 nothing is edited. It lists each maintained document in `wiki/docs/` that names a
@@ -381,9 +383,47 @@ visibility, not linked) or `list --check` found missing files, `2` error.
 `duplicate` (add), `removed` and `visibility` (remove), `warnings`, `file_modified`
 (always `false`), `note`.
 
+## Completion evidence (DEC-062)
+
+`lliki task complete` writes this block into the task file, inside a Git
+repository. Do not edit it by hand.
+
+```markdown
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `f1064ae917d9` to `3b1c0de84a55`, with uncommitted changes
+- Files changed: 2, fingerprint `5a0c93f0d1e2`
+  - `src/app.py` @ `9c1e5b70a4d3`
+  - `tests/test_app.py` @ `4ad0f6c2b817`
+- Checks: 2 valid (see Recorded checks)
+- Not verified: Windows
+<!-- lliki:managed:end id=task-completion -->
+```
+
+- **Commits** start at the `base_commit` that `task start` saved, or at the branch
+  point when there is none in this history (the block says so). When the work began
+  before `task start`, pass `--base REF`.
+- **Files** are every changed file of the working tree since then, with its Git file
+  hash, or `deleted`. Files under `wiki/tasks/`, `wiki/decisions.md` and
+  `wiki/lessons_learned.md` are left out. At most 30 are listed; the fingerprint
+  covers all of them. Other work on the same branch or tree is included, because
+  Git cannot tell it apart. The file hashes stay valid after a squash or rebase,
+  when the commits no longer exist.
+- **Checks** counts the [recorded checks](VERIFY.md). The command and test count of a
+  check are shown under "Recorded checks" only when it ran with `--shared`.
+- **Not verified** is the author's statement (`--not-verified`), `not stated` without it.
+
+`lliki task evidence capture TASK [--base REF] [--commit REF] [--not-verified TEXT]
+[--dry-run]` writes the block again; with `--commit` it covers exactly that commit
+range. `lliki task verify status` names the listed files that changed since. `doctor`
+does not: finished work may move on. A context export shows one line instead of the
+file list. The block shows what was worked on and what ran, not that the work is
+right, and anyone who can edit the task file can edit it.
+
 ## Verification status
 
 Tests: `tests/test_wp04_sessions.py`, `tests/test_wp05_context.py`,
 `tests/test_context_resume.py`, `tests/test_wp05_lifecycle.py`,
-`tests/test_wp05_evidence.py`. Real Python 3.9, Linux and macOS runs are left
+`tests/test_wp05_evidence.py`, `tests/test_completion_evidence.py`. Real Python 3.9, Linux and macOS runs are left
 to the CI matrix.

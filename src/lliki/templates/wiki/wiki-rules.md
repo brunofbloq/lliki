@@ -181,7 +181,9 @@ Use at task completion or when a conclusion becomes durable.
 7. Refresh the generated tasks index when task metadata changed.
 8. Reset `wiki/tasks/scratchpad.md` to its inactive template.
 9. Do not copy scratchpad history or long evidence dumps into the completed
-   task.
+   task. Run checks through `lliki task verify run --shared`; `lliki task complete`
+   then writes the commits, changed files with hashes and check results. State what
+   was not checked with `--not-verified`.
 10. `lliki task complete` prints advisory notes for maintained docs that name a
     file the task changed or still have unticked checkboxes. Review them by hand;
     nothing is rewritten automatically.

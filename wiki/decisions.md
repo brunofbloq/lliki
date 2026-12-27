@@ -732,3 +732,14 @@ options (advisory).
 - **Consequences:** Projects whose tests need untracked files or installed dependencies inside the checkout get inconclusive results. The result is stored with the check and is marked outdated when the test files change.
 - **Evidence:** `src/lliki/core/contrast.py`, `tests/test_change_summary.py`. On this change set: 13 new tests of TASK-103, 9 fail and 4 pass on the old code; 7 of TASK-104, all fail.
 - **Related tasks:** [[tasks/TASK-105-change-summary-for-reviewers]]
+
+## DEC-062: Completing a Task Writes Its Evidence from Git and the Recorded Checks
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A completed task said in prose what was changed and tested. Of 45 task files in this repository, 13 named a commit and none linked a recorded check, so a reader could not find the code a result belongs to.
+- **Options considered:** Tell agents in the wiki rules to write the evidence — why not: it costs tokens on every task, is skipped, and can be wrong; Store only the commit hash — why not: it misses uncommitted work and is lost in a squash or rebase; Store file hashes only — why not: a reader cannot open the change they belong to; Store the test output — why not: it can hold secrets, and the repository rules forbid runtime logs; Let doctor warn when a file changed after completion — why not: later work normally changes the same files, so every old task would warn
+- **Decision:** lliki task start saves the current commit in the front matter. lliki task complete writes a managed block with the commit range, up to 30 changed files with their Git hashes, a fingerprint of all of them, the state of the recorded checks and what the author says was not verified. The command of a check is written only when it was recorded with --shared. lliki task evidence capture writes the block again for a given range. verify status names the listed files that changed since, and nothing warns about them. Completing warns, and is not refused, when a validation is described without a recorded check.
+- **Consequences:** Unrelated work on the same branch or in the same tree is listed too. The block is not tamper-proof: it is text in a tracked file. Outside Git no block is written.
+- **Evidence:** src/lliki/core/completion.py, tests/test_completion_evidence.py
+- **Related tasks:** TBD

@@ -123,3 +123,10 @@ def outside(paths: Sequence[str], allowed: Sequence[str]) -> List[str]:
     patterns = [_pattern(item) for item in allowed]
     return [path for path in paths
             if not path.startswith(RECORD_FILES) and not any(pattern.match(path) for pattern in patterns)]
+
+
+def uncommitted(root: Path) -> bool:
+    """Whether a file other than a task or record file has uncommitted changes."""
+    output = _git(root, "ls-files", "-z", "--modified", "--others", "--exclude-standard", "--", ".") or ""
+    staged = _git(root, "diff", "--no-ext-diff", "--cached", "--name-only", "--relative", "-z", "--", ".") or ""
+    return any(name and not name.startswith(RECORD_FILES) for name in (output + "\0" + staged).split("\0"))

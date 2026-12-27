@@ -26,7 +26,9 @@ lliki task verify forget TASK N [--json]
 | `failed` | The last run failed or timed out | Start here |
 
 `status` also reports `unrecorded` when a task describes a validation and this
-machine has no record of one.
+machine has no record of one, and which files of a finished task's
+[completion evidence](TASK_CONTINUITY.md) changed since. `task complete` warns when
+a task describes a validation and no check is recorded.
 
 ## Which files are watched
 
@@ -73,8 +75,10 @@ of the same content, leaves a result valid.
   pushes, so a clone or a fork cannot bring a command with it. The command line is
   stored: do not put a secret in it. Output is shown when a check fails and is
   never stored.
-- `--shared` adds one line (command, result, commit, date) to the task file. Another
-  machine can read that line but cannot check it.
+- `--shared` adds one line (command, result, number of `unittest` or `pytest` tests,
+  commit, date) to the task file. Another machine can read that line but cannot
+  check it. Without it the completion evidence counts the check and does not show
+  its command.
 - A default context export shows only counts; `--include-private` adds the commands.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
