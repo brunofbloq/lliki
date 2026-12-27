@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-107-same-check-and-evidence-instructions-for-every-agent|TASK-107 - Same check and evidence instructions for every agent]]
 
 ## Blocked
 
@@ -62,9 +61,10 @@
 - [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop|TASK-104]]
 - [[tasks/TASK-105-change-summary-for-reviewers|TASK-105]]
 - [[tasks/TASK-106-completion-evidence-and-one-1-3-0-release|TASK-106]]
+- [[tasks/TASK-107-same-check-and-evidence-instructions-for-every-agent|TASK-107]]
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-107-same-check-and-evidence-instructions-for-every-agent|TASK-107 - Same check and evidence instructions for every agent]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->

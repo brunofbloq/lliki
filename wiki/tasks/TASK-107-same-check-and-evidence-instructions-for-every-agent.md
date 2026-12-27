@@ -2,12 +2,13 @@
 id: "TASK-107"
 type: task
 title: "Same check and evidence instructions for every agent"
-status: active
+status: completed
 priority: normal
 created: "2026-12-27"
 updated: "2026-12-27"
 tags: []
 base_commit: "55ab653f0587"
+completed: "2026-12-27"
 ---
 
 # Goal
@@ -27,4 +28,31 @@ The three agent contracts already carried them. `lliki prompt show maintenance-l
 
 # Validation
 
+Full suite on Linux, Python 3.13, in four recorded parts. `lliki init --agent` was run for all nine agents, and the file each one reads holds the same loop.
+
 # Result
+
+Implemented as specified. The three contracts already had the same text; the prompt and `INTEGRATIONS.md` were behind.
+
+<!-- lliki:managed:start id=task-checks -->
+
+# Recorded checks
+
+- `python -m unittest discover -s tests -p 'test_[ab]*.py'`: passed, 173 tests at `357b9f91c4b5` (2026-12-27)
+- `python -m unittest discover -s tests -p 'test_[w-z]*.py'`: passed, 404 tests at `357b9f91c4b5` (2026-12-27)
+- `python -m unittest discover -s tests -p 'test_[c-i]*.py'`: passed, 231 tests at `357b9f91c4b5` (2026-12-27)
+- `python -m unittest discover -s tests -p 'test_[j-v]*.py'`: passed, 333 tests at `357b9f91c4b5` (2026-12-27)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `55ab653f0587` to `357b9f91c4b5`
+- Files changed: 4, fingerprint `f9e62578521a`
+  - `README.md` @ `8e547c74d561`
+  - `src/lliki/templates/prompts/maintenance-loop.md` @ `26fcf41bcec7`
+  - `tests/test_maintenance_loop.py` @ `413b37409524`
+  - `wiki/docs/INTEGRATIONS.md` @ `273112641440`
+- Checks: 4 valid (see Recorded checks)
+- Not verified: that each agent follows the instructions, because no agent was run; how the badge looks, because its host was not reachable here
+<!-- lliki:managed:end id=task-completion -->
