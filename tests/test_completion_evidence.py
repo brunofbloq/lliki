@@ -157,7 +157,7 @@ class CaptureTests(EvidenceCase):
 
     def test_refusals_change_nothing(self):
         before = self.text()
-        for extra in (("--base", "nope"), ("--commit", "--output=x"), ("--not-verified", "<!-- x -->")):
+        for extra in (("--base", "nope"), ("--commit", "--output=x"), ("--not-verified", "<!-- x -->"), ("--not-verified", "x --!> y")):
             self.lliki("task", "evidence", "capture", "TASK-001", extra[0] + "=" + extra[1], code=2)
         self.lliki("task", "start", "TASK-001")
         before = self.text()

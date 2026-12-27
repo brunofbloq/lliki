@@ -145,7 +145,7 @@ def render(root: Path, record: TaskRecord, text: str, captured: Captured, not_ve
     lines.append(f"- Files changed: {len(captured.files)}"
                  + (f", fingerprint `{_fingerprint(captured.files)}`" if captured.files else ""))
     # A name that would break the line or the block is counted, not listed.
-    listed = [item for item in captured.files if not re.search(r"[`\r\n]|<!--|-->", item[0])][:MAX_FILES]
+    listed = [item for item in captured.files if not verify.breaks_markdown(item[0])][:MAX_FILES]
     lines += [f"  - `{path}` @ `{value[:HASH_LENGTH]}`" for path, value in listed]
     if len(captured.files) > len(listed):
         span = start_id if captured.uncommitted else f"{start_id} {end_id}"
@@ -158,7 +158,7 @@ def clean_statement(value: Optional[str]) -> Optional[str]:
     if value is None:
         return None
     value = " ".join(value.split())
-    if not value or "<!--" in value or "-->" in value:
+    if not value or any(token in value for token in ("<!--", "-->", "--!>")):
         raise change.ChangeError("--not-verified must be one line of text without comment markers")
     return value
 

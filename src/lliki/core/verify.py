@@ -72,6 +72,11 @@ class VerifyError(ValueError):
     """Invalid request; exit code 2."""
 
 
+def breaks_markdown(text: str) -> bool:
+    """Whether ``text`` could end a code span, a line or a managed block in a task file."""
+    return any(token in text for token in ("<!--", "-->", "--!>", "`", "\n", "\r"))
+
+
 def count_tests(output: str) -> Optional[int]:
     """Tests that ran, from the last summary line of unittest or pytest; ``None`` for other output."""
     found = re.findall(r"^Ran (\d+) tests? in ", output, re.MULTILINE)
@@ -427,7 +432,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         raise VerifyError("Give the command after --, e.g. lliki task verify run TASK-042 -- python -m unittest")
     if any("\0" in part for part in command):
         raise VerifyError("The command contains a NUL character")
-    if shared and re.search(r"<!--|-->|[`\r\n]", command_text(command)):
+    if shared and breaks_markdown(command_text(command)):
         raise VerifyError("This command cannot be written to the task file (it contains a line break, a backtick or "
                           "a comment marker). Run it without --shared")
     if not timeout > 0:
