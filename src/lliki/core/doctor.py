@@ -578,7 +578,7 @@ def _check_issue_references(root: Path, issues: List[Dict[str, str]]) -> None:
             text = record.path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        for ident in issues_log.references(text):
+        for ident in issues_log.unresolved(text):
             if ident not in listed:
                 issues.append(_issue("warning", "known-issue-missing",
                                      record.path.relative_to(root).as_posix(), ident))

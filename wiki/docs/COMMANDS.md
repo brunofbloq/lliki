@@ -608,7 +608,29 @@ lliki task complete                                             # records the de
 lliki task complete --result "Fixed the parser." --validation "Ran 865 tests."  # decision + concise summaries
 lliki task evidence add TASK-042 wiki/raw/tests/results.log --type validation --shared
 lliki task evidence list TASK-042
+lliki task verify run TASK-042 -- python -m unittest tests.test_auth   # record a check
+lliki task verify status TASK-042                                      # does the result still hold? runs nothing
+lliki task verify rerun TASK-042 --yes                                 # repeat the checks that are not valid
 ```
+
+Recorded checks are described in [VERIFY.md](VERIFY.md).
+
+### Known issues
+
+```bash
+lliki issues                                        # list
+lliki issues new --title "Login fails with accents" --reproduce "log in as Zoë" --found-in TASK-042
+lliki task new --from-issue KI-003                  # the task that fixes it; each links to the other
+lliki issues resolve KI-003 --task TASK-050         # records the fix in the task, removes the entry
+```
+
+The list is `wiki/tasks/known-issues.md`, which Git tracks: never put a security
+hole or a secret in it. `new` needs `--reproduce`, so the list holds only confirmed
+problems. An issue stays listed while a task works on it; `lliki task complete`
+reminds you to resolve it. `resolve` warns when the task has no valid recorded
+check, and does not decide whether the fix works. Two branches can still pick the
+same number: `lliki doctor` reports it after the merge. Linked worktrees on the
+same machine do not.
 
 `lliki context --task` prints the task, the documents it links to, ranked
 decisions, lessons and docs, evidence references and provenance paths in

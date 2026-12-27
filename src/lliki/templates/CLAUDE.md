@@ -96,6 +96,8 @@ for IDs, records, locks, indexes and validation:
 - record a decision or lesson: `lliki decisions new --title "..."`,
   `lliki lessons new --title "..."`
 - append a task result: `lliki append TASK-... --heading Result --file result.md`
+- record a check: `lliki task verify run <id> -- <command>`; before repeating one,
+  `lliki task verify status <id>` shows whether its result still holds
 - complete a task: `lliki task complete --json`
 - validate: `lliki doctor --strict --json`, `lliki index --check --json`
 

@@ -1,7 +1,7 @@
 # Known Issues
 
-Open issues that no single task owns. An entry leaves this list only when it is
-resolved: delete it and record the fix in the task or decision that resolved it.
+Open issues. An entry stays listed, also while a task works on it, until the fix
+is confirmed: `lliki issues resolve` records the fix in the task and removes it.
 Handovers and task files name the entry (`KI-nnn`) instead of copying it, and
 `lliki context` exports only the entries a task names. Add only problems you
 confirmed. Never add a security hole: report it privately. This file has no front

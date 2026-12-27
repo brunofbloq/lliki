@@ -626,7 +626,7 @@ options (advisory).
 ## DEC-052: Lesson Types Are an Optional Extra Field; Known Issues Are One Taskless List
 
 - **Date:** 2026-12-25
-- **Status:** Accepted
+- **Status:** Accepted; the rule that an issue leaves the list when a task owns it is superseded by DEC-059 (2026-12-27)
 - **Context:** Lessons need a type (pitfall, failed approach, confirmed behaviour) so they can be filtered. Existing lessons are append-only and untyped; the knowledge set also needs one list of open items that no task owns, which must not become a second status board.
 - **Options considered:** A required type with TBD defaults — why not: every old entry would become invalid or noisy; a separate lessons file per type — why not: splits one log; per-task notes for open items — why not: the benchmark shows them repeated in handovers; a list in `wiki/docs/` for open items — why not: would mix open status into maintained docs, which the rules forbid.
 - **Decision:** `Type` is an optional bullet on lessons, one of `pitfall`, `failed approach` or `confirmed behaviour` (other spellings normalized, anything else refused with nothing written); `lessons list --type` filters and leaves untyped entries out. `wiki/tasks/known-issues.md` is the only list of open issues not owned by a task; an entry is removed only when resolved, and handovers link to it. The file is a create-only managed template; `known-issues.md` is in the ignored task filenames. Template pack version 0.4.0 becomes 0.5.0 (`lliki update` creates the file in existing repositories).
@@ -688,3 +688,25 @@ options (advisory).
 - **Consequences:** This changes the DEC-029 selection for tasks that link a whole log: they now need --include to get it. The JSON changes are additive (item kind issue, optional compact, omitted title and reason record-log). A resolved issue leaves the list, so finished tasks that name it are not reported. Two branches can still pick the same issue id; doctor reports it after the merge.
 - **Evidence:** `src/lliki/core/contextexport.py`, `src/lliki/core/issues.py`, `src/lliki/core/doctor.py` (`_check_issue_references`), `tests/test_context_entries.py`.
 - **Related tasks:** [[tasks/TASK-103-export-only-the-entries-a-task-names-and-known-issues]]
+
+## DEC-058: Recorded Checks Store What Was Read, Locally, and Run Only on Request
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A task can say that tests passed, but the next agent cannot tell whether the code changed since, so it trusts a stale claim or repeats every check. The commit alone does not answer this: work is often uncommitted, and most commits do not touch what a check reads.
+- **Options considered:** Compare the commit only — why not: it ignores uncommitted edits and makes every result outdated after any commit; Require the agent to list the files — why not: a forgotten file gives a false valid result; Trace system calls with strace — why not: it works on Linux only and is a second program to install; Store records in the task file — why not: commands can hold secrets, and a stored command in a tracked file could reach another machine through a pull request; Store the output — why not: it can hold secrets, and the repository rules forbid runtime logs
+- **Decision:** lliki task verify run executes one command and stores the command, exit code, commit and a hash per repository file it read, in <git-common-dir>/lliki/verify/. Python commands are watched with an audit hook loaded through a temporary sitecustomize; if a child process cannot be followed, or the command is not Python, every tracked or new file except wiki/tasks/ is watched unless --watch names files. status only compares hashes. Only run and rerun start a command, without a shell and with a timeout; rerun shows the stored commands and needs consent. --shared adds one line without output to the task file.
+- **Consequences:** This adds one allowed kind of local state to DEC-031. A valid result does not cover new files, packages without a lockfile, the environment or services, and the text says so. Checks that start non-Python children save little without --watch. Another machine sees only shared lines. Before a Python run, cache files that would hide a same-second, same-size edit are deleted.
+- **Evidence:** `src/lliki/core/verify.py`, `src/lliki/core/verifyhook.py`, `tests/test_verify.py`. 24 deliberate breaks against 6 test modules on Linux, Python 3.13: 23 of 144 results broke and all 23 were reported outdated; 101 were reported outdated without breaking.
+- **Related tasks:** [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop]]
+
+## DEC-059: Known Issues Stay Listed Until the Fix Is Confirmed
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** DEC-052 kept only issues that no task owns, so an issue left the list when a task started on it, and was forgotten if that task was cancelled. Entries were written by hand, and two agents could pick the same number.
+- **Options considered:** Remove an issue when a task takes it up — why not: a cancelled task would lose it; Mark resolved issues instead of deleting them — why not: the list would grow, and the task and Git history already keep the fix; Merge the list with Git's union driver — why not: a test merge joined two entries into one broken entry; Resolve automatically when the task completes — why not: completing a task does not show that the issue is gone
+- **Decision:** lliki issues new, task new --from-issue and issues resolve maintain wiki/tasks/known-issues.md. new requires steps to reproduce. An issue taken up by a task stays listed with a link to it. resolve writes the fix to the task's Result section, then deletes the entry, and warns when the task has no valid recorded check. A number is not used again while a task, or the list of a linked worktree, names it.
+- **Consequences:** This replaces the ownership rule of DEC-052; its file and format stay. Two clones can still pick the same number, which doctor reports after the merge.
+- **Evidence:** `src/lliki/core/issues.py`, `tests/test_issues.py`.
+- **Related tasks:** [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop]]

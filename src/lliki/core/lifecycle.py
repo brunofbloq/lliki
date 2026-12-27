@@ -843,7 +843,7 @@ def transition(
     if already and not result["changed"] and switched is None:
         result["idempotent"] = True
     if final == "completed" and not already:
-        result["advisories"] = completion_advisories(root)
+        result["advisories"] = record_advisories(root, record) + completion_advisories(root)
     return result
 
 
@@ -853,6 +853,24 @@ def _is_record(root: Path, path: Path) -> bool:
     except ValueError:
         return False
     return rel.startswith("wiki/tasks/") or rel in {"wiki/decisions.md", "wiki/lessons_learned.md"}
+
+
+def record_advisories(root: Path, record: TaskRecord) -> List[str]:
+    """Recorded checks that no longer hold, and known issues this task was opened for. Runs nothing."""
+    from . import issues, verify
+
+    notes: List[str] = []
+    try:
+        counts = verify.status(root, record)["counts"]
+    except (OSError, ValueError) as exc:
+        return [f"the recorded checks could not be read: {exc}"]
+    if counts["failed"] or counts["outdated"]:
+        notes.append(f"recorded checks: {counts['failed']} failed, {counts['outdated']} outdated "
+                     f"(`lliki task verify status {record.task_id}`)")
+    for entry in issues.owned_by(root, record):
+        notes.append(f"{entry.id} is still listed: if this task fixed it, run "
+                     f"`lliki issues resolve {entry.id} --task {record.task_id}`")
+    return notes
 
 
 def completion_advisories(root: Path) -> List[str]:
@@ -942,9 +960,10 @@ def show_task(root: Path, ref: str) -> Dict[str, Any]:
     data["allowed"] = allowed_commands(data["status"])
     data["handover_available"] = handover_available(root, record)
     data["active_in_other_worktrees"] = other_worktrees_active(root, data["path"])
-    from . import evidence
+    from . import evidence, verify
 
     data["evidence"] = evidence.summary(root, record)
+    data["checks"] = verify.summary_line(root, record)
     return data
 
 

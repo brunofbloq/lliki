@@ -49,6 +49,7 @@ from .core import taskids
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
+from .core import issues, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -908,6 +909,16 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
     """Shared Markdown capture handler for `-n` and the `new` subcommand."""
     from .core.creation import CreateOptions, create as create_markdown
 
+    issue = None
+    if getattr(args, "from_issue", None):
+        if args.file or args.stdin or args.template:
+            raise ValueError("--from-issue takes inline text only, not --file, --stdin or --template")
+        if args.private:
+            raise ValueError("--from-issue links the task from a shared file; it cannot be combined with --private")
+        issue = issues.check_unowned(_root(args.root), args.from_issue)
+        args.title = args.title or issue.title
+        link = f"Fixes {issue.id} (see [[tasks/known-issues]])."
+        args.new = f"{args.new}\n\n{link}" if getattr(args, "new", None) else link
     options = CreateOptions(
         kind=kind,
         text=getattr(args, "new", None) or None,
@@ -926,6 +937,10 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
     result = create_markdown(
         _root(args.root), options, non_interactive=bool(getattr(args, "non_interactive", False))
     )
+    if issue is not None:
+        result["issue"] = issue.id
+        if not result["dry_run"]:
+            issues.assign(_root(args.root), issue.id, Path(result["path"]))
     if getattr(args, "json", False):
         _print_json(result, args)
     else:
@@ -982,6 +997,8 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str, *, suppress: 
     if kind == "task":
         parser.add_argument("--priority", default=default, help="critical, high, normal or low")
         parser.add_argument("--prefix", default=default, help="Task id prefix (default from config, TASK)")
+        parser.add_argument("--from-issue", dest="from_issue", default=default, metavar="KI-nnn",
+                            help="Create the task that fixes this known issue; each links to the other")
 
 
 def _add_new_subcommand_args(parser: argparse.ArgumentParser, kind: str) -> None:
@@ -1072,6 +1089,8 @@ def _lifecycle(args: argparse.Namespace) -> int:
             print(f"  allowed commands: {', '.join(data['allowed']) or 'none'}")
             ev = data["evidence"]
             print(f"  evidence: {ev['shared']} shared, {ev['private']} private, {ev['missing']} missing")
+            if data["checks"]:
+                print(f"  checks: {data['checks']}")
         return 0
     try:
         result = lifecycle.transition(
@@ -1166,6 +1185,123 @@ def _evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def _verify(args: argparse.Namespace) -> int:
+    """``lliki task verify run|status|rerun|forget``. Exit codes: 0 success, 1 a check
+    failed (or ``status --check`` found one that is not valid), 2 usage or environment error."""
+    root = _root(args.root)
+    record = find_task(root, args.task)
+    action = args.verify_command
+    if action == "status":
+        result = verify.status(root, record)
+        valid = bool(result["checks"]) and result["counts"]["valid"] == len(result["checks"])
+        if args.json:
+            _print_json(result, args)
+        else:
+            for check in result["checks"]:
+                print(verify.format_check(check))
+            if result["checks"]:
+                print(result["note"])
+            elif result["unrecorded"]:
+                print(f"unrecorded: {record.task_id} describes a validation, but no check is recorded on this machine.")
+            else:
+                print(f"{record.task_id} has no recorded checks on this machine.")
+        if args.check and not valid:
+            if args.json:
+                _emit_json_error(args, "checks-not-valid", "Not every recorded check is valid",
+                                 hint=f"Run `lliki task verify rerun {record.task_id}`.")
+            return 1
+        return 0
+    if action == "forget":
+        result = verify.forget(root, record, args.number)
+        if args.json:
+            _print_json(result, args)
+        else:
+            print(f"Removed check {args.number} of {record.task_id}.")
+        return 0
+    if action == "run":
+        result = verify.run(root, record, args.argv_command, watch=args.watch or (), timeout=args.timeout,
+                            cwd=args.cwd, shared=args.shared)
+        results = [result]
+    else:
+        checks = verify.select(root, record, args.numbers, everything=args.all)
+        if not checks:
+            print("Every recorded check is still valid; nothing to run.", file=sys.stderr)
+        else:
+            print("This runs, from the records on this machine:", file=sys.stderr)
+            for check in checks:
+                where = f"  (in {check['cwd']})" if check.get("cwd", ".") != "." else ""
+                print(f"  {check['number']}  {verify.command_text(check['command'])}{where}", file=sys.stderr)
+            if not args.yes:
+                if args.json or not sys.stdin.isatty():
+                    raise CliError("rerun runs stored commands: check the list above, then add --yes",
+                                   code="confirmation-required", hint="Add --yes after reading the commands.")
+                interaction.ensure_prompt_allowed("permission to run the commands", "Add --yes after reading them.")
+                if input("Run them? [y/N] ").strip().lower() not in {"y", "yes"}:
+                    print("Nothing was run.")
+                    return 0
+        result = verify.rerun(root, record, checks)
+        results = result["results"]
+    if args.json:
+        _print_json(result, args)
+    else:
+        for item in results:
+            if item["output_tail"]:
+                print(item["output_tail"])
+            print(verify.format_check(item["check"]))
+            for warning in item["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
+    if not result["ok"] and args.json:
+        _emit_json_error(args, "check-failed", "A check did not pass", hint="Read output_tail in the JSON result.")
+    return 0 if result["ok"] else 1
+
+
+def command_issues(args: argparse.Namespace) -> int:
+    """``lliki issues [list|show|new|resolve]``. Exit codes: 0 success, 2 usage or environment error."""
+    root = _root(args.root)
+    command = getattr(args, "issues_command", None)
+    if command in {None, "list"}:
+        data = records.list_records(root, issues.ISSUE)
+        tasks = {entry.id: entry.field(issues.OWNER_FIELD) for entry, _ in issues.read_entries(root)}
+        for entry in data["entries"]:
+            entry.pop("date", None)
+            entry["task"] = tasks.get(entry["id"]) or None
+        if args.json:
+            _print_json(data, args)
+        else:
+            for entry in data["entries"]:
+                print(f"{entry['id']}  {entry['title']}" + (f"  ({entry['task']})" if entry["task"] else ""))
+            print(f"{data['count']} known issue(s)")
+        return 0
+    if command == "show":
+        data = records.show_record(root, issues.ISSUE, args.ref)
+        if args.json:
+            _print_json(data, args)
+        else:
+            print(data["text"])
+        return 0
+    if command == "resolve":
+        result = issues.resolve(root, args.ref, args.task, note=args.note, dry_run=args.dry_run)
+        verb = "Would resolve" if args.dry_run else "Resolved"
+        text = f"{verb} {result['id']} (fix recorded in {result['recorded_in']}; entry removed from {result['path']})."
+    else:
+        body = _read_supplied(args.file, args.stdin, what="the entry body", non_interactive=False)
+        result = issues.create(root, title=args.title, found_in=args.found_in, impact=args.impact,
+                               reproduce=args.reproduce, workaround=args.workaround, body=body, dry_run=args.dry_run)
+        if args.dry_run:
+            text = f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n\n{result['entry'].rstrip()}"
+        else:
+            text = f"Recorded {result['id']} in {result['path']}"
+        if result["tbd"]:
+            result["warnings"] = list(result["warnings"]) + [f"left as TBD (not supplied): {', '.join(result['tbd'])}"]
+    if args.json:
+        _print_json(result, args)
+    else:
+        print(text)
+        for warning in result["warnings"]:
+            print(f"WARNING: {warning}", file=sys.stderr)
+    return 0
+
+
 def _wants_creation(args: argparse.Namespace, subcommand: str) -> bool:
     """A category command creates a document with ``-n``, with the ``new``
     subcommand, or when ``--file``/``--stdin`` supplies the content. A subcommand
@@ -1247,6 +1383,8 @@ def _render_document_list(args: argparse.Namespace, data: dict, key: str, render
 def command_tasks(args: argparse.Namespace) -> int:
     if getattr(args, "tasks_command", None) == "evidence":
         return _evidence(args)
+    if getattr(args, "tasks_command", None) == "verify":
+        return _verify(args)
     if getattr(args, "tasks_command", None) in {"list", "show", *LIFECYCLE_COMMANDS}:
         return _lifecycle(args)
     if _wants_creation(args, "tasks_command"):
@@ -1995,6 +2133,7 @@ COMMAND_GROUPS = (
         ("explore", "Manage exploratory documents"),
         ("decisions", "Record and list architecture decisions"),
         ("lessons", "Record and list lessons learned"),
+        ("issues", "Record, list and resolve known issues"),
         ("learning", "Sync approved lessons to the configured local folder"),
     )),
     ("Maintain", (
@@ -2187,6 +2326,91 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     new.set_defaults(func=command_records, record_kind=kind.name)
 
 
+def _add_issues_parser(sub: argparse._SubParsersAction) -> None:
+    label = issues.ISSUE.path
+    parser = sub.add_parser(
+        "issues", aliases=["issue"], help=f"Record, list and resolve known issues ({label})",
+        description=f"Open, confirmed problems in {label}. A bare `issues` shows the list. "
+        "Never record a security hole here: report it privately. Exit codes: 0 success, 2 error.",
+    )
+    commands = parser.add_subparsers(dest="issues_command")
+    listing = commands.add_parser("list", help="List the open issues (also what the bare command does)")
+    show = commands.add_parser("show", help="Print one issue")
+    show.add_argument("ref", help="Issue id, e.g. KI-003")
+    new = commands.add_parser(
+        "new", help="Add a confirmed issue with the next id",
+        description=f"Append a confirmed issue to {label}. --reproduce is required, so the list holds no guesses. "
+        "The file is tracked by Git: never record a security hole or a secret.")
+    new.add_argument("--title", required=True, help="Issue title (single line)")
+    new.add_argument("--found-in", dest="found_in", metavar="TASK", help="Task that found it")
+    new.add_argument("--impact", help="What goes wrong, and for whom")
+    new.add_argument("--reproduce", help="The command or steps that show it (required, here or in --file/--stdin)")
+    new.add_argument("--workaround", help="What to do until it is fixed")
+    new.add_argument("--file", help="Read the field bullets from this UTF-8 Markdown file")
+    new.add_argument("--stdin", action="store_true", help="Read the field bullets from standard input")
+    resolve = commands.add_parser(
+        "resolve", help="Record the fix in a task and remove the issue",
+        description=f"Add one line to the task's Result section, then delete the entry from {label}.")
+    resolve.add_argument("ref", help="Issue id, e.g. KI-003")
+    resolve.add_argument("--task", required=True, help="Task that fixed it")
+    resolve.add_argument("--note", help="One line about the fix")
+    for item in (new, resolve):
+        item.add_argument("--dry-run", action="store_true", help="Show the result; write nothing")
+    for item in (parser, listing, show, new, resolve):
+        item.add_argument("--root", default=argparse.SUPPRESS)
+        item.add_argument("--json", action="store_true", help="Machine-readable output")
+        item.set_defaults(func=command_issues)
+
+
+def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
+    parser = task_sub.add_parser(
+        "verify", help="Record a check for a task and see later whether its result still holds (run/status/rerun/forget)",
+        description="Record what a check returned and which files it read. Records stay on this machine, outside the "
+        "tracked files; command output is never stored. " + verify.SCOPE_NOTE)
+    commands = parser.add_subparsers(dest="verify_command", required=True)
+
+    def action(name: str, **options: str) -> argparse.ArgumentParser:
+        item = commands.add_parser(name, **options)
+        item.add_argument("task", help="Task id, e.g. TASK-042")
+        item.add_argument("--root", default=argparse.SUPPRESS)
+        item.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+        item.set_defaults(func=command_tasks)
+        return item
+
+    run = action(
+        "run", help="Run a command and record the result: verify run TASK -- COMMAND ...",
+        usage="lliki task verify run TASK [options] -- COMMAND [ARG ...]",
+        description="Run COMMAND without a shell and record the result. For a Python command the files it reads are "
+        "detected; otherwise every tracked or new file is watched, unless --watch names the ones that matter. "
+        "Exit codes: 0 passed, 1 did not pass, 2 error.")
+    run.add_argument("--watch", action="append", metavar="PATH",
+                     help="File or directory the result depends on (repeatable); replaces watching every file")
+    run.add_argument("--timeout", type=float, default=verify.DEFAULT_TIMEOUT, help="Seconds before the command is stopped (default 900)")
+    run.add_argument("--cwd", metavar="PATH", help="Repository directory to run in (default: the repository root)")
+    run.add_argument("--shared", action="store_true",
+                     help="Also write the command, result and commit (no output) to the task file, which Git tracks")
+    status = action("status", help="Show whether each recorded result still holds; runs nothing")
+    status.add_argument("--check", action="store_true", help="Exit 1 unless there are records and all are valid")
+    rerun = action(
+        "rerun", help="Run recorded commands again: those not valid, or the given numbers",
+        description="Shows the stored commands and asks before running them. Without a terminal, --yes is required.")
+    rerun.add_argument("numbers", nargs="*", type=int, metavar="N", help="Check numbers from `verify status`")
+    rerun.add_argument("--all", action="store_true", help="Also the checks that are still valid")
+    rerun.add_argument("--yes", action="store_true", help="Run without asking; read the commands first")
+    forget = action("forget", help="Remove one record")
+    forget.add_argument("number", type=int, metavar="N", help="Check number from `verify status`")
+
+
+def _split_command(argv: Sequence[str]) -> Tuple[list, Optional[list]]:
+    """``task verify run TASK ... -- COMMAND``: everything after the first ``--`` is the
+    command, untouched, so argparse never reads its options."""
+    argv = list(argv)
+    at = argv.index("--") if "--" in argv else 0
+    if any(argv[i:i + 2] == ["verify", "run"] for i in range(at)):
+        return argv[:at], argv[at + 1:]
+    return argv, None
+
+
 def _allow_intermixed(parser: argparse.ArgumentParser) -> None:
     """Accept options on either side of an optional positional.
 
@@ -2369,7 +2593,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("--json", action="store_true")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document (same options and defaults as `task -n`)")
     _add_new_subcommand_args(task_new, "task")
@@ -2456,6 +2680,7 @@ def build_parser() -> argparse.ArgumentParser:
         ev.add_argument("--root", default=argparse.SUPPRESS)
         ev.add_argument("--json", action="store_true")
         ev.set_defaults(func=command_tasks)
+    _add_verify_parser(task_sub)
     tasks.set_defaults(func=command_tasks)
     tasks.add_argument("--root", default=argparse.SUPPRESS)
     tasks.add_argument("--dry-run", action="store_true", help="With -n: show what would be created; write nothing")
@@ -2567,6 +2792,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     for record_kind in (records.DECISION, records.LESSON):
         _add_records_parser(sub, record_kind)
+    _add_issues_parser(sub)
 
     learning = sub.add_parser("learning", help="Sync approved lessons to the configured local folder")
     learning.add_argument("--json", action="store_true")
@@ -2818,7 +3044,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     argv = list(argv) if argv is not None else None
     if argv and argv[:1] == ["hook"]:  # alias kept for installed agent settings
         argv = ["integration", "hook"] + argv[1:]
-    raw = argv if argv is not None else sys.argv[1:]
+    argv, stored = _split_command(argv if argv is not None else sys.argv[1:])
+    raw = argv
     _USAGE_JSON = _argv_flag(raw, "--json") or (
         agent_profile.agent_profile_active() and not _argv_flag(raw, "--no-json")
     )
@@ -2835,6 +3062,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         _USAGE_JSON = False
         _USAGE_PRETTY = False
+    if stored is not None or getattr(args, "verify_command", None) == "run":
+        args.argv_command = stored or []
     # Explicit --json/--no-json wins; otherwise commands that accept --json follow
     # the LLIKI_AGENT profile default.
     if hasattr(args, "json"):
@@ -2844,11 +3073,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # or LLIKI_AGENT) and non-TTY invocations never touch the network or the update cache.
     bare_list = any(
         getattr(args, key, "") is None and not _wants_creation(args, key)
-        for key in ("notes_command", "tasks_command", "explore_command", "records_command")
+        for key in ("notes_command", "tasks_command", "explore_command", "records_command", "issues_command")
     )
     non_interactive = bool(getattr(args, "non_interactive", False))
     if (
-        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning"}
+        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue"}
         and not bare_list
         and not _json_enabled(args)
         and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1, LLIKI_AGENT=1 or --non-interactive

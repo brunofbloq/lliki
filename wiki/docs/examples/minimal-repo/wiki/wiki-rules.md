@@ -82,7 +82,7 @@ Each piece of project knowledge should have one authoritative home.
   "not yet implemented".
 - While testing, fix problems inside the task. Log other confirmed ones, never a
   security hole, in `wiki/tasks/known-issues.md` with steps to reproduce. Name
-  them (`KI-nnn`), do not copy them; delete them when resolved.
+  them (`KI-nnn`), do not copy them; `lliki issues` adds and resolves them.
 
 Reference existing knowledge with links instead of copying it into multiple
 files.

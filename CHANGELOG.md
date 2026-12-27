@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0 - Unreleased
+
+- `lliki task verify run TASK -- COMMAND` records a check: command, exit code,
+  commit and a hash of each repository file the command read. `verify status` says
+  whether the result is still `valid`, `outdated` or `failed` without running
+  anything, `verify rerun` repeats the ones that are not valid after showing the
+  commands, and `verify forget` drops a record. Files read by Python commands are
+  detected; other commands watch every file unless `--watch PATH` names them.
+  Records stay in the Git directory and never hold command output; `--shared` adds
+  one line to the task file. See `wiki/docs/VERIFY.md` and DEC-058.
+- `lliki issues` lists, adds, shows and resolves known issues, and
+  `lliki task new --from-issue KI-003` creates the task that fixes one. An issue
+  stays listed until `lliki issues resolve` records the fix in a task. See DEC-059.
+- `task show` and `lliki context --task` show the number of recorded checks per
+  state, and `task complete` advises when one is failed or outdated, or when a
+  known issue the task was created for is still listed.
+- Agent contracts name `task verify`, and the wiki rules name `lliki issues`.
+  Template pack 0.10.0.
+
 ## 1.2.1 - Unreleased
 
 - Context export: a task that links `wiki/decisions.md` or

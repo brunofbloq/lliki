@@ -677,7 +677,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             ident = f"{match.group(1)}-{match.group(2).zfill(3)}"
             if ident not in entry_refs:
                 entry_refs.append(ident)
-        issue_refs = issues.references(link_text)
+        issue_refs = issues.unresolved(link_text)
 
     # known issues the task names (KI-001): those entries only
     if issue_refs:
@@ -779,6 +779,17 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                 continue
             add(Item(kind="instructions", path=name, title=name, selection=["instructions"],
                      priority=PRIORITY["instructions"], content=text))
+
+    # recorded checks: counts always, the commands only with --include-private (DEC-058)
+    checks: Optional[Dict[str, Any]] = None
+    if record is not None:
+        from . import verify
+
+        summary = verify.summary_line(root, record)
+        if summary:
+            checks = {"summary": summary}
+            if options.include_private:
+                checks["checks"] = verify.status(root, record)["checks"]
 
     # evidence (WP05 step 3): shared always, private on request
     references: List[Dict[str, Any]] = []
@@ -896,6 +907,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     }
     data["items"] = [i.as_dict() for i in included]
     data["references"] = {"files": reference_files, "evidence": references}
+    if checks is not None:
+        data["checks"] = checks
     data["omitted"] = omitted
     data["warnings"] = warnings
     return data
@@ -915,6 +928,13 @@ def render_markdown(data: Dict[str, Any]) -> str:
         lines.append(f"- Task: **{task['id']}** - {task['title']} (status: {task['status']}; `{task['path']}`)")
     else:
         lines.append("- Task: none selected")
+    checks = data.get("checks")
+    if checks:
+        lines.append(f"- {checks['summary']} (`lliki task verify status {task['id']}`)")
+        if checks.get("checks"):
+            from .verify import format_check
+
+            lines.extend(f"  - {format_check(check)}" for check in checks["checks"])
     budget = data["budget"]
     limit = "unlimited" if not budget["max_tokens"] else str(budget["max_tokens"])
     lines.append(f"- Budget: about {budget['estimated_tokens']} of {limit} estimated tokens ({budget['approximation']})")

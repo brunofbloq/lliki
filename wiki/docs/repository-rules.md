@@ -74,7 +74,8 @@ This is the authoritative location for project-specific modification boundaries.
   and local task metadata (DEC-031): handover snapshots in
   `<git-common-dir>/lliki/handover/` and private evidence references in
   `<git-common-dir>/lliki/evidence/`, with the self-ignoring `.lliki-state/`
-  directory as the non-Git fallback. No other runtime state is permitted.
+  directory as the non-Git fallback, and recorded checks (DEC-058) in
+  `<git-common-dir>/lliki/verify/`, without command output. No other runtime state is permitted.
 - Do not store project-specific changing facts in `CLAUDE.md`.
 - Do not treat `.lliki/` as authoritative durable knowledge.
 - Do not claim validation, packaging, publish, or release results unless they

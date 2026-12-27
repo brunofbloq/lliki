@@ -28,6 +28,7 @@ than duplicating their content.
 - [[docs/SESSION_IMPORT|Local Agent Session Import]]
 - [[docs/TASK_CONTINUITY|Context Export, Task Lifecycle and Task Evidence]]
 - [[docs/TRIAL_EVIDENCE|Handover and Shared-Learning Trial Evidence]]
+- [[docs/VERIFY|Recorded Checks]]
 - [[docs/lliki-demo-cheatsheet|lliki Demo Cheat Sheet]]
 
 <!-- lliki:generated:end id=folder-index -->
