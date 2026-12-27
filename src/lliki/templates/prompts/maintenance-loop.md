@@ -13,7 +13,11 @@ for IDs, records, locks, indexes and validation.
    `lliki lessons new --title "..."`.
 5. Append a concise task result:
    `lliki append TASK-... --heading Result --file result.md`.
-6. Complete the task: `lliki task complete --json`.
-7. Validate: `lliki doctor --strict --json`, `lliki index --check --json`.
-8. Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
-   output is compact.
+6. Record a check: `lliki task verify run <id> --shared -- <command>` (no secrets in
+   it); before repeating one, `lliki task verify status <id>` shows whether it still holds.
+7. Summarise a change for its reviewer: `lliki task summary <id>`.
+8. Complete the task: `lliki task complete --json --not-verified "..."`; it writes the
+   evidence (commits, file hashes, checks), so do not write that by hand.
+9. Validate: `lliki doctor --strict --json`, `lliki index --check --json`.
+10. Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
+    output is compact.

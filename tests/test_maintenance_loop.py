@@ -28,7 +28,10 @@ REQUIRED_COMMANDS = (
     "lliki decisions new",
     "lliki lessons new",
     "lliki append TASK-... --heading Result --file result.md",
-    "lliki task complete --json",
+    "lliki task verify run <id> --shared --",
+    "lliki task verify status <id>",
+    "lliki task summary <id>",
+    'lliki task complete --json --not-verified "..."',
     "lliki doctor --strict --json",
     "lliki index --check --json",
     "LLIKI_NO_INPUT=1",
@@ -36,6 +39,11 @@ REQUIRED_COMMANDS = (
     "--json",
 )
 LOOP_HEADING = "## LLIKI Maintenance Loop"
+# Agent -> the instruction file it reads. Gemini imports AGENTS.md from its own file.
+AGENT_FILES = {
+    "claude": "CLAUDE.md", "gemini": "AGENTS.md", "hermes": "AGENTS.md", "codex": "AGENTS.md", "cursor": "AGENTS.md",
+    "opencode": "AGENTS.md", "pi": "AGENTS.md", "junie": "AGENTS.md", "copilot": "AGENTS.md",
+}
 
 
 def run(*argv: str) -> Tuple[int, str, str]:
@@ -43,6 +51,11 @@ def run(*argv: str) -> Tuple[int, str, str]:
     with redirect_stdout(out), redirect_stderr(err):
         code = main(list(argv))
     return code, out.getvalue(), err.getvalue()
+
+
+def loop_of(text: str) -> str:
+    body = text[text.index(LOOP_HEADING):]
+    return body[:min(position for position in (body.find("\n## ", 1), body.find("\n<!-- lliki:managed:end")) if position != -1)].strip()
 
 
 def without_loop(text: str) -> str:
@@ -75,6 +88,23 @@ class TemplateContentTests(unittest.TestCase):
     def test_generic_and_hermes_stay_agent_neutral(self):
         for name in ("integrations/generic/AGENTS.md", "integrations/hermes/HERMES.md"):
             self.assertNotIn("CLAUDE", read_template(name))
+
+    def test_the_loop_is_the_same_for_every_agent_and_names_none(self):
+        loops = {name: loop_of(read_template(name)) for name in MANAGED_TEMPLATES}
+        self.assertEqual(len(set(loops.values())), 1, loops)
+        for text in (loops["CLAUDE.md"], load_prompts()["maintenance-loop"].body):
+            for agent in AGENT_FILES:
+                self.assertNotRegex(text.lower(), rf"\b{agent}\b")
+
+    def test_every_supported_agent_receives_the_loop(self):
+        for agent, name in AGENT_FILES.items():
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                code, _, err = run("init", "--agent", agent, "--yes", "--root", str(root))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(loop_of((root / name).read_text(encoding="utf-8")), loop_of(read_template("CLAUDE.md")))
+                if agent == "gemini":
+                    self.assertIn("@./AGENTS.md", (root / "GEMINI.md").read_text(encoding="utf-8"))
 
     def test_repository_copies_match_the_managed_templates(self):
         self.assertEqual((REPO / "CLAUDE.md").read_text(encoding="utf-8"), read_template("CLAUDE.md"))

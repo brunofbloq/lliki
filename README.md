@@ -11,7 +11,7 @@ A local, human-readable wiki plus CLI that lets coding agents pick up where they
 [![CI](https://img.shields.io/github/actions/workflow/status/brunofbloq/lliki/ci.yml?style=flat-square&label=CI&color=ee006c&labelColor=0c0613)](https://github.com/brunofbloq/lliki/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/brunofbloq/lliki?style=flat-square&color=ee006c&labelColor=0c0613)](https://github.com/brunofbloq/lliki/blob/main/LICENSE)
 [![Website](https://img.shields.io/badge/website-lliki--website-05cdf9?style=flat-square&labelColor=0c0613)](https://brunofbloq.github.io/lliki-website/)
-[![Works with 9 coding agents](https://img.shields.io/badge/works%20with-9%20coding%20agents-05cdf9?style=flat-square&labelColor=0c0613)](#coding-agents)
+[![Total downloads, all time](https://static.pepy.tech/badge/lliki)](https://pepy.tech/projects/lliki)
 
 [**Website**](https://brunofbloq.github.io/lliki-website/) · [Get started](#get-started) · [How it works](#how-it-works) · [Docs](#docs) · [Extensions](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md)
 
