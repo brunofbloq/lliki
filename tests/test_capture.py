@@ -152,11 +152,15 @@ class StoreTests(CaptureCase):
     def test_failures_that_mean_nothing_are_left_out(self):
         for command, code in (("grep x a.py", 1), ("cat a | grep x", 1), ("cd web && rg x", 1), ("git diff --quiet", 1),
                               ("ls missing", 2), ("X=1 test -f a", 1), ("make", 130), ("lliki doctor", 2),
-                              ("lliki capture -- npm test", 1), ("lliki doctor | tail -1", 1), ("", 1)):
+                              ("lliki capture -- npm test", 1), ("lliki doctor | tail -1", 1), ("", 1),
+                              ("pytest; cat a", 1), ("pytest || cat a", 1), ("pytest | grep x", 1), ("ls a && cat b;", 2)):
             with self.subTest(command=command):
                 self.assertFalse(capture.worth_keeping(command, code))
         for command, code in (("grep x a.py", 2), ("npm test", 1), ("X=1 npm test", 1), ("grep x a && make", 2),
-                              ("git push", 1), ("python -c 'print(1", 1), ("npm test 2>&1", 1)):
+                              ("git push", 1), ("python -c 'print(1", 1), ("npm test 2>&1", 1),
+                              # && stops at the first failure, so the last command may not have run
+                              ("python -m pytest && cat report.txt", 1), ("make && ls out", 2), ("lliki index && npm test", 1),
+                              ("cat a | pytest && cat b", 1), ("(pytest; cat a)", 1), ("set -e; pytest; cat a", 1)):
             with self.subTest(command=command):
                 self.assertTrue(capture.worth_keeping(command, code))
 

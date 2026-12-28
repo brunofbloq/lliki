@@ -77,37 +77,56 @@ def mask(text: str) -> str:
 
 # ----------------------------------------------------------------- which failures count
 
-def _programs(command: str) -> List[List[str]]:
-    """The words of each simple command in a shell line, without leading assignments."""
+def _may_have_failed(command: str) -> List[List[str]]:
+    """The words of each simple command in a shell line that may have produced its exit
+    code: the last one, and those before it in an ``&&`` chain, which stops at a failure.
+    Only the last command of a pipe counts. Groups and ``set -e`` or ``pipefail``: all of them."""
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     lexer.commenters = ""
     parts: List[List[str]] = [[]]
+    joins: List[str] = []  # joins[i] stands between parts[i] and parts[i + 1]
     try:
         for word in lexer:
             if word and set(word) <= set(";|&()"):
-                parts.append([])
+                if parts[-1]:
+                    parts.append([])
+                    joins.append(word)
+                elif joins:
+                    joins[-1] += word
             elif parts[-1] or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
                 parts[-1].append(word)
     except ValueError:  # an open quote: judge by what was read
         pass
-    return [part for part in parts if part]
+    if not parts[-1]:
+        parts.pop()
+        joins = joins[:max(len(parts) - 1, 0)]
+    if set(command) & set("()") or any(words[0] == "set" for words in parts):
+        return parts
+    found = parts[-1:]
+    for index in range(len(joins) - 1, -1, -1):
+        if joins[index] == "&&":
+            found.append(parts[index])
+        elif joins[index] not in ("|", "|&"):
+            break
+    return found
+
+
+def _means_nothing(words: List[str], exit_code: int) -> bool:
+    name = re.sub(r"\.exe$", "", PurePath(words[0]).name.lower())
+    if name in _LOOKS or name == "lliki" or words[1:3] == ["-m", "lliki"]:
+        return True
+    return exit_code == 1 and (name in _ANSWERS or (name == "git" and bool(set(words[1:]) & {"grep", "diff"})))
 
 
 def worth_keeping(command: str, exit_code: int) -> bool:
     """False for a failure that is an answer (``grep`` found nothing), a look at a
-    missing file, an interrupt, or a ``lliki`` command, which reports its own result."""
+    missing file, an interrupt, or a ``lliki`` command, which reports its own result.
+    When another command in the line may have failed instead, the failure is kept."""
     if exit_code in (130, 143, -2, -15):
         return False
-    programs = _programs(command)
-    if not programs:
-        return False
-    names = [re.sub(r"\.exe$", "", PurePath(words[0]).name.lower()) for words in programs]
-    if "lliki" in (names[0], names[-1]) or programs[-1][1:3] == ["-m", "lliki"]:
-        return False
-    if names[-1] in _LOOKS or (exit_code == 1 and names[-1] in _ANSWERS):
-        return False
-    return not (names[-1] == "git" and exit_code == 1 and set(programs[-1][1:]) & {"grep", "diff"})
+    programs = _may_have_failed(command)
+    return any(not _means_nothing(words, exit_code) for words in programs)
 
 
 # ----------------------------------------------------------------- store

@@ -57,7 +57,8 @@ lliki capture record --command "npm test" --exit-code 0      # it passes now
 
 Hooks and `record` leave out failures that say nothing: `grep` or `diff` with exit
 code 1, reading a file that does not exist, an interrupted command, and lliki's own
-commands. `lliki capture -- COMMAND` keeps every failure.
+commands. In `pytest && cat report.txt` either command may have failed, so that line is
+kept. `lliki capture -- COMMAND` keeps every failure.
 
 ## What is stored, and where
 
