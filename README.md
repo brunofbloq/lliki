@@ -208,6 +208,8 @@ lliki update
 
 ## Contributing
 
+Read the [contributing guidelines](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), and [accessibility statement](ACCESSIBILITY.md) before contributing.
+
 ```bash
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
