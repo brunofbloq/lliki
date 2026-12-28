@@ -64,6 +64,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
+from .indexing import is_private_document
 from .knowledge import KnowledgeDocument, discover, selection_policy
 from .paths import scratchpad_path
 from .search import fold, tokenize
@@ -579,6 +580,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     else:
         documents = [doc for doc in discovered if not doc.private]
         hidden = {doc.rel for doc in discovered if doc.private}
+        if is_private_document(root / issues.ISSUE.path):  # task state, so not among the discovered
+            hidden.add(issues.ISSUE.path)
     all_docs = {doc.rel: doc for doc in documents}
 
     items: Dict[str, Item] = {}
@@ -683,7 +686,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         issue_refs = issues.unresolved(link_text)
 
     # known issues the task names (KI-001): those entries only
-    if issue_refs:
+    if issue_refs and issues.ISSUE.path in hidden:
+        private_omitted += len(issue_refs)
+    elif issue_refs:
         listed = issues.read_entries(root)
         for ident in issue_refs:
             matches = [(entry, text) for entry, text in listed if entry.id == ident]

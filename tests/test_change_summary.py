@@ -73,6 +73,14 @@ class SummaryTests(ChangeCase):
         self.assertIn("\n\nReturn two.\n\n**Decisions that apply**\n\n- DEC-001: Two, not one\n", text)
         self.assertNotIn("More text", text)
         self.assertIn("- Open issue KI-001: Slow start", text)
+        for name in ("decisions.md", "tasks/known-issues.md"):
+            path = self.root / "wiki" / name
+            old = path.read_text(encoding="utf-8")
+            front, body = old.split("---\n", 2)[1:] if old.startswith("---\n") else ("", old)
+            path.write_text(f"---\n{front}private: true\n---\n{body}", encoding="utf-8")
+        text = self.lliki("task", "summary", "TASK-001")
+        self.assertNotIn("Two, not one", text)
+        self.assertNotIn("Slow start", text)
 
     def test_files_outside_the_allowed_paths(self):
         path = self.task_file()

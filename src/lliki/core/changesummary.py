@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from . import change, contrast, issues, records, verify
 from .fsutil import read_text_exact
+from .indexing import is_private_document
 from .lifecycle import _locate_section, _summary_key
 from .tasks import TaskRecord
 
@@ -35,7 +36,8 @@ def _goal(text: str) -> str:
 
 def _decisions(root: Path, text: str) -> List[Dict[str, str]]:
     wanted = {int(number) for number in _DECISION.findall(text)}
-    if not wanted or not (root / records.DECISION.path).is_file():
+    path = root / records.DECISION.path
+    if not wanted or not path.is_file() or is_private_document(path):
         return []
     return [{"id": entry.id, "title": entry.title, "status": entry.status}
             for entry in records.load(root, records.DECISION).entries if entry.number in wanted]
@@ -69,7 +71,9 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None)
     code = [item for item in files if not item.path.startswith("wiki/") and not change.is_test(item.path)]
     if code and not any(change.is_test(item.path) for item in files):
         missing.append("No test file changed")
-    listed = {entry.id: entry.title for entry, _ in issues.read_entries(root)}
+    # A summary is made to be shared, so a list marked private is left out.
+    listed = {} if is_private_document(root / issues.ISSUE.path) else \
+        {entry.id: entry.title for entry, _ in issues.read_entries(root)}
     named = issues.unresolved(text)
     return {
         "schema_version": SCHEMA_VERSION, "ok": True, "command": "task summary",

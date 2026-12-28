@@ -49,6 +49,20 @@ class IssueLoopTests(IsolatedHome):
         self.lliki(*argv, code=2)
         return self.err
 
+    def test_private_list_is_not_exported_by_default(self):
+        self.new("Secret title", "--impact", "Secret impact")
+        self.lliki("task", "new", "See KI-001 in [[tasks/known-issues]].", "--title", "Fix it")
+        text = self.list.read_text(encoding="utf-8")
+        self.assertIn("Secret title", self.lliki("context", "--task", "TASK-001"))
+        text = "---\nprivate: true\n---\n\n" + text
+        self.list.write_text(text, encoding="utf-8")
+        for form in ((), ("--format", "json")):
+            out = self.lliki("context", "--task", "TASK-001", *form)
+            self.assertNotIn("Secret", out + self.err)
+        omitted = [entry for entry in json.loads(out)["omitted"] if entry["reason"] == "private"]
+        self.assertEqual(len(omitted), 1)
+        self.assertIn("Secret title", self.lliki("context", "--task", "TASK-001", "--include-private"))
+
     def test_number_is_not_used_again(self):
         self.lliki("task", "new", "x", "--title", "Fix")
         self.new("One")
