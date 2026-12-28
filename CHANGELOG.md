@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 - Unreleased
+## 1.3.0 - 2026-12-28
 
 - `lliki task verify run TASK -- COMMAND` records a check: command, exit code,
   commit and a hash of each repository file the command read. `verify status` says
