@@ -2,12 +2,13 @@
 id: "TASK-110"
 type: task
 title: "One importable skill for every agent"
-status: active
+status: completed
 priority: normal
 created: "2026-12-28"
 updated: "2026-12-28"
 tags: []
 base_commit: "c5b2862fedcc"
+completed: "2026-12-28"
 ---
 
 # Goal
@@ -35,3 +36,35 @@ The only skill was for Claude Code and did not know the commands of 1.3.0. Agent
 
 - `tests/test_maintenance_loop.py` checks the format, the equality of the two copies, that the skill names no agent, and that every command in it is accepted by the parser.
 - `npx skills add` with a local path found the skill and installed it for two agents in a trial project.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `63ea970c71c3` (2026-12-28)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `c5b2862fedcc` to `63ea970c71c3`, with uncommitted changes
+- Files changed: 17, fingerprint `eb5107826eb2`
+  - `CHANGELOG.md` @ `ee988a21d10b`
+  - `CLAUDE.md` @ `885e0b49c906`
+  - `README.md` @ `1082c4761bf2`
+  - `skills/lliki/SKILL.md` @ `53180436c5b5`
+  - `src/lliki/integrations/install.py` @ `1a55ba33f2ae`
+  - `src/lliki/templates/CLAUDE.md` @ `885e0b49c906`
+  - `src/lliki/templates/integrations/claude/SKILL.md` @ `53180436c5b5`
+  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `98eb0b075ee9`
+  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `06bfe1372a2f`
+  - `src/lliki/templates/prompts/maintenance-loop.md` @ `4973f5075862`
+  - `src/lliki/templates/template-pack.json` @ `527f56409b5b`
+  - `tests/test_maintenance_loop.py` @ `fd6f2c2f8ac3`
+  - `wiki/docs/AGENT_INTEGRATIONS.md` @ `bf594c3cbebf`
+  - `wiki/docs/CAPTURE.md` @ `4ecd537e3f9e`
+  - `wiki/docs/INTEGRATIONS.md` @ `098948e6e978`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `c3e82eafd480`
+  - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `98eb0b075ee9`
+- Checks: 1 valid (see Recorded checks)
+- Not verified: whether agents open the skill by themselves; the hooks in a real agent session
+<!-- lliki:managed:end id=task-completion -->

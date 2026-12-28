@@ -45,6 +45,7 @@ This adds `PostToolUseFailure` and `PostToolUse` entries for `Bash` to
 `.claude/settings.json`. They run in the background and add nothing to the
 conversation. That file is usually tracked, so the hooks also apply to everyone who
 uses the repository with Claude Code and has `lliki` installed.
+Everyone needs a version with `lliki capture`; an older one reports a usage error.
 `lliki integration remove claude` takes them out.
 
 For another agent, call this from its hook when the hook gives the exit code:
