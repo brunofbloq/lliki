@@ -42,6 +42,7 @@ Knowledge:
   explore      Manage exploratory documents (alias: exploratory)
   decisions    Record and list architecture decisions (alias: decision)
   lessons      Record and list lessons learned (alias: lesson)
+  issues       Record, list and resolve known issues (alias: issue)
   learning     Sync approved lessons to the configured local folder
 
 Maintain:
@@ -107,7 +108,7 @@ class GroupedHelpTests(unittest.TestCase):
     def test_aliases_are_shown_inline_and_not_as_separate_entries(self):
         subparsers = self.subparsers(build_parser())
         aliases = {name for name in subparsers.choices if name not in {a.dest for a in subparsers._choices_actions}}
-        self.assertEqual(aliases, {"task", "note", "exploratory", "decision", "lesson"})
+        self.assertEqual(aliases, {"task", "note", "exploratory", "decision", "lesson", "issue"})
         text = build_parser().format_help()
         for alias in aliases:
             self.assertEqual(len(re.findall(rf"^  {alias}\s", text, re.MULTILINE)), 0)

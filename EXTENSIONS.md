@@ -141,7 +141,7 @@ Rules an integration can depend on:
 
 | Region | Marker | Rule |
 | --- | --- | --- |
-| Managed section | `<!-- lliki:managed:start id=ID -->` ... `<!-- lliki:managed:end id=ID -->` | Owned by lliki (ids include `generic-agent-contract`, `wiki-rules`, `docs-index`, `task-evidence`). **Never edit inside.** `lliki update` / the owning command rewrites it. |
+| Managed section | `<!-- lliki:managed:start id=ID -->` ... `<!-- lliki:managed:end id=ID -->` | Owned by lliki (ids include `generic-agent-contract`, `wiki-rules`, `docs-index`, `task-evidence`, `task-checks`, `task-completion`). **Never edit inside.** `lliki update` / the owning command rewrites it. |
 | Generated region | `<!-- lliki:generated:start id=folder-index -->` ... `:end` | Rebuilt deterministically by `lliki index` and by commands that create, change or complete documents. Never edit inside. |
 | Everything else | none | User content. Lliki preserves it byte-for-byte. Edit it freely, atomically (section 7.3). |
 
@@ -149,7 +149,8 @@ Rules an integration can depend on:
 
 Lliki keeps only: the task counter `<git-common-dir>/lliki/task-counter.json`
 and `locks/`, handover snapshots `<git-common-dir>/lliki/handover/`, private
-evidence references `<git-common-dir>/lliki/evidence/` (DEC-011, DEC-031;
+evidence references `<git-common-dir>/lliki/evidence/`, recorded checks
+`<git-common-dir>/lliki/verify/` (DEC-011, DEC-031, DEC-058;
 fallback outside Git: the self-ignoring `.lliki-state/`), temporary files
 `.NAME.lliki-*.tmp`, lock files `.NAME.lliki.lock`, recovery backups and the
 user configuration file (`lliki config path`). These files are **Internal**:
@@ -186,6 +187,7 @@ understood.
 | `priority` | `low`, `normal`, `high`, or other free text. |
 | `status_reason` | optional, written with a reason for standby, blocked, cancelled. |
 | `completed` | optional date, written by `task complete`. |
+| `base_commit` | optional, the current commit when `task start` ran; the default start of the completion evidence. |
 | `private` | optional boolean; a private task cannot have shared evidence. |
 
 Body headings used by templates: Goal, Context, Acceptance Criteria,
@@ -391,7 +393,7 @@ state is explicit metadata set by a person or by a tool acting for them.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. Also "no matches" and idempotent repeats. |
-| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` or `check` stale/missing index or broken link, `task evidence list --check` missing file. |
+| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` or `check` stale/missing index or broken link, `task evidence list --check` missing file, `task verify` check that did not pass (`status --check`: not valid). |
 | `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor` and `check`) errors found / warnings under `--strict`. |
 | `130` | Interrupted. |
 
@@ -428,11 +430,15 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
 | `lliki check --json` | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}` | section 6.4 |
 | `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
-| `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
+| `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `checks` when the task has recorded checks, + optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
-| `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `active_in_other_worktrees`, `evidence` | same |
-| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `error`, `error_message` when `ok` is false) | same |
+| `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `active_in_other_worktrees`, `evidence`, `checks` (one line, or null) | same |
+| `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `completion{start, end, uncommitted, files}` when it wrote the completion evidence, + `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
+| `lliki task evidence capture TASK --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `start`, `end`, `uncommitted`, `files`, `block`, `changed`, `dry_run`, `warnings` | same |
+| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget) | [VERIFY.md](wiki/docs/VERIFY.md) |
+| `lliki task summary TASK [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
+| `lliki issues [list] --json` | 0, 2 | the record list of `lliki decisions list`, with `task` per entry; `new` and `resolve` also carry `ok` and `warnings` | [COMMANDS.md](wiki/docs/COMMANDS.md) |
 | `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
 | `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `ok`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |
 | `lliki config show --json` | 0 | `schema_version`, `path`, `exists`, `config` (the effective configuration, itself versioned) | `lliki config` |
@@ -500,7 +506,7 @@ warnings under `--strict`; doctor failure takes precedence). Its stderr error
 object keeps the existing `doctor-errors`, `doctor-strict-warnings` or
 `index-stale` codes, and `lliki check` writes nothing and takes no locks.
 
-For decision and lesson logs, `duplicate-record-id` identifies the log in
+For decision and lesson logs and the known-issues list, `duplicate-record-id` identifies the log in
 `path` and the normalized ID and heading lines in `detail`.
 `incomplete-record-log` warns that the log ends inside an HTML comment or
 code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
@@ -517,6 +523,7 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
 | Record a decision or lesson | `lliki decision new --title ...`, `lliki lesson new --title ... [--share-learning]` or `lliki append decision\|lesson` with an entry starting with `## ` |
+| Record, take up or resolve a known issue | `lliki issues new --title ... --reproduce ...`, `lliki task new --from-issue KI-nnn`, `lliki issues resolve KI-nnn --task TASK` |
 | Refresh navigation | `lliki index` (idempotent; commands above already refresh the affected index) |
 | Copy an agent session as evidence | `lliki sessions import` |
 | Bring a repository to the current layout | `lliki update [--dry-run]` |

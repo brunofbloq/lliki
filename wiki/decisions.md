@@ -626,7 +626,7 @@ options (advisory).
 ## DEC-052: Lesson Types Are an Optional Extra Field; Known Issues Are One Taskless List
 
 - **Date:** 2026-12-25
-- **Status:** Accepted
+- **Status:** Accepted; the rule that an issue leaves the list when a task owns it is superseded by DEC-059 (2026-12-27)
 - **Context:** Lessons need a type (pitfall, failed approach, confirmed behaviour) so they can be filtered. Existing lessons are append-only and untyped; the knowledge set also needs one list of open items that no task owns, which must not become a second status board.
 - **Options considered:** A required type with TBD defaults — why not: every old entry would become invalid or noisy; a separate lessons file per type — why not: splits one log; per-task notes for open items — why not: the benchmark shows them repeated in handovers; a list in `wiki/docs/` for open items — why not: would mix open status into maintained docs, which the rules forbid.
 - **Decision:** `Type` is an optional bullet on lessons, one of `pitfall`, `failed approach` or `confirmed behaviour` (other spellings normalized, anything else refused with nothing written); `lessons list --type` filters and leaves untyped entries out. `wiki/tasks/known-issues.md` is the only list of open issues not owned by a task; an entry is removed only when resolved, and handovers link to it. The file is a create-only managed template; `known-issues.md` is in the ignored task filenames. Template pack version 0.4.0 becomes 0.5.0 (`lliki update` creates the file in existing repositories).
@@ -677,3 +677,69 @@ options (advisory).
 - **Consequences:** Warnings fire only for explicit markers, which keeps false positives low, and they count toward `--strict` like other warnings, so a stale marker blocks a strict run until it is checked again. Outside Git nothing is checked. The check reads Git history for each marked file, which costs one short Git call per marker and only in repositories that use markers.
 - **Evidence:** `src/lliki/core/docrefs.py` (`backing_markers`), `src/lliki/core/gitinfo.py` (`changed_since`), `src/lliki/core/doctor.py` (the `wiki/docs/` loop), `tests/test_knowledge_hygiene.py` (`BackingMarkerParserTests`, `BackingMarkerDoctorTests`, `BackingMarkerOutsideGitTests`), `wiki/docs/TASK_CONTINUITY.md` (one marker, reviewed at the takeover commit).
 - **Related tasks:** [[tasks/TASK-102-advisory-check-for-documented-statements-backed-by-a-file]]
+
+## DEC-057: Context Export Prefers Named Entries over Whole Logs, and Shows Replaced Decisions as One Line
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A task that linked wiki/decisions.md got the whole log as one linked document. It sorted before the entries the task named and used most of the budget, so two of five sampled exports held none of their selected decisions. A replaced decision was exported in full without a warning, omitted entries showed an id without a title, and a known issue named by a task was only listed as a file.
+- **Options considered:** Raise the default budget — why not: every export would cost more tokens and a growing log would fill the new budget too; Export the whole log but after the named entries — why not: it still fills the rest of the budget with entries nobody named; Drop replaced decisions silently — why not: the task names them, so the reader must learn that they are no longer in force
+- **Decision:** A link to a record log selects only the entries the task names by id; the log is reported as omitted with reason record-log, and --include still exports it. Inside the linked priority the order is current decisions, known issues, lessons, replaced decisions, then documents. A decision whose Status starts with Superseded is exported as one line with its Status and is never ranked; partly superseded decisions stay in full. A task that names KI-nnn gets that entry only. Omitted entries carry a title. Doctor reports duplicate issue ids, and issue ids named by unfinished tasks that are not listed. Entries are read with the record scanner, so template entries inside HTML comments are not entries.
+- **Consequences:** This changes the DEC-029 selection for tasks that link a whole log: they now need --include to get it. The JSON changes are additive (item kind issue, optional compact, omitted title and reason record-log). A resolved issue leaves the list, so finished tasks that name it are not reported. Two branches can still pick the same issue id; doctor reports it after the merge.
+- **Evidence:** `src/lliki/core/contextexport.py`, `src/lliki/core/issues.py`, `src/lliki/core/doctor.py` (`_check_issue_references`), `tests/test_context_entries.py`.
+- **Related tasks:** [[tasks/TASK-103-export-only-the-entries-a-task-names-and-known-issues]]
+
+## DEC-058: Recorded Checks Store What Was Read, Locally, and Run Only on Request
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A task can say that tests passed, but the next agent cannot tell whether the code changed since, so it trusts a stale claim or repeats every check. The commit alone does not answer this: work is often uncommitted, and most commits do not touch what a check reads.
+- **Options considered:** Compare the commit only — why not: it ignores uncommitted edits and makes every result outdated after any commit; Require the agent to list the files — why not: a forgotten file gives a false valid result; Trace system calls with strace — why not: it works on Linux only and is a second program to install; Store records in the task file — why not: commands can hold secrets, and a stored command in a tracked file could reach another machine through a pull request; Store the output — why not: it can hold secrets, and the repository rules forbid runtime logs
+- **Decision:** lliki task verify run executes one command and stores the command, exit code, commit and a hash per repository file it read, in <git-common-dir>/lliki/verify/. Python commands are watched with an audit hook loaded through a temporary sitecustomize; if a child process cannot be followed, or the command is not Python, every tracked or new file except wiki/tasks/ is watched unless --watch names files. status only compares hashes. Only run and rerun start a command, without a shell and with a timeout; rerun shows the stored commands and needs consent. --shared adds one line without output to the task file.
+- **Consequences:** This adds one allowed kind of local state to DEC-031. A valid result does not cover new files, packages without a lockfile, the environment or services, and the text says so. Checks that start non-Python children save little without --watch. Another machine sees only shared lines. Before a Python run, cache files that would hide a same-second, same-size edit are deleted.
+- **Evidence:** `src/lliki/core/verify.py`, `src/lliki/core/verifyhook.py`, `tests/test_verify.py`. 24 deliberate breaks against 6 test modules on Linux, Python 3.13: 23 of 144 results broke and all 23 were reported outdated; 101 were reported outdated without breaking.
+- **Related tasks:** [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop]]
+
+## DEC-059: Known Issues Stay Listed Until the Fix Is Confirmed
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** DEC-052 kept only issues that no task owns, so an issue left the list when a task started on it, and was forgotten if that task was cancelled. Entries were written by hand, and two agents could pick the same number.
+- **Options considered:** Remove an issue when a task takes it up — why not: a cancelled task would lose it; Mark resolved issues instead of deleting them — why not: the list would grow, and the task and Git history already keep the fix; Merge the list with Git's union driver — why not: a test merge joined two entries into one broken entry; Resolve automatically when the task completes — why not: completing a task does not show that the issue is gone
+- **Decision:** lliki issues new, task new --from-issue and issues resolve maintain wiki/tasks/known-issues.md. new requires steps to reproduce. An issue taken up by a task stays listed with a link to it. resolve writes the fix to the task's Result section, then deletes the entry, and warns when the task has no valid recorded check. A number is not used again while a task, or the list of a linked worktree, names it.
+- **Consequences:** This replaces the ownership rule of DEC-052; its file and format stay. Two clones can still pick the same number, which doctor reports after the merge.
+- **Evidence:** `src/lliki/core/issues.py`, `tests/test_issues.py`.
+- **Related tasks:** [[tasks/TASK-104-recorded-checks-and-the-known-issue-loop]]
+
+## DEC-060: The Change Summary Reports Facts and Gaps from Records and Git
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A reviewer of an agent's change has to find out what was asked, which checks ran on this code and which files were not expected to change.
+- **Options considered:** Write the summary with a language model — why not: the core has no model or network dependency, and a reviewer needs facts that can be checked; Block a commit that touches a file outside the scope — why not: a wrong path list would stop good work, and lliki does not own the commit; Put the allowed paths in the front matter — why not: agents and people read the task body, and lists there are edited by hand
+- **Decision:** lliki task summary prints Markdown or JSON from the task, its recorded checks and a Git comparison with the merge base, including uncommitted and new files. It runs no check, names what is missing, and caps every list. An optional Allowed Paths section makes it list the changed files outside those paths; record files are always allowed. Private tasks are refused.
+- **Consequences:** The summary covers checks recorded on the machine where it runs. It shows recorded command lines, which are private by default, so the author must read it before sharing. It cannot notice an unwanted change inside an allowed file.
+- **Evidence:** `src/lliki/core/changesummary.py`, `src/lliki/core/change.py`, `tests/test_change_summary.py`.
+- **Related tasks:** [[tasks/TASK-105-change-summary-for-reviewers]]
+
+## DEC-061: New Tests Are Tried on the Old Code in a Temporary Worktree
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A passing test shows little when it would also pass without the change. Running the new tests on the old code answers that, but the result is easy to misread: some tests protect existing behaviour on purpose, and some cannot run there at all.
+- **Options considered:** Stash the change in the working tree — why not: a crash could lose uncommitted work; Report only the exit code — why not: one failing test would hide many that pass; Call a test that passes on the old code weak — why not: in a trial on 20 lliki commits most such tests checked on purpose that nothing else broke; Count a missing import or attribute as a failure — why not: it says that the name is new, not that the test checks its behaviour
+- **Decision:** lliki task verify contrast runs one valid recorded check in a temporary detached worktree at the merge base, with the change's test files copied in and repository hooks off. unittest and pytest results are reported per new or changed test as fails, passes or inconclusive; other commands as a whole, only when they pass on the old code first. If the audit hook sees the command open files of the current checkout, all results are inconclusive. The stored command is shown and needs consent.
+- **Consequences:** Projects whose tests need untracked files or installed dependencies inside the checkout get inconclusive results. The result is stored with the check and is marked outdated when the test files change.
+- **Evidence:** `src/lliki/core/contrast.py`, `tests/test_change_summary.py`. On this change set: 13 new tests of TASK-103, 9 fail and 4 pass on the old code; 7 of TASK-104, all fail.
+- **Related tasks:** [[tasks/TASK-105-change-summary-for-reviewers]]
+
+## DEC-062: Completing a Task Writes Its Evidence from Git and the Recorded Checks
+
+- **Date:** 2026-12-27
+- **Status:** Accepted
+- **Context:** A completed task said in prose what was changed and tested. Of 45 task files in this repository, 13 named a commit and none linked a recorded check, so a reader could not find the code a result belongs to.
+- **Options considered:** Tell agents in the wiki rules to write the evidence — why not: it costs tokens on every task, is skipped, and can be wrong; Store only the commit hash — why not: it misses uncommitted work and is lost in a squash or rebase; Store file hashes only — why not: a reader cannot open the change they belong to; Store the test output — why not: it can hold secrets, and the repository rules forbid runtime logs; Let doctor warn when a file changed after completion — why not: later work normally changes the same files, so every old task would warn
+- **Decision:** lliki task start saves the current commit in the front matter. lliki task complete writes a managed block with the commit range, up to 30 changed files with their Git hashes, a fingerprint of all of them, the state of the recorded checks and what the author says was not verified. The command of a check is written only when it was recorded with --shared. lliki task evidence capture writes the block again for a given range. verify status names the listed files that changed since, and nothing warns about them. Completing warns, and is not refused, when a validation is described without a recorded check.
+- **Consequences:** Unrelated work on the same branch or in the same tree is listed too. The block is not tamper-proof: it is text in a tracked file. Outside Git no block is written.
+- **Evidence:** src/lliki/core/completion.py, tests/test_completion_evidence.py
+- **Related tasks:** TBD

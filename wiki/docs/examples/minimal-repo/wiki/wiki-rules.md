@@ -80,9 +80,9 @@ Each piece of project knowledge should have one authoritative home.
   tasks index and the scratchpad. Maintained documents in `wiki/docs/` describe
   current behaviour and link to tasks; they never record a stage, a count or
   "not yet implemented".
-- Open items that no single task owns live only in `wiki/tasks/known-issues.md`.
-  An entry leaves that list only when it is resolved. Handovers and task files
-  link to it instead of copying an entry.
+- While testing, fix problems inside the task. Log other confirmed ones, never a
+  security hole, in `wiki/tasks/known-issues.md` with steps to reproduce. Name
+  them (`KI-nnn`), do not copy them; `lliki issues` adds and resolves them.
 
 Reference existing knowledge with links instead of copying it into multiple
 files.
@@ -181,7 +181,9 @@ Use at task completion or when a conclusion becomes durable.
 7. Refresh the generated tasks index when task metadata changed.
 8. Reset `wiki/tasks/scratchpad.md` to its inactive template.
 9. Do not copy scratchpad history or long evidence dumps into the completed
-   task.
+   task. Run checks through `lliki task verify run --shared`; `lliki task complete`
+   then writes the commits, changed files with hashes and check results. State what
+   was not checked with `--not-verified`.
 10. `lliki task complete` prints advisory notes for maintained docs that name a
     file the task changed or still have unticked checkboxes. Review them by hand;
     nothing is rewritten automatically.

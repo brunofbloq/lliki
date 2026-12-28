@@ -634,6 +634,8 @@ def transition(
     validation: Optional[str] = None,
     validation_file: Optional[str] = None,
     from_worktree: Optional[str] = None,
+    base: Optional[str] = None,
+    not_verified: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Apply one lifecycle command; see the module docstring.
 
@@ -642,11 +644,14 @@ def transition(
 
     ``result``/``result_file`` and ``validation``/``validation_file`` are only
     valid for ``complete`` and write the task's summary sections without
-    overwriting existing content.
+    overwriting existing content. ``base`` (start commit) and ``not_verified``
+    are for the completion evidence that ``complete`` writes (DEC-062).
 
     Raises :class:`LifecycleError` (usage/environment) or :class:`Refused`
     (transition not allowed; nothing was changed).
     """
+    from . import completion, verify
+
     if command not in TRANSITIONS:
         raise LifecycleError(f"Unknown lifecycle command {command!r}")
     if from_worktree is not None and command != "resume":
@@ -658,6 +663,9 @@ def transition(
             "summary options (--result/--result-file/--validation/--validation-file) "
             "are only supported by `lliki task complete`"
         )
+    if command != "complete" and (base is not None or not_verified is not None):
+        raise LifecycleError("--base and --not-verified are only supported by `lliki task complete`")
+    not_verified = completion.clean_statement(not_verified)
     reason = _clean_reason(reason)
     summary_entries = (
         _summary_entries(result, result_file, validation, validation_file)
@@ -749,6 +757,19 @@ def transition(
                 result["summary"] = summary_report
             else:
                 body_text = text
+            if final == "completed" and not already and completion.head(root) is not None:
+                try:
+                    captured = completion.capture(root, record, body_text, base=base)
+                    body_text = completion.insert(
+                        body_text, completion.render(root, record, body_text, captured, not_verified))
+                    result["completion"] = completion.summary(captured)
+                except (OSError, ValueError) as exc:
+                    if base is not None:
+                        raise
+                    result["warnings"].append(f"no completion evidence was written: {exc}")
+            elif command == "complete" and (base is not None or not_verified is not None):
+                raise LifecycleError("the completion evidence was not changed: use `lliki task evidence capture "
+                                     f"{record.task_id}` for a completed task, inside a Git repository")
             body_changed = body_text != text
             reason_changes = _reason_changes(text, final, reason)
             if already and not reason_changes and not body_changed:
@@ -756,7 +777,11 @@ def transition(
             elif already and not reason_changes:
                 new_text = frontmatter.update(body_text, {"updated": _literal_like(text, "updated", today)})
             else:
-                new_text = frontmatter.update(body_text, _changes(text, command, final, reason, today))
+                changes = _changes(text, command, final, reason, today)
+                started_at = completion.head(root) if command == "start" else None
+                if started_at and not frontmatter.parse(text).get(completion.BASE_KEY):
+                    changes[completion.BASE_KEY] = frontmatter.quote(started_at[:completion.HASH_LENGTH])
+                new_text = frontmatter.update(body_text, changes)
         except frontmatter.FrontMatterError as exc:
             raise LifecycleError(f"{rel}: {exc}; edit the front matter by hand, nothing was changed") from None
         result["changed"] = new_text != text
@@ -825,6 +850,9 @@ def transition(
                             "run the checks and record the results in the task")
             if not _has_validation(new_text):
                 warnings.append(f"{rel} has no recorded validation (empty or missing Validation section)")
+            elif not verify.has_records(root, record, new_text):
+                warnings.append(f"{rel} describes a validation but no check is recorded: run it with "
+                                f"`lliki task verify run {record.task_id} --shared -- COMMAND`")
         result["scratchpad"]["action"] = action
 
         if not dry_run:
@@ -843,7 +871,7 @@ def transition(
     if already and not result["changed"] and switched is None:
         result["idempotent"] = True
     if final == "completed" and not already:
-        result["advisories"] = completion_advisories(root)
+        result["advisories"] = record_advisories(root, record) + completion_advisories(root)
     return result
 
 
@@ -853,6 +881,24 @@ def _is_record(root: Path, path: Path) -> bool:
     except ValueError:
         return False
     return rel.startswith("wiki/tasks/") or rel in {"wiki/decisions.md", "wiki/lessons_learned.md"}
+
+
+def record_advisories(root: Path, record: TaskRecord) -> List[str]:
+    """Recorded checks that no longer hold, and known issues this task was opened for. Runs nothing."""
+    from . import issues, verify
+
+    notes: List[str] = []
+    try:
+        counts = verify.status(root, record)["counts"]
+    except (OSError, ValueError) as exc:
+        return [f"the recorded checks could not be read: {exc}"]
+    if counts["failed"] or counts["outdated"]:
+        notes.append(f"recorded checks: {counts['failed']} failed, {counts['outdated']} outdated "
+                     f"(`lliki task verify status {record.task_id}`)")
+    for entry in issues.owned_by(root, record):
+        notes.append(f"{entry.id} is still listed: if this task fixed it, run "
+                     f"`lliki issues resolve {entry.id} --task {record.task_id}`")
+    return notes
 
 
 def completion_advisories(root: Path) -> List[str]:
@@ -942,9 +988,10 @@ def show_task(root: Path, ref: str) -> Dict[str, Any]:
     data["allowed"] = allowed_commands(data["status"])
     data["handover_available"] = handover_available(root, record)
     data["active_in_other_worktrees"] = other_worktrees_active(root, data["path"])
-    from . import evidence
+    from . import evidence, verify
 
     data["evidence"] = evidence.summary(root, record)
+    data["checks"] = verify.summary_line(root, record)
     return data
 
 
@@ -992,6 +1039,9 @@ def format_result(result: Dict[str, Any]) -> str:
             lines.append(f"  summary: {'would update' if result['dry_run'] else 'updated'} {title} section")
         elif action == "appended":
             lines.append(f"  summary: {'would add' if result['dry_run'] else 'added'} {title} section")
+    written = result.get("completion")
+    if written:
+        lines.append(f"  evidence: {written['files']} changed file(s) since {written['start'][:12]}")
     for warning in result["warnings"]:
         lines.append(f"  WARNING: {warning}")
     for note in result.get("advisories") or []:

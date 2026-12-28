@@ -150,10 +150,10 @@ def _parse_shared(root: Path, record: TaskRecord, text: str) -> List[Dict[str, s
     return refs
 
 
-def _render_section(root: Path, record: TaskRecord, refs: List[Dict[str, str]]) -> str:
+def _render_section(root: Path, record: TaskRecord, refs: List[Dict[str, str]], level: int) -> str:
     base = _task_rel_dir(root, record)
     start, end = (f"<!-- lliki:managed:start id={SECTION_ID} -->", f"<!-- lliki:managed:end id={SECTION_ID} -->")
-    lines = [start, "## Evidence", ""]
+    lines = [start, "#" * level + " Evidence", ""]
     for ref in refs:
         target = quote(posixpath.relpath(ref["path"], base), safe="/")
         label = ref["path"].replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
@@ -167,7 +167,9 @@ def _write_shared(root: Path, record: TaskRecord, text: str, refs: List[Dict[str
     if not refs:
         updated, _ = remove_section(text, SECTION_ID)
         return updated
-    block = _render_section(root, record, refs)
+    from .completion import section_level
+
+    block = _render_section(root, record, refs, section_level(text))
     if locate_section(text, SECTION_ID) is None:
         return append_block(text, block)
     updated, _ = replace_section(text, block, SECTION_ID)

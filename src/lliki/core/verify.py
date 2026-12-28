@@ -1,0 +1,644 @@
+"""Recorded checks (DEC-058): what ran for a task, and whether it still counts.
+
+``lliki task verify run TASK -- COMMAND`` runs one command and stores the exit
+code, the commit and a hash of every repository file the result depends on.
+``status`` compares those hashes with the files as they are now, so the next
+agent can skip a check whose inputs did not change. ``rerun`` runs stored
+commands again.
+
+Which files count:
+
+* a Python command is watched with an audit hook (:mod:`verifyhook`), which also
+  follows child Python processes;
+* ``--watch PATH`` adds files or directories, and says that they are enough;
+* otherwise, and whenever a child process could not be followed, every tracked or
+  new file counts except ``wiki/tasks/`` (task bookkeeping).
+
+Safety rules (tested in ``tests/test_verify.py``):
+
+* only :func:`run`, :func:`rerun` and ``contrast`` (:mod:`contrast`) start a command. ``status``, ``doctor``,
+  ``context``, the lifecycle commands and the hooks never do;
+* commands run without a shell, with a timeout, and with standard input closed;
+* records are private (Git common directory, DEC-031). Command output is shown
+  but never stored. ``--shared`` adds one line, with the command, to the task file.
+
+``valid`` means "this command passed and the files it read are the same". It says
+nothing about new files, installed packages, environment variables or services.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
+
+from . import change, localstate, verifyhook
+from .evidence import normalize
+from .fsutil import atomic_write, file_lock, read_text_exact
+from .gitinfo import _git, git_info
+from .patching import append_block, extract_section, marker_pair, replace_section
+from .tasks import TaskRecord
+
+SCHEMA_VERSION = 1
+VERIFY = "verify"
+DEFAULT_TIMEOUT = 900.0
+TAIL_LINES = 30
+TAIL_CHARS = 4000
+UNSTABLE = "changed during the run"
+MISSING = "missing"
+# Children that read the repository's Git data, not the code under test.
+_HARMLESS_CHILDREN = {"git"}
+LOCKFILES = (
+    "uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "requirements.txt", "package-lock.json",
+    "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "Cargo.lock", "go.sum",
+    "Gemfile.lock", "composer.lock",
+)
+_PYTHON = re.compile(r"^(python|pypy)[\d.]*w?t?(\.exe)?$", re.IGNORECASE)
+SECTION_ID = "task-checks"
+STATES = ("valid", "outdated", "failed")
+SCOPE_NOTE = "valid = passed, and the files it read are unchanged; packages, environment and new files are not covered."
+
+
+class VerifyError(ValueError):
+    """Invalid request; exit code 2."""
+
+
+def breaks_markdown(text: str) -> bool:
+    """Whether ``text`` could end a code span, a line or a managed block in a task file."""
+    return any(token in text for token in ("<!--", "-->", "--!>", "`", "\n", "\r"))
+
+
+def count_tests(output: str) -> Optional[int]:
+    """Tests that ran, from the last summary line of unittest or pytest; ``None`` for other output."""
+    found = re.findall(r"^Ran (\d+) tests? in ", output, re.MULTILINE)
+    if found:
+        return int(found[-1])
+    lines = re.findall(r"^=*\s*((?:\d+ [a-z]+(?:, )?)+) in [\d.]+s", output, re.MULTILINE)
+    if not lines:
+        return None
+    return sum(int(number) for number, word in re.findall(r"(\d+) ([a-z]+)", lines[-1])
+               if word in {"passed", "failed", "xfailed", "xpassed"})
+
+
+class Outcome(NamedTuple):
+    result: str  # passed | failed | timeout | not-started
+    exit_code: Optional[int]
+    seconds: float
+    output: str
+
+
+# ------------------------------------------------------------------- running
+
+def _kill(process: "subprocess.Popen[bytes]") -> None:
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=30)
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        process.kill()
+    except OSError:
+        pass
+    process.wait()
+
+
+def execute(argv: Sequence[str], cwd: Path, *, timeout: float, env: Dict[str, str]) -> Tuple[Outcome, int]:
+    """Run ``argv`` without a shell. Returns the outcome and the process id (0 when
+    it did not start). A timeout or an interrupt also stops the child processes."""
+    started = time.monotonic()
+    program = shutil.which(argv[0], path=env.get("PATH")) if not os.path.dirname(argv[0]) else argv[0]
+    options: Dict[str, Any] = {"start_new_session": True} if os.name != "nt" else {}
+    with tempfile.TemporaryFile() as output:
+        try:
+            process = subprocess.Popen(
+                [program or argv[0], *argv[1:]], cwd=str(cwd), env=env,
+                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, **options,
+            )
+        except (OSError, ValueError) as exc:
+            return Outcome("not-started", None, 0.0, str(exc)), 0
+        try:
+            code: Optional[int] = process.wait(timeout=timeout)
+            result = "passed" if code == 0 else "failed"
+        except subprocess.TimeoutExpired:
+            _kill(process)
+            code, result = None, "timeout"
+        except BaseException:
+            _kill(process)
+            raise
+        output.seek(0)
+        text = output.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+    return Outcome(result, code, round(time.monotonic() - started, 2), text), process.pid
+
+
+def tail(text: str) -> str:
+    return "\n".join(text.rstrip("\n").split("\n")[-TAIL_LINES:])[-TAIL_CHARS:]
+
+
+def _is_python(argv: Sequence[str], env: Dict[str, str], cwd: Path) -> bool:
+    """A Python interpreter, or a script that starts with one (``pytest``)."""
+    if _PYTHON.match(os.path.basename(argv[0])):
+        return True
+    found = shutil.which(argv[0], path=env.get("PATH")) if not os.path.dirname(argv[0]) else str(cwd / argv[0])
+    try:
+        with open(found or argv[0], "rb") as handle:
+            head = handle.read(400).split(b"\n")
+    except OSError:
+        return False
+    if not head[0].startswith(b"#!"):
+        return False
+    # pip writes a two-line form when the interpreter path is long: '''exec' "/path/python"
+    return b"python" in head[0] or (len(head) > 1 and head[1].startswith(b"'''exec'") and b"python" in head[1])
+
+
+# --------------------------------------------------------------------- files
+
+def _blob(path: Path) -> str:
+    """Hash of the file's bytes (Git's blob form), or ``missing``."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return MISSING
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+class Files:
+    """File hashes of one checkout, computed at most once per command."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._hashes: Dict[str, str] = {}
+        self._all: Optional[str] = None
+        self._stored: Dict[str, str] = {}
+
+    def hash(self, relative: str) -> str:
+        if relative not in self._hashes:
+            self._hashes[relative] = _blob(self.root / relative)
+        return self._hashes[relative]
+
+    def listed(self, *under: str) -> List[str]:
+        """Tracked and new (not ignored) files, relative to the root, optionally below ``under``."""
+        output = _git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *under)
+        if output is None:
+            raise VerifyError("Git cannot list this repository's files; name the files to watch with --watch PATH")
+        return sorted({name for name in output.split("\0") if name})
+
+    def everything(self) -> str:
+        """One fingerprint of every listed file except ``wiki/tasks/``. Unchanged files
+        come from Git's index, so a large repository is not read again."""
+        if self._all is None:
+            staged = _git(self.root, "ls-files", "-z", "--stage", "--", ".")
+            touched = _git(self.root, "ls-files", "-z", "--modified", "--others", "--exclude-standard", "--", ".")
+            if staged is None or touched is None:
+                raise VerifyError("Git cannot list this repository's files; name the files to watch with --watch PATH")
+            names: Dict[str, str] = {}
+            for line in staged.split("\0"):
+                if line:
+                    meta, name = line.split("\t", 1)
+                    names[name] = meta.split()[1]
+            names.update(self._as_git_stores({name for name in touched.split("\0") if name}))
+            digest = hashlib.sha256()
+            for name in sorted(names):
+                if not name.startswith("wiki/tasks/") and names[name] != MISSING:
+                    digest.update(f"{name}\0{names[name]}\n".encode("utf-8", "surrogateescape"))
+            self._stored = names
+            self._all = digest.hexdigest()
+        return self._all
+
+    def differs_from(self, before: "Files", name: str) -> bool:
+        """``name`` is not what it was when ``before`` took its fingerprint of everything."""
+        return before._stored.get(name, MISSING) != self._as_git_stores({name})[name]
+
+    def _as_git_stores(self, names: Set[str]) -> Dict[str, str]:
+        """Hashes Git would store for changed files, so committing them changes nothing here."""
+        found: Dict[str, str] = {}
+        plain: List[str] = []
+        for name in sorted(names):
+            path = self.root / name
+            if path.is_symlink():
+                target = os.fsencode(os.readlink(path))
+                found[name] = hashlib.sha1(b"blob %d\0" % len(target) + target).hexdigest()
+            elif path.is_file() and "\n" not in name:
+                plain.append(name)
+            else:
+                found[name] = _blob(path)
+        if plain:
+            try:
+                completed = subprocess.run(
+                    ["git", "-C", str(self.root), "hash-object", "--stdin-paths"],
+                    input="\n".join(plain).encode("utf-8", "surrogateescape"),
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=False,
+                )
+                hashes = completed.stdout.decode("ascii", "replace").split()
+            except (OSError, subprocess.SubprocessError):
+                hashes = []
+            for index, name in enumerate(plain):
+                found[name] = hashes[index] if len(hashes) == len(plain) else _blob(self.root / name)
+        return found
+
+
+class Seen(NamedTuple):
+    complete: bool  # every file the command read is in ``read``
+    read: Set[str]
+    written: Set[str]
+    reason: str  # why the list is not complete
+
+
+def _read_reports(folder: Path, root: Path, pid: int, python: bool) -> Seen:
+    read: Set[str] = set()
+    written: Set[str] = set()
+    children: Set[str] = set()
+    top = False
+    bases = {os.path.normcase(str(root)): root, os.path.normcase(os.path.realpath(root)): root}
+    for report in sorted(folder.iterdir()):
+        for line in report.read_bytes().decode("utf-8", "surrogatepass").splitlines():
+            kind, value, process, parent = json.loads(line)
+            if kind == "p":
+                top = top or pid in (process, parent)
+            elif kind == "c":
+                children.add(value)
+            else:
+                for path in {value, os.path.normcase(os.path.realpath(value))}:
+                    for base in bases:
+                        if path.startswith(base + os.sep):
+                            relative = path[len(base) + 1:].replace(os.sep, "/")
+                            (written if kind == "w" else read).add(relative)
+                            break
+    unseen = sorted(children - _HARMLESS_CHILDREN)
+    if not python or not top:
+        return Seen(False, read, written, "the command is not a Python program that lliki can watch")
+    if unseen:
+        return Seen(False, read, written, "it started " + ", ".join(unseen[:3]) + ", which lliki cannot watch")
+    return Seen(True, read, written, "")
+
+
+def _ignored(root: Path, names: Iterable[str]) -> Set[str]:
+    """The subset Git ignores (caches, virtual environments, build output)."""
+    names = sorted(names)
+    if not names or git_info(root) is None:
+        return set()
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "-z", "--stdin"], input="\0".join(names).encode("utf-8", "surrogateescape"),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+
+
+def _drop_ambiguous_caches(files: Files, prefix: Optional[str]) -> None:
+    """Delete Python cache files that hide an edit. Python compares only the source's
+    size and its time in whole seconds, so after a quick same-size edit it would run
+    the old code, and the check would pass for code that no longer exists."""
+    folders: Dict[Path, List[os.DirEntry]] = {}
+    for name in files.listed("."):
+        if not name.endswith(".py"):
+            continue
+        source = files.root / name
+        cache = Path(os.path.abspath(prefix) + str(source.parent)) if prefix and os.name != "nt" \
+            else source.parent / "__pycache__"
+        if cache not in folders:
+            try:
+                with os.scandir(cache) as entries:
+                    folders[cache] = [entry for entry in entries if entry.name.endswith(".pyc")]
+            except OSError:
+                folders[cache] = []
+        for entry in folders[cache]:
+            if entry.name.split(".", 1)[0] != source.stem:
+                continue
+            try:
+                edited, compiled = source.stat().st_mtime_ns, os.stat(entry.path).st_mtime_ns
+                if compiled <= edited and compiled // 10**9 == edited // 10**9:
+                    os.unlink(entry.path)
+            except OSError:
+                continue
+
+
+def _expand(files: Files, watch: Sequence[str]) -> Set[str]:
+    found: Set[str] = set()
+    for name in watch:
+        if (files.root / name).is_dir():
+            found.update(files.listed(name))
+        else:
+            found.add(name)
+    return found
+
+
+# ---------------------------------------------------------------- the record
+
+def _has_validation(text: str) -> bool:
+    from .lifecycle import _has_validation as has_validation
+
+    return has_validation(text)
+
+
+def _load(root: Path, record: TaskRecord) -> List[Dict[str, Any]]:
+    data = localstate.read(root, VERIFY, localstate.task_key(record.task_id))
+    if not data or data.get("task_id") != record.task_id:
+        return []
+    return [check for check in data.get("checks", []) if isinstance(check, dict) and isinstance(check.get("command"), list)]
+
+
+def _same_check(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    return a["command"] == b["command"] and a.get("cwd") == b.get("cwd")
+
+
+def _store(root: Path, record: TaskRecord, check: Dict[str, Any]) -> Dict[str, Any]:
+    """Add ``check``, or replace the record of the same command. Its number never changes."""
+    key = localstate.task_key(record.task_id)
+    with localstate.lock_for(root, VERIFY, key):
+        checks = _load(root, record)
+        old = next((item for item in checks if _same_check(item, check)), None)
+        check["number"] = old["number"] if old else max((item["number"] for item in checks), default=0) + 1
+        if old and old.get("contrast") and "contrast" not in check:
+            check["contrast"] = old["contrast"]  # it stands or falls with the test files, not with this run
+        checks = sorted([item for item in checks if item is not old] + [check], key=lambda item: item["number"])
+        localstate.write(root, VERIFY, key, {"task_id": record.task_id, "checks": checks}, locked=True)
+    return check
+
+
+def command_text(command: Sequence[str]) -> str:
+    return " ".join(shlex.quote(part) for part in command)
+
+
+def _judge(files: Files, check: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """``(state, changed files)`` for a stored check, against the files as they are now."""
+    changed = sorted(name for name, known in (check.get("files") or {}).items() if files.hash(name) != known)
+    known_names = set(check.get("files") or {})
+    changed += sorted(name for name in _expand(files, check.get("watch") or []) if name not in known_names)
+    if check.get("everything") and files.everything() != check["everything"]:
+        changed.append("(any tracked or new file)")
+    if check.get("result") != "passed":
+        return "failed", changed
+    return ("outdated" if changed else "valid"), changed
+
+
+def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, Any]:
+    data = {
+        "number": check["number"],
+        "state": state,
+        "command": check["command"],
+        "command_text": command_text(check["command"]),
+        "cwd": check.get("cwd", "."),
+        "result": check["result"],
+        "exit_code": check["exit_code"],
+        "seconds": check["seconds"],
+        "commit": check["commit"],
+        "uncommitted": check["uncommitted"],
+        "recorded": check["recorded"],
+        "watched": "every file" if check.get("everything") else len(check.get("files") or {}),
+        "changed": changed,
+        "tests": check.get("tests"),
+        "shared": bool(check.get("shared")),
+    }
+    if check.get("contrast"):
+        data["contrast"] = check["contrast"]
+    return data
+
+
+def execute_watched(command: Sequence[str], folder: Path, root: Path, *, timeout: float,
+                    env: Optional[Dict[str, str]] = None, caches: Optional[Files] = None) -> Tuple[Outcome, Seen]:
+    """Run ``command`` in ``folder`` and report which files below ``root`` it opened."""
+    env = dict(os.environ if env is None else env)
+    hook_dir = os.path.realpath(tempfile.mkdtemp(prefix="lliki-verify-"))
+    try:
+        (Path(hook_dir) / "reports").mkdir()
+        roots = sorted({os.path.normcase(str(root)) + os.sep, os.path.normcase(os.path.realpath(root)) + os.sep})
+        (Path(hook_dir) / "sitecustomize.py").write_text(verifyhook.source(hook_dir, roots), encoding="utf-8")
+        python = _is_python(command, env, folder)
+        if python:
+            if caches is not None:
+                _drop_ambiguous_caches(caches, env.get("PYTHONPYCACHEPREFIX"))
+            env["PYTHONPATH"] = hook_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        outcome, pid = execute(command, folder, timeout=timeout, env=env)
+        if outcome.result == "not-started":
+            raise VerifyError(f"Cannot start {command[0]!r}: {outcome.output}")
+        return outcome, _read_reports(Path(hook_dir) / "reports", root, pid, python)
+    finally:
+        shutil.rmtree(hook_dir, ignore_errors=True)
+
+
+def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequence[str] = (),
+        timeout: float = DEFAULT_TIMEOUT, cwd: Optional[str] = None, shared: bool = False) -> Dict[str, Any]:
+    """Run ``command`` and store the result for ``record``."""
+    command = [str(part) for part in command]
+    if not command or not command[0].strip():
+        raise VerifyError("Give the command after --, e.g. lliki task verify run TASK-042 -- python -m unittest")
+    if any("\0" in part for part in command):
+        raise VerifyError("The command contains a NUL character")
+    if shared and breaks_markdown(command_text(command)):
+        raise VerifyError("This command cannot be written to the task file (it contains a line break, a backtick or "
+                          "a comment marker). Run it without --shared")
+    if not timeout > 0:
+        raise VerifyError("--timeout must be a positive number of seconds")
+    root = root.resolve()
+    folder = root if cwd in (None, "", ".") else root / normalize(root, str(cwd), must_exist=True)
+    watch = sorted({normalize(root, item, must_exist=True) for item in watch})
+    before_files = Files(root)
+    before = {name: before_files.hash(name) for name in _expand(before_files, watch)}
+    before_all = before_files.everything() if git_info(root) is not None else None
+    if before_all is None and not watch:
+        raise VerifyError("Without a Git repository, name the files to watch with --watch PATH")
+
+    wall = time.time()
+    caches = before_files if before_all is not None else None
+    outcome, seen = execute_watched(command, folder, root, timeout=timeout, caches=caches)
+
+    after = Files(root)
+    if os.name == "nt":  # reported paths are lower case there; use the names Git knows
+        spelled = {os.path.normcase(name).replace(os.sep, "/"): name for name in after.listed(".")} \
+            if git_info(root) is not None else {}
+        seen = seen._replace(read={spelled.get(name, name) for name in seen.read},
+                             written={spelled.get(name, name) for name in seen.written})
+    # Files the command itself wrote are its output, not its input. A tracked one still counts.
+    tracked = set((_git(root, "ls-files", "-z") or "").split("\0"))
+    names = {name for name in seen.read if name not in seen.written or name in tracked}
+    names |= {name for name in LOCKFILES if (root / name).is_file()}
+    names -= _ignored(root, names)
+    names = {name for name in names if not (root / name).is_dir()}
+    hashes: Dict[str, str] = {}
+    unstable: List[str] = []
+    for name in sorted(names | set(before) | _expand(after, watch)):
+        hashes[name] = after.hash(name)
+        if name in before:
+            moved = before[name] != hashes[name]
+        elif name in seen.written:  # read, then rewritten: the check saw the content from before
+            moved = before_all is not None and name in seen.read and after.differs_from(before_files, name)
+        else:
+            try:
+                moved = (root / name).stat().st_mtime > wall
+            except OSError:
+                moved = False
+        if moved:
+            hashes[name] = UNSTABLE
+            unstable.append(name)
+    everything = None
+    if not seen.complete and not watch:
+        everything = after.everything()
+        if everything != before_all:
+            everything = UNSTABLE
+            unstable.append("(a tracked or new file)")
+    check = _store(root, record, {
+        "command": command,
+        "cwd": folder.relative_to(root).as_posix(),
+        "result": outcome.result,
+        "exit_code": outcome.exit_code,
+        "seconds": outcome.seconds,
+        "timeout": timeout,
+        "commit": _git(root, "rev-parse", "--short=12", "HEAD"),
+        "uncommitted": change.uncommitted(root),
+        "recorded": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "files": hashes,
+        "watch": watch,
+        "everything": everything,
+        "tests": count_tests(outcome.output),
+        "shared": shared,
+    })
+    warnings: List[str] = []
+    if everything:
+        warnings.append(f"every tracked or new file is watched, because {seen.reason}; "
+                        "use --watch PATH to name the files that matter")
+    elif not seen.complete:
+        warnings.append(f"only the files named with --watch and the ones seen are watched: {seen.reason}")
+    if unstable:
+        warnings.append(f"changed while the check ran, so the result does not count: {', '.join(unstable[:5])}")
+    state, changed = _judge(after, check)
+    if shared:
+        _share(record, check)
+    return {
+        "schema_version": SCHEMA_VERSION, "ok": outcome.result == "passed", "command": "verify run",
+        "task": record.task_id, "check": _public(check, state, changed), "shared": shared,
+        "output_tail": "" if outcome.result == "passed" else tail(outcome.output), "warnings": warnings,
+    }
+
+
+
+def _share(record: TaskRecord, check: Dict[str, Any]) -> None:
+    """One line per command in the task file: command, result, commit and date. No output."""
+    command = command_text(check["command"])
+    start = f"- `{command}`: "
+    line = (f"{start}{check['result']}{_tests(check)} at `{check['commit'] or 'no commit'}`"
+            f"{' with uncommitted changes' if check['uncommitted'] else ''} ({check['recorded'][:10]})")
+    from .completion import section_level
+
+    begin, end = marker_pair(SECTION_ID)
+    with file_lock(record.path):
+        text = read_text_exact(record.path)
+        section = extract_section(text, SECTION_ID)
+        lines = [item.rstrip("\r") for item in (section or "").split("\n") if item.startswith("- ")]
+        lines = [item for item in lines if not item.startswith(start)] + [line]
+        block = "\n".join([begin, "#" * section_level(text) + " Recorded checks", "", *lines, end])
+        updated = append_block(text, block) if section is None else replace_section(text, block, SECTION_ID)[0]
+        if updated != text:
+            atomic_write(record.path, updated)
+
+
+# ------------------------------------------------------------------- reading
+
+def status(root: Path, record: TaskRecord) -> Dict[str, Any]:
+    """The state of every recorded check. Runs nothing but read-only Git commands."""
+    from . import completion
+
+    root = root.resolve()
+    files = Files(root)
+    checks = [_public(check, *_judge(files, check)) for check in _load(root, record)]
+    counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
+    text = read_text_exact(record.path)
+    unrecorded = not checks and _has_validation(text) and extract_section(text, SECTION_ID) is None
+    return {
+        "schema_version": SCHEMA_VERSION, "ok": True, "command": "verify status", "task": record.task_id,
+        "counts": counts, "checks": checks, "unrecorded": unrecorded,
+        "evidence": completion.moved_on(root, text), "note": SCOPE_NOTE, "warnings": [],
+    }
+
+
+def has_records(root: Path, record: TaskRecord, text: str) -> bool:
+    """A check is recorded on this machine, or ``text`` (the task file) holds a shared line."""
+    if extract_section(text, SECTION_ID) is not None:
+        return True
+    try:
+        return bool(_load(root, record))
+    except (OSError, ValueError):
+        return False
+
+
+def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
+    """``"3 recorded checks: 2 valid, 1 outdated"``, or ``None`` without records. Never raises."""
+    try:
+        counts = status(root, record)["counts"]
+    except (OSError, ValueError):
+        return None
+    total = sum(counts.values())
+    if not total:
+        return None
+    return f"{total} recorded check{'s' if total > 1 else ''}: " + ", ".join(
+        f"{count} {state}" for state, count in counts.items() if count)
+
+
+def _tests(check: Dict[str, Any]) -> str:
+    count = check.get("tests")
+    return "" if count is None else f", {count} test{'' if count == 1 else 's'}"
+
+
+def format_check(check: Dict[str, Any]) -> str:
+    where = f" (in {check['cwd']})" if check["cwd"] != "." else ""
+    commit = f"{check['commit'] or 'no commit'}{' + uncommitted changes' if check['uncommitted'] else ''}"
+    detail = f"{check['result']}{_tests(check)}, {check['seconds']} s at {commit}"
+    if check["changed"]:
+        more = len(check["changed"]) - 3
+        detail += "; changed since: " + ", ".join(check["changed"][:3]) + (f" and {more} more" if more > 0 else "")
+    return f"{check['number']}  {check['state']:<8}  {check['command_text']}{where}  [{detail}]"
+
+
+def select(root: Path, record: TaskRecord, numbers: Sequence[int] = (), *, everything: bool = False) -> List[Dict[str, Any]]:
+    """The stored checks ``rerun`` would run: the given numbers, all, or those that are not valid."""
+    root = root.resolve()
+    checks = _load(root, record)
+    if not checks:
+        raise VerifyError(f"{record.task_id} has no recorded checks on this machine")
+    if numbers:
+        known = {check["number"] for check in checks}
+        wrong = [str(number) for number in numbers if number not in known]
+        if wrong:
+            raise VerifyError(f"{record.task_id} has no check {', '.join(wrong)}; see `lliki task verify status`")
+        return [check for check in checks if check["number"] in set(numbers)]
+    files = Files(root)
+    return [check for check in checks if everything or _judge(files, check)[0] != "valid"]
+
+
+def rerun(root: Path, record: TaskRecord, checks: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Run stored checks again, exactly as recorded. The caller has shown the commands and asked."""
+    results = []
+    for check in checks:
+        results.append(run(root, record, check["command"], watch=check.get("watch") or (),
+                           timeout=float(check.get("timeout") or DEFAULT_TIMEOUT), cwd=check.get("cwd"),
+                           shared=bool(check.get("shared"))))
+    return {
+        "schema_version": SCHEMA_VERSION, "ok": all(item["ok"] for item in results), "command": "verify rerun",
+        "task": record.task_id, "results": results, "warnings": [],
+    }
+
+
+def forget(root: Path, record: TaskRecord, number: int) -> Dict[str, Any]:
+    """Drop one record, for example a check that no longer exists."""
+    key = localstate.task_key(record.task_id)
+    with localstate.lock_for(root, VERIFY, key):
+        checks = _load(root, record)
+        kept = [check for check in checks if check["number"] != number]
+        if len(kept) == len(checks):
+            raise VerifyError(f"{record.task_id} has no check {number}; see `lliki task verify status`")
+        localstate.write(root, VERIFY, key, {"task_id": record.task_id, "checks": kept}, locked=True)
+    return {"schema_version": SCHEMA_VERSION, "ok": True, "command": "verify forget", "task": record.task_id,
+            "number": number, "warnings": []}

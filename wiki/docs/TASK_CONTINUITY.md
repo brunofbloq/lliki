@@ -27,27 +27,37 @@ the export holds repository-level context and a warning. No timestamps, `\n`
 line ends and sorted ordering: the same repository snapshot and options always
 give identical output, whatever agent or platform runs it.
 
-Selection, in priority order (details: DEC-029):
+Selection, in priority order (details: DEC-029, DEC-057):
 
 1. the task document;
 2. documents named with `--include` (repository path, `/` or `\`, or relative
    to `wiki/`), and the raw session selected with `--session` (one `session`
    item, labeled by basename only; see below);
 3. documents the task links to (`[[wikilinks]]`, Markdown links, backticked
-   paths) and decision/lesson ids it mentions (`DEC-012`, `LL-003`); linked
-   repository files outside `wiki/` are listed as references only;
+   paths) and decision, known-issue and lesson ids it mentions (`DEC-012`,
+   `KI-001`, `LL-003`); linked repository files outside `wiki/` are listed as
+   references only. Entries come first: current decisions, known issues,
+   lessons, replaced decisions, then whole documents;
 4. evidence references (shared; private only with `--include-private`);
 5. `AGENTS.md` and `CLAUDE.md`;
 6. up to four lexically ranked decision/lesson entries and four `docs`
    documents (task title and tag terms; weights title 10, tags 6, path 5,
    headings 4, body 1 up to 5; two distinct matching terms or one tag needed).
 
+A link to `wiki/decisions.md` or `wiki/lessons_learned.md` never exports the
+whole log, only the entries the task names by id; the log is listed under
+`omitted` with reason `record-log`, and `--include` still exports it. A decision
+whose Status starts with `Superseded` is not ranked, and when the task names it
+the export holds one line with that Status (`"compact": true` in JSON) instead
+of the replaced text. An issue id that is not in the known-issues list is a
+warning.
+
 Revision state (`knowledge.selection_policy`): `current` and `unspecified`
 documents are eligible; `revision-needed` is included with a warning; `stale`
 is excluded from automatic selection and reported under `omitted` (reason
 `stale`), but included with a warning when named with `--include` or when
-`--include-stale` is given. Documents are deduplicated by path (decision and
-lesson entries by path and id); `selection` lists every reason.
+`--include-stale` is given. Documents are deduplicated by path (decision,
+issue and lesson entries by path and id); `selection` lists every reason.
 
 Privacy: documents with `private: true`, `wiki/raw/` and private tasks are
 excluded by default and reported only as a count (`"reason": "private"`,
@@ -123,13 +133,13 @@ JSON (`--format json`):
   "task": {"id": "", "title": "", "status": "active", "path": "wiki/tasks/x.md", "selected_by": "explicit|scratchpad"},
   "options": {"max_tokens": 6000, "include": [], "include_stale": false, "include_private": false, "evidence_content": false},
   "budget": {"max_tokens": 6000, "estimated_tokens": 0, "approximation": "ceil(characters / 4); ...", "truncated": false},
-  "items": [{"kind": "task|document|decision|lesson|instructions|evidence|session", "path": "", "title": "", "id": "",
+  "items": [{"kind": "task|document|decision|issue|lesson|instructions|evidence|session", "path": "", "title": "", "id": "",
              "selection": ["task|explicit|linked|ranked|instructions|evidence-content|session"], "score": 0,
              "revision": {"status": "unspecified", "reason": "", "last_reviewed": "", "updated": ""},
              "warnings": [], "truncated": false, "tokens": 0, "content": ""}],
   "references": {"files": [], "evidence": [{"path": "", "type": "general", "description": "", "visibility": "shared",
                                             "available": true, "is_directory": false}]},
-  "omitted": [{"path": "", "kind": "", "id": "", "reason": "stale|token-budget|not-found|not-text|private", "detail": ""}],
+  "omitted": [{"path": "", "kind": "", "id": "", "title": "", "reason": "stale|record-log|token-budget|not-found|not-text|private", "detail": ""}],
   "warnings": []
 }
 ```
@@ -180,6 +190,7 @@ lliki task block TASK [--reason TEXT]
 lliki task resume TASK [--standby-current]
 lliki task complete [TASK] [--result TEXT | --result-file FILE]
                            [--validation TEXT | --validation-file FILE]
+                           [--not-verified TEXT] [--base REF]
 lliki task reopen TASK [--standby-current]
 lliki task cancel TASK [--reason TEXT]
 ```
@@ -223,7 +234,12 @@ replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
 entry is deleted only when it is resolved, and the fix is recorded in the task or
-decision that resolved it; handovers link to the file instead of copying entries.
+decision that resolved it; handovers and tasks name the entry instead of copying
+it, and the context export of a task that names `KI-nnn` holds that entry only.
+`lliki doctor` warns `duplicate-record-id` when two entries share an id, and
+`known-issue-missing` when an unfinished, non-private task names an id that is not
+listed. Agents on parallel branches can pick the same id: let one agent write the
+list, or renumber after the merge.
 
 Linked worktrees (TASK-098): each worktree has its own scratchpad, which is
 never a link and never shared. To move a task to another worktree of the same
@@ -251,15 +267,16 @@ it over fully. A PATH that is not a linked worktree of this repository, this
 worktree itself, a symlinked or non-regular source scratchpad, or one that does not
 name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
 a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: f28114a -->
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 44aad6b -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
-blocked, cancelled with a reason) and `completed` (date). Body, other keys,
+blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,
 comments and line endings are preserved; the write is atomic with a recovery
 backup. The tasks index gets a `Standby` group only while a standby task
-exists. `complete` records the human decision only: it never checks
-acceptance criteria, writes no validation text and warns when the task's
-Validation section is empty.
+exists. `complete` never checks acceptance
+criteria and writes no validation text. It writes the completion evidence (below)
+and warns when the task's Validation section is empty, or describes a validation
+without a recorded check.
 
 `complete` also returns `advisories` (and prints `NOTE:` lines): advice only,
 nothing is edited. It lists each maintained document in `wiki/docs/` that names a
@@ -366,9 +383,47 @@ visibility, not linked) or `list --check` found missing files, `2` error.
 `duplicate` (add), `removed` and `visibility` (remove), `warnings`, `file_modified`
 (always `false`), `note`.
 
+## Completion evidence (DEC-062)
+
+`lliki task complete` writes this block into the task file, inside a Git
+repository. Do not edit it by hand.
+
+```markdown
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `f1064ae917d9` to `3b1c0de84a55`, with uncommitted changes
+- Files changed: 2, fingerprint `5a0c93f0d1e2`
+  - `src/app.py` @ `9c1e5b70a4d3`
+  - `tests/test_app.py` @ `4ad0f6c2b817`
+- Checks: 2 valid (see Recorded checks)
+- Not verified: Windows
+<!-- lliki:managed:end id=task-completion -->
+```
+
+- **Commits** start at the `base_commit` that `task start` saved, or at the branch
+  point when there is none in this history (the block says so). When the work began
+  before `task start`, pass `--base REF`.
+- **Files** are every changed file of the working tree since then, with its Git file
+  hash, or `deleted`. Files under `wiki/tasks/`, `wiki/decisions.md` and
+  `wiki/lessons_learned.md` are left out. At most 30 are listed; the fingerprint
+  covers all of them. Other work on the same branch or tree is included, because
+  Git cannot tell it apart. The file hashes stay valid after a squash or rebase,
+  when the commits no longer exist.
+- **Checks** counts the [recorded checks](VERIFY.md). The command and test count of a
+  check are shown under "Recorded checks" only when it ran with `--shared`.
+- **Not verified** is the author's statement (`--not-verified`), `not stated` without it.
+
+`lliki task evidence capture TASK [--base REF] [--commit REF] [--not-verified TEXT]
+[--dry-run]` writes the block again; with `--commit` it covers exactly that commit
+range. `lliki task verify status` names the listed files that changed since. `doctor`
+does not: finished work may move on. A context export shows one line instead of the
+file list. The block shows what was worked on and what ran, not that the work is
+right, and anyone who can edit the task file can edit it.
+
 ## Verification status
 
 Tests: `tests/test_wp04_sessions.py`, `tests/test_wp05_context.py`,
 `tests/test_context_resume.py`, `tests/test_wp05_lifecycle.py`,
-`tests/test_wp05_evidence.py`. Real Python 3.9, Linux and macOS runs are left
+`tests/test_wp05_evidence.py`, `tests/test_completion_evidence.py`. Real Python 3.9, Linux and macOS runs are left
 to the CI matrix.

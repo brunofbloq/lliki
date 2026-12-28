@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.3.0 - 2026-12-28
+
+- `lliki task verify run TASK -- COMMAND` records a check: command, exit code,
+  commit and a hash of each repository file the command read. `verify status` says
+  whether the result is still `valid`, `outdated` or `failed` without running
+  anything, `verify rerun` repeats the ones that are not valid after showing the
+  commands, and `verify forget` drops a record. Files read by Python commands are
+  detected; other commands watch every file unless `--watch PATH` names them.
+  Records stay in the Git directory and never hold command output; `--shared` adds
+  one line to the task file. See `wiki/docs/VERIFY.md` and DEC-058.
+- `lliki issues` lists, adds, shows and resolves known issues, and
+  `lliki task new --from-issue KI-003` creates the task that fixes one. An issue
+  stays listed until `lliki issues resolve` records the fix in a task. See DEC-059.
+- `task show` and `lliki context --task` show the number of recorded checks per
+  state, and `task complete` advises when one is failed or outdated, or when a
+  known issue the task was created for is still listed.
+- `lliki task complete` writes the completion evidence into the task file: the
+  commits since `task start`, each changed file with its Git hash, the recorded
+  checks and what was not verified (`--not-verified`). `lliki task evidence capture`
+  writes it again, for example for a commit range. `task verify status` names the
+  files that changed since. See `wiki/docs/TASK_CONTINUITY.md` and DEC-062.
+- `task complete` warns when a task describes a validation but has no recorded check.
+- `lliki task summary TASK` prints a short Markdown page for the reviewer of a
+  change: goal, decisions, recorded checks and whether they still hold, what is
+  missing, open known issues and the size of the change. It runs no check. See
+  `wiki/docs/CHANGE_SUMMARY.md` and DEC-060.
+- A task can list the paths it may change in an `Allowed Paths` section. The
+  summary then names every changed file outside them.
+- `lliki task verify contrast TASK` runs a recorded check on the code from before
+  the change with the new tests, in a temporary worktree, and reports for each new
+  `unittest` or `pytest` test whether it fails, passes or cannot run there. A test
+  that passes there protects existing behaviour but does not show that the change
+  works. See DEC-061.
+- Context export: a task that links `wiki/decisions.md` or
+  `wiki/lessons_learned.md` no longer pulls in the whole log, which could use the
+  entire budget and push out the decisions the task names. Only entries named by
+  id are exported; the log is listed under `omitted` (reason `record-log`) and
+  `--include` still exports it. See TASK-103 and DEC-057.
+- Context export: current decisions, known issues and lessons named by the task
+  come before linked documents. A decision whose Status starts with `Superseded`
+  is one line with that Status instead of its replaced text, and is never ranked.
+  Omitted entries show their title.
+- Context export: a task that names `KI-001` gets that known issue and no other
+  one. An id that is not listed is a warning.
+- Context export: the commented template entry of a new `decisions.md` is no
+  longer exported as a decision.
+- `doctor` warns `duplicate-record-id` for the known-issues list too, and
+  `known-issue-missing` when an unfinished task names an issue that is not listed.
+- Wiki rules: while testing, agents log confirmed problems outside the task in the
+  known-issues list with steps to reproduce, and never a security hole.
+- Agent contracts and wiki rules name `task verify`, `task summary`, `lliki issues`
+  and the completion evidence. Template pack 0.12.0 carries this through
+  `lliki update`.
+- Fixed: a shared evidence list at the end of a task with top-level headings was
+  counted as part of its Result, so `task complete --result` was refused.
+
 ## 1.2.0 - 2026-12-26
 
 - Task lifecycle commands preflight every file they will write before the first

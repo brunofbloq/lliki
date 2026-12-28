@@ -316,7 +316,7 @@ def list_records(
 
 def _find_entry(loaded: Loaded, ref: str) -> Entry:
     kind = loaded.kind
-    match = re.fullmatch(r"(?:(DEC|LL)[-_ ]?)?(\d+)", (ref or "").strip(), re.IGNORECASE)
+    match = re.fullmatch(r"(?:(DEC|LL|KI)[-_ ]?)?(\d+)", (ref or "").strip(), re.IGNORECASE)
     if not match:
         raise RecordError(f"Give a {kind.name} id such as {kind.format_id(12)}, got {ref!r}")
     if match.group(1) and match.group(1).upper() != kind.prefix:
@@ -518,15 +518,16 @@ def _check_target(loaded: Loaded) -> None:
         raise RecordError(f"{loaded.kind.path} ends inside an unclosed code fence; refusing to append (nothing was changed)")
 
 
-def _commit(root: Path, kind: RecordKind, build, *, dry_run: bool) -> Dict[str, object]:
+def _commit(root: Path, kind: RecordKind, build, *, dry_run: bool, used: int = 0) -> Dict[str, object]:
     """Read, allocate, build and write in one critical section. ``build`` gets
-    ``(loaded, number)`` and returns ``(entry text, id, title, tbd labels)``."""
+    ``(loaded, number)`` and returns ``(entry text, id, title, tbd labels)``. ``used`` is the highest number
+    known from elsewhere, for a file whose entries can be deleted."""
     path = safe_join(root, kind.path, label=f"{kind.name} file")
 
     def run() -> Dict[str, object]:
         loaded = load(root, kind)
         _check_target(loaded)
-        number = next_number(loaded.entries)
+        number = max(next_number(loaded.entries), used + 1)
         entry_text, ident, title, tbd = build(loaded, number)
         new_text = append_block(loaded.text, entry_text.rstrip("\n"))
         if not dry_run:
@@ -577,6 +578,7 @@ def create_record(
     share_learning: bool = False,
     lesson_type: Optional[str] = None,
     today: Optional[_date] = None,
+    used: int = 0,
 ) -> Dict[str, object]:
     """Append a new entry with the next id. ``values`` are the per-field flag
     values (field label -> text), ``body`` an optional Markdown body of field
@@ -629,7 +631,7 @@ def create_record(
         text, tbd = render_entry(kind, number, title, merged, extras, written)
         return text, kind.format_id(number), title, tbd
 
-    return _commit(root, kind, build, dry_run=dry_run)
+    return _commit(root, kind, build, dry_run=dry_run, used=used)
 
 
 def check_options(options: Sequence[str]) -> None:
