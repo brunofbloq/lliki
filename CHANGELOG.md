@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: `task verify` could report `valid` after a file opened by compiled code had
+  changed. A SQLite database the check connects to is now watched. A check that
+  loads a compiled module or a `ctypes` library which can open files unseen watches
+  every file, and `verify run` names it; `--watch PATH` narrows it. Results recorded
+  with 1.3.0 are not corrected: run such checks again. See DEC-063 and issue #8.
+
 ## 1.3.0 - 2026-12-28
 
 - `lliki task verify run TASK -- COMMAND` records a check: command, exit code,

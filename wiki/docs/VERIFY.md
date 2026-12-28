@@ -21,8 +21,8 @@ lliki task verify forget TASK N [--json]
 
 | State | Meaning | Next step |
 | --- | --- | --- |
-| `valid` | It passed, and the files it read are unchanged | Skip it |
-| `outdated` | It passed, but a file it read changed | Repeat this one |
+| `valid` | It passed, and the files it watches are unchanged | Skip it |
+| `outdated` | It passed, but a file it watches changed | Repeat this one |
 | `failed` | The last run failed or timed out | Start here |
 
 `status` also reports `unrecorded` when a task describes a validation and this
@@ -40,8 +40,22 @@ a task describes a validation and no check is recorded.
    directory also makes the result outdated.
 3. **Otherwise every tracked or new file**, except `wiki/tasks/`. This is also the
    fallback when a Python check starts a child that cannot be followed, such as
-   Node, a shell or `python -I`. It is safe and saves little, so prefer `--watch`
-   for those. Git as a child is ignored.
+   Node, a shell or `python -I`, or loads compiled code that can open files unseen
+   (below). It is safe and saves little, so prefer `--watch` for those. Git as a
+   child is ignored.
+
+### Compiled code
+
+Python reports the files that Python code opens. A compiled module can open files
+without that, so a check that loads one watches every file, and `run` says which
+module it was (DEC-063). `--watch PATH` narrows it again: name the files that module
+reads. Three cases do not need it:
+
+- SQLite: the database a check connects to is watched, with its `-wal` file. A
+  database attached with `ATTACH` is not seen;
+- the standard library, except `dbm` and libraries loaded with `ctypes`;
+- packages that only work on data they are given, or open files through Python:
+  the list is `DATA_ONLY` in `src/lliki/core/verifyhook.py`.
 
 Dependency lockfiles in the repository root are always added. Files that Git
 ignores, and files the command wrote itself, are not watched unless you name them.
@@ -59,7 +73,8 @@ needs it again for `rerun`.
 - files that did not exist and were not looked for by name, such as a new test;
 - installed packages without a lockfile, environment variables, the interpreter,
   services and the network;
-- files read by compiled extensions without Python's `open`;
+- files opened by compiled code when `--watch` names other files, and the
+  certificates `ssl` loads;
 - anything the check itself does not test.
 
 Hashes are compared, not times or commits, so an edit that is reverted, or a commit

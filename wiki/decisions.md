@@ -743,3 +743,14 @@ options (advisory).
 - **Consequences:** Unrelated work on the same branch or in the same tree is listed too. The block is not tamper-proof: it is text in a tracked file. Outside Git no block is written.
 - **Evidence:** src/lliki/core/completion.py, tests/test_completion_evidence.py
 - **Related tasks:** TBD
+
+## DEC-063: Compiled Code That Can Open Files Unseen Widens a Recorded Check
+
+- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Context:** DEC-058 watches the files that Python reports as opened. Code in a compiled module opens files without that report, so a check that read a SQLite database or a KiCad board stayed valid after the file changed (issue #8). DEC-058 already rejected designs in which a forgotten file gives a false valid result.
+- **Options considered:** Only warn — why not: status would still say valid for a check that now fails, and agents skip valid checks; Widen for every compiled module — why not: many projects load markupsafe, yaml or numpy, so any edit would expire most of their checks; Trace system calls — why not: rejected in DEC-058, it works on Linux only; Read each module's imported symbols at run time — why not: three binary formats to parse, and a module can open files through a library it links to
+- **Decision:** The recorder also listens to the import, sqlite3.connect and ctypes.dlopen audit events. A database the check connects to is watched like a file it read. A compiled module from outside the standard library, dbm, or a ctypes library makes the file list incomplete, so every tracked or new file is watched and the module is named, unless --watch names the files. A short list, DATA_ONLY, exempts packages that work on data they are given or open files through Python; code compiled with mypyc is exempt because it opens files through Python.
+- **Consequences:** Checks that load other compiled packages expire on any edit until --watch is used. DATA_ONLY was checked on Linux builds only, and a package is added only with the same check. Databases attached with ATTACH are not seen. Records made by 1.3.0 keep their old file list.
+- **Evidence:** `src/lliki/core/verifyhook.py`, `tests/test_verify.py`. Symbols read with nm on Linux, Python 3.13; numpy and pandas reads were seen as open events.
+- **Related tasks:** [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code]]

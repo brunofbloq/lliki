@@ -11,8 +11,9 @@ Which files count:
 * a Python command is watched with an audit hook (:mod:`verifyhook`), which also
   follows child Python processes;
 * ``--watch PATH`` adds files or directories, and says that they are enough;
-* otherwise, and whenever a child process could not be followed, every tracked or
-  new file counts except ``wiki/tasks/`` (task bookkeeping).
+* otherwise, and whenever a child process could not be followed or compiled code
+  could open files unseen (DEC-063), every tracked or new file counts except
+  ``wiki/tasks/`` (task bookkeeping).
 
 Safety rules (tested in ``tests/test_verify.py``):
 
@@ -22,7 +23,7 @@ Safety rules (tested in ``tests/test_verify.py``):
 * records are private (Git common directory, DEC-031). Command output is shown
   but never stored. ``--shared`` adds one line, with the command, to the task file.
 
-``valid`` means "this command passed and the files it read are the same". It says
+``valid`` means "this command passed and the files it watches are the same". It says
 nothing about new files, installed packages, environment variables or services.
 """
 from __future__ import annotations
@@ -65,7 +66,7 @@ LOCKFILES = (
 _PYTHON = re.compile(r"^(python|pypy)[\d.]*w?t?(\.exe)?$", re.IGNORECASE)
 SECTION_ID = "task-checks"
 STATES = ("valid", "outdated", "failed")
-SCOPE_NOTE = "valid = passed, and the files it read are unchanged; packages, environment and new files are not covered."
+SCOPE_NOTE = "valid = passed, and the files it watches are unchanged; packages, environment and new files are not covered."
 
 
 class VerifyError(ValueError):
@@ -255,10 +256,18 @@ class Seen(NamedTuple):
     reason: str  # why the list is not complete
 
 
-def _read_reports(folder: Path, root: Path, pid: int, python: bool) -> Seen:
+def _changed_since(path: Path, moment: float) -> bool:
+    try:
+        return path.stat().st_mtime > moment
+    except OSError:
+        return False
+
+
+def _read_reports(folder: Path, root: Path, pid: int, python: bool, started: float) -> Seen:
     read: Set[str] = set()
     written: Set[str] = set()
     children: Set[str] = set()
+    compiled: Set[str] = set()
     top = False
     bases = {os.path.normcase(str(root)): root, os.path.normcase(os.path.realpath(root)): root}
     for report in sorted(folder.iterdir()):
@@ -268,18 +277,25 @@ def _read_reports(folder: Path, root: Path, pid: int, python: bool) -> Seen:
                 top = top or pid in (process, parent)
             elif kind == "c":
                 children.add(value)
+            elif kind == "x":
+                compiled.add(value)
             else:
                 for path in {value, os.path.normcase(os.path.realpath(value))}:
                     for base in bases:
                         if path.startswith(base + os.sep):
                             relative = path[len(base) + 1:].replace(os.sep, "/")
                             (written if kind == "w" else read).add(relative)
+                            if kind == "d" and _changed_since(root / relative, started):
+                                written.add(relative)  # a database: SQLite does not report writes
                             break
     unseen = sorted(children - _HARMLESS_CHILDREN)
     if not python or not top:
         return Seen(False, read, written, "the command is not a Python program that lliki can watch")
     if unseen:
         return Seen(False, read, written, "it started " + ", ".join(unseen[:3]) + ", which lliki cannot watch")
+    if compiled:
+        return Seen(False, read, written, "it loaded " + ", ".join(sorted(compiled)[:3]) + ", compiled code that can open "
+                    "files lliki does not see")
     return Seen(True, read, written, "")
 
 
@@ -422,10 +438,11 @@ def execute_watched(command: Sequence[str], folder: Path, root: Path, *, timeout
             if caches is not None:
                 _drop_ambiguous_caches(caches, env.get("PYTHONPYCACHEPREFIX"))
             env["PYTHONPATH"] = hook_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        started = time.time()
         outcome, pid = execute(command, folder, timeout=timeout, env=env)
         if outcome.result == "not-started":
             raise VerifyError(f"Cannot start {command[0]!r}: {outcome.output}")
-        return outcome, _read_reports(Path(hook_dir) / "reports", root, pid, python)
+        return outcome, _read_reports(Path(hook_dir) / "reports", root, pid, python, started)
     finally:
         shutil.rmtree(hook_dir, ignore_errors=True)
 
@@ -477,10 +494,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         elif name in seen.written:  # read, then rewritten: the check saw the content from before
             moved = before_all is not None and name in seen.read and after.differs_from(before_files, name)
         else:
-            try:
-                moved = (root / name).stat().st_mtime > wall
-            except OSError:
-                moved = False
+            moved = _changed_since(root / name, wall)
         if moved:
             hashes[name] = UNSTABLE
             unstable.append(name)
