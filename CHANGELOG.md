@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `lliki capture -- COMMAND` runs a command and keeps it when it fails: command,
+  exit code and the end of its output, on this machine only, with recognizable
+  secrets masked. The entry says when the same command passes later.
+  `lliki issues new --from-capture N` turns one into a known issue, and
+  `task complete` names what still fails. `lliki integration install claude
+  --capture-hooks` records failures in the background; `lliki capture record` does
+  it for other agents' hooks. See `wiki/docs/CAPTURE.md` and DEC-064.
 - Fixed: `task verify` could report `valid` after a file opened by compiled code had
   changed. A SQLite database the check connects to is now watched. A check that
   loads a compiled module or a `ctypes` library which can open files unseen watches

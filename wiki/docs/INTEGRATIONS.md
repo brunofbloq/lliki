@@ -104,12 +104,13 @@ natively, which need an adapter, and the documentation behind each claim are in
 ```bash
 lliki integration status
 lliki integration install claude --claude-hooks
+lliki integration install claude --capture-hooks    # record failed commands, see CAPTURE.md
 lliki integration remove claude
 ```
 
 `lliki integration` manages repository-local agent integrations
 (`status`, `install`, `remove`; `hook` is an internal lifecycle hook invoked by
-agent settings). `--claude-hooks` is opt-in, and `--json` is supported.
+agent settings). `--claude-hooks` and `--capture-hooks` are opt-in and independent, and `--json` is supported.
 
 ## Build integrations around lliki
 

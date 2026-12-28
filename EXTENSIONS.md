@@ -150,7 +150,8 @@ Rules an integration can depend on:
 Lliki keeps only: the task counter `<git-common-dir>/lliki/task-counter.json`
 and `locks/`, handover snapshots `<git-common-dir>/lliki/handover/`, private
 evidence references `<git-common-dir>/lliki/evidence/`, recorded checks
-`<git-common-dir>/lliki/verify/` (DEC-011, DEC-031, DEC-058;
+`<git-common-dir>/lliki/verify/`, failed commands
+`<git-common-dir>/lliki/capture/` (DEC-011, DEC-031, DEC-058, DEC-064;
 fallback outside Git: the self-ignoring `.lliki-state/`), temporary files
 `.NAME.lliki-*.tmp`, lock files `.NAME.lliki.lock`, recovery backups and the
 user configuration file (`lliki config path`). These files are **Internal**:
@@ -439,6 +440,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget) | [VERIFY.md](wiki/docs/VERIFY.md) |
 | `lliki task summary TASK [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
 | `lliki issues [list] --json` | 0, 2 | the record list of `lliki decisions list`, with `task` per entry; `new` and `resolve` also carry `ok` and `warnings` | [COMMANDS.md](wiki/docs/COMMANDS.md) |
+| `lliki capture [list] --json` | 0, 2 | `schema_version`, `ok`, `command`, `warnings` + `counts{failing, passed_later}`, `captures` (list), `capture` or null (show, record), `dropped` (drop), `exit_code`, `capture` or null (`-- COMMAND`; exits with the code of COMMAND) | [CAPTURE.md](wiki/docs/CAPTURE.md) |
 | `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
 | `lliki sessions import ... --json` | 0, 1, 2 | `schema_version`, `ok`, `agent`, `destination`, `dry_run`, `exclude`, `summary`, `files`, `skipped`, `warnings` | [SESSION_IMPORT.md](wiki/docs/SESSION_IMPORT.md) |
 | `lliki config show --json` | 0 | `schema_version`, `path`, `exists`, `config` (the effective configuration, itself versioned) | `lliki config` |
@@ -524,6 +526,7 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
 | Record a decision or lesson | `lliki decision new --title ...`, `lliki lesson new --title ... [--share-learning]` or `lliki append decision\|lesson` with an entry starting with `## ` |
 | Record, take up or resolve a known issue | `lliki issues new --title ... --reproduce ...`, `lliki task new --from-issue KI-nnn`, `lliki issues resolve KI-nnn --task TASK` |
+| Report a command that failed, or passes now | `lliki capture record --command TEXT --exit-code N [--cwd DIR] [--stdin]` |
 | Refresh navigation | `lliki index` (idempotent; commands above already refresh the affected index) |
 | Copy an agent session as evidence | `lliki sessions import` |
 | Bring a repository to the current layout | `lliki update [--dry-run]` |
@@ -634,7 +637,8 @@ Free-form content outside managed regions (for example your own document under
 - Lliki depends on no integration: removing an integration cannot change
   lliki's behavior, and lliki's commands never invoke one. Agent hooks
   installed by `lliki integration install claude --claude-hooks` call only
-  `lliki`, are optional and never write semantic content.
+  `lliki`, are optional and never write semantic content; those of
+  `--capture-hooks` write only local state.
 - Your integration must treat every `lliki` call as fallible: check the exit
   code, tolerate empty or non-JSON stdout, set a timeout, and verify
   `schema_version`. On an unsupported or failed call it must **skip that

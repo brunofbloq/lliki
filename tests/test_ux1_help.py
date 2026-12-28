@@ -43,6 +43,7 @@ Knowledge:
   decisions    Record and list architecture decisions (alias: decision)
   lessons      Record and list lessons learned (alias: lesson)
   issues       Record, list and resolve known issues (alias: issue)
+  capture      Keep commands that failed until they pass or become a known issue
   learning     Sync approved lessons to the configured local folder
 
 Maintain:

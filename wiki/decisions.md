@@ -754,3 +754,14 @@ options (advisory).
 - **Consequences:** Checks that load other compiled packages expire on any edit until --watch is used. DATA_ONLY was checked on Linux builds only, and a package is added only with the same check. Databases attached with ATTACH are not seen. Records made by 1.3.0 keep their old file list.
 - **Evidence:** `src/lliki/core/verifyhook.py`, `tests/test_verify.py`. Symbols read with nm on Linux, Python 3.13; numpy and pandas reads were seen as open events.
 - **Related tasks:** [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code]]
+
+## DEC-064: Failed Commands Are Kept Locally and Never Become Issues by Themselves
+
+- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Context:** Agents see many errors in the terminal, and an error that nobody writes down is lost with the session. DEC-058 never stores command output; an error without its output is of little use.
+- **Options considered:** Add every failure to known-issues.md — why not: the file is tracked, most failures are typing mistakes or expected, and output can hold secrets; Read the session transcript at the end — why not: the format differs for each agent and changes, and it holds far more than the errors; Ask the agent to write failures down — why not: costs tokens in every session, and it is the step that gets forgotten; Install hooks by default — why not: they start a process for every shell command and store output, so the user must choose it
+- **Decision:** lliki capture keeps a failed command, its exit code and the last 30 lines of output with recognizable secrets masked, at most 50 entries per worktree, in the Git common directory. The same command text in the same folder that passes later changes the entry to passed later. A tracked file is written only by issues new --from-capture, without output unless --include-error is given. Any agent can use lliki capture -- COMMAND or capture record; hooks are offered for Claude Code only, behind --capture-hooks, because its hook input holds the exit code.
+- **Consequences:** This is an exception to the rule of DEC-058 that output is never stored; recorded checks still store none. A failure fixed by changing the command stays failing until it is dropped. Masking does not find every secret.
+- **Evidence:** `src/lliki/core/capture.py`, `tests/test_capture.py`; Claude Code hooks reference read 2026-12-28
+- **Related tasks:** [[tasks/TASK-109-capture-commands-that-failed]]

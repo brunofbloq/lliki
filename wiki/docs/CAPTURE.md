@@ -1,0 +1,80 @@
+---
+title: "Captured Failures"
+created: "2026-12-28"
+updated: "2026-12-28"
+tags: []
+---
+
+# Captured Failures
+
+`lliki capture` keeps commands that failed, so an error seen once in the terminal is
+not lost with the session. When the same command passes later, the entry says so. What
+still fails can become a known issue. See DEC-064.
+
+## Use it
+
+```bash
+lliki capture -- npm test            # runs it, prints its output, returns its exit code
+lliki capture                        # what failed: "failing" or "passed later"
+lliki capture show 3                 # the command and the end of its output
+lliki issues new --title "Tests need a lockfile" --from-capture 3
+lliki capture drop 3                 # not a real problem
+```
+
+- `lliki capture -- COMMAND` works in every agent, script and terminal. It starts the
+  program without a shell. A command that passes and never failed leaves nothing.
+- `issues new --from-capture N` fills in Reproduce with the command and its exit code,
+  and Found in with the active task, unless that task is private. Then it drops the
+  entry. `--include-error` also copies the one line that names the error.
+- An entry that passed later was fixed. If the fix is worth remembering, record a lesson.
+- `lliki task complete` names the commands that failed in that task and did not pass
+  later. It prints nothing when there are none.
+
+lliki never adds a known issue by itself: `known-issues.md` is tracked by Git, and only
+a person or an agent can tell a real problem from a typing mistake.
+
+## Record failures without the agent's help
+
+Claude Code can report each shell command to lliki through its hooks:
+
+```bash
+lliki integration install claude --capture-hooks
+```
+
+This adds `PostToolUseFailure` and `PostToolUse` entries for `Bash` to
+`.claude/settings.json`. They run in the background and add nothing to the
+conversation. That file is usually tracked, so the hooks also apply to everyone who
+uses the repository with Claude Code and has `lliki` installed.
+`lliki integration remove claude` takes them out.
+
+For another agent, call this from its hook when the hook gives the exit code:
+
+```bash
+lliki capture record --command "npm test" --exit-code 1 --stdin < output.txt
+lliki capture record --command "npm test" --exit-code 0      # it passes now
+```
+
+Hooks and `record` leave out failures that say nothing: `grep` or `diff` with exit
+code 1, reading a file that does not exist, an interrupted command, and lliki's own
+commands. `lliki capture -- COMMAND` keeps every failure.
+
+## What is stored, and where
+
+`<git-common-dir>/lliki/capture/`, one file per worktree, never tracked by Git. Without
+Git it is `.lliki-state/`. An entry holds the command, its folder, the exit code, the
+times, the active task and the last 30 lines of output (at most 4,000 characters). The
+list keeps 50 entries; one that passed goes first, then the oldest.
+
+Recognizable secrets (`password=`, `--token VALUE`, common key formats, `user:password@`
+in a URL) are masked before anything is stored. This is not a secret detector: a secret
+in another form is stored on this machine. Use `lliki capture drop` to remove it.
+
+## Limits
+
+- Two failures are the same only when the command text and the folder are the same. When
+  the agent fixes a problem by changing the command, the old entry stays "failing".
+- `make | tail` returns the exit code of `tail`, so a hook sees it as passed.
+- The hooks depend on how Claude Code reports a failure ("Exit code N"). If that
+  changes, they stop recording and do not break the session.
+- Codex documents no exit code in its hook input, so there is no Codex hook.
+- `--json` with `-- COMMAND` prints the command's output on standard error.
