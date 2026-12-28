@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- One lliki skill for every agent: `npx skills add brunofbloq/lliki`. It covers the
+  whole task flow with the commands of 1.3.0 and `lliki capture`. `lliki integration
+  install claude` installs the same text, and `lliki update` refreshes an older copy.
+  The agent contracts name `lliki capture`; template pack 0.13.0. See DEC-065.
 - `lliki capture -- COMMAND` runs a command and keeps it when it fails: command,
   exit code and the end of its output, on this machine only, with recognizable
   secrets masked. The entry says when the same command passes later.

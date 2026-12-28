@@ -21,6 +21,12 @@ from lliki.core.patching import append_section, locate_section, remove_section, 
 from lliki.core.resources import managed_template, read_template
 
 
+def _skill_is_linked(root: Path) -> bool:
+    """A skill installer put a link to its own copy here: that tool updates and removes it."""
+    skill = root / CLAUDE_SKILL
+    return skill.is_symlink() or skill.parent.is_symlink()
+
+
 def _install_managed_file(root: Path, target: str, template_name: str, section_id: str) -> Tuple[str, Optional[str]]:
     path = safe_join(root, target, label="integration target")
     template = managed_template(root, template_name, section_id)
@@ -116,7 +122,7 @@ def install_claude(root: Path, hooks_enabled: bool = False, capture_hooks: bool 
     files: List[str] = []
     backups: List[str] = []
     skill_target = ".claude/skills/lliki/SKILL.md"
-    status, backup = _install_managed_file(
+    status, backup = ("preserved", None) if _skill_is_linked(root) else _install_managed_file(
         root,
         skill_target,
         "integrations/claude/SKILL.md",
@@ -228,7 +234,7 @@ def refresh_installed_integrations(root: Path, *, dry_run: bool = False) -> list
     Nothing is created, enabled (hooks) or removed here: only an installed,
     well-formed managed section is refreshed."""
     results: list[dict] = []
-    if section_file_state(root / CLAUDE_SKILL, "claude-lliki-skill") == "managed":
+    if not _skill_is_linked(root) and section_file_state(root / CLAUDE_SKILL, "claude-lliki-skill") == "managed":
         if dry_run:
             existing = read_text_exact(root / CLAUDE_SKILL)
             _, changed = replace_section(existing, read_template("integrations/claude/SKILL.md"), "claude-lliki-skill")
@@ -322,6 +328,8 @@ def remove_claude(root: Path) -> dict:
         (".claude/skills/lliki/SKILL.md", "claude-lliki-skill"),
         ("CLAUDE.md", "lliki-contract"),
     ):
+        if target == CLAUDE_SKILL and _skill_is_linked(root):
+            continue
         status, backup = _remove_managed_file(root, target, section, owned_frontmatter=target.endswith("SKILL.md"))
         statuses.append(status)
         files.append(target)

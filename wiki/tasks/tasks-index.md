@@ -7,7 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-109-capture-commands-that-failed|TASK-109 - Capture commands that failed]]
+- [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110 - One importable skill for every agent]]
 
 ## Blocked
 
@@ -16,7 +16,6 @@
 ## Planned
 
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
-- [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110 - One importable skill for every agent]]
 
 ## Closed
 
@@ -65,9 +64,10 @@
 - [[tasks/TASK-106-completion-evidence-and-one-1-3-0-release|TASK-106]]
 - [[tasks/TASK-107-same-check-and-evidence-instructions-for-every-agent|TASK-107]]
 - [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code|TASK-108]]
+- [[tasks/TASK-109-capture-commands-that-failed|TASK-109]]
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-109-capture-commands-that-failed|TASK-109 - Capture commands that failed]]
+- **Task:** [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110 - One importable skill for every agent]]
 
 <!-- lliki:generated:end id=folder-index -->

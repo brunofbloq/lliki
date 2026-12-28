@@ -15,9 +15,11 @@ for IDs, records, locks, indexes and validation.
    `lliki append TASK-... --heading Result --file result.md`.
 6. Record a check: `lliki task verify run <id> --shared -- <command>` (no secrets in
    it); before repeating one, `lliki task verify status <id>` shows whether it still holds.
-7. Summarise a change for its reviewer: `lliki task summary <id>`.
-8. Complete the task: `lliki task complete --json --not-verified "..."`; it writes the
+7. Keep a failure that you do not fix at once: `lliki capture -- <command>`; if it is a
+   real problem, `lliki issues new --title "..." --from-capture <n>`.
+8. Summarise a change for its reviewer: `lliki task summary <id>`.
+9. Complete the task: `lliki task complete --json --not-verified "..."`; it writes the
    evidence (commits, file hashes, checks), so do not write that by hand.
-9. Validate: `lliki doctor --strict --json`, `lliki index --check --json`.
-10. Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
+10. Validate: `lliki doctor --strict --json`, `lliki index --check --json`.
+11. Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
     output is compact.

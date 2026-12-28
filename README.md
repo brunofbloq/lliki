@@ -103,6 +103,8 @@ These agents consume the wiki. `AGENTS.md` is always created and managed.
 
 Details and documentation sources: [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/INTEGRATIONS.md).
 
+**Skill:** `npx skills add brunofbloq/lliki` adds the lliki skill to any agent that supports [Agent Skills](https://agentskills.io). It adds to `AGENTS.md` and does not replace it.
+
 ### Knowledge tools
 
 Optional, for humans. lliki never depends on them.

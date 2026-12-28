@@ -765,3 +765,14 @@ options (advisory).
 - **Consequences:** This is an exception to the rule of DEC-058 that output is never stored; recorded checks still store none. A failure fixed by changing the command stays failing until it is dropped. Masking does not find every secret.
 - **Evidence:** `src/lliki/core/capture.py`, `tests/test_capture.py`; Claude Code hooks reference read 2026-12-28
 - **Related tasks:** [[tasks/TASK-109-capture-commands-that-failed]]
+
+## DEC-065: One Agent-Neutral Skill Next to the Instruction Files
+
+- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Context:** The only skill was written for Claude Code and did not know the commands of 1.3.0. Other agents can load skills too, and a user may want lliki's workflow without lliki editing an instruction file first.
+- **Options considered:** Replace AGENTS.md and CLAUDE.md with the skill — why not: agents open a skill only when they decide to. In Vercel's published test they never opened it in 56 percent of the cases, and the always-loaded file did better; One skill per agent — why not: the texts drift apart, and nothing in the workflow depends on the agent; Let lliki install the skill for every agent — why not: each agent reads another folder, these change, and tools for this exist
+- **Decision:** skills/lliki/SKILL.md is the one text. It addresses no particular agent and defers to the repository's instruction file. The built-in template for Claude Code is a byte-identical copy, checked by a test, and keeps its section id so that lliki update refreshes installed copies. The skill tells the agent to ask before installing lliki or creating a wiki.
+- **Consequences:** Two copies of the file must change together. lliki update does not change the description of an installed copy, because it is outside the managed section. Copies installed by other tools are not updated by lliki.
+- **Evidence:** `skills/lliki/SKILL.md`, `tests/test_maintenance_loop.py`; https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals
+- **Related tasks:** [[tasks/TASK-110-one-importable-skill-for-every-agent]]

@@ -2,12 +2,13 @@
 id: "TASK-109"
 type: task
 title: "Capture commands that failed"
-status: active
+status: completed
 priority: normal
 created: "2026-12-28"
 updated: "2026-12-28"
 tags: []
 base_commit: "8df126fb1754"
+completed: "2026-12-28"
 ---
 
 # Goal
@@ -33,3 +34,28 @@ Agents see many errors in the terminal, and most are gone after the session. Kno
 # Validation
 
 - `tests/test_capture.py` on Linux, Python 3.13 and 3.9; the hooks are tested with the input that the Claude Code documentation describes, not in a real session.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `8df126fb1754` to `c5b2862fedcc`, with uncommitted changes
+- Files changed: 16, fingerprint `d15db86e74c2`
+  - `CHANGELOG.md` @ `61bc00030571`
+  - `EXTENSIONS.md` @ `cfa6405b2f1b`
+  - `src/lliki/cli.py` @ `95e0c7b459ef`
+  - `src/lliki/core/agents.py` @ `f0233121c050`
+  - `src/lliki/core/capture.py` @ `3e83ceeae269`
+  - `src/lliki/core/lifecycle.py` @ `fc4a66d053bb`
+  - `src/lliki/hooks.py` @ `889b5bbfcb11`
+  - `src/lliki/integrations/install.py` @ `f3d08cd94ec4`
+  - `tests/test_capture.py` @ `33e6bb8b9786`
+  - `tests/test_ux1_help.py` @ `feb5f759863b`
+  - `wiki/docs/CAPTURE.md` @ `4abcc885d2f5`
+  - `wiki/docs/COMMANDS.md` @ `7e1f2687fd66`
+  - `wiki/docs/INTEGRATIONS.md` @ `822aa40de839`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `c3e82eafd480`
+  - `wiki/docs/docs-index.md` @ `7549a1f295ea`
+  - `wiki/docs/repository-rules.md` @ `219fad4b6575`
+- Checks: none recorded
+- Not verified: the hooks in a real agent session; macOS and Windows before CI
+<!-- lliki:managed:end id=task-completion -->

@@ -72,7 +72,8 @@ Tiers: **native** = documented to read `AGENTS.md`, no lliki adapter;
 ## Claude
 
 `lliki integration install claude` creates a project skill at
-`.claude/skills/lliki/SKILL.md`. Optional project hooks call `lliki` for
+`.claude/skills/lliki/SKILL.md`, the same text as `skills/lliki/SKILL.md`, which names no
+agent and can be imported by others ([INTEGRATIONS.md](INTEGRATIONS.md)). Optional project hooks call `lliki` for
 mechanical index refresh and lightweight scratchpad resume context. Hooks never
 invent semantic decisions, documentation, or scratchpad content.
 
