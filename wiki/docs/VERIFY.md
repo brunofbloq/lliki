@@ -45,6 +45,8 @@ a task describes a validation and no check is recorded.
 
 Dependency lockfiles in the repository root are always added. Files that Git
 ignores, and files the command wrote itself, are not watched unless you name them.
+A tracked file that the command read and then changed makes the result outdated: it
+passed for the content from before.
 
 The environment is not stored. A command that needs `PYTHONPATH` or another variable
 needs it again for `rerun`.

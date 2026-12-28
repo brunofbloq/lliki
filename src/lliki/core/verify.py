@@ -180,6 +180,7 @@ class Files:
         self.root = root
         self._hashes: Dict[str, str] = {}
         self._all: Optional[str] = None
+        self._stored: Dict[str, str] = {}
 
     def hash(self, relative: str) -> str:
         if relative not in self._hashes:
@@ -211,8 +212,13 @@ class Files:
             for name in sorted(names):
                 if not name.startswith("wiki/tasks/") and names[name] != MISSING:
                     digest.update(f"{name}\0{names[name]}\n".encode("utf-8", "surrogateescape"))
+            self._stored = names
             self._all = digest.hexdigest()
         return self._all
+
+    def differs_from(self, before: "Files", name: str) -> bool:
+        """``name`` is not what it was when ``before`` took its fingerprint of everything."""
+        return before._stored.get(name, MISSING) != self._as_git_stores({name})[name]
 
     def _as_git_stores(self, names: Set[str]) -> Dict[str, str]:
         """Hashes Git would store for changed files, so committing them changes nothing here."""
@@ -468,9 +474,11 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         hashes[name] = after.hash(name)
         if name in before:
             moved = before[name] != hashes[name]
+        elif name in seen.written:  # read, then rewritten: the check saw the content from before
+            moved = before_all is not None and name in seen.read and after.differs_from(before_files, name)
         else:
             try:
-                moved = (root / name).stat().st_mtime > wall and name not in seen.written
+                moved = (root / name).stat().st_mtime > wall
             except OSError:
                 moved = False
         if moved:

@@ -64,15 +64,20 @@ def _install():
             mode = "r"
         if not path.startswith(_ROOTS) or skip in path:
             return
+        flags = flags or 0
         if isinstance(mode, str):
             write = any(c in mode for c in "wax+")
+            both = "+" in mode and not any(c in mode for c in "wx")
         else:
-            write = bool((flags or 0) & (os.O_WRONLY | os.O_RDWR))
+            write = bool(flags & (os.O_WRONLY | os.O_RDWR))
+            both = bool(flags & os.O_RDWR) and not flags & (os.O_TRUNC | os.O_EXCL)
         if path.endswith(".pyc") and not write:
             # Python skips the source when its cache is current: watch the source.
             folder, name = os.path.split(path)
             if os.path.basename(folder) == "__pycache__":
                 path = os.path.join(os.path.dirname(folder), name.split(".", 1)[0] + ".py")
+        if both:  # opened to update: what it held before can be read
+            emit("r", path)
         emit("w" if write else "r", path)
 
     def child(executable, argv, env):
@@ -125,12 +130,14 @@ except Exception:
 
 # Hand over to the project's own sitecustomize, as if this file were not here.
 sys.path[:] = [p for p in sys.path if p != _DIR]
-sys.modules.pop("sitecustomize", None)
+_this = sys.modules.pop("sitecustomize", None)
 try:
     import sitecustomize  # noqa: F401
 except ImportError as _error:
     if _error.name != "sitecustomize":
         raise
+    if _this is not None:  # Python reports an error when the module it is loading is gone
+        sys.modules["sitecustomize"] = _this
 '''
 
 

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from lliki.core import localstate, verify
+from lliki.core import localstate, verify, verifyhook
 
 from wp03_support import IsolatedHome, git, run
 
@@ -129,6 +130,25 @@ class WatchedFilesTests(VerifyCase):
         self.record(PY, "-c", "open('out.txt', 'w').write('1'); open('out.txt').read(); open('src/other.py').read()")
         self.assertEqual(sorted(self.stored()[0]["files"]), ["src/other.py"])
 
+    def test_tracked_file_rewritten_after_it_was_read_does_not_count(self):
+        """The check validated the old content, not what it left behind."""
+        for code in (
+            "assert open('src/other.py').read() == 'x = 1\\n'; open('src/other.py', 'w').write('x = 2\\n')",
+            "f = open('src/other.py', 'r+'); assert f.read() == 'x = 1\\n'; f.seek(0); f.write('x = 2\\n')",
+        ):
+            with self.subTest(code=code):
+                self.write("src/other.py", "x = 1\n")
+                data = self.record(PY, "-c", code)
+                self.assertEqual(data["check"]["state"], "outdated")
+                self.assertIn("src/other.py", data["warnings"][0])
+
+    def test_tracked_file_rewritten_with_the_same_content_still_counts(self):
+        self.write("src/other.py", "x = 5\n")  # an uncommitted edit is the starting point, not a change
+        code = "text = open('src/other.py').read(); open('src/other.py', 'w').write(text)"
+        self.assertEqual(self.record(PY, "-c", code)["check"]["state"], "valid")
+        self.write("src/other.py", "x = 6\n")
+        self.assertEqual(self.states(), ["outdated"])
+
     def test_file_that_was_missing_is_watched(self):
         self.record(PY, "-c", "import os\ntry: open('settings.ini')\nexcept OSError: pass")
         self.write("settings.ini", "")
@@ -151,6 +171,16 @@ class WatchedFilesTests(VerifyCase):
         self.write("site/sitecustomize.py", "import builtins\nbuiltins.FROM_PROJECT = 1\n")
         with mock.patch.dict(os.environ, {"PYTHONPATH": str(self.root / "site")}):
             self.record(PY, "-c", "assert FROM_PROJECT == 1")
+
+    def test_recorder_loads_when_there_is_no_other_sitecustomize(self):
+        """Python prints "Error in sitecustomize" in every process when this import fails."""
+        folder = self.root / "hook"
+        (folder / "reports").mkdir(parents=True)
+        self.write("hook/sitecustomize.py", verifyhook.source(str(folder), [str(self.root) + os.sep]))
+        # Only the recorder can be found, also where the system has a sitecustomize of its own.
+        code = f"import sys, json, os; sys.modules.pop('sitecustomize', None); sys.path[:] = [{str(folder)!r}]; import sitecustomize"
+        done = subprocess.run([PY, "-S", "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        self.assertEqual((done.returncode, done.stderr), (0, b""))
 
 
 class StateTests(VerifyCase):
