@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Dict, Tuple
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import COMMAND_GROUPS, EVERYDAY_GROUPS, main
 
