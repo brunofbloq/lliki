@@ -64,3 +64,12 @@ class FirstUseTests(IsolatedHome):
             self.assertIn(path, warnings)
             self.assertIn("WARNING: missing linked file: " + path, markdown)
         self.assertNotIn("example.org", warnings)
+
+    def test_hidden_aliases(self):
+        path = self.root / "wiki/docs/acme-merger.md"
+        path.write_text("---\nprivate: true\n---\n# Hidden\n", encoding="utf-8")
+        self.create(body="[[acme-merger]] [x](../docs/acme-merger) [[wiki/docs/acme-merger]]")
+        data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
+        self.assertEqual(data["warnings"], [])
+        self.assertEqual([o["count"] for o in data["omitted"] if o["reason"] == "private"], [1])
+        self.assertNotIn("acme-merger", str(data["references"]))

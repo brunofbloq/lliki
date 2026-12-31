@@ -303,6 +303,10 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
         if "/" in value and " " not in value and not value.startswith(("-", "http")):
             raw.append(("code", value))
     stems = {Path(rel).stem.lower(): rel for rel in known}
+    hidden_aliases = {}
+    for rel in sorted(hidden):
+        for alias in (rel, posixpath.splitext(rel)[0], Path(rel).stem):
+            hidden_aliases[alias.casefold()] = rel
     docs: List[str] = []
     others: List[str] = []
     private: Set[str] = set()
@@ -324,6 +328,12 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
             candidates.append(value.lstrip("./"))
         else:
             candidates.append(value.lstrip("./"))
+        aliases = [*candidates, value]
+        private_match = next((hidden_aliases[a.casefold()] for a in aliases
+                              if a.casefold() in hidden_aliases), None)
+        if private_match:
+            private.add(private_match)
+            continue
         for candidate in candidates:
             if candidate in hidden or candidate.startswith("wiki/raw/"):
                 private.add(candidate)
