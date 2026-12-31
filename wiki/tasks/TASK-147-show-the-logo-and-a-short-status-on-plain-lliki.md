@@ -67,11 +67,11 @@ Out of scope: the command box, the commands in the short `lliki --help`, `init`,
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `53d692b47221` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `53d692b47221` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `53d692b47221` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `53d692b47221` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 10 tests at `53d692b47221` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `19804d751830` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `19804d751830` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `19804d751830` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `19804d751830` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 10 tests at `19804d751830` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -83,14 +83,17 @@ Plain `lliki` prints the logo in a terminal (large from 78 columns, compact belo
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `0754fff61140` to `53d692b47221`
-- Files changed: 9, fingerprint `c0bf89888b48`
-  - `CHANGELOG.md` @ `c3167aa61263`
+- Commits: `0754fff61140` to `19804d751830`
+- Files changed: 12, fingerprint `707a633da0f4`
+  - `CHANGELOG.md` @ `ecfae75c66d8`
   - `README.md` @ `51ce3553583d`
   - `src/lliki/branding.py` @ `965225e76b21`
-  - `src/lliki/cli.py` @ `cccf874156ed`
-  - `src/lliki/core/overview.py` @ `f8dab775c09c`
-  - `tests/test_everyday_commands.py` @ `707af6b2e79a`
+  - `src/lliki/cli.py` @ `19a89997905d`
+  - `src/lliki/core/interaction.py` @ `6359abd12b36`
+  - `src/lliki/core/overview.py` @ `1d90e3427834`
+  - `tests/test_cancel_on_eof.py` @ `8e63496b0b47`
+  - `tests/test_everyday_commands.py` @ `68dcb4c53fc9`
+  - `tests/test_regular_files.py` @ `d5f342c9cf80`
   - `wiki/docs/COMMANDS.md` @ `a8fa5bbf80b3`
   - `wiki/docs/CONFIGURATION.md` @ `e3e8530c59de`
   - `wiki/docs/project-overview.md` @ `21376341f379`
