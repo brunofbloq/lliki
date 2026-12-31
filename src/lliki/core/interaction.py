@@ -19,6 +19,19 @@ from .profile import AGENT_ENV, agent_profile_active, env_flag
 NO_INPUT_ENV = "LLIKI_NO_INPUT"
 
 
+def prompt(text: str) -> str:
+    """Read one line from the user at ``text``; the end of input (Ctrl+D) cancels like Ctrl+C.
+
+    Every question of lliki goes through here, so an empty read ends the command with the same
+    "Cancelled." line and exit code 130 as Ctrl+C, in one place: the ``KeyboardInterrupt``
+    handler of ``cli.main``. Text read to its end on purpose (``notes new``) does not use this.
+    """
+    try:
+        return input(text)
+    except EOFError:
+        raise KeyboardInterrupt from None
+
+
 def env_guard_active() -> bool:
     """True when ``LLIKI_NO_INPUT`` or the agent profile asks lliki never to prompt."""
     return env_flag(NO_INPUT_ENV) or agent_profile_active()

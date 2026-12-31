@@ -2,11 +2,12 @@
 id: "TASK-148"
 type: task
 title: "Treat Ctrl+D at a question like Ctrl+C"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "fa6a2d753be7"
 ---
 
 # Goal

@@ -202,7 +202,7 @@ def _ask_choice(prompt: str, options: Sequence[str], default: int = 1) -> int:
     for index, option in enumerate(options, 1):
         print(f"  [{index}] {option}")
     while True:
-        raw = input(f"Select [{default}]: ").strip()
+        raw = interaction.prompt(f"Select [{default}]: ").strip()
         if not raw:
             return default
         if raw.isdigit() and 1 <= int(raw) <= len(options):
@@ -217,7 +217,7 @@ def _ask_yes_no(prompt: str, default: bool = True) -> bool:
     )
     suffix = " [Y/n]: " if default else " [y/N]: "
     while True:
-        raw = input(prompt + suffix).strip().lower()
+        raw = interaction.prompt(prompt + suffix).strip().lower()
         if not raw:
             return default
         if raw in {"y", "yes"}:
@@ -253,7 +253,7 @@ def _ask_agents() -> Tuple[str, ...]:
     for index, entry in enumerate(MENU_AGENTS, 1):
         print(f"  [{index}] {entry.label:<13} {entry.detail}")
     while True:
-        raw = input("\nSelect agents (e.g. 1,3), or press Enter for AGENTS.md only: ")
+        raw = interaction.prompt("\nSelect agents (e.g. 1,3), or press Enter for AGENTS.md only: ")
         try:
             return parse_menu_selection(raw)
         except ValueError as exc:
@@ -1272,7 +1272,7 @@ def _confirm_stored(args: argparse.Namespace, checks: Sequence[dict], heading: s
         raise CliError("This runs stored commands: check the list above, then add --yes",
                        code="confirmation-required", hint="Add --yes after reading the commands.")
     interaction.ensure_prompt_allowed("permission to run the commands", "Add --yes after reading them.")
-    if input("Run them? [y/N] ").strip().lower() in {"y", "yes"}:
+    if interaction.prompt("Run them? [y/N] ").strip().lower() in {"y", "yes"}:
         return True
     print("Nothing was run.")
     return False
