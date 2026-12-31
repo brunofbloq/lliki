@@ -58,8 +58,10 @@ but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
 A passed check whose output has no `unittest` or `pytest` summary and says that it was skipped
 also stays `passed`, with exit code 0, and says so in fixed words:
 `passed (the output says SKIPPED: check that something ran)`. The same text is in `skip_hint`
-with `--json`, the shared line, `task summary` and completion evidence. The output line itself
-is never stored or copied. A line gives the hint when it begins with SKIPPED, SKIP or skipped
+with `--json`, `task show`, the shared line, `task summary` and completion evidence. The output
+line itself is never stored or copied. It is stored with the record, so the next agent in a
+worktree of the same repository sees it in `verify status`; in a fresh clone the shared line in
+the task file and the completion evidence carry it. A line gives the hint when it begins with SKIPPED, SKIP or skipped
 (also after a marker such as `[` or `-`), or says `0 checks ran`, `0 tests`, `no tests ran` or
 `nothing to do/check`. It is not given for `3 passed, 1 skipped` of another runner, `0 skipped`,
 `skipped: 0`, a file name or the word skipped inside a sentence. Only the first and last 64 KB

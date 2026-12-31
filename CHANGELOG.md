@@ -44,7 +44,7 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 - A passed check whose output says that it was skipped now says so in fixed words, without copying the
   output line: `passed (the output says SKIPPED: check that something ran)`. The result stays `passed`
   and `lliki task verify run` exits 0; the new `skip_hint` key with `--json`, the shared line,
-  `verify status`, `rerun`, `task summary` and completion evidence show it. Only output without a
+  `verify status`, `task show`, `rerun`, `task summary` and completion evidence show it. Only output without a
   `unittest` or `pytest` summary is read, at most the first and last 64 KB, and other skip forms are
   still not noticed. See `wiki/docs/VERIFY.md`.
 - The agent instructions validate with one call, `lliki check --strict`, instead of `lliki doctor --strict`

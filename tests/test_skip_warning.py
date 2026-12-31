@@ -13,6 +13,7 @@ runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any othe
 from lliki.core import localstate, testoutput, verify
 
 from test_verify import VerifyCase
+from wp03_support import git, run
 
 PY = sys.executable
 HINT = testoutput.SKIP_HINT
@@ -149,12 +150,39 @@ class RecordedSkipTests(SkipWarningCase):
         self.prints("SKIPPED: TEST_SERVER is not set\n", options=("--shared",))
         self.assertIn(SHOWN, self.task_text())
         self.assertIn(SHOWN, self.lliki("task", "verify", "status", "TASK-001"))
+        status = json.loads(self.lliki("task", "verify", "status", "TASK-001", "--json"))
+        self.assertEqual(status["checks"][0]["skip_hint"], HINT)
+        self.assertIn(HINT, self.lliki("task", "show", "TASK-001"))
+        shown = json.loads(self.lliki("task", "show", "TASK-001", "--json"))
+        self.assertIn(HINT, shown["checks"])
         self.assertIn(SHOWN, self.lliki("task", "verify", "rerun", "TASK-001", "--all", "--yes"))
         self.assertIn(HINT, self.lliki("task", "summary", "TASK-001", "--base", "HEAD"))
         self.lliki("task", "complete", "TASK-001")
         text = self.task_text()
         self.assertIn("1 check (" + HINT + ")", text)
         self.assertIn(HINT, text)
+
+    def test_the_shared_warning_survives_a_fresh_clone(self):
+        secret = "s3cret-token-value"
+        self.lliki("task", "start", "TASK-001")
+        self.prints("SKIPPED: " + secret + "\n", options=("--shared",))
+        self.lliki("task", "complete", "TASK-001", "--not-verified", "nothing")
+        git(self.root, "add", "-A")
+        committed = git(self.root, "commit", "-qm", "record the shared skip check")
+        self.assertEqual(committed.returncode, 0, committed.stderr)
+
+        clone = self.root.parent / "fresh-clone"
+        cloned = git(self.root, "clone", "-q", str(self.root), str(clone))
+        self.assertEqual(cloned.returncode, 0, cloned.stderr)
+        text = next((clone / "wiki" / "tasks").glob("TASK-001*.md")).read_text(encoding="utf-8")
+        self.assertIn(SHOWN, text)  # the shared line in the task file
+        self.assertIn("1 check (" + HINT + ")", text)  # the completion evidence
+        self.assertNotIn(secret, text)
+        # A reader in the clone gets the task file, with the shared line and completion evidence.
+        code, out, err = run("context", "--task", "TASK-001", "--format", "markdown", "--root", str(clone))
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(SHOWN, out)
+        self.assertIn("1 check (" + HINT + ")", out)
 
     def test_text_output_of_run_names_the_hint_and_exits_0(self):
         self.write("printed.txt", "SKIPPED: TEST_SERVER is not set\n")

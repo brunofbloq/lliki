@@ -600,16 +600,22 @@ def has_records(root: Path, record: TaskRecord, text: str) -> bool:
 
 
 def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
-    """``"3 recorded checks: 2 valid, 1 outdated"``, or ``None`` without records. Never raises."""
+    """``"3 recorded checks: 2 valid, 1 outdated"``, with the skip hint when one has it.
+    ``None`` without records. Never raises."""
     try:
-        counts = status(root, record)["counts"]
+        checks = status(root, record)["checks"]
     except (OSError, ValueError):
         return None
-    total = sum(counts.values())
+    total = len(checks)
     if not total:
         return None
-    return f"{total} recorded check{'s' if total > 1 else ''}: " + ", ".join(
+    counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
+    line = f"{total} recorded check{'s' if total > 1 else ''}: " + ", ".join(
         f"{count} {state}" for state, count in counts.items() if count)
+    hinted = sum(1 for check in checks if skip_text(check))
+    if hinted:
+        line += f"; {hinted} check{'s' if hinted != 1 else ''} ({testoutput.SKIP_HINT})"
+    return line
 
 
 def skip_text(check: Dict[str, Any]) -> str:
