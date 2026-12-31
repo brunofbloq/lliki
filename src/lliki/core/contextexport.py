@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import math
 import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -287,12 +288,12 @@ def _rank(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
 
 
 def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, KnowledgeDocument],
-                   hidden: Set[str]) -> Tuple[List[str], List[str], int]:
+                   hidden: Set[str], warnings: List[str]) -> Tuple[List[str], List[str], int]:
     """Candidate repository paths named by the task text: ``(wiki documents,
     other repository files)``; both repository-relative, posix, deduplicated,
     in order of first appearance."""
     visible = _strip_fences(text)
-    raw: List[str] = []
+    raw: List[Tuple[str, str]] = []
     for match in _WIKILINK.finditer(visible):
         raw.append(("wikilink", match.group(1).strip()))
     for match in _MDLINK.finditer(visible):
@@ -342,6 +343,19 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
                 if candidate not in others and candidate not in docs:
                     others.append(candidate)
                 break
+        else:
+            # Warn only for explicit links, never guesses from inline code.
+            if kind == "code" or value.startswith("/") or value.endswith("/"):
+                continue
+            if any((root / candidate).is_dir() for candidate in candidates):
+                continue
+            if kind == "md" and value.startswith("../"):
+                if len(candidates) == 1:  # outside the repository
+                    continue
+                value = posixpath.normpath(f"{task_dir.relative_to(root).as_posix()}/{value}")
+            warning = f"missing linked file: {value}"
+            if warning not in warnings:
+                warnings.append(warning)
     return docs, others, len(private)
 
 
@@ -663,7 +677,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                            "", task_doc.text, flags=re.DOTALL)
         # The files a finished task changed are evidence, not things to read next.
         link_text = completion.without(link_text)
-        linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden)
+        linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden, warnings)
         private_omitted += hidden_links
         for rel in linked:
             if rel == task_doc.rel:

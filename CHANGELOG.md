@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Task context warns about missing linked files in Markdown and JSON.
 - Brackets in task titles no longer break links in the tasks index.
 - `context --task TASK-001 --include-private` shows resume details in Markdown as well as JSON.
 - Before the first commit or outside Git, `task complete --not-verified` completes

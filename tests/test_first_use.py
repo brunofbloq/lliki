@@ -49,3 +49,18 @@ class FirstUseTests(IsolatedHome):
         self.assertEqual(self.make("task", "new", "Do it", "--title", "C# | parser")[0], 0)
         self.assertIn("TASK-002 - C# | parser]]", self.read("wiki/tasks/tasks-index.md"))
 
+    def test_missing(self):
+        paths = ("a.py", "wiki/docs/old.md")
+        for path in paths:
+            (self.root / path).write_text("# Test", encoding="utf-8")
+        self.create(body="[a](../../a.py) [doc](../docs/old.md) [web](https://example.org)")
+        args = ("context", "--task", "TASK-001")
+        self.assertFalse(json.loads(self.make(*args, "--json")[1])["warnings"])
+        for path in paths:
+            (self.root / path).rename(self.root / (path + ".new"))
+        warnings = " ".join(json.loads(self.make(*args, "--json")[1])["warnings"])
+        markdown = self.make(*args)[1]
+        for path in paths:
+            self.assertIn(path, warnings)
+            self.assertIn("WARNING: missing linked file: " + path, markdown)
+        self.assertNotIn("example.org", warnings)
