@@ -2,12 +2,13 @@
 id: "TASK-151"
 type: task
 title: "Warn when a passed check says that it was skipped"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "f979094b5264"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -70,3 +71,20 @@ A recorded check whose output says that it was skipped, while its exit code is 0
 - Forms of seven common runners (go test, cargo test, jest, an npm script, make, ctest, shellcheck) are listed and tested both ways in `tests/test_skip_warning.py`. The output line itself is never copied: the test with a secret in the line finds it in no stored record, task file, shared line, summary or status output. Reading is bounded to the first and last 64 KB, line by line; a 64 KB line takes about 0.004 s.
 - Before (f979094): the 12 tests of `tests/test_skip_warning.py` did not exist, 1492 tests in 74 modules. After: 1504 tests in 75 modules, 4 skips, 5 expected failures, no failure. Affected 129 tests pass on Python 3.14 and 3.9; the full suite passed in 19 module batches on 3.14. Templates validate.
 - What still gives a false or no hint: Cargo's `ignored`, Jest counts, a skip line far in the middle of a long log, other runner forms not listed above, and a line that starts with skipped or SKIP followed by a zero count (as required). Older records have no hint and are not judged again. These limits are in `wiki/docs/VERIFY.md`.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `f979094b5264` to `f167fca940a2`
+- Files changed: 8, fingerprint `448fa03d0d09`
+  - `CHANGELOG.md` @ `adc6e09288af`
+  - `EXTENSIONS.md` @ `42adf816f1bf`
+  - `src/lliki/core/changesummary.py` @ `2bd01d03ebf8`
+  - `src/lliki/core/completion.py` @ `15eb494a0b91`
+  - `src/lliki/core/testoutput.py` @ `8775472cd19c`
+  - `src/lliki/core/verify.py` @ `2ab0f39903c0`
+  - `tests/test_skip_warning.py` @ `d4df7c6fbfff`
+  - `wiki/docs/VERIFY.md` @ `0187358e0279`
+- Checks: 3 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI; the full suite on Python 3.9 (the affected tests ran there).
+<!-- lliki:managed:end id=task-completion -->
