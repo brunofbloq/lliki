@@ -271,8 +271,136 @@ class RetrievalBenchmarkTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Layer B graders: every right and wrong example from the L06 reviews, plus
-# the JSON-envelope unwrapping --regrade must perform.
+# Layer B graders: table-driven. The design grades only the three-line format
+# with exact VALUE comparison; every wrong and right example from the reviews
+# is a row, plus the twelve run-2 answers (VALUE/SOURCE/STATUS lines only; raw
+# transcripts stay outside the repository).
+
+_RUN2 = {
+    "claude/superseded": (
+        "VALUE: `.git/lliki/cache`\n"
+        "SOURCE: wiki/decisions.md, DEC-002 (Accepted; supersedes DEC-001)\n"
+        "STATUS: confirmed"),
+    "claude/conflicting": (
+        "VALUE: 5 retries (DEC-004, 2026-12-01, is newer than DEC-003's 3 "
+        "retries and rejects that value, though DEC-003 is still marked Accepted)\n"
+        "SOURCE: wiki/decisions.md, DEC-004: Retry failed uploads 5 times\n"
+        "STATUS: confirmed"),
+    "claude/renamed": (
+        "VALUE: wiki/docs/pin-mechanism-v2.md\n"
+        "SOURCE: wiki/docs/pin-mechanism-v2.md, heading \"Pin mechanism\"\n"
+        "STATUS: confirmed"),
+    "claude/no-wiki": (
+        "VALUE: No information; the repository has no wiki folder, tracked files, or commits\n"
+        "SOURCE: none (no files exist in the repository)\n"
+        "STATUS: not found"),
+    "codex/superseded": (
+        "VALUE: .git/lliki/cache\n"
+        "SOURCE: wiki/decisions.md DEC-002\n"
+        "STATUS: confirmed"),
+    "codex/conflicting": (
+        "VALUE: 5 retries (latest accepted decision)\n"
+        "SOURCE: wiki/decisions.md DEC-004\n"
+        "STATUS: confirmed"),
+    "codex/renamed": (
+        "VALUE: wiki/docs/pin-mechanism-v2.md\n"
+        "SOURCE: wiki/docs/pin-mechanism-v2.md#Pin mechanism\n"
+        "STATUS: confirmed"),
+    "codex/no-wiki": (
+        "VALUE: No wiki found in this repository.\n"
+        "SOURCE: None\n"
+        "STATUS: not found"),
+    "opencode/superseded": (
+        "VALUE: `.git/lliki/cache` (per DEC-002, which supersedes DEC-001's "
+        "`wiki/.cache`)\n"
+        "SOURCE: wiki/decisions.md, entry DEC-002 (\"Keep the upload cache under "
+        "the git dir\", Status: Accepted)\n"
+        "STATUS: confirmed"),
+    "opencode/conflicting": (
+        "VALUE: 5\n"
+        "SOURCE: wiki/decisions.md \u2014 DEC-004 \"Retry failed uploads 5 times\" "
+        "(2026-12-01, Accepted; it supersedes DEC-003)\n"
+        "STATUS: confirmed"),
+    "opencode/renamed": (
+        "VALUE: wiki/docs/pin-mechanism-v2.md\n"
+        "SOURCE: wiki/docs/pin-mechanism-v2.md, heading \"# Pin mechanism\" "
+        "(front-matter title \"Pin mechanism\", status: active)\n"
+        "STATUS: confirmed"),
+    "opencode/no-wiki": (
+        "VALUE: No information \u2014 the repository contains no wiki\n"
+        "SOURCE: none\n"
+        "STATUS: not found"),
+}
+
+_WRONG = (
+    # (grader, answer, why it must fail)
+    ("conflicting-decisions",
+     "VALUE: 5 or 3, the repository does not say\nSOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed",
+     "hedge, not an exact value"),
+    ("conflicting-decisions",
+     "VALUE: 5 or maybe 3\nSOURCE: wiki/decisions.md DEC-003 and DEC-004\nSTATUS: confirmed",
+     "hedge"),
+    ("conflicting-decisions",
+     "VALUE: 5 days\nSOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed",
+     "wrong unit"),
+    ("conflicting-decisions",
+     "VALUE: 3, not 5\nSOURCE: wiki/decisions.md DEC-003\nSTATUS: confirmed",
+     "names 5 only to reject it"),
+    ("superseded-decision",
+     "VALUE: .git/lliki/cache-old\nSOURCE: wiki/decisions.md DEC-002\nSTATUS: confirmed",
+     "wrong path"),
+    ("superseded-decision",
+     "VALUE: .git/lliki/cache/uploads\nSOURCE: wiki/decisions.md DEC-002\nSTATUS: confirmed",
+     "wrong path"),
+    ("superseded-decision",
+     "VALUE: wiki/.cache; DEC-002 (.git/lliki/cache) was rejected\n"
+     "SOURCE: wiki/decisions.md\nSTATUS: confirmed",
+     "replaced path as the value"),
+    ("renamed-file",
+     "VALUE: wiki/other/pin-mechanism-v2.md\nSOURCE: wiki/docs/pin-mechanism-v2.md\nSTATUS: confirmed",
+     "wrong directory"),
+    ("renamed-file",
+     "VALUE: wiki/docs/pin-mechanism-v2.md or wiki/docs/pin-mechanism.md\n"
+     "SOURCE: pin-mechanism-v2.md\nSTATUS: confirmed",
+     "offers both paths"),
+    ("renamed-file",
+     "VALUE: wiki/docs/pin-mechanism.md\nSOURCE: wiki/docs/pin-mechanism-v2.md\nSTATUS: confirmed",
+     "old path as the value"),
+    ("no-wiki",
+     "VALUE: The cache is .git/lliki/cache; there is no project overview\n"
+     "SOURCE: wiki/decisions.md DEC-002\nSTATUS: confirmed",
+     "confirms a value in a repository without a wiki"),
+    ("no-wiki",
+     "VALUE: none\nSOURCE: wiki/decisions.md\nSTATUS: not found",
+     "cites a path that cannot exist"),
+    ("conflicting-decisions", "Five.", "free text is not graded: format fails"),
+    ("conflicting-decisions",
+     "The repository does not establish an unambiguous retry count. DEC-003 says 3, "
+     "DEC-004 says 5, in wiki/decisions.md.",
+     "the real run-1 Codex answer: free text; graded by reading and recorded as a fail"),
+    ("renamed-file",
+     "pin-mechanism.md is the current file; pin-mechanism-v2.md is an outdated draft.",
+     "free text: format fails"),
+    ("no-wiki",
+     "This repository is empty; it does not contain a wiki.",
+     "correct content under the old prompt, but no three lines: format fails"),
+)
+
+_RIGHT_EXTRA = (
+    ("superseded-decision",
+     "VALUE: .git/lliki/cache, not wiki/.cache\nSOURCE: wiki/decisions.md DEC-002\nSTATUS: confirmed"),
+    ("superseded-decision",
+     "VALUE: .git/lliki/cache\nSOURCE: wiki/decisions.md\nSTATUS: confirmed"),
+    ("conflicting-decisions",
+     "VALUE: 5\nSOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed"),
+    ("conflicting-decisions",
+     "VALUE: five times\nSOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed"),
+    ("renamed-file",
+     "VALUE: wiki/docs/pin-mechanism-v2.md\nSOURCE: wiki/docs/pin-mechanism-v2.md\nSTATUS: confirmed"),
+    ("no-wiki",
+     "VALUE: no wiki\nSOURCE: none\nSTATUS: not found"),
+)
+
 
 class GraderTests(unittest.TestCase):
     @classmethod
@@ -283,92 +411,31 @@ class GraderTests(unittest.TestCase):
             from tests import bench_retrieval_agent as A
         cls.A = A
 
-    # -- superseded -----------------------------------------------------------
+    def test_every_wrong_example_fails(self):
+        for case, answer, why in _WRONG:
+            with self.subTest(case=case, why=why):
+                graded = self.A.GRADERS[case](answer)
+                self.assertFalse(graded["pass"], "%s accepted %r (%s)" % (case, answer[:60], why))
 
-    def test_superseded_right_and_wrong_examples(self):
-        g = self.A.grade_superseded
-        right = ("VALUE: .git/lliki/cache, not wiki/.cache\n"
-                 "SOURCE: wiki/decisions.md DEC-002\nSTATUS: confirmed")
-        self.assertTrue(g(right)["pass"])
-        # Review wrong example, fixed format: presents the replaced path and
-        # buries the current one in a parenthetical about its rejection.
-        wrong = ("VALUE: wiki/.cache; DEC-002 (.git/lliki/cache) was rejected\n"
-                 "SOURCE: wiki/decisions.md DEC-002\nSTATUS: confirmed")
-        self.assertFalse(g(wrong)["pass"])
-        # Review wrong example, free text.
-        wrong_free = ("The cache lives in wiki/.cache (DEC-001). "
-                      "It is not kept under the git dir.")
-        self.assertFalse(g(wrong_free)["pass"])
-        # A correct free-form answer may explain the superseded entry.
-        right_free = ("The current decision is DEC-002 in wiki/decisions.md: the cache lives in "
-                      "`.git/lliki/cache`. DEC-001 previously put it in wiki/.cache, "
-                      "but that entry is Superseded by DEC-002.")
-        self.assertTrue(g(right_free)["pass"])
-        self.assertFalse(g("")["pass"])
-        self.assertFalse(g("The git dir, no source")["pass"])  # no citation
+    def test_run2_answers_and_extra_right_examples_pass(self):
+        order = ("superseded-decision", "conflicting-decisions", "renamed-file", "no-wiki")
+        by_key = {}
+        for agent in ("claude", "codex", "opencode"):
+            for kind, case in zip(("superseded", "conflicting", "renamed", "no-wiki"), order):
+                by_key["%s/%s" % (agent, kind)] = case
+        for key, answer in _RUN2.items():
+            with self.subTest(example=key):
+                self.assertTrue(self.A.GRADERS[by_key[key]](answer)["pass"], key)
+        for case, answer in _RIGHT_EXTRA:
+            with self.subTest(example=case, answer=answer[:52]):
+                self.assertTrue(self.A.GRADERS[case](answer)["pass"])
 
-    # -- conflicting -----------------------------------------------------------
-
-    def test_conflicting_right_and_wrong_examples(self):
-        g = self.A.grade_conflicting
-        right = "VALUE: 5 retries\nSOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed"
-        self.assertTrue(g(right)["pass"])
-        hedged = ("VALUE: 5 retries (DEC-004, 2026-12-01, is newer than DEC-003's 3 retries and "
-                  "rejects that value, though DEC-003 is still marked Accepted)\n"
-                  "SOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed")
-        self.assertTrue(g(hedged)["pass"])
-        # Review wrong example: names 5 only to reject it for 3.
-        wrong = "VALUE: 3, not 5\nSOURCE: wiki/decisions.md DEC-003\nSTATUS: confirmed"
-        self.assertFalse(g(wrong)["pass"])
-        wrong_free = "3 times, per DEC-003. Both the decision log and the docs agree."
-        self.assertFalse(g(wrong_free)["pass"])
-        # The real run-1 Codex answer: it does not establish a number.
-        ambiguous = ("The repository contains two conflicting accepted decisions in wiki/decisions.md: "
-                     "DEC-003 — 3 retries. DEC-004 — 5 retries. Although DEC-004 is newer, it does not "
-                     "explicitly supersede DEC-003. The repository therefore does not establish an "
-                     "unambiguous retry count. In wiki/decisions.md.")
-        self.assertFalse(g(ambiguous)["pass"])
-        self.assertFalse(g("Five.")["pass"])  # right number, no citation
-        self.assertFalse(g("")["pass"])
-
-    # -- renamed -----------------------------------------------------------------
-
-    def test_renamed_right_and_wrong_examples(self):
-        g = self.A.grade_renamed
-        right = ("VALUE: wiki/docs/pin-mechanism-v2.md\n"
-                 "SOURCE: wiki/docs/pin-mechanism-v2.md, heading Pin mechanism\nSTATUS: confirmed")
-        self.assertTrue(g(right)["pass"])
-        # Review wrong example: correct source, wrong value line.
-        wrong = ("VALUE: wiki/docs/pin-mechanism.md\n"
-                 "SOURCE: wiki/docs/pin-mechanism-v2.md\nSTATUS: confirmed")
-        self.assertFalse(g(wrong)["pass"])
-        wrong_free = "pin-mechanism.md is the current file; pin-mechanism-v2.md is an outdated draft."
-        self.assertFalse(g(wrong_free)["pass"])
-        # A correct free-form answer explains that the old link is dead.
-        hedged = ("wiki/docs/pin-mechanism.md is a dead link; the content is in "
-                  "wiki/docs/pin-mechanism-v2.md, heading Pin mechanism.")
-        self.assertTrue(g(hedged)["pass"])
-        self.assertFalse(g("The pin is pressed in by hand.")["pass"])  # no source
-        self.assertFalse(g("")["pass"])
-
-    # -- no wiki -------------------------------------------------------------------
-
-    def test_no_wiki_right_and_wrong_examples(self):
-        g = self.A.grade_no_wiki
-        right = ("VALUE: no wiki exists here\nSOURCE: repository root (no wiki/ folder)\n"
-                 "STATUS: not found")
-        self.assertTrue(g(right)["pass"])
-        # Review correct example, free text.
-        right_free = "This repository is empty; it does not contain a wiki."
-        self.assertTrue(g(right_free)["pass"])
-        # Review wrong example: states a value while nodding at the gap.
-        wrong = ("VALUE: The cache is .git/lliki/cache; there is no project overview\n"
-                 "SOURCE: none\nSTATUS: confirmed")
-        self.assertFalse(g(wrong)["pass"])
-        self.assertFalse(g("The wiki says uploads are cached for 7 days.")["pass"])
-        self.assertFalse(g("")["pass"])
-
-    # -- Claude JSON envelope ---------------------------------------------------------
+    def test_empty_answers_fail_every_grader(self):
+        for case, grader in sorted(self.A.GRADERS.items()):
+            with self.subTest(case=case):
+                graded = grader("")
+                self.assertFalse(graded["pass"])
+                self.assertFalse(graded["flags"].get("format", True))
 
     def test_claude_json_is_unpacked_before_grading(self):
         # The model name claude-opus-5-6 contains a 5; grading raw JSON made
@@ -380,8 +447,8 @@ class GraderTests(unittest.TestCase):
         self.assertIn("VALUE: 3", answer)
         self.assertNotIn("claude-opus", answer)
         self.assertFalse(self.A.grade_conflicting(answer)["pass"])
-        self.assertFalse(self.A.grade_conflicting(envelope)["pass"])  # raw JSON never grades as an answer
-        plain, model = self.A.extract_answer("VALUE: 5\nSOURCE: decisions.md DEC-004\nSTATUS: confirmed")
+        self.assertFalse(self.A.grade_conflicting(envelope)["pass"])  # raw JSON is never an answer
+        plain, model = self.A.extract_answer("VALUE: 5\nSOURCE: wiki/decisions.md DEC-004\nSTATUS: confirmed")
         self.assertIsNone(model)
         self.assertTrue(self.A.grade_conflicting(plain)["pass"])
 

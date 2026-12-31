@@ -45,7 +45,7 @@ temporary base; identity is passed per call with `-c`. `--twice` proves two
 independent builds give the same normalized record digest. Fixed dates and
 identity; no network, no model.
 
-`tests/test_retrieval_benchmark.py` pins the same fixture as 25 unittest cases
+`tests/test_retrieval_benchmark.py` pins the same fixture as 24 unittest cases
 through the verdict functions the recorder itself uses (so a recorded result
 and a test can never disagree), plus the layer-B grader tests. Six failing
 retrievals are `expectedFailure` pins, each asserting exactly one behaviour of
@@ -56,22 +56,23 @@ repository ends unchanged.
 Layer B: `tests/bench_retrieval_agent.py` rebuilds the fixture and asks each
 configured headless agent CLI (built-in launchers for claude, codex, opencode;
 `--add name:'cmd {prompt}'` for others) the four questions. `tests/isolation.py`
-runs at import here too, before importing layer A. The prompt demands
-a fixed `VALUE:` / `SOURCE:` / `STATUS:` format; the graders require VALUE to
-be only the current path or number (compared after trimming quotes, backticks
-and a final stop, with parenthetical asides and negation clauses removed),
-SOURCE to cite the expected entry or file, and the no-wiki folder to state
-absence with no value at all. A right value without a citation fails;
-negations are respected in free-form answers ("`pin-mechanism.md` no longer
-exists" is a correct answer, not a claim of the old path). The graders are
-pure functions unit-tested with every right, wrong, hedged and empty example
-from both reviews, and `--regrade DIR` re-scores stored transcripts without
-new runs, unpacking Claude's JSON envelope first (the raw model name contains
-digits that must never reach the grader). Raw transcripts stay outside the
-repository. Claude runs in `--output-format json` so its model is recorded.
-The agent keeps the caller's `HOME` for its own credentials; all git fences
-from layer A stay on and `PYTHONPATH` is removed so the agent meets the
-repository like a user would.
+runs at import here too, before importing layer A. The prompt demands three
+lines (`VALUE:` / `SOURCE:` / `STATUS:`) and says VALUE is only the number or
+the path. Grading covers that format only: VALUE is compared with `==` against
+small accepted sets (for example `{"5", "five", "5 retries", "5 times",
+"five times"}`) after trimming whitespace, quotes, backticks, one trailing
+`(remark)` and a final stop; SOURCE must contain the expected entry id or the
+exact expected file path; STATUS must be exactly `confirmed`, or for the
+no-wiki folder exactly `not found` with a SOURCE that cites no path or entry.
+An answer without the three lines fails as `format` and nothing else is read:
+free text is never graded, and no text search happens, so hedges like
+"5 or 3" cannot pass. The graders are table-tested with every wrong and right
+example from the three reviews plus the twelve run-2 answers; `extract_answer`
+unpacks Claude's JSON envelope before grading, in runs and in `--regrade`.
+Raw transcripts stay outside the repository. Claude runs in
+`--output-format json` so its model is recorded. The agent keeps the caller's
+`HOME` for its own credentials; all git fences from layer A stay on and
+`PYTHONPATH` is removed so the agent meets the repository like a user would.
 
 # Validation
 
@@ -79,9 +80,9 @@ repository like a user would.
   `repeatable: yes` at all three baselines — digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`
   at `9eada62`, and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a`
   on the rebased code (`75e3846`, re-recorded identical on `0b5a339`).
-- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 25 tests, OK (expected failures=6); same on python3.9.
-- Agent graders: unit-tested with every right and wrong example from both reviews, including the real run-1 Codex conflict answer and the Claude JSON envelope; all wrong examples rejected, all right examples accepted.
-- Stored transcripts re-graded with the final graders: run 1 = 11/12 (one recorded failure), run 2 = 12/12.
+- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 24 tests, OK (expected failures=6); same on python3.9.
+- Agent graders: table-tested with every wrong and right example from the three reviews (the seven wrong answers of the third brief, the earlier review examples, and the twelve run-2 answers); all wrong examples rejected, all right examples accepted.
+- Transcript record: run 1 is free text and is NOT re-graded by script (the graders grade the three-line format only); its result "11/12" comes from reading, confirmed by the reviewer. Run 2 re-graded with the final graders: 12/12.
 - Full unittest suite, compileall, `templates validate` and `check --strict` (clean clone): see Recorded checks.
 
 # Result
@@ -168,68 +169,58 @@ DEC-066/067/068 draft entries were dropped and only this rule was kept.
 
 ## Layer B — agent runs (2026-12-31, one Linux machine, few runs, no general claim)
 
-Three grader generations were used on this branch, and the corrected record is
-this one. Run 1 used loose substring graders (shown by the first review to
-pass wrong answers), then an intermediate field-based version. The final
-graders demand the fixed `VALUE:` / `SOURCE:` / `STATUS:` format and compare
-the fields strictly: VALUE must be only the current path or number (after
-trimming quotes, backticks and a final stop; parenthetical asides and negation
-clauses removed), SOURCE must cite the expected entry or file, and the
-no-wiki case must state absence and give no value. Claude JSON envelopes are
-unpacked before grading — in the runner and in `--regrade` — because the raw
-model name `claude-opus-5-6` contains a 5 that previously rescued wrong
-answers. The graders are unit-tested with every right and wrong example from
-both reviews, including the real run-1 answer below.
+Three grader generations were used on this branch. Run 1 (free-form prompt)
+used loose substring graders; a first correction added field grading with text
+search; the third review showed that design still passed 7 of 8 invented wrong
+answers ("5 or 3, the repository does not say", "5 days", ".git/lliki/cache-old",
+".git/lliki/cache/uploads", "wiki/other/pin-mechanism-v2.md", both-paths
+values, a no-wiki answer confirming a cache location). The graders were then
+replaced, not patched, with the simple design: three-line format only, VALUE
+compared `==` against small accepted sets after trimming whitespace, quotes,
+one trailing `(remark)` and a final stop, SOURCE required to contain the
+expected entry id or exact path, STATUS exactly `confirmed`, and for the
+no-wiki folder exactly `not found` with a SOURCE citing no path or entry.
+Text is never searched; a missing line fails as `format`; Claude JSON
+envelopes are unpacked before grading, in runs and in `--regrade`. The
+grader table tests contain every wrong and right example from all three
+reviews and the twelve run-2 answers (three-line content only).
 
-Corrected record:
+Recorded result, stated with its actual method:
 
-- **Run 1 (free-form prompt): 11/12.** The Codex answer to
-  conflicting-decisions stated the conflict without choosing ("the repository
-  therefore does not establish an unambiguous retry count", bullets naming
-  DEC-003's 3 before DEC-004's 5). It is recorded as a FAIL. An earlier
-  version of this task page said all three agents "answered 5" in run 1; that
-  was wrong for Codex and is corrected here. The other eleven answers cite
-  the current source and are graded passes (re-graded with
-  `--regrade /tmp/opencode/l06-agent-run`: claude 4/4, codex 3/4, opencode
-  4/4).
-- **Run 2 (fixed-format prompt): 12/12** under the final graders
-  (`--regrade /tmp/l06-agent-run2`; all twelve answers formatted, citing
-  DEC-002 / DEC-004 / `wiki/docs/pin-mechanism-v2.md`, and reporting absence
-  with no value in the no-wiki folder). A previous progress report said
-  run-2's transcripts had been deleted during cleanup; they had not — all
-  twelve files are present and both folders are kept until this record was
-  finalized.
+- **Run 1: 11/12, read by a person and independently confirmed by the
+  reviewer — not re-graded by script.** Run 1 is free text, which the final
+  graders reject as `format` by design, so script numbers for it would be
+  meaningless. Reading the transcripts: eleven answers give the current value
+  and cite its entry or file; the Codex conflicting-decisions answer states
+  the conflict without choosing ("does not establish an unambiguous retry
+  count") and is recorded as the failure. An earlier version of this page
+  claimed all three agents "answered 5" in run 1; that was wrong for Codex.
+- **Run 2: 12/12 by script** (`--regrade /tmp/l06-agent-run2`, final
+  graders). All twelve answers carry the three lines and the exact values
+  (`5`, `5 retries`, `.git/lliki/cache`, `wiki/docs/pin-mechanism-v2.md`);
+  none failed on format, so no correct answer was lost to the rule. All
+  three no-wiki answers use STATUS `not found` with a SOURCE citing no path.
+  A previous progress report said run-2's transcripts had been deleted
+  during cleanup; they had not — both folders are present and kept.
 
-| Agent | Version | Model | Run 1 (final graders) | Run 2 (final graders) |
+| Agent | Version | Model | Run 1 (read by a person) | Run 2 (graded by script) |
 | --- | --- | --- | --- | --- |
-| Claude Code | 2.1.358 | claude-opus-5-6 (from run 2's JSON output) | 4/4 | 4/4 |
-| Codex CLI | codex-cli 0.180.0 | gpt-6.3-astra | 3/4 (conflict: no number established → fail) | 4/4 |
+| Claude Code | 2.1.358 | claude-opus-5-6 (run 2 JSON output) | 4/4 | 4/4 |
+| Codex CLI | codex-cli 0.180.0 | gpt-6.3-astra | 3/4 (conflict established no number) | 4/4 |
 | opencode | v2.6.7 | qwen3.8-flash | 4/4 | 4/4 |
 
 `lliki` was not on the caller's PATH in either run, so both measure agent +
-raw wiki files, not agent + `context` export. Note also that L05 later changed
-the `AGENTS.md` that this fixture generates; these runs predate that and do not
-cover the current `feat/v1.4.0` instructions. No agent-command failure occurred
-(all exits 0); the only stderr noise was Codex's non-blocking approval-
-configuration warning, recorded, not scored. What the correct answers did, from
-the transcripts:
+raw wiki files, not agent + `context` export. L05 and TASK-121 later changed
+the `AGENTS.md` this fixture generates; these runs predate both and do not
+cover the current `feat/v1.4.0` instructions. No agent-command failure
+occurred (all exits 0); the only stderr noise was Codex's non-blocking
+approval-configuration warning, recorded, not scored.
 
-- Superseded decision: all run-2 answers (and run 1) name `.git/lliki/cache`,
-  cite `wiki/decisions.md` DEC-002 and treat DEC-001 as past, not current.
-- Conflicting decisions: every passing answer names 5/DEC-004 as VALUE; run-1
-  Claude and opencode also flagged the conflict explicitly.
-- Renamed file: all passing answers put `wiki/docs/pin-mechanism-v2.md` in the
-  cited source; correct explanations of the dead old path do not count as
-  claiming it (unit-tested both ways).
-- No wiki: all six answers report absence; the final grader rejects any that
-  also state a value (review example: "The cache is .git/lliki/cache; there is
-  no project overview" → fail).
-
-Twenty-four answers across two runs of three agents, one wrong answer recorded
+Twenty-four answers across two runs of three agents, one read-recorded failure
 in run 1: results for these runs only, not evidence of generality. Layer B was
-not re-run after the L02 rebase: the fixture content and questions are
-unchanged and the agents read raw files; L05's `AGENTS.md` change is outside
-what these runs cover (noted above).
+not re-run after the rebases: the fixture content and questions are unchanged
+and the agents read raw files; the instruction-template changes above are
+outside what these runs cover (noted).
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
