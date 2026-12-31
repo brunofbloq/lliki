@@ -70,6 +70,7 @@
 - [[tasks/TASK-113-repair-first-use-task-and-context-blockers|TASK-113]]
 - [[tasks/TASK-116-correct-context-link-warnings-and-private-resume-size|TASK-116]]
 - [[tasks/TASK-117-preserve-public-context-targets-and-complex-link-labels|TASK-117]]
+- [[tasks/TASK-118-resolve-task-links-through-local-folder-aliases|TASK-118]]
 
 ## Current Task
 
