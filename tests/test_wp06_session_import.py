@@ -73,12 +73,12 @@ class EncodingTests(unittest.TestCase):
     def test_observed_windows_names(self):
         enc = sessions.encode_claude_project
         self.assertEqual(
-            enc(r"C:\Users\Bruno Figueiredo\.ao\data\worktrees\lliki\lliki-9"),
-            "C--Users-Bruno-Figueiredo--ao-data-worktrees-lliki-lliki-9",
+            enc(r"C:\Users\Ana Silva\.ao\data\worktrees\lliki\lliki-9"),
+            "C--Users-Ana-Silva--ao-data-worktrees-lliki-lliki-9",
         )
         self.assertEqual(
-            enc(r"C:\Users\Bruno Figueiredo\Documents\Bloqit\Projects\lliki-v2.1-final\lliki"),
-            "C--Users-Bruno-Figueiredo-Documents-Bloqit-Projects-lliki-v2-1-final-lliki",
+            enc(r"C:\Users\Ana Silva\Documents\Example\Projects\lliki-v2.1-final\lliki"),
+            "C--Users-Ana-Silva-Documents-Example-Projects-lliki-v2-1-final-lliki",
         )
         self.assertEqual(enc("/home/dev/my.repo"), "-home-dev-my-repo")
 

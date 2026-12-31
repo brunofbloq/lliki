@@ -84,8 +84,8 @@ the owner has authorized. Use the actual absolute paths on this machine.
   "shared_learning": {
     "directory": "~/lliki-learning",
     "projects": {
-      "/home/bruno/projects/sentry": "sentry",
-      "/home/bruno/projects/bms": "bms"
+      "/home/dev/projects/sentry": "sentry",
+      "/home/dev/projects/bms": "bms"
     }
   }
 }

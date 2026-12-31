@@ -111,6 +111,7 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 - Brackets in task titles no longer break links in the tasks index.
 - `lliki init --agent claude` creates `CLAUDE.md` but not the Claude skill, and did not say so. It now names
   the command that adds it, `lliki integration install claude`. `--integrate claude` installs both.
+- Example paths in `wiki/docs/SESSION_IMPORT.md` and `wiki/docs/CONFIGURATION.md` use neutral names.
 
 ## 1.3.0 - 2026-12-28
 

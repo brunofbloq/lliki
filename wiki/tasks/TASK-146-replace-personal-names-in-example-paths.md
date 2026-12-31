@@ -2,11 +2,12 @@
 id: "TASK-146"
 type: task
 title: "Replace personal names in example paths"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "1e886e1feb94"
 ---
 
 # Goal

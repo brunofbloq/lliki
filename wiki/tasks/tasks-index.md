@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146 - Replace personal names in example paths]]
 
 ## Blocked
 
@@ -26,7 +27,6 @@
 - [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143 - Refuse files that are not regular instead of waiting for them]]
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144 - Recognise supersession sentences and credit the right decision]]
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145 - Report relative Markdown links whose target does not exist]]
-- [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146 - Replace personal names in example paths]]
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
 - [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148 - Treat Ctrl+D at a question like Ctrl+C]]
 
@@ -104,6 +104,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146 - Replace personal names in example paths]]
 
 <!-- lliki:generated:end id=folder-index -->
