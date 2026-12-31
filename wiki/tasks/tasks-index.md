@@ -83,6 +83,7 @@
 - [[tasks/TASK-127-use-the-repository-of-the-project-root-not-inherited-git|TASK-127]]
 - [[tasks/TASK-129-preserve-task-creation-recovery-and-issue-links|TASK-129]]
 - [[tasks/TASK-130-only-notes-and-raw-material-can-be-private|TASK-130]]
+- [[tasks/TASK-132-recorded-checks-do-not-pass-when-the-test-summary-says|TASK-132]]
 
 ## Current Task
 
