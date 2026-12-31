@@ -183,7 +183,7 @@ def _append_locked(path: Path, content: str, heading: Optional[str]) -> None:
     """The note-specific shaping of the text (a heading section, or bullets for
     plain text); the write itself is the shared byte-preserving append."""
     existing = read_text_exact(path)
-    docappend.refuse_private(content, existing, path.name)
+    docappend.refuse_private(content, existing, path.name, path)
     if heading:
         title = heading.strip()
         block = f"## {title}\n\n{content}" if f"## {title}" not in existing else content

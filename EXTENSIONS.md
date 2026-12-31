@@ -614,7 +614,7 @@ Free-form content outside managed regions (for example your own document under
   export unless `--include-private`. An integration MUST treat `private: true`
   as "do not copy, publish, summarize remotely or index into a shared store".
   Notes are private by default. Appending text with private front matter to a
-  shared document exits `2`.
+  document that is shared, or that Git tracks or does not ignore, exits `2`.
 - **`wiki/raw/`** holds unprocessed evidence (imported sessions) that may
   contain secrets. It is excluded from indexes, search, doctor and exports.
   Integrations must not read it unless the user pointed them at a file, and

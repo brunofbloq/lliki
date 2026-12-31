@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
+from .change import hidden
 from .context import scratchpad_route
 from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
@@ -585,7 +586,11 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
     except ValueError:
         raise Refused(f"{scratch} is not valid UTF-8; nothing was copied",
                       _takeover_refusal(rel, "takeover-unsafe-source")) from None
-    return Takeover(wanted, text, uncommitted_paths(wanted))
+    names = uncommitted_paths(wanted)
+    private = sum(hidden(wanted, name) for name in names or ())
+    if names and private:  # the count stands for the names of private wiki files
+        names = [name for name in names if not hidden(wanted, name)] + [f"{private} private wiki file(s)"]
+    return Takeover(wanted, text, names)
 
 
 def _takeover_refusal(rel: str, error: str) -> Dict[str, Any]:
@@ -877,7 +882,7 @@ def transition(
         record = find_task(root, pending[0].task_id, candidate=pending[0])
     rel = record.path.relative_to(root).as_posix()
     for _field, _title, content in summary_entries:
-        docappend.refuse_private(content, read_text_exact(record.path), rel)
+        docappend.refuse_private(content, read_text_exact(record.path), rel, record.path)
     before = canonical_status(record.status)
     if before not in CANONICAL_STATUSES:
         raise Refused(

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from . import frontmatter
+from .gitinfo import git_info, run_git
 from .patching import append_block
 
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
@@ -23,13 +25,25 @@ class AppendRefused(ValueError):
     """The document cannot be appended to safely; nothing was changed."""
 
 
-def refuse_private(content: str, target: str, label: str) -> None:
-    """Refuse ``content`` whose own front matter says private, unless the text ``target`` is private too."""
-    if frontmatter.is_private(content) and not frontmatter.is_private(target):
-        raise AppendRefused(
-            f"Nothing was written: the text has a `private` key that is not false in its front matter, but {label} "
-            "is shared. Remove that front matter to share the text on purpose"
-        )
+def refuse_private(content: str, target: str, label: str, path: Optional[Path] = None) -> None:
+    """Refuse ``content`` whose own front matter says private, unless the text ``target`` is private too
+    and Git ignores its file ``path``. Outside Git the flag decides. Other text starts no Git process."""
+    if not frontmatter.is_private(content):
+        return
+    reason = "is shared"
+    if frontmatter.is_private(target):
+        if path is None or git_info(path.parent) is None:
+            return
+        # Git reports a tracked file as not ignored, also when a pattern matches it.
+        ignored = run_git(path.parent, "check-ignore", "-q", "--", f"./{path.name}")
+        if ignored is not None and ignored.returncode == 0:
+            return
+        tracked = run_git(path.parent, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", path.name)
+        reason = "is tracked by Git" if tracked is not None and tracked.returncode == 0 else "is not ignored by Git"
+    raise AppendRefused(
+        f"Nothing was written: the text has a `private` key that is not false in its front matter, but {label} "
+        f"{reason}. Remove that front matter to share the text on purpose"
+    )
 
 
 def check_regions(text: str, label: str = "the file") -> None:

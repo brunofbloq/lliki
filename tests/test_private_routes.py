@@ -84,6 +84,89 @@ class Append(IsolatedHome):
         source.write_text("---\nprivate: false  # shared\n---\nOpen\n", encoding="utf-8")
         self.assertEqual(self.make("append", names["doc"], "--file", str(source))[0], 0)
 
+    def test_private_text_needs_a_target_that_git_ignores(self):
+        # A nested key makes a shared page private; both pages were never excluded.
+        flagged = "---\nmeta:\n  private: true\n---\n\n# Page\n"
+        for name in ("tracked", "loose"):
+            (self.root / f"wiki/docs/{name}.md").write_text(flagged, encoding="utf-8")
+        task = self.root / FILES["zebra"]
+        task.write_text('---\nid: "TASK-001"\nstatus: active\nprivate: true\n---\n\n# T\n\n## Result\n', encoding="utf-8")
+        exclude = self.root / ".git/info/exclude"
+        git(self.root, "add", "-f", "wiki/docs/tracked.md")
+        self.assertEqual(git(self.root, "commit", "-qm", "x").returncode, 0)
+        with exclude.open("a", encoding="utf-8") as handle:
+            handle.write("\n/wiki/docs/tracked.md\n")  # a pattern does not untrack the file
+        source = self.root.parent / "secret.md"
+        source.write_text("---\nprivate: true\n---\nZebra\n", encoding="utf-8")
+        before = snapshot(self.root)
+        for name, reason in (("tracked", "is tracked by Git"), ("loose", "is not ignored by Git")):
+            for route in (("doc", "append", name), ("append", f"wiki/docs/{name}.md")):
+                code, _, err = self.make(*route, "--file", str(source))
+                self.assertEqual(code, 2, route)
+                self.assertIn(reason, err)
+        code, _, err = self.make("task", "complete", "TASK-001", "--result-file", str(source))
+        self.assertEqual(code, 2)
+        self.assertIn("is not ignored by Git", err)
+        self.assertEqual({k: v for k, v in snapshot(self.root).items() if k.startswith("wiki/")},
+                         {k: v for k, v in before.items() if k.startswith("wiki/")})
+        with mock.patch("lliki.core.docappend.git_info", return_value=None):  # without Git the flag decides
+            self.assertEqual(self.make("doc", "append", "loose", "--file", str(source), "--dry-run")[0], 0)
+        with exclude.open("a", encoding="utf-8") as handle:
+            handle.write("/wiki/docs/loose.md\n")
+        self.assertEqual(self.make("doc", "append", "loose", "--file", str(source))[0], 0)
+        with mock.patch("lliki.core.docappend.git_info", side_effect=AssertionError), \
+                mock.patch("lliki.core.docappend.run_git", side_effect=AssertionError):
+            self.assertEqual(self.make("doc", "append", "tracked", "Open text")[0], 0)
+
+
+class Takeover(IsolatedHome):
+    use_git = True
+
+    def test_a_private_task(self):
+        for ident, name in (('id: "TASK-001"\n', "TASK-001"), ("", "TASK-001-zebra")):
+            (self.root / FILES["zebra"]).write_text(
+                f"---\n{ident}type: task\nstatus: standby\ntitle: Zebra\nprivate: true\n---\n\n# Zebra\n", encoding="utf-8")
+            for source in (self.root, self.root.parent, self.root / "missing"):
+                command = ("task", "resume", name, "--from-worktree", str(source))
+                code, out, err = self.make(*command)
+                self.assertEqual((code, out), (1, ""), err)
+                self.assertTrue(err.startswith("REFUSED: "), err)
+                self.assertNotIn("zebra", err.lower())
+                code, out, _ = self.make(*command, "--json")
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(out)["error"], "takeover-not-linked")
+
+    def test_other_refusals_and_the_uncommitted_files(self):
+        (self.root / FILES["zebra"]).write_text(
+            "---\ntype: task\nstatus: active\ntitle: Zebra\nprivate: true\n---\n\n# Zebra\n", encoding="utf-8")
+        git(self.root, "add", "-A", "-f")
+        self.assertEqual(git(self.root, "commit", "-qm", "x").returncode, 0)
+        trees = [self.root.parent / name for name in ("one", "two")]
+        for tree in trees:
+            self.assertEqual(git(self.root, "worktree", "add", "-q", "--detach", str(tree)).returncode, 0)
+            self.addCleanup(git, self.root, "worktree", "remove", "--force", str(tree))
+        pad = trees[0] / "wiki/tasks/scratchpad.md"
+        resume = ("task", "resume", "TASK-001-zebra", "--from-worktree", str(trees[0]), "--root", str(trees[1]))
+        if pad.exists():
+            pad.unlink()
+        code, _, err = run(*resume)
+        self.assertEqual(code, 1, err)
+        self.assertIn("missing or not a regular file", err)
+        self.assertEqual(run("task", "start", "TASK-001-zebra", "--root", str(trees[0]))[0], 0)
+        content = pad.read_text(encoding="utf-8")
+        pad.write_text(content.replace("TASK-001-zebra.md", "TASK-009-other.md"), encoding="utf-8")
+        code, _, err = run(*resume)
+        self.assertEqual(code, 1, err)
+        self.assertIn("does not name TASK-001 as its active task", err)
+        pad.write_text(content, encoding="utf-8")
+        (trees[0] / FILES["yucca"]).write_text("---\nprivate: true\n---\n# Yucca\n", encoding="utf-8")
+        (trees[0] / "draft.txt").write_text("x", encoding="utf-8")
+        code, out, err = run(*resume)
+        self.assertEqual(code, 0, err)
+        self.assertIn("draft.txt", out)
+        self.assertRegex(out, r"\d private wiki file\(s\)")
+        self.assertNotIn("yucca", out + err + (trees[1] / "wiki/tasks/scratchpad.md").read_text(encoding="utf-8"))
+
 
 class Creation(IsolatedHome):
     use_git = True

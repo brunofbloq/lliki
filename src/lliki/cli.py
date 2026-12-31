@@ -1122,7 +1122,7 @@ def _without_private_name(root: Path, result: dict, message: str) -> str:
     shown = shown_path(root, task["path"]) if task.get("path") else None
     if shown is None or shown == task["path"]:
         return message
-    return message.replace(task["path"], shown).replace(task["id"], shown)
+    return message.replace(task["path"], shown).replace(task.get("id") or Path(task["path"]).stem, shown)
 
 
 def _lifecycle(args: argparse.Namespace) -> int:

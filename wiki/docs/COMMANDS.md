@@ -436,8 +436,9 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
 - A `private` key means shared only with the value `false`, `no`, `off` or `0`, in any
   case, with or without quotes or a comment. Every other value, also an empty one, is
   private. All commands read it in this way.
-- Text whose front matter is private is not appended to a shared file: every append
-  command exits 2 and writes nothing. Remove that front matter to share the text on
+- Text whose front matter is private is appended only to a private file that Git
+  ignores. For a shared, tracked or not ignored file, every append command exits 2 and
+  writes nothing. Outside Git, the front matter of the file decides. Remove that front matter to share the text on
   purpose. A note created from such text stays private, whatever the configuration says.
 - Maintained docs go in `wiki/docs/`. Configure `documents.docs` or add
   templates in `wiki/templates/docs/`. The default template leaves review
