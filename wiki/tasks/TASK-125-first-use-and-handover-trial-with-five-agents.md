@@ -141,14 +141,14 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m lliki templates validate`: passed at `af804a0cb75e` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 9 tests at `af804a0cb75e` (2026-12-31)
+- `python3 -m lliki templates validate`: passed at `fe3f12ec90bf` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 9 tests at `fe3f12ec90bf` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `3627b8f644e8` to `af804a0cb75e`
+- Commits: `3627b8f644e8` to `fe3f12ec90bf`
 - Files changed: 0
 - Checks: 2 valid (see Recorded checks)
 - Not verified: The maintainer's confirmation of the outcomes, installation from PyPI, PowerShell, Windows, macOS and hosted CI: nothing is pushed.
