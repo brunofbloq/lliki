@@ -47,7 +47,17 @@ from .core import config as cfg
 from .core import interaction
 from .core import profile as agent_profile
 from .core import taskids
-from .core.tasks import NoActiveTask, TaskLookupError, TaskRecord, find_task, require_active_task
+from .core.tasks import (
+    FINISHED_STATUSES,
+    NoActiveTask,
+    TaskLookupError,
+    TaskRecord,
+    canonical_status,
+    find_task,
+    require_active_task,
+    shown_id,
+    task_label,
+)
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
 from .core import capture, changesummary, completion, contrast, issues, overview, verify
@@ -1233,8 +1243,16 @@ def _task_or_active(args: argparse.Namespace, root: Path, *, numbered: bool = Fa
     The line goes to stderr, so a redirected summary stays clean; JSON has it in ``task``."""
     if args.task is None:
         record = require_active_task(root)
+        status, task_id = canonical_status(record.status), shown_id(record)
+        if status in FINISHED_STATUSES:  # a leftover scratchpad: new results do not belong to finished work
+            action = getattr(args, "verify_command", None)
+            form = f"verify {action} {task_id}" if action else f"summary {task_id}"
+            raise CliError(
+                f"The scratchpad names {task_id}, which is {status}, so it is not used without its id. To use it anyway: "
+                f"`lliki task {form}{' -- COMMAND' if action == 'run' else ''}`",
+                code="no-active-task", hint="Start or resume a task, or give a task id.")
         if not args.json:
-            print(f"Active task: {record.task_id}  {record.title}", file=sys.stderr)
+            print(f"Active task: {task_label(record)}", file=sys.stderr)
         return record
     try:
         return find_task(root, args.task)

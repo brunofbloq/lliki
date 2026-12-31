@@ -20,8 +20,8 @@ lliki task verify forget TASK N [--json]
 ```
 
 Without `TASK`, the task that this worktree's scratchpad names is used and its name is
-printed. With no such task, or more than one, the command stops with exit 2
-(`no-active-task` with `--json`).
+printed. With no such task, more than one, or one that is completed or cancelled,
+the command stops with exit 2 (`no-active-task` with `--json`) and runs nothing.
 
 | State | Meaning | Next step |
 | --- | --- | --- |

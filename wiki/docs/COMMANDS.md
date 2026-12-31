@@ -75,7 +75,12 @@ Active task: TASK-042  Fix the parser
 Checks: 2 recorded, 1 failed or outdated
   2  outdated  python -m unittest tests.test_parser
 Next: lliki task verify rerun
+  It asks before it runs the stored commands. Without a terminal or in agent mode, read them with `lliki task verify status`, then add --yes.
 ```
+
+The command after `Next:` runs as printed; words in capitals are placeholders. Of a
+private task it shows the id, `[private]` and the number and state of its checks, but no
+title and no command. A `private` value that is not clearly false counts as private.
 
 It writes nothing, runs no check, stays offline and always exits 0, also without a
 wiki, without Git or before the first commit. It has no JSON form, so
@@ -647,7 +652,8 @@ lliki task summary --base main
 Without an id they use the task that this worktree's scratchpad names, and print its
 name on stderr (with `--json` it is in `task`). When the scratchpad names no task, or
 more than one, they stop with exit 2 and list the tasks marked active; the status alone
-never selects one. A check number needs the id: `lliki task verify rerun TASK-042 1`.
+never selects one. They also stop when that task is completed or cancelled, and print the
+form with its id, which still works. A check number needs the id: `lliki task verify rerun TASK-042 1`.
 `task verify forget` always needs it.
 
 ```bash

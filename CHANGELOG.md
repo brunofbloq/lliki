@@ -3,13 +3,15 @@
 ## Unreleased
 - Plain `lliki` shows the active task, the recorded checks that failed or are outdated,
   and the next command, instead of a logo and a command list. It writes nothing, stays
-  offline and works without a wiki, Git or commits. See DEC-069.
+  offline and works without a wiki, Git or commits. Of a private task it shows only the
+  id and the state of its checks. See DEC-069.
 - `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`,
   `tasks`, `context`, `capture`, `search` and `check`. `lliki --help --all` prints the
   full list, unchanged. Every command still works.
 - The task id is optional in `task verify run`, `status`, `rerun` and `contrast` and in
   `task summary`: without it they use the task that this worktree's scratchpad names, and
-  print its name. Without exactly one such task they stop and list the tasks marked active.
+  print its name. Without exactly one such task they stop and list the tasks marked active;
+  they also stop when it is completed or cancelled.
   A check number still needs the id, and so does `task verify forget`.
 - Task context warns about missing linked files in Markdown and JSON.
 - Brackets in task titles no longer break links in the tasks index.

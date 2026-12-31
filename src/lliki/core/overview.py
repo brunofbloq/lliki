@@ -3,18 +3,33 @@
 Read-only and offline: it reads the scratchpad, one task file and the recorded
 checks, and never runs a stored command. It must work in any folder, so an
 unreadable part becomes a line of text and not an error.
+Nobody asked it for a private task, so of one it shows the id and the state only.
 """
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
-from typing import List
+from typing import List, Tuple
 
 from . import verify
+from .gitinfo import git_info
 from .paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
-from .tasks import NoActiveTask, active_task_ids, canonical_status, require_active_task
+from .tasks import (
+    FINISHED_STATUSES,
+    NoActiveTask,
+    TaskRecord,
+    active_task_ids,
+    canonical_status,
+    require_active_task,
+    shown_id,
+    shows_as_private,
+    task_label,
+)
 
 MAX_CHECKS = 5
 MAX_COMMAND = 100
+RERUN_REMARK = ("It asks before it runs the stored commands. Without a terminal or in agent mode, "
+                "read them with `lliki task verify status`, then add --yes.")
 
 
 def _short(text: str) -> str:
@@ -22,48 +37,50 @@ def _short(text: str) -> str:
     return text if len(text) <= MAX_COMMAND else text[: MAX_COMMAND - 3] + "..."
 
 
-def _next_for_checks(root: Path, record, lines: List[str]) -> str:
+def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[str, str]:
+    """Add the lines about the checks; return the next command and a remark about it."""
     try:
         checks = verify.status(root, record)["checks"]
-    except (OSError, ValueError) as exc:
-        lines.append(f"Checks: unknown ({exc})")
-        return "lliki task verify status"
+    except (OSError, ValueError):
+        lines.append("Checks: unknown; `lliki task verify status` says why")
+        return f"lliki task show {shlex.quote(shown_id(record))}", ""
     if not checks:
         lines.append("Checks: none recorded on this machine")
-        return "lliki task verify run -- COMMAND"
+        watch = "" if git_info(root) is not None else "--watch PATH "  # without Git nothing lists the files
+        return f"lliki task verify run {watch}-- COMMAND", ""
     attention = [check for check in checks if check["state"] != "valid"]
     if not attention:
         lines.append(f"Checks: {len(checks)} recorded, all valid")
-        return "lliki task complete   (when the acceptance criteria are met)"
+        return "lliki task complete", "Only when the acceptance criteria are met."
     lines.append(f"Checks: {len(checks)} recorded, {len(attention)} failed or outdated")
-    lines.extend(f"  {check['number']}  {check['state']:<8}  {_short(check['command_text'])}"
-                 for check in attention[:MAX_CHECKS])
+    private = shows_as_private(record)
+    for check in attention[:MAX_CHECKS]:
+        command = "" if private else f"  {_short(check['command_text'])}"
+        lines.append(f"  {check['number']}  {check['state']:<8}{command}".rstrip())
     if len(attention) > MAX_CHECKS:
         lines.append(f"  and {len(attention) - MAX_CHECKS} more (`lliki task verify status`)")
-    return "lliki task verify rerun"
+    return "lliki task verify rerun", RERUN_REMARK
 
 
 def overview(root: Path) -> List[str]:
-    """The lines to print for the repository at ``root``."""
-    lines: List[str] = []
+    """The lines to print for the repository at ``root``. What follows ``Next: `` runs as printed;
+    words in capitals are placeholders."""
     if not any((root / name).is_file() for name in (WIKI_INDEX_RELATIVE_PATH, LEGACY_WIKI_INDEX_RELATIVE_PATH)):
         return ["No lliki wiki in this folder.", "Next: lliki init"]
     try:
         record = require_active_task(root)
     except NoActiveTask as exc:
-        lines.append(f"No active task: {exc.reason}")
         marked = active_task_ids(root)
-        if marked:
-            lines.append(f"Marked active: {marked}")
-        return lines + ["Next: lliki tasks"]
+        return [f"No active task: {exc.reason}", *([f"Marked active: {marked}"] if marked else []), "Next: lliki tasks"]
     status = canonical_status(record.status)
-    lines.append(f"Active task: {record.task_id}  {record.title}" + ("" if status == "active" else f"  [{status}]"))
-    if status in {"completed", "cancelled"}:
-        following = "lliki tasks"
-    else:
-        following = _next_for_checks(root, record, lines)
-        if status == "planned":
-            following = f"lliki task start {record.task_id}"
+    lines = [f"Active task: {task_label(record)}" + ("" if status == "active" else f"  [{status}]")]
+    following, remark = "lliki tasks", ""
+    if status not in FINISHED_STATUSES:
+        for_checks = _next_for_checks(root, record, lines)
+        if status == "active":
+            following, remark = for_checks
+        elif status == "planned":
+            following = f"lliki task start {shlex.quote(shown_id(record))}"
         elif status in {"standby", "blocked"}:
-            following = f"lliki task resume {record.task_id}"
-    return lines + [f"Next: {following}"]
+            following = f"lliki task resume {shlex.quote(shown_id(record))}"
+    return lines + [f"Next: {following}"] + ([f"  {remark}"] if remark else [])

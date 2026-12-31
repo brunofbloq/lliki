@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -23,6 +24,7 @@ SUPPORTED_STATUSES = {
 }
 # Canonical lifecycle statuses (LLIKI-073); legacy aliases stay readable.
 CANONICAL_STATUSES = ("planned", "active", "standby", "blocked", "completed", "cancelled")
+FINISHED_STATUSES = ("completed", "cancelled")
 STATUS_ALIASES = {
     "todo": "planned",
     "backlog": "planned",
@@ -168,10 +170,37 @@ def active_task_record(root: Path) -> Optional[TaskRecord]:
     return parse_frontmatter(root / active_target)
 
 
+def shows_as_private(record: TaskRecord) -> bool:
+    """True unless the front matter clearly says that the task is public.
+
+    For output that nobody asked to see private text in: a value such as
+    ``true  # note``, an empty one or an unreadable file counts as private."""
+    try:
+        block = legacy_block(record.path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    pairs = (line.partition(":") for line in (block or "").splitlines())
+    values = [value.strip().strip("\"'").lower() for key, _, value in pairs if key.strip().strip("\"'").lower() == "private"]
+    return record.private or any(value not in {"false", "no", "off", "0"} for value in values)
+
+
+def shown_id(record: TaskRecord) -> str:
+    """The task id. A private task without one is known by its file name, which repeats the title."""
+    if record.task_id != record.path.stem or not shows_as_private(record):
+        return record.task_id
+    match = re.match(r"[A-Za-z]+-\d+(?![A-Za-z0-9])", record.task_id)
+    return match.group(0) if match else "TASK"
+
+
+def task_label(record: TaskRecord) -> str:
+    """``TASK-042  Title``, or ``TASK-042  [private]``."""
+    return f"{shown_id(record)}  " + ("[private]" if shows_as_private(record) else record.title)
+
+
 def active_task_ids(root: Path, limit: int = 10) -> str:
     """Ids of the tasks whose status is active, to choose from. Never used to pick one."""
     try:
-        ids = [record.task_id for record in load_tasks(root) if canonical_status(record.status) == "active"]
+        ids = [shown_id(record) for record in load_tasks(root) if canonical_status(record.status) == "active"]
     except (OSError, ValueError):
         return ""
     more = f" and {len(ids) - limit} more" if len(ids) > limit else ""

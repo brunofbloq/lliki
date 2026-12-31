@@ -6,6 +6,7 @@ import json
 import os
 import re
 import runpy
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -114,13 +115,13 @@ class OptionalTaskTests(Case):
         cases = {
             "names no task": "# Scratchpad\n\n## Task\n\nNo active task.\n",
             "names more than one task": pad(ACTIVE, "wiki/tasks/TASK-002-docs.md"),
-            "is not a task file": pad("wiki/tasks/TASK-404-gone.md"),
+            "names a file that is not a task here": pad("wiki/tasks/TASK-404-gone.md"),
             "cannot be read as a task": pad("wiki/tasks/tasks-index.md"),
         }
         self.write("wiki/tasks/tasks-index.md", "# Tasks\n")
         self.write("wiki/other.md", "---\nid: TASK-009\n---\n")
         cases_outside = pad("wiki/tasks/../other.md")
-        for expected, text in [*cases.items(), ("is not a task file", cases_outside)]:
+        for expected, text in [*cases.items(), ("names a file that is not a task here", cases_outside)]:
             with self.subTest(expected=expected):
                 self.write(SCRATCHPAD, text)
                 self.assert_refused(expected)
@@ -148,6 +149,7 @@ class OptionalTaskTests(Case):
             self.assertIn("No active task", err)
             self.assertIn(expected, err)
             self.assertIn("Marked active: TASK-001, TASK-002", err)
+            self.assertNotIn("wiki/tasks/TASK", err)  # a file name repeats the title, which can be private
         self.assertFalse(marker.exists())
         code, out, err = self.cli("task", "verify", "status", "--json")
         self.assertEqual((code, out, json.loads(err)["code"]), (2, "", "no-active-task"))
@@ -156,6 +158,37 @@ class OptionalTaskTests(Case):
         self.assertIn(expected, out)
         self.assertIn("Marked active: TASK-001, TASK-002", out)
         self.assertTrue(re.search(r"^Next: lliki tasks$", out, re.MULTILINE), out)
+
+    def test_a_finished_task_is_not_used_without_its_id(self):
+        self.commit()
+        self.cli("task", "verify", "run", "--watch", "wiki/wiki-index.md", "--", *PASS)
+        marker = self.root / "ran"
+        run = [sys.executable, "-c", f"open({str(marker)!r}, 'w')"]
+        for status, shown in (("completed", "completed"), ("done", "completed"), ("cancelled", "cancelled")):
+            self.task("TASK-001-parser", "Fix the parser", status)
+            before = self.snapshot()
+            for argv, form in (
+                (("verify", "run", "--watch", "wiki/wiki-index.md", "--", *run), "verify run TASK-001 -- COMMAND"),
+                (("verify", "status"), "verify status TASK-001"), (("summary",), "summary TASK-001"),
+                (("verify", "rerun", "--all", "--yes"), "verify rerun TASK-001"),
+                (("verify", "contrast", "--yes"), "verify contrast TASK-001"),
+            ):
+                with self.subTest(status=status, argv=argv[:2]):
+                    code, out, err = self.cli("task", *argv)
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn(f"names TASK-001, which is {shown}", err)
+                    self.assertIn(f"`lliki task {form}`", err)
+            code, out, err = self.cli("task", "verify", "status", "--json")
+            self.assertEqual((code, out, json.loads(err)["code"]), (2, "", "no-active-task"))
+            self.assertFalse(marker.exists())
+            self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.cli("task", "verify", "rerun", "TASK-001", "--all", "--yes")[0], 0)
+        self.assertEqual(self.cli("task", "verify", "run", "TASK-001", "--watch", "wiki/wiki-index.md", "--", *run)[0], 0)
+        self.assertEqual(self.cli("task", "summary", "TASK-001")[0], 0)
+
+    def test_the_announced_name_of_a_private_task_has_no_title(self):
+        self.write(ACTIVE, "---\nid: TASK-001\ntitle: SECRET\nstatus: active\nprivate: true\n---\n# SECRET\n")
+        self.assertIn("Active task: TASK-001  [private]\n", self.cli("task", "verify", "status")[2])
 
     def test_an_empty_id_is_not_a_missing_id(self):
         code, _, err = self.cli("task", "verify", "status", "")  # an unset shell variable
@@ -209,11 +242,77 @@ class PlainTests(Case):
         self.assertEqual((code, err), (0, ""), out)
         return next(line[len("Next: "):] for line in out.splitlines() if line.startswith("Next: "))
 
+    def run_next(self, *more: str, agent: bool = False) -> Tuple[int, str, str]:
+        """Run the suggestion exactly as printed, with only the capitals filled in."""
+        words = shlex.split(self.next_command(), comments=True)
+        self.assertEqual(words[0], "lliki")
+        self.assertFalse(set("()<>;&|`$") & set(self.next_command()))
+        argv = []
+        for word in words[1:]:
+            argv.extend(PASS if word == "COMMAND" else ["wiki/wiki-index.md"] if word == "PATH" else [word])
+        return self.cli(*argv, *more, agent=agent)
+
+    def test_every_suggestion_runs_as_printed(self):
+        self.assertEqual(self.run_next()[0], 0)  # verify run
+        self.assertEqual(len(json.loads(self.cli("task", "verify", "status", "--json")[1])["checks"]), 1)
+        self.cli("task", "verify", "run", "--watch", "wiki/wiki-index.md", "--", *PASS)
+        self.write("wiki/wiki-index.md", "# Changed\n")
+        self.assertEqual(self.next_command(), "lliki task verify rerun")
+        code, _, err = self.run_next(agent=True)  # the confirmation stays, and the overview says so
+        self.assertEqual((code, json.loads(err.splitlines()[-1])["code"]), (2, "confirmation-required"))
+        self.assertIn("add --yes", self.cli()[1])
+        self.assertEqual(self.run_next("--yes")[0], 0)
+        for status in ("planned", "blocked"):
+            self.task("TASK-001-parser", "Fix the parser", status)
+            self.assertEqual(self.run_next()[0], 0, status)
+        self.cli("task", "standby")
+        self.write(SCRATCHPAD, pad(ACTIVE))
+        self.assertEqual(self.next_command(), "lliki task resume TASK-001")
+        self.assertEqual(self.run_next()[0], 0)
+        self.write(SCRATCHPAD, pad(ACTIVE))
+        self.assertEqual(self.next_command(), "lliki task complete")
+        self.assertIn("Next: lliki task complete\n  Only when", self.cli()[1])
+        code, out, err = self.run_next(*(() if self.git else ("--not-verified", "all")))
+        self.assertEqual(code, 0, err)
+        self.write(SCRATCHPAD, pad(ACTIVE))
+        self.assertEqual(self.next_command(), "lliki tasks")
+        self.assertEqual(self.run_next()[0], 0)
+
+    PRIVATE = ("private: true", "private: 'yes'", "private: true  # note", "private:", "private: maybe",
+               "private: false\nprivate: true", "Private: true", '"private": true')
+
+    def test_a_private_task_shows_its_id_and_states_only(self):
+        for index, flag in enumerate(self.PRIVATE):
+            with self.subTest(flag=flag):
+                self.write(ACTIVE, f"---\nid: TASK-001\ntitle: SECRET\nstatus: active\n{flag}\n---\n# SECRET\n")
+                if not index:
+                    self.cli("task", "verify", "run", "--watch", "wiki/wiki-index.md", "--", *FAIL, "SECRET-ARGUMENT")
+                for agent in (False, True):
+                    code, out, err = self.cli(agent=agent)
+                    self.assertEqual((code, err), (0, ""))
+                    self.assertIn("Active task: TASK-001  [private]\n", out)
+                    self.assertRegex(out, r"(?m)^  1  failed$")
+                    self.assertNotIn("SECRET", out)
+        self.assertIn("SECRET-ARGUMENT", self.cli("task", "verify", "status")[1])  # an explicit question is answered
+        for flag in ("private: false", "private: no", "tags: []"):
+            self.write(ACTIVE, f"---\nid: TASK-001\ntitle: Open\nstatus: active\n{flag}\n---\n# Open\n")
+            self.assertIn("TASK-001  Open\n", self.cli()[1])
+
+    def test_a_private_task_without_an_id_does_not_show_its_file_name(self):
+        name = "wiki/tasks/TASK-007-secret-plan.md"
+        self.write(name, "---\ntitle: SECRET\nstatus: active\nprivate: true\n---\n# SECRET\n")
+        for text in (pad(name), pad(name, ACTIVE), pad(), pad("wiki/tasks/TASK-008-secret-gone.md")):
+            self.write(SCRATCHPAD, text)
+            out = self.cli()[1]
+            self.assertNotIn("secret", out.lower())
+            self.assertIn("TASK-007", out)
+
     def test_active_task_checks_and_next_command(self):
-        self.assertEqual(self.next_command(), "lliki task verify run -- COMMAND")
+        self.assertEqual(self.next_command(), "lliki task verify run -- COMMAND" if self.git
+                         else "lliki task verify run --watch PATH -- COMMAND")
         self.write("code.txt", "one\n")
         self.cli("task", "verify", "run", "--watch", "code.txt", "--", *PASS)
-        self.assertTrue(self.next_command().startswith("lliki task complete"))
+        self.assertEqual(self.next_command(), "lliki task complete")
         self.cli("task", "verify", "run", "--watch", "wiki/wiki-index.md", "--", *FAIL)
         self.write("code.txt", "two\n")
         _, out, _ = self.cli()
@@ -237,7 +336,7 @@ class PlainTests(Case):
         _, out, _ = self.cli()
         self.assertEqual(len(re.findall(r"(?m)^  \d  failed", out)), 5)
         self.assertIn("and 2 more", out)
-        self.assertLess(max(len(line) for line in out.splitlines()), 130)
+        self.assertLess(max(len(line) for line in out.splitlines()), 160)
 
     def test_it_writes_nothing_and_never_asks_the_network(self):
         self.cli("task", "verify", "run", "--watch", "wiki/wiki-index.md", "--", *PASS)
@@ -254,7 +353,7 @@ class PlainTests(Case):
         self.assertTrue(records)
         for path in records:
             path.write_text("{", encoding="utf-8")
-        self.assertEqual(self.next_command(), "lliki task verify status")
+        self.assertEqual(self.next_command(), "lliki task show TASK-001")
         self.assertIn("Checks: unknown", self.cli()[1])
 
     def test_the_agent_profile_prints_the_same_text(self):
