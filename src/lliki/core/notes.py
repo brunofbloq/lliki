@@ -170,10 +170,7 @@ def show_note(root: Path, query: str) -> str:
 
 
 def append_to_note(root: Path, query: str, content: str, *, heading: Optional[str] = None) -> str:
-    return append_to_document(root, find_document(root, query), content, heading)
-
-
-def append_to_document(root: Path, path: Path, content: str, heading: Optional[str]) -> str:
+    path = find_document(root, query)
     if path.name.lower().endswith("-index.md"):
         raise ValueError(f"Refusing to append to a generated index: {path.name}")
     content = content.strip()
@@ -187,12 +184,6 @@ def _append_locked(path: Path, content: str, heading: Optional[str]) -> None:
     """The note-specific shaping of the text (a heading section, or bullets for
     plain text); the write itself is the shared byte-preserving append."""
     existing = read_text_exact(path)
-    if path.parent.name != "notes":
-        docappend.check_regions(existing, path.name)
-        if "\x00" in existing:
-            raise ValueError("Cannot append to a binary document")
-        if heading is not None:
-            docappend.heading_line(heading)
     if heading:
         title = heading.strip()
         block = f"## {title}\n\n{content}" if f"## {title}" not in existing else content

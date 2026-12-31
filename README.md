@@ -19,14 +19,6 @@ A local, human-readable wiki plus CLI that lets coding agents pick up where they
 
 <!-- TODO: record assets/demo.tape with `vhs assets/demo.tape`, then embed: ![lliki demo](https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/demo.gif) -->
 
-- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show API` and `lliki explore show experiment`.
-  `task append`, `explore append` and `doc append` accept a name or task ID
-  and read from stdin or `--file PATH`, like `notes append`.
-- Search with `lliki search --scope docs TERM`. Group searches still work.
-- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
-- `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
-  `lliki learning sync` and `lliki task evidence capture TASK-001`.
-
 ## Get started
 
 ```bash
@@ -136,6 +128,10 @@ Optional, for humans. lliki never depends on them.
 | Agent-agnostic | One Markdown wiki that any coding agent can read. |
 
 ## Commands at a glance
+
+Try `lliki doc new "API"`, `lliki doc list` and `lliki doc show api`.
+Use `lliki search --scope docs TERM` to search documents and `lliki check --fix`
+to refresh indexes before validation. See the command reference for grouped appends and aliases.
 
 Run `lliki` to see the active task, the checks that need attention and the next command. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
 

@@ -826,7 +826,7 @@ options (advisory).
 - **Status:** Accepted
 - **Context:** Grouping edits with reads makes the target folder predictable. Validation is used by read-only integrations.
 - **Options considered:** Implicit repair — why not: validation would write in CI; Separate append implementations — why not: locking and formatting could diverge
-- **Decision:** Partly supersedes DEC-046 on command placement. Keep generic append and add notes-style append under task, explore and doc. Only check --fix may refresh generated indexes before checking. Keep the validation response unchanged.
+- **Decision:** Partly supersedes DEC-046 on command placement. Task, explore and doc append use generic append within their own folders to preserve Markdown, reject empty input and always add requested headings. Notes append keeps its bullet formatting. Only check --fix may refresh generated indexes before checking. Keep the validation response unchanged.
 - **Consequences:** Scripts can continue using old names. Link and content repairs remain manual.
 - **Evidence:** tests/test_combined_check.py and tests/test_group_documents.py
 - **Related tasks:** [[tasks/TASK-123-index-repair-and-consistent-document-commands]]

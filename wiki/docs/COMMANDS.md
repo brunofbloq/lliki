@@ -2,9 +2,11 @@
 
 Every `lliki` command, grouped as in `lliki --help --all`, with the forms and flags used most. Back to the [README](../../README.md).
 
-- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show API` and `lliki explore show experiment`.
-  `task append`, `explore append` and `doc append` accept a name or task ID
-  and read from stdin or `--file PATH`, like `notes append`.
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show api` and `lliki explore show experiment`.
+- `task append` takes a task ID or full file name. Like `explore append` and `doc append`,
+  it uses `lliki append` within its own folder, preserving Markdown, refusing empty
+  input and always adding a requested heading, even when repeated. Use TEXT,
+  `--file PATH` or `--stdin`, with optional `--heading`, `--level`, `--dry-run` and `--json`.
 - Search with `lliki search --scope docs TERM`. Group searches still work.
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
 - `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
@@ -426,7 +428,8 @@ extend `wiki/decisions.md` and `wiki/lessons_learned.md`:
 ```bash
 lliki decisions                                  # the list (id, date, status, title)
 lliki decisions list --status accepted --limit 10 [--brief] [--json]
-lliki search --scope decisions "file lock" [--limit N] [--json]   # lexical, only this file's entries
+lliki decisions search "file lock"                       # individual matching entries
+lliki search --scope decisions "file lock" [--limit N] [--json]   # one hit for the decisions file
 lliki decisions show DEC-012                     # print one entry (also: 12)
 lliki decisions new --title "Use a file lock" --context "Two writers" \
     --options "No lock" --options "File lock" --decision "File lock" \

@@ -12,9 +12,9 @@ The repository's own instruction file (`AGENTS.md`, `CLAUDE.md` or the one your 
 reads) is the contract; this skill shows which command does each step. Where they
 differ, follow the instruction file.
 
-- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show API` and `lliki explore show experiment`.
-  `task append`, `explore append` and `doc append` accept a name or task ID
-  and read from stdin or `--file PATH`, like `notes append`.
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show api` and `lliki explore show experiment`.
+- `task append` takes a task ID or full file name. Like `explore append` and `doc append`,
+  it accepts Markdown as text, `--stdin` or `--file PATH` using the general `append` rules.
 - Search with `lliki search --scope docs TERM`. Group searches still work.
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
 - `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as

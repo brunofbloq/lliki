@@ -503,7 +503,7 @@ The additive `doc list --json` uses the notes list fields with `docs` replacing 
 Private items are included and marked by default. Use `--public` to omit them.
 `doc show` and `explore show` return the same JSON as `notes show` (including the requested text).
 `doc new` uses the `doc -n` contract. The writing commands `task append`, `doc append` and
-`explore append` use the `notes append` fields (`ok`, `name`, `path`, `changed_paths`, `warnings`).
+`explore append` use the general `append` text options and JSON fields within their respective folders.
 
 `check --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
 `lessons sync` and `task evidence refresh` share the contracts of `learning sync` and `task evidence capture`.

@@ -538,14 +538,23 @@ def command_check(args: argparse.Namespace) -> int:
     root = _root(args.root)
     if args.fix:
         from .core.fsutil import check_no_symlink_components
-        from .core.indexing import index_path, iter_wiki_dirs
+        from .core.indexing import index_path, iter_wiki_dirs, refresh_folder
 
         wiki = root / "wiki"
         check_no_symlink_components(root, wiki)
-        for folder in iter_wiki_dirs(wiki):
+        folders = iter_wiki_dirs(wiki)
+        for folder in folders:
             check_no_symlink_components(root, index_path(folder, wiki))
         refresh_indexes(root, dry_run=True)  # validate all generated regions before writing
-        refresh_indexes(root)
+        changed = []
+        try:
+            for folder in folders:
+                if refresh_folder(root, folder):
+                    changed.append(index_path(folder, wiki).relative_to(root).as_posix())
+        except (OSError, ValueError) as exc:
+            if changed:
+                raise ValueError(f"{exc}. Already refreshed: {', '.join(changed)}") from exc
+            raise
     report = run_doctor(root)
     apply_issue_hints(report["issues"])
     if args.strict:
@@ -583,7 +592,9 @@ def command_check(args: argparse.Namespace) -> int:
         if args.json:
             _emit_json_error(
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
-                hint="Run `lliki index` to refresh them, then re-run `lliki check`.",
+                hint=("Fix the broken knowledge links, then re-run `lliki check`."
+                      if index_result["broken_links"] and not index_result["stale"]
+                      else "Run `lliki index` to refresh them, then re-run `lliki check`."),
             )
         return 1
     return 0
@@ -1712,53 +1723,23 @@ def command_explore(args: argparse.Namespace) -> int:
     return _render_document_list(args, data, "exploratory", _print_exploratory)
 
 
-def command_document_action(args: argparse.Namespace) -> int:
-    from .core.notes import append_to_document, find_document
+def command_document_show(args: argparse.Namespace) -> int:
+    from .core.notes import find_document
 
-    root = _root(args.root)
-    path = find_document(root, args.name, args.document_folder)
-    if args.document_folder != "wiki/notes":
-        from .core.append import check_appendable
-        check_appendable(root, path)
-        if getattr(args, "dry_run", False) and args.document_action == "append":
-            raise ValueError("Use lliki append --dry-run to preview an append")
-    if args.document_action == "show":
-        text = path.read_text(encoding="utf-8")
-        if args.json:
-            _print_json({"ok": True, "name": args.name, "text": text}, args)
-        else:
-            print(text)
-        return 0
-    non_interactive = bool(getattr(args, "non_interactive", False))
-    if args.file is None and sys.stdin.isatty():
-        interaction.refuse_prompt(
-            "note content",
-            "Pass --file PATH (or --file - with piped input) instead.",
-            flag=non_interactive,
-        )
-    if args.file in {None, "-"}:
-        interaction.refuse_tty_stdin(
-            "note content",
-            "Pass --file PATH instead, or pipe the note text on stdin with --file - "
-            "(for example `--file - < note.md`).",
-            flag=non_interactive,
-        )
-        content = sys.stdin.read()
-    else:
-        content = Path(args.file).read_text(encoding="utf-8")
-    path = append_to_document(root, path, content, args.heading)
+    path = find_document(_root(args.root), args.name, args.document_folder)
+    return _show_document(args, path.read_text(encoding="utf-8"))
+
+
+def _show_document(args: argparse.Namespace, text: str) -> int:
     if args.json:
-        _print_json({
-            "ok": True, "path": path, "name": args.name,
-            "changed_paths": [path], "warnings": [],
-        }, args)
+        _print_json({"ok": True, "name": args.name, "text": text}, args)
     else:
-        print(f"Appended to {path}")
+        print(text)
     return 0
 
 
 def command_notes(args: argparse.Namespace) -> int:
-    from .core.notes import list_notes, search_notes
+    from .core.notes import append_to_note, list_notes, search_notes, show_note
 
     if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
@@ -1766,6 +1747,35 @@ def command_notes(args: argparse.Namespace) -> int:
     if args.notes_command in {None, "list"}:
         data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
         return _render_document_list(args, data, "notes", _print_notes)
+    if args.notes_command == "show":
+        return _show_document(args, show_note(root, args.name))
+    if args.notes_command == "append":
+        non_interactive = bool(getattr(args, "non_interactive", False))
+        if args.file is None and sys.stdin.isatty():
+            interaction.refuse_prompt(
+                "note content",
+                "Pass --file PATH (or --file - with piped input) instead.",
+                flag=non_interactive,
+            )
+        if args.file in {None, "-"}:
+            interaction.refuse_tty_stdin(
+                "note content",
+                "Pass --file PATH instead, or pipe the note text on stdin with --file - "
+                "(for example `--file - < note.md`).",
+                flag=non_interactive,
+            )
+            content = sys.stdin.read()
+        else:
+            content = Path(args.file).read_text(encoding="utf-8")
+        path = append_to_note(root, args.name, content, heading=args.heading)
+        if args.json:
+            _print_json({
+                "ok": True, "path": path, "name": args.name,
+                "changed_paths": [path], "warnings": [],
+            }, args)
+        else:
+            print(f"Appended to {path}")
+        return 0
     if args.notes_command == "search":
         results = search_notes(root, args.term)
         if args.json:
@@ -2250,6 +2260,11 @@ def command_append(args: argparse.Namespace) -> int:
     from .core.append import append_text, compose_block
 
     root = _root(args.root)
+    if getattr(args, "document_folder", None):
+        from .core.notes import find_document
+
+        path = find_document(root, args.target, args.document_folder)
+        args.target = path.relative_to(root).as_posix()
     kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
     if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
         kind = records.KINDS[kind_name]
@@ -2333,7 +2348,7 @@ COMMAND_GROUPS = (
         ("init", "Create or repair the wiki"),
         ("update", "Update an existing wiki"),
         ("doctor", "Run structural and compatibility checks"),
-        ("check", "Run read-only combined validation (doctor + index --check)"),
+        ("check", "Validate wiki and indexes (--fix refreshes indexes first)"),
         ("cleanup", "Remove expired backups and temporary files"),
     )),
     ("Knowledge", (
@@ -2485,22 +2500,33 @@ def _add_document_filters(listing) -> None:
 
 def _add_document_actions(commands, folder: str) -> None:
     if folder != "wiki/tasks":
-        show = commands.add_parser("show")
+        show = commands.add_parser("show", help=f"Show a document in {folder} by name")
         show.add_argument("name")
         show.add_argument("--root", default=argparse.SUPPRESS)
         show.add_argument("--json", action="store_true")
-        show.set_defaults(func=command_document_action, document_folder=folder, document_action="show")
-    append = commands.add_parser("append")
-    append.add_argument("name")
-    append.add_argument("--file")
-    append.add_argument("--heading")
-    append.add_argument(
-        "--non-interactive", action="store_true", default=argparse.SUPPRESS,
-        help="Never prompt: fail fast instead of reading terminal input (pass --file; also LLIKI_NO_INPUT=1)",
-    )
+        show.set_defaults(func=command_document_show, document_folder=folder)
+    target = "task ID or full file name" if folder == "wiki/tasks" else "document name"
+    append = commands.add_parser("append", help=f"Append Markdown by {target} in {folder}")
+    append.add_argument("target", help=target)
+    append.set_defaults(document_folder=folder)
+    _add_append_options(append, grouped=True)
+
+
+def _add_append_options(append, *, grouped=False) -> None:
+    append.add_argument("text", nargs="?", metavar="TEXT", help="Text to append (Markdown ok)")
     append.add_argument("--root", default=argparse.SUPPRESS)
-    append.add_argument("--json", action="store_true")
-    append.set_defaults(func=command_document_action, document_folder=folder, document_action="append")
+    append.add_argument("--file", help="Read the text from this UTF-8 file")
+    append.add_argument("--stdin", action="store_true", help="Read the text from standard input")
+    append.add_argument(
+        "--non-interactive", action="store_true",
+        help="Never prompt: fail fast when no explicit input is given (also LLIKI_NO_INPUT=1)",
+    )
+    append.add_argument("--heading", help="Add this heading line before the text")
+    append.add_argument("--level", type=int, choices=range(2, 7), default=2, metavar="N", help="Heading level 2-6 (default 2: '## H')")
+    append.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS if grouped else False, help="Show what would be appended; write nothing")
+    append.add_argument("--json", action="store_true", default=argparse.SUPPRESS if grouped else False, help="Machine-readable result")
+    append.set_defaults(func=command_append)
+    _allow_intermixed(append)
 
 
 def _add_learning_sync(commands) -> None:
@@ -2992,7 +3018,7 @@ def build_parser() -> argparse.ArgumentParser:
         lc.set_defaults(func=command_tasks)
     task_evidence_p = task_sub.add_parser(
         "evidence",
-        help="Link existing repository files to a task as evidence (add/list/remove), or write its completion evidence (capture)",
+        help="Link existing repository files to a task as evidence (add/list/remove), or write its completion evidence (refresh or capture)",
         description="Reference existing files as task evidence. References are portable repository-relative paths; "
         "private references (default) stay in local ignored metadata, --shared ones are written to the task's managed "
         "Evidence section. Removing a reference never deletes the file; availability is not validation. "
@@ -3065,7 +3091,22 @@ def build_parser() -> argparse.ArgumentParser:
     visibility.add_argument("--private", action="store_true", help="Only private notes")
     visibility.add_argument("--public", action="store_true", help="Only notes that are not private")
     notes_list.set_defaults(func=command_notes)
-    _add_document_actions(notes_sub, "wiki/notes")
+    notes_show = notes_sub.add_parser("show")
+    notes_show.add_argument("name")
+    notes_show.add_argument("--root", default=argparse.SUPPRESS)
+    notes_show.add_argument("--json", action="store_true")
+    notes_show.set_defaults(func=command_notes)
+    notes_append = notes_sub.add_parser("append")
+    notes_append.add_argument("name")
+    notes_append.add_argument("--file")
+    notes_append.add_argument("--heading")
+    notes_append.add_argument(
+        "--non-interactive", action="store_true", default=argparse.SUPPRESS,
+        help="Never prompt: fail fast instead of reading terminal input (pass --file; also LLIKI_NO_INPUT=1)",
+    )
+    notes_append.add_argument("--root", default=argparse.SUPPRESS)
+    notes_append.add_argument("--json", action="store_true")
+    notes_append.set_defaults(func=command_notes)
     notes_search = notes_sub.add_parser("search")
     notes_search.add_argument("term")
     notes_search.add_argument("--root", default=argparse.SUPPRESS)
@@ -3285,20 +3326,7 @@ def build_parser() -> argparse.ArgumentParser:
         "Prefer `lliki decisions new` / `lliki lessons new`. Exit codes: 0 success, 2 refused or error.",
     )
     append.add_argument("target", help="Path below wiki/, note name, task id, exploratory name (or decision/lesson for an entry)")
-    append.add_argument("text", nargs="?", metavar="TEXT", help="Text to append (Markdown ok)")
-    append.add_argument("--root", default=argparse.SUPPRESS)
-    append.add_argument("--file", help="Read the text from this UTF-8 file")
-    append.add_argument("--stdin", action="store_true", help="Read the text from standard input")
-    append.add_argument(
-        "--non-interactive", action="store_true",
-        help="Never prompt: fail fast when no explicit input is given (also LLIKI_NO_INPUT=1)",
-    )
-    append.add_argument("--heading", help="Add this heading line before the text")
-    append.add_argument("--level", type=int, choices=range(2, 7), default=2, metavar="N", help="Heading level 2-6 (default 2: '## H')")
-    append.add_argument("--dry-run", action="store_true", help="Show what would be appended; write nothing")
-    append.add_argument("--json", action="store_true", help="Machine-readable result")
-    append.set_defaults(func=command_append)
-    _allow_intermixed(append)
+    _add_append_options(append)
     _apply_command_summaries(sub)
     _apply_command_output_defaults(sub)
     return parser

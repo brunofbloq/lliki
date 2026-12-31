@@ -43,7 +43,7 @@ Setup:
   init         Create or repair the wiki
   update       Update an existing wiki
   doctor       Run structural and compatibility checks
-  check        Run read-only combined validation (doctor + index --check)
+  check        Validate wiki and indexes (--fix refreshes indexes first)
   cleanup      Remove expired backups and temporary files
 
 Knowledge:

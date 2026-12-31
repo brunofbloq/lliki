@@ -41,8 +41,24 @@ class CombinedCheckTests(IsolatedHome):
         self.assertFalse(data["index"]["stale"])
         self.assertTrue(data["index"]["broken_links"])
         before = snapshot(self.root)
-        self.check("--fix")
+        _, _, err = self.check("--fix")
+        self.assertNotIn("lliki index", err)
         self.assertEqual(snapshot(self.root), before)
+
+    def test_interrupted_fix_names_completed_indexes(self):
+        from unittest.mock import patch
+        from lliki.core.indexing import refresh_folder
+
+        def interrupt(root, folder, *, dry_run=False):
+            if not dry_run and folder != root / "wiki":
+                raise PermissionError("locked folder")
+            return refresh_folder(root, folder, dry_run=dry_run)
+
+        (self.root / "wiki/wiki-index.md").unlink()
+        with patch("lliki.core.indexing.refresh_folder", interrupt):
+            code, _, err = self.make("check", "--fix", "--json")
+        self.assertEqual(code, 2)
+        self.assertIn("Already refreshed: wiki/wiki-index.md", err)
 
     def test_sync_and_refresh_aliases(self):
         for old, new in [(("learning", "sync"), ("lessons", "sync")),
