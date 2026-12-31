@@ -13,8 +13,11 @@ from typing import Iterator, List, Optional, Tuple
 
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SPAN = re.compile(r"`([^`\n]+)`")
-# A code span of any backtick length, on one line; an escaped backtick opens none.
-_CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)")
+# A code span of any backtick length; an escaped backtick opens none.
+_CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
+# Lines that end a paragraph before them, and with it an open code span.
+_BLOCK_START = re.compile(r"^[ \t]*(?:$|[-*+][ \t]|\d+[.)][ \t]|#{1,6}[ \t]|\||<!--)")
+_ONE_LINE_BLOCK = re.compile(r"^[ \t]*(?:$|#{1,6}[ \t]|<!--.*-->)")
 _LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^\"']*[\"'])?\s*\)")
 # A line that presents a path as an example or as history is not a claim about the
 # current repository.
@@ -52,8 +55,9 @@ _DEC_ID = re.compile(r"\bDEC-\d+\b")
 _STATUS_LINE = re.compile(r"^-[ \t]+\*\*Status:\*\*[ \t]*(.*)$", re.MULTILINE)
 
 
-def _outside_fences(text: str) -> Iterator[str]:
-    """Lines outside fenced code blocks (``` or ~~~), fences themselves excluded."""
+def _outside_fences(text: str, *, gap: bool = False) -> Iterator[str]:
+    """Lines outside fenced code blocks (``` or ~~~), fences themselves excluded; with
+    ``gap`` an empty line stands for each block."""
     fence: Optional[Tuple[str, int]] = None
     for line in text.splitlines():
         match = _FENCE.match(line)
@@ -64,8 +68,30 @@ def _outside_fences(text: str) -> Iterator[str]:
             continue
         if match:
             fence = (match.group(1)[0], len(match.group(1)))
+            if gap:
+                yield ""
             continue
         yield line
+
+
+def _outside_code(text: str) -> Iterator[str]:
+    """Lines outside fenced code, without their inline code. A code span can go over
+    several lines of one paragraph, never past its end."""
+    block: List[str] = []
+
+    def flush() -> Iterator[str]:
+        joined = "\n".join(block)
+        block.clear()
+        yield from _CODE_SPAN.sub(lambda span: " " + "\n" * span.group(0).count("\n"), joined).split("\n")
+
+    for line in _outside_fences(text, gap=True):
+        if block and _BLOCK_START.match(line):
+            yield from flush()
+        block.append(line)
+        if _ONE_LINE_BLOCK.match(line):
+            yield from flush()
+    if block:
+        yield from flush()
 
 
 def _candidate(raw: str) -> Optional[str]:
@@ -132,8 +158,8 @@ def backing_markers(text: str) -> List[Tuple[List[str], str]]:
     marker outside fenced and inline code. A marker records that a person checked the statement
     beside it against those files at commit REF; it is not a verification."""
     found: List[Tuple[List[str], str]] = []
-    for line in _outside_fences(text):
-        for match in _BACKED_BY.finditer(_CODE_SPAN.sub(" ", line)):
+    for line in _outside_code(text):
+        for match in _BACKED_BY.finditer(line):
             files = [name.strip() for name in match.group("files").split(",") if name.strip()]
             if files:
                 found.append((files, match.group("ref")))

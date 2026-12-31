@@ -415,6 +415,19 @@ class BackingMarkerParserTests(unittest.TestCase):
                      f"An escaped \\` tick. {marker} `b`"):
             self.assertEqual(docrefs.backing_markers(text), real, text)
 
+    def test_a_marker_inside_a_code_span_over_several_lines_is_an_example(self):
+        marker = "<!-- backed-by: src/a.py; reviewed: abc1234 -->"
+        real = [(["src/a.py"], "abc1234")]
+        for text in (f"Write `claim\n{'text'} {marker}` here.", f"Write `claim {marker}\nmore` here.",
+                     f"Write ``one\ntwo {marker} three\nfour`` here."):
+            self.assertEqual(docrefs.backing_markers(text), [], text)
+        # A code span ends with its paragraph, list item or heading, and a line that starts
+        # with a comment is an HTML block, which interrupts a paragraph (CommonMark).
+        for text in (f"A lone ` tick.\n\nClaim. {marker}\n\nAnother ` tick.", f"- lone ` tick\n- claim {marker}\n- lone ` tick",
+                     f"# Lone ` tick\nClaim. {marker} and ` tick", f"Lone `\n```\ncode\n```\nClaim. {marker} `",
+                     f"A lone ` tick.\n{marker}\nAnother ` tick."):
+            self.assertEqual(docrefs.backing_markers(text), real, text)
+
     def test_a_marker_without_a_reviewed_commit_is_not_a_marker(self):
         self.assertEqual(docrefs.backing_markers("Claim. <!-- backed-by: src/a.py -->"), [])
 
