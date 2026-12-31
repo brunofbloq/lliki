@@ -102,8 +102,8 @@
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145]]
 - [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146]]
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147]]
-- [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
 - [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148]]
+- [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
 
 ## Current Task
 
