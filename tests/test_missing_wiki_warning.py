@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import shutil
 import tempfile
 import unittest
@@ -10,10 +11,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Tuple
 
-try:
-    import isolation  # noqa: F401
-except ImportError:
-    from tests import isolation  # noqa: F401
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 

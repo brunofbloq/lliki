@@ -13,8 +13,11 @@ cannot mask or cause another.
 from __future__ import annotations
 
 import hashlib
+import runpy
 import unittest
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core.indexing import GENERATED_ID, render_region
 from lliki.core.patching import extract_section

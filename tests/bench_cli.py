@@ -25,6 +25,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import shutil
 import statistics
 import subprocess
@@ -34,10 +35,7 @@ import tempfile
 import time
 from pathlib import Path
 
-try:
-    import isolation  # noqa: F401
-except ImportError:
-    from tests import isolation  # noqa: F401
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 REPO = Path(__file__).resolve().parents[1]
 

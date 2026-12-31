@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -8,10 +9,7 @@ import unittest
 from typing import Optional
 from pathlib import Path
 
-try:
-    import isolation  # noqa: F401
-except ImportError:
-    from tests import isolation  # noqa: F401
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 
 class CLISubprocessTests(unittest.TestCase):

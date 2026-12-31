@@ -1,7 +1,11 @@
 """Regression coverage for the v1 title adapters and maintained docs."""
 import io
 import json
+import runpy
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from wp03_support import IsolatedHome, git, run, snapshot
 

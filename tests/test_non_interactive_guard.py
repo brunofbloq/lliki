@@ -10,8 +10,12 @@ from __future__ import annotations
 import io
 import json
 import os
+import runpy
 from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from lliki.core.creation import CreateOptions, create, read_stdin_text, read_tty_text

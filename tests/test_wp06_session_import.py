@@ -4,10 +4,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import runpy
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core import config as cfg
 from lliki.core import sessions

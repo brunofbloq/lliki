@@ -1,7 +1,11 @@
 """WP-02 project discovery, exact options and mutation safety."""
 import io
 import os
+import runpy
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from test_bare_lists import cli

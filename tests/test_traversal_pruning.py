@@ -19,10 +19,13 @@ The three traversals intentionally differ, and these tests lock each rule:
 from __future__ import annotations
 
 import os
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core.doctor import _iter_wiki_markdown, run_doctor
 from lliki.core.indexing import iter_wiki_dirs

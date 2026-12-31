@@ -1,5 +1,9 @@
 """First-use regressions for task completion, indexing and linked context."""
 import json
+import runpy
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from wp03_support import IsolatedHome, git, git_available
 

@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import json
 import re
+import runpy
 import sys
 import unittest
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core import completion, verify
 

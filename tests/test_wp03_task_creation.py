@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import unittest
 from datetime import datetime
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core.context import context_routes
 from lliki.core.creation import CreateOptions, create

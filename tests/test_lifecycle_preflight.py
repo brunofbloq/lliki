@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import os
 import re
+import runpy
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 try:
     from wp03_support import IsolatedHome, snapshot

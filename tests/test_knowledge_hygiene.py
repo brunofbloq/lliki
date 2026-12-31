@@ -5,8 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import runpy
 import unittest
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 try:
     from wp03_support import IsolatedHome, git, snapshot

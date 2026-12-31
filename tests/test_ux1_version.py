@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -14,10 +15,7 @@ from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest import mock
 
-try:
-    import isolation  # noqa: F401
-except ImportError:
-    from tests import isolation  # noqa: F401
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 import lliki
 from lliki import _version

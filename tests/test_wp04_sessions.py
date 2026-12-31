@@ -1,8 +1,12 @@
 """Raw-session linking in context exports (`--session`, `-b`)."""
 import json
 import os
+import runpy
 import unittest
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from lliki.core import contextexport

@@ -5,10 +5,13 @@ import argparse
 import io
 import json
 import os
+import runpy
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import build_parser, main
 from lliki.core.patching import marker_pair

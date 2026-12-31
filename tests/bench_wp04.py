@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import random
+import runpy
 import statistics
 import sys
 import tempfile
@@ -17,10 +18,7 @@ import time
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-try:
-    import isolation  # noqa: F401
-except ImportError:
-    from tests import isolation  # noqa: F401
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from lliki.core.bootstrap import initialize_repository

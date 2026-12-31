@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -11,10 +12,7 @@ from typing import Dict, List, Tuple
 
 from unittest import mock
 
-try:
-    import isolation  # noqa: F401
-except ImportError:
-    from tests import isolation  # noqa: F401
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import _interactive_config, main
 from lliki.core.agents import established_agents, parse_agents, resolve_agents
