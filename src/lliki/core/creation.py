@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Mapping, Optional, TextIO, Tuple
 
 from . import config as cfg
 from . import doctemplates as dtpl
-from . import interaction
+from . import interaction, issues, lifecycle
 from . import taskids
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
@@ -124,6 +124,7 @@ class CreateOptions:
     private: Optional[bool] = None
     dry_run: bool = False
     start: bool = False
+    issue_id: Optional[str] = None
 
 
 @dataclass
@@ -566,7 +567,6 @@ def create(
                 if os.path.lexists(target):
                     raise conflict(target)
                 if options.start:
-                    from . import lifecycle
                     from .tasks import parse_task_text
 
                     record = parse_task_text(target, text)
@@ -577,7 +577,20 @@ def create(
                             root, "start", dry_run=True, pending=(record, text)
                         )
                     except lifecycle.Refused as exc:
+                        error = exc.result.get("error")
+                        if error == "another-task-active":
+                            active = exc.result["active_task"]["id"]
+                            raise ValueError(
+                                f"{active} is active. Run `lliki task standby`, then repeat this command."
+                            ) from exc
+                        if error in {"unknown-status", "transition-not-allowed"}:
+                            raise ValueError(
+                                f"Correct the status in task template {template.name!r} "
+                                f"from {record.status!r} to 'planned', then repeat this command."
+                            ) from exc
                         raise ValueError(str(exc)) from exc
+                    # Start refreshes the index even when creation uses --no-index.
+                    refresh_folder(root, folder, dry_run=True)
                 warnings.extend(alloc.warnings)
                 if not options.dry_run:
                     try:
@@ -605,18 +618,21 @@ def create(
             result["excluded"] = None
         if result["excluded"] is None and not any("exclude" in w for w in warnings):
             warnings.append("not inside a Git repository (or Git is unavailable): the private file was not added to the local ignore list")
-    if index:
-        refresh_folder(root, folder)
-        result["index_refreshed"] = KIND_FOLDER[kind]
-    if options.start:
-        ident = result["id"]
-        try:
+    try:
+        if options.issue_id:
+            issues.assign(root, options.issue_id, Path(result["path"]))
+        if index:
+            refresh_folder(root, folder)
+            result["index_refreshed"] = KIND_FOLDER[kind]
+        if options.start:
             result["start"] = lifecycle.transition(root, "start", ident)
-        except (lifecycle.Refused, ValueError, OSError) as exc:
-            raise ValueError(
-                f"Created {ident} at {result['path']}, but start failed: {exc}. "
-                f"Retry with `lliki task start {ident}`."
-            ) from exc
+    except (lifecycle.Refused, ValueError, OSError) as exc:
+        if not options.start:
+            raise
+        raise ValueError(
+            f"Created {ident} at {result['path']}, but start failed: {exc}. "
+            f"Retry with `lliki task start {ident}`."
+        ) from exc
     return result
 
 

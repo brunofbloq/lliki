@@ -262,5 +262,59 @@ class ExploratoryCreationTests(IsolatedHome):
         self.assertEqual(result["path"], "wiki/exploratory/2026-12-19-dated.md")
 
 
+class StartRecoveryTests(IsolatedHome):
+    use_git = True
+
+    def test_damaged_index_preserves_number(self):
+        index = self.root / "wiki/tasks/tasks-index.md"
+        original = index.read_text(encoding="utf-8")
+        index.write_text(original.replace("lliki:generated:end", "missing"), encoding="utf-8")
+        for flags in ([], ["--no-index"]):
+            self.assertEqual(self.make("task", "new", "Example", "--start", *flags)[0], 2)
+            self.assertEqual(load_tasks(self.root), [])
+        index.write_text(original, encoding="utf-8")
+        self.assertIn("TASK-001", self.make("task", "new", "Example", "--start")[1])
+
+    def test_late_refresh_failure_reports_task(self):
+        def refresh(root, folder, *, dry_run=False):
+            if not dry_run:
+                raise OSError("index write failed")
+
+        self.assertEqual(self.make("issues", "new", "--title", "Example", "--reproduce", "Try it")[0], 0)
+        with mock.patch("lliki.core.creation.refresh_folder", refresh):
+            code, _, err = self.make("task", "new", "--from-issue", "KI-001", "--start")
+        self.assertIn("[[tasks/TASK-001-example]]", self.read("wiki/tasks/known-issues.md"))
+        self.assertEqual(code, 2)
+        self.assertIn("wiki/tasks/TASK-001-example.md", err)
+        self.assertIn("lliki task start TASK-001", err)
+
+    def test_late_start_failure_keeps_issue_link(self):
+        self.assertEqual(self.make("issues", "new", "--title", "Example", "--reproduce", "Try it")[0], 0)
+        with mock.patch("lliki.core.lifecycle.safe_update", side_effect=OSError("write failed")):
+            code, _, err = self.make("task", "new", "--from-issue", "KI-001", "--start")
+        self.assertEqual(code, 2)
+        self.assertIn("lliki task start TASK-001", err)
+        self.assertIn("[[tasks/TASK-001-example]]", self.read("wiki/tasks/known-issues.md"))
+
+    def test_active_task_refusal_only_names_existing_task(self):
+        self.assertEqual(self.make("task", "new", "First", "--start")[0], 0)
+        code, _, err = self.make("task", "new", "Second", "--start")
+        self.assertEqual(code, 2)
+        self.assertIn("lliki task standby", err)
+        self.assertNotIn("--standby-current", err)
+        self.assertNotIn("TASK-002", err)
+
+    def test_bad_status_directs_user_to_template(self):
+        path = self.root / "wiki/templates/tasks/bad.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for status in ("completed", "unknown"):
+            path.write_text('---\nid: "{id}"\ntitle: "{title}"\nstatus: ' + status + '\n---\n# Goal\n', encoding="utf-8")
+            code, _, err = self.make("task", "new", "Example", "--template", "bad", "--start")
+            self.assertEqual(code, 2)
+            self.assertIn("template", err)
+            self.assertIn("status", err)
+            self.assertNotIn("TASK-001", err)
+
+
 if __name__ == "__main__":
     unittest.main()

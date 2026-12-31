@@ -953,6 +953,7 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
         args.title = args.title or issue.title
         link = f"Fixes {issue.id} (see [[tasks/known-issues]])."
         args.new = f"{args.new}\n\n{link}" if getattr(args, "new", None) else link
+    start = getattr(args, "start", False)
     options = CreateOptions(
         kind=kind,
         text=getattr(args, "new", None) or None,
@@ -966,14 +967,15 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
         filename=args.filename,
         index=args.index,
         private=args.private,
-        start=getattr(args, "start", False),
+        start=start,
+        issue_id=issue.id if issue and start else None,
         dry_run=bool(getattr(args, "dry_run", False)),
     )
     root = _root(args.root)
     result = create_markdown(root, options, non_interactive=bool(getattr(args, "non_interactive", False)))
     if issue is not None:
         result["issue"] = issue.id
-        if not result["dry_run"]:
+        if not start and not result["dry_run"]:
             issues.assign(root, issue.id, Path(result["path"]))
     if getattr(args, "json", False):
         _print_json(result, args)
