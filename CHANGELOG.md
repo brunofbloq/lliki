@@ -71,12 +71,13 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   change left the task exports as they were. The extension contract is now 1.2.
 - The task export `lliki context --task` is shorter and names what it leaves out. `AGENTS.md` and
   `CLAUDE.md` are named instead of copied (`--include-instructions` copies their text). A current
-  decision entry is its id, title, status and decision sentence, with the `lliki decisions show`
+  decision entry is its id, status, date, title and decision sentence, with the `lliki decisions show`
   command for the full text (`--include-decision-text` exports the whole entry); a replaced decision
-  keeps its one-line "no longer in force" mark. A history-only section of the task (a repair round,
-  review round, review follow-up, rebase, correction or recheck, also after an ordinal) is skipped
-  and named in one line and in `skipped_sections` (`--include-history` keeps it); goal, acceptance
-  criteria, blocker, validation and result are never skipped. Every existing JSON key keeps its
+  keeps its one-line "no longer in force" mark. A finished history-only section of the task (a
+  repair round, review round, review follow-up, correction after, recheck after, rebase onto,
+  history or earlier, also after an ordinal) is skipped and named in one line and in
+  `skipped_sections` (`--include-history` keeps it), and so is a part with an open checkbox or a
+  task section heading; goal, acceptance criteria, blocker, validation and result are never skipped. Every existing JSON key keeps its
   meaning; `options` gains the three flags and shortened items gain additive keys. The rule and the
   new keys are in `wiki/docs/TASK_CONTINUITY.md`.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that

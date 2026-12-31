@@ -452,7 +452,7 @@ agent should start reading); with `--task`, `--format`, `--max-tokens`,
 `--include*`, `--session` or `--evidence-content` it is the **export**. Both are stable; only the export carries `schema_version`.
 The export's text is shortened (DEC-079): `AGENTS.md` and `CLAUDE.md` are named
 instead of copied (`--include-instructions`), a current decision entry is id,
-title, status and decision sentence (`--include-decision-text`), and a
+status, date, title and decision sentence (`--include-decision-text`), and a
 history-only section of the task is skipped and named (`--include-history`).
 Every key keeps its meaning; the export gains the option keys and the additive
 item keys listed in [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md), and the
