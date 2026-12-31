@@ -265,6 +265,17 @@ class ExploratoryCreationTests(IsolatedHome):
 class StartRecoveryTests(IsolatedHome):
     use_git = True
 
+    def test_issue_link_failure_explains_manual_recovery(self):
+        self.assertEqual(self.make("issues", "new", "--title", "Example", "--reproduce", "Try it")[0], 0)
+        with mock.patch("lliki.core.issues.assign", side_effect=OSError("write failed")):
+            code, _, err = self.make("task", "new", "--from-issue", "KI-001", "--start")
+        self.assertEqual(code, 2)
+        self.assertNotIn("start failed", err)
+        self.assertIn("KI-001", err)
+        self.assertIn("wiki/tasks/known-issues.md", err)
+        self.assertIn("- **Task:** [[tasks/TASK-001-example]]", err)
+        self.assertIn("lliki task start TASK-001", err)
+
     def test_damaged_index_preserves_number(self):
         index = self.root / "wiki/tasks/tasks-index.md"
         original = index.read_text(encoding="utf-8")

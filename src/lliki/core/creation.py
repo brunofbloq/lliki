@@ -618,9 +618,16 @@ def create(
             result["excluded"] = None
         if result["excluded"] is None and not any("exclude" in w for w in warnings):
             warnings.append("not inside a Git repository (or Git is unavailable): the private file was not added to the local ignore list")
-    try:
-        if options.issue_id:
+    if options.issue_id:
+        try:
             issues.assign(root, options.issue_id, Path(result["path"]))
+        except (ValueError, OSError) as exc:
+            raise ValueError(
+                f"Created {ident} at {result['path']}, but linking {options.issue_id} failed: {exc}. "
+                f"Add `- **Task:** [[tasks/{target.stem}]]` to {options.issue_id} in "
+                f"wiki/tasks/known-issues.md, then run `lliki task start {ident}`."
+            ) from exc
+    try:
         if index:
             refresh_folder(root, folder)
             result["index_refreshed"] = KIND_FOLDER[kind]
