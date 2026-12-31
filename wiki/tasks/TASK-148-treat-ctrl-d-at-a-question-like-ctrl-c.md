@@ -2,12 +2,13 @@
 id: "TASK-148"
 type: task
 title: "Treat Ctrl+D at a question like Ctrl+C"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "fa6a2d753be7"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -56,3 +57,32 @@ New tests, `tests/test_ux1_setup.py`, `tests/test_verify.py`, `tests/test_non_in
 # Dependencies
 
 - Done together with [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki]], which changes the same file.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 16 tests at `3e8e73230f61` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `3e8e73230f61` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `3e8e73230f61` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `3e8e73230f61` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `3e8e73230f61` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+At the end of input (Ctrl+D) every question of `lliki init` and "Run them?" of `task verify rerun` and `task verify contrast` now cancels like Ctrl+C: "Cancelled." on standard error, exit code 130, no traceback, nothing written and no stored command run. The four questions read their line through one helper, `interaction.prompt` in `src/lliki/core/interaction.py`, which raises the interrupt that the one handler in `cli.main` already handled; a test parses the package and finds no other `input()` call. `notes new`, which reads text until Ctrl+D on purpose, is unchanged: text creates the note, no text exits 2 with "Empty input; nothing was created".
+
+`tests/test_cancel_on_eof.py` uses a real pseudo terminal on POSIX for each question, both "Run them?" commands and `notes new`, and replaces `input` with one that raises `EOFError` elsewhere; it compares the folder, the recorded checks and the temporary worktrees before and after, and covers Ctrl+C, an empty answer and a wrong answer. `CHANGELOG.md` has the user-facing entry. The validation modules pass on Python 3.14 and on 3.9.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `fa6a2d753be7` to `3e8e73230f61`
+- Files changed: 4, fingerprint `4bded14f87cb`
+  - `CHANGELOG.md` @ `ecfae75c66d8`
+  - `src/lliki/cli.py` @ `19a89997905d`
+  - `src/lliki/core/interaction.py` @ `6359abd12b36`
+  - `tests/test_cancel_on_eof.py` @ `8e63496b0b47`
+- Checks: 5 valid (see Recorded checks)
+- Not verified: Windows, macOS, hosted CI.
+<!-- lliki:managed:end id=task-completion -->
