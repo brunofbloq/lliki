@@ -78,6 +78,7 @@
 - [[tasks/TASK-122-l05-step-2-optional-task-id-plain-lliki-and-short-help|TASK-122]]
 - [[tasks/TASK-123-index-repair-and-consistent-document-commands|TASK-123]]
 - [[tasks/TASK-124-five-minute-demo-and-release-check|TASK-124]]
+- [[tasks/TASK-125-first-use-and-handover-trial-with-five-agents|TASK-125]]
 
 ## Current Task
 

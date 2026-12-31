@@ -2,12 +2,13 @@
 id: "TASK-125"
 type: task
 title: "First-use and handover trial with five agents"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "3627b8f644e8"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -117,3 +118,19 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 - Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1328 tests, 4 skipped, no failure on Python 3.14.10 and on 3.9. `compileall` and `templates validate` pass.
 - No product file changed: the diff is this task and the generated tasks index.
 - Transcripts, prompts, harness and hashes are kept outside the repository and are not published.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m lliki templates validate`: passed at `af804a0cb75e` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 9 tests at `af804a0cb75e` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `3627b8f644e8` to `af804a0cb75e`
+- Files changed: 0
+- Checks: 2 valid (see Recorded checks)
+- Not verified: The maintainer's confirmation of the outcomes, installation from PyPI, PowerShell, Windows, macOS and hosted CI: nothing is pushed.
+<!-- lliki:managed:end id=task-completion -->
