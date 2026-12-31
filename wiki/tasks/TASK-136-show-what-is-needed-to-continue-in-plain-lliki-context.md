@@ -67,40 +67,45 @@ Plain `lliki context` answers "what do I need to continue?" in one call.
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 15 tests at `99bb5cb10a36` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `99bb5cb10a36` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `99bb5cb10a36` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 18 tests at `99bb5cb10a36` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 29 tests at `0e1a1de2f769` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `0e1a1de2f769` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `0e1a1de2f769` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `0e1a1de2f769` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
 
-Plain `lliki context` shows what is needed to continue in one call, also for a task of another worktree or a fresh clone. `--json` gains only the optional `work`, without the text of the private notes (DEC-076, contract 1.2). In the script of TASK-135 five take-over situations need 3 calls instead of 7 or 8 and fewer estimated tokens, and no fact is lost.
+Plain `lliki context` shows what is needed to continue in one call, also for a task of another worktree or a fresh clone. `--json` gains only the optional keys `work` and `warnings`, without the text of the private notes (contract 1.2). The decision is DEC-076 in `wiki/decisions.md`; README.md has one changed line. Both files are outside the allowed paths of this task and were agreed.
 
-Known limits: the default next action of a new scratchpad is shown as it is, and failed checks are not merged with captures (TASK-137). `--from-worktree` refuses the main checkout, so the view prints standby and resume for it. README.md still says that `context` shows routing state.
+Measured with the script of TASK-135, with the task file counted: five take-over situations need 3 calls after the instructions instead of 6 or 7, and no fact is lost. Three of them need fewer estimated tokens than 1.4.0. The normal handover needs 9 more (2182 to 2173) and the large one 58 more (4776 to 4718), so the criterion "no more than the baseline" is not met there until TASK-138 shortens the instructions. Without the read of the task file it is met.
 
-Validated: the full suite by module on Python 3.14 in a clean clone (75 modules), 12 affected modules on 3.9, and the templates. 36 exports on the six repositories have the same bytes as at e67ccec, and the JSON has the same keys, values and order apart from `work`.
+The first review found six faults, among them the reason of a private task and the names of deleted private files in the output. All are corrected, each with a test. A test also runs every command that the view prints.
+
+Known limits: failed checks are not merged with captures (TASK-137). `--from-worktree` refuses the main checkout, so the view prints standby and resume for it.
+
+Validated: the full suite by module on Python 3.14 in a clean clone (75 modules), 12 affected modules on 3.9, and the templates. 36 exports on the six repositories have the same bytes as at f979094, and the JSON has the same keys, values and order apart from the two new ones.
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `e67ccecd6529` to `f3d6609c62fe`
-- Files changed: 15, fingerprint `d8c4fcbe0d52`
-  - `CHANGELOG.md` @ `e4300c27427c`
-  - `EXTENSIONS.md` @ `f22e8808854e`
+- Commits: `f979094b5264` to `0e1a1de2f769`
+- Files changed: 16, fingerprint `2372e544a777`
+  - `CHANGELOG.md` @ `92a0daccedfd`
+  - `EXTENSIONS.md` @ `9b7113e6bf22`
+  - `README.md` @ `fa69b1ac76c3`
   - `src/lliki/__init__.py` @ `9904396e9cb7`
-  - `src/lliki/cli.py` @ `41e6858d55a4`
-  - `src/lliki/core/takeover.py` @ `3b0c1fd20713`
-  - `tests/bench_handover.py` @ `027122abbc36`
-  - `tests/test_handover_benchmark.py` @ `938a3d71cdf7`
-  - `tests/test_takeover_view.py` @ `68093841b943`
+  - `src/lliki/cli.py` @ `19740d68d615`
+  - `src/lliki/core/takeover.py` @ `20c2bf3e6ec5`
+  - `tests/bench_handover.py` @ `505be10a9332`
+  - `tests/test_handover_benchmark.py` @ `80bab7b1d325`
+  - `tests/test_takeover_view.py` @ `15f12eacc263`
   - `tests/test_wp05_lifecycle.py` @ `c765d85774a9`
   - `tests/test_wp07_contract.py` @ `558cbd52cdde`
-  - `wiki/docs/BENCHMARKS.md` @ `a0a4b7cf598b`
-  - `wiki/docs/COMMANDS.md` @ `3a7ac0fd9b36`
+  - `wiki/docs/BENCHMARKS.md` @ `475d2a470f65`
+  - `wiki/docs/COMMANDS.md` @ `a1c652749e50`
   - `wiki/docs/CONFIGURATION.md` @ `cd3f9b967988`
   - `wiki/docs/INTEGRATIONS.md` @ `049e95d7414c`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `6eda4de277dc`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `39dab723691c`
 - Checks: 4 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI. No agent ran, tokens are characters / 4
 <!-- lliki:managed:end id=task-completion -->
