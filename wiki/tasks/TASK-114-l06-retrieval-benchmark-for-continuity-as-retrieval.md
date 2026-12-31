@@ -225,20 +225,20 @@ outside what these runs cover (noted).
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 25 tests at `dff54cb12f05` (2026-12-31)
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3.9 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 25 tests at `dff54cb12f05` (2026-12-31)
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 tests/bench_retrieval.py --twice --json /tmp/l06-record.json`: passed at `dff54cb12f05` (2026-12-31)
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1270 tests at `dff54cb12f05` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 24 tests at `660be201d214` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3.9 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 24 tests at `660be201d214` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 tests/bench_retrieval.py --twice --json /tmp/l06-record.json`: passed at `660be201d214` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1269 tests at `660be201d214` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `0b5a3399173f` to `dff54cb12f05`
-- Files changed: 3, fingerprint `821e3f3e1627`
+- Commits: `0b5a3399173f` to `660be201d214`
+- Files changed: 3, fingerprint `569332598948`
   - `tests/bench_retrieval.py` @ `88fbbe7c2475`
-  - `tests/bench_retrieval_agent.py` @ `80a01c4a806f`
-  - `tests/test_retrieval_benchmark.py` @ `37720d94e4a0`
+  - `tests/bench_retrieval_agent.py` @ `fceb34f6e55e`
+  - `tests/test_retrieval_benchmark.py` @ `78a1eb8cc878`
 - Checks: 4 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI for this branch: nothing is pushed (local-only card). Agent generality: layer B ran two rounds of four questions per agent (12 + 12 answers); no claim beyond those 24 recorded runs.
 <!-- lliki:managed:end id=task-completion -->
