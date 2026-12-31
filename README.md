@@ -17,8 +17,6 @@ A local, human-readable wiki plus CLI that lets coding agents pick up where they
 
 </div>
 
-<!-- TODO: record assets/demo.tape with `vhs assets/demo.tape`, then embed: ![lliki demo](https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/demo.gif) -->
-
 ## Get started
 
 ```bash
@@ -29,21 +27,27 @@ lliki init
 
 `init` shows a setup summary and asks before writing anything. Open `wiki/wiki-index.md` next: it is the entry point for you and your agent.
 
-Then capture work and hand it to an agent:
+Then capture a task and start it. The first command keeps the ID that lliki creates (Bash;
+[PowerShell](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/FIRST_USE.md#3-create-and-start-a-task)):
 
 ```bash
-lliki task -n "Implement API"
-lliki context --task TASK-001
+ID=$(lliki task -n "Implement API" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')
+lliki task start "$ID"
 ```
-To see the current state and next action from a local scratchpad or saved handover,
-run `lliki context --task TASK-001 --include-private`. Keep that output private.
 
+While it works, your agent keeps the next action in `wiki/tasks/scratchpad.md`, a private file that Git ignores. The next agent gets the task and that next action with one command. It needs no ID, but keep the output private:
+
+```bash
+lliki context --format markdown --include-private
+```
+
+New to lliki? [First use in five minutes](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/FIRST_USE.md) walks through these steps in a throwaway project and shows the output you should see.
 
 > [!NOTE]
 > lliki never calls an LLM, needs no API credentials, and transmits no repository content by default. It performs local file mechanics; you or your coding agent still own the engineering decisions.
 
 > [!TIP]
-> **v1.0.0 is the first stable release**: safe filesystem writes and backups, task lifecycle with `lliki context --task`, lexical search, session import and a versioned [extension contract](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md). See the [changelog](https://github.com/brunofbloq/lliki/blob/main/CHANGELOG.md).
+> **lliki has been stable since version 1.0.0.** Extensions can rely on a versioned [contract](https://github.com/brunofbloq/lliki/blob/main/EXTENSIONS.md). The [changelog](https://github.com/brunofbloq/lliki/blob/main/CHANGELOG.md) lists what each release adds.
 
 **Who is this for?** Developers using coding agents on non-trivial repositories.
 
@@ -70,6 +74,8 @@ sequenceDiagram
     Dev->>A: implement token refresh
     A->>L: lliki task -n "Token refresh"
     L->>W: TASK-042.md + tasks-index
+    A->>L: lliki task start TASK-042
+    L->>W: scratchpad: active task
     A->>W: scratchpad: done, next step
     A->>W: decisions.md: use a file lock
     Note over A: context compacted, session ends
@@ -94,7 +100,7 @@ These agents consume the wiki. `AGENTS.md` is always created and managed.
 
 | Agent | How it connects |
 | --- | --- |
-| Claude Code | `CLAUDE.md` + `.claude/skills/lliki/` (optional hooks) |
+| Claude Code | `CLAUDE.md`; with `--integrate claude` or the custom setup also `.claude/skills/lliki/` (optional hooks) |
 | Gemini CLI | `GEMINI.md`, which imports `AGENTS.md` |
 | Hermes | `.hermes.md` (legacy adapter) |
 | Codex | `AGENTS.md`, read natively |
@@ -160,7 +166,7 @@ Run `lliki` to see the active task, the checks that need attention and the next 
 
 - `doctor` runs structural health checks.
 - `index` refreshes generated folder indexes.
-- `doc` marks documents stale, revision-needed or reviewed.
+- `doc` creates, lists and shows maintained documents, and marks them stale or reviewed.
 - `append` adds text to an existing wiki document.
 - `cleanup` removes expired lliki backups.
 
@@ -211,6 +217,7 @@ lliki update
 
 ## Docs
 
+- [First use in five minutes](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/FIRST_USE.md): install, task and handover, step by step.
 - [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md): every command and flag.
 - [Configuration](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/CONFIGURATION.md): `config.json`, templates, task metadata.
 - [Agent integrations](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/INTEGRATIONS.md): setup per agent and building your own.

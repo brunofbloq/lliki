@@ -45,12 +45,13 @@ Use `init --root PATH` to choose another target. Global commands such as
 
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
-| `lliki tasks` (`task`) | `new` / `-n` capture, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `evidence add\|list\|remove\|capture` | Task lifecycle and index management |
+| `lliki tasks` (`task`) | `new` / `-n` capture, `counter [rebuild]`, `list`, `show`, `start`, `standby`, `block`, `resume`, `complete`, `reopen`, `cancel`, `append`, `verify run\|status\|rerun\|contrast\|forget`, `summary`, `evidence add\|list\|remove\|capture\|refresh` | Task lifecycle and index management |
 | `lliki notes` (`note`) | `new` / `-n` capture, `list`, `show`, `append`, `search` | Capture and list notes in `wiki/notes/` |
-| `lliki explore` (`exploratory`) | `new` / `-n` capture, `list` | Manage exploratory documents |
+| `lliki explore` (`exploratory`) | `new` / `-n` capture, `list`, `show`, `append` | Manage exploratory documents |
 | `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
 | `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
-| `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
+| `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new`, `sync` | Record and list lessons learned |
+| `lliki issues` (`issue`) | `list`, `show`, `new`, `resolve` | Record known issues and remove them when fixed |
 | `lliki capture` | `-- COMMAND`, `list`, `show`, `record`, `drop` | Keep commands that failed until they pass or become a known issue |
 | `lliki learning` | `sync [--dry-run] [--json]` | Reconcile this project’s approved lessons |
 
@@ -59,7 +60,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
 | `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
-| `lliki doc` | `-n`, `stale`, `revision-needed`, `reviewed` | Create maintained docs or mark an existing wiki document's validity in front matter |
+| `lliki doc` | `new` / `-n` capture, `list`, `show`, `append`, `stale`, `revision-needed`, `reviewed` | Create and read maintained docs or mark an existing wiki document's validity in front matter |
 | `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
 | `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--session FILE`, `-b POINTER` | Show routing state or export task context |
 | `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |

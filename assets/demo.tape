@@ -1,31 +1,50 @@
-# Record with: vhs assets/demo.tape   (output: assets/demo.gif)
-# Requires: lliki on PATH, git, and charmbracelet/vhs (https://github.com/charmbracelet/vhs)
+# Record from the repository root with: vhs assets/demo.tape   (output: assets/demo.gif)
+# Requires: lliki on PATH, git, Bash and VHS (https://github.com/charmbracelet/vhs)
+# Same commands as the 90-second walkthrough in wiki/docs/lliki-demo-cheatsheet.md;
+# tests/test_first_use_guide.py runs them.
 Output assets/demo.gif
 
-Set FontSize 22
-Set Width 1200
-Set Height 700
+Set Shell "bash"
+Set FontSize 20
+Set Width 1300
+Set Height 760
 Set Padding 24
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 40ms
 
 Hide
-Type "cd $(mktemp -d) && git init -q && clear"
+Type `D=$(mktemp -d) && cp wiki/docs/examples/minimal-repo/app.py "$D" && cd "$D" && git init -q && clear`
 Enter
 Show
+Sleep 5s
 
-Type "lliki init --default --non-interactive"
+Type `lliki init --yes`
 Enter
-Sleep 3s
+Sleep 9s
 
-Type "lliki task -n 'Implement API'"
-Enter
-Sleep 2s
-
-Type "lliki decisions new --title 'Use a file lock' --decision 'File lock' --context 'Two writers'"
-Enter
-Sleep 2s
-
-Type "lliki context --task TASK-001"
+Type `ID=$(lliki task -n "Add a farewell function" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')`
 Enter
 Sleep 5s
+
+Type `lliki task start "$ID"`
+Enter
+Sleep 8s
+
+Type `sed 's/^Read the task, verify.*/Add farewell(name) to app.py, next to greet./' wiki/tasks/scratchpad.md > next.tmp`
+Enter
+Sleep 4s
+
+Type `mv next.tmp wiki/tasks/scratchpad.md`
+Enter
+Sleep 4s
+
+Type `lliki`
+Enter
+Sleep 6s
+
+Type `clear`
+Enter
+
+Type `lliki context --format markdown --include-private | head -20`
+Enter
+Sleep 22s

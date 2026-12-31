@@ -21,6 +21,7 @@ than duplicating their content.
 - [[docs/COMMANDS|Command reference]]
 - [[docs/CONFIGURATION|Configuration]]
 - [[docs/DESIGN|Lliki Design]]
+- [[docs/FIRST_USE|First use in five minutes]]
 - [[docs/IMPLEMENTATION_CHECKPOINTS|Implementation Checkpoints]]
 - [[docs/INTEGRATIONS|Agent integrations]]
 - [[docs/KNOWLEDGE_SEARCH|Knowledge Search, Index Check and Revision Management]]

@@ -6,7 +6,7 @@ How lliki connects to coding agents, and how to build your own integration aroun
 
 | Agent | How it connects |
 | --- | --- |
-| Claude Code | `CLAUDE.md` + `.claude/skills/lliki/` (optional hooks) |
+| Claude Code | `CLAUDE.md`; with `--integrate claude` or the custom setup also `.claude/skills/lliki/` (optional hooks) |
 | Gemini CLI | `GEMINI.md`, which imports `AGENTS.md` |
 | Hermes | `.hermes.md` (legacy adapter) |
 | Codex, Cursor, OpenCode, Pi, JetBrains Junie | `AGENTS.md`, read natively |
@@ -35,7 +35,8 @@ OpenCode, Pi, JetBrains Junie and GitHub Copilot (partially) read `AGENTS.md`
 natively and need no extra files, so they are not menu entries.
 `lliki update` also refreshes an already-installed Claude skill.
 
-Scripts keep the non-interactive flags:
+Scripts keep the non-interactive flags. `--integrate claude` creates `CLAUDE.md` and the
+skill; `--agent claude` creates only `CLAUDE.md` (KI-003):
 
 ```bash
 lliki init --custom --integrate generic,claude,hermes --yes

@@ -20,6 +20,9 @@ run `lliki init --non-interactive`. A fresh wiki reports `needs-context`
 warnings from `lliki check --strict` until its project documents
 (`wiki/docs/*.md`) are filled in; this example already has them filled in.
 
+To see how a task passes from one agent to the next, follow
+[First use in five minutes](../../FIRST_USE.md).
+
 `wiki/tasks/scratchpad.md` is local, ignored handover state, so it is not part
 of the example. `lliki init` (or the CI example) creates it when missing.
 

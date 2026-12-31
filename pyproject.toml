@@ -12,7 +12,7 @@ license = {text = "MIT"}
 authors = [{name = "brunofbloq"}]
 keywords = ["wiki", "repository", "documentation", "llm", "claude", "hermes", "developer-tools"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",

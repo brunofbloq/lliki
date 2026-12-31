@@ -43,6 +43,10 @@ another file from there; copy the line from an existing test. It drops inherited
 configuration and a temporary home folder, so the tests are safe to start from a
 Git hook. A fixture repository sets its own identity.
 
+`tests/test_first_use_guide.py` runs the commands of the README's "Get started",
+[FIRST_USE.md](FIRST_USE.md) and the 90-second demo, and compares the output they show. It uses
+PowerShell only where it is installed. Change those texts and the test together.
+
 Syntax/package checks used by CI:
 
 ```bash

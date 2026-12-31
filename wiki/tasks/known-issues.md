@@ -25,7 +25,7 @@ matter because it is not a task.
 ## KI-003: `lliki init --agent claude` does not install the Claude skill
 
 - **Found in:** [[tasks/TASK-112-baseline-of-the-first-use-experience]] (2026-12-31)
-- **Impact:** The README and `wiki/docs/INTEGRATIONS.md` say Claude Code connects through `CLAUDE.md` and `.claude/skills/lliki/`. The setup wizard and `--integrate claude` create both; `--agent claude` creates only `CLAUDE.md`, and nothing says that the skill is missing.
+- **Impact:** Claude Code can connect through `CLAUDE.md` and `.claude/skills/lliki/`. The setup wizard and `--integrate claude` create both; `--agent claude` creates only `CLAUDE.md`, and nothing says that the skill is missing.
 - **Reproduce:** In an empty Git repository: `lliki init --yes --agent claude`, then `ls .claude` fails.
 - **Workaround:** Use `lliki init --yes --integrate claude`.
 
@@ -42,3 +42,24 @@ matter because it is not a task.
 - **Impact:** `decision-supersession-unmarked` is a text heuristic. It misses a target after `e.g.`, on the next line, or in a sentence that holds an unrelated "no" or "not", and it credits "DEC-003 supersedes DEC-001" to the entry that contains the sentence.
 - **Reproduce:** Give DEC-002 the decision text "Supersedes parts (e.g. the limit) of DEC-001." while DEC-001 is Accepted: `lliki doctor` does not warn. With "Supersedes parts of DEC-001." it does.
 - **Workaround:** Write "Supersedes DEC-nnn" as its own sentence in the superseding entry.
+
+## KI-006: `lliki init` follows an inherited GIT_DIR instead of --root
+
+- **Found in:** [[tasks/TASK-120-isolate-the-tests-from-an-inherited-git-environment]] (2026-12-31)
+- **Impact:** With `GIT_DIR` set, as inside a Git hook, `lliki init --root B` writes the `/wiki/raw` exclusion to the repository that `GIT_DIR` names. `B` does not get it, so its private files in `wiki/raw/` show up as untracked and can be committed by mistake. `lliki task -n` puts the task counter in the other repository too.
+- **Reproduce:** With two empty Git repositories A and B: `GIT_DIR=$PWD/A/.git lliki init --yes --root B`, then `grep wiki/raw A/.git/info/exclude B/.git/info/exclude` finds the line only in A.
+- **Workaround:** Unset `GIT_DIR` (`env -u GIT_DIR lliki init --root B`) or run `init` outside a Git hook. To repair B, run `lliki update` there without `GIT_DIR`.
+
+## KI-007: `lliki search` can show the text of a replaced decision without saying so
+
+- **Found in:** [[tasks/TASK-114-l06-retrieval-benchmark-for-continuity-as-retrieval]] (2026-12-31)
+- **Impact:** The result for `wiki/decisions.md` quotes the best matching line, also when it belongs to an entry whose Status is `Superseded by DEC-nnn`. A reader can take the old decision for the current one. `lliki context` does leave replaced entries out.
+- **Reproduce:** Record DEC-001 "Keep the upload cache in memory" and DEC-002 "Store uploads on disk", set the Status of DEC-001 to `Superseded by DEC-002`, then `lliki search "upload cache" --scope decisions` quotes DEC-001 and does not name DEC-002.
+- **Workaround:** Read the Status with `lliki decisions show DEC-nnn` before using a decision found by search.
+
+## KI-008: `lliki context` leaves out matching notes without saying so
+
+- **Found in:** [[tasks/TASK-114-l06-retrieval-benchmark-for-continuity-as-retrieval]] (2026-12-31)
+- **Impact:** Only maintained documents, decisions and lessons are selected by relevance. A shared note about the task is not exported, and `omitted` and `warnings` stay empty, so an agent cannot tell that it exists.
+- **Reproduce:** `lliki note -n "Meter drift is 3 percent" --index`; `lliki task -n "Meter drift"`; `lliki context --task <id> --json` has no note in `items` and an empty `omitted`, while `lliki search "meter drift"` finds the note.
+- **Workaround:** Run `lliki search` as well, link the note in the task, or pass `--include wiki/notes/<file>.md`.

@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- New guide `wiki/docs/FIRST_USE.md`: install, task and handover in five minutes, for Bash and
+  PowerShell. The README starts a task with the ID that lliki created and shows how the next
+  agent gets the next action. Tests run these commands.
+- PyPI lists lliki as `Production/Stable` instead of `Alpha`; it has been stable since 1.0.0.
+- The README and `wiki/docs/INTEGRATIONS.md` say that `--agent claude` does not install the
+  Claude skill; `--integrate claude` does.
 - Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show api` and `lliki explore show experiment`.
 - `task append` takes a task ID or full file name. Like `explore append` and `doc append`,
   it accepts Markdown as text, `--stdin` or `--file PATH` using the general `append` rules.
