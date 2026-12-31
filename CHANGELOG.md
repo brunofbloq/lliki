@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Create and start a task with `lliki task -n "Title" --start` or `lliki task new "Title" --start`.
 - New guide `wiki/docs/FIRST_USE.md`: install, task and handover in five minutes, for Bash and
   PowerShell. The README starts a task with the ID that lliki created and shows how the next
   agent gets the next action. Tests run these commands.

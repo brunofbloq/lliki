@@ -50,7 +50,7 @@ It worked when the last line prints `lliki` and a version. For daily use, `pipx 
 installs the command once for all projects.
 
 > [!NOTE]
-> Step 5 needs a release after 1.3.0. In 1.3.0 the text output leaves out the next action.
+> Steps 3 and 5 need a release after 1.3.0. Version 1.3.0 lacks `--start` and omits the next action from Markdown.
 
 ## 2. Set up a project
 
@@ -78,17 +78,14 @@ agent to describe your project. Skip it here. Until the project pages are filled
 
 ## 3. Create and start a task
 
-The first command keeps the ID that lliki gives the task, and the second one uses it, so run both
-in the same shell. In a project that already has tasks the ID is not `TASK-001`.
+Run this once in Bash or PowerShell. The ID may differ in an existing project.
 
 ```bash
-ID=$(lliki task -n "Add a farewell function" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')
-lliki task start "$ID"
+lliki task -n "Add a farewell function" --start
 ```
 
 ```powershell
-$ID = (lliki task -n "Add a farewell function" --json | ConvertFrom-Json).id
-lliki task start "$ID"
+lliki task -n "Add a farewell function" --start
 ```
 
 ```text

@@ -27,12 +27,10 @@ lliki init
 
 `init` shows a setup summary and asks before writing anything. Open `wiki/wiki-index.md` next: it is the entry point for you and your agent.
 
-Then capture a task and start it. The first command keeps the ID that lliki creates (Bash;
-[PowerShell](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/FIRST_USE.md#3-create-and-start-a-task)):
+Create and start a task in Bash or PowerShell (requires a release after 1.3.0).
 
 ```bash
-ID=$(lliki task -n "Implement API" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')
-lliki task start "$ID"
+lliki task -n "Implement API" --start
 ```
 
 While it works, your agent keeps the next action in `wiki/tasks/scratchpad.md`, a private file that Git ignores. The next agent gets the task and that next action with one command. It needs no ID, but keep the output private:

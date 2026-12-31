@@ -31,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -823,6 +824,7 @@ def transition(
     from_worktree: Optional[str] = None,
     base: Optional[str] = None,
     not_verified: Optional[str] = None,
+    pending: Optional[Tuple[TaskRecord, str]] = None,
 ) -> Dict[str, Any]:
     """Apply one lifecycle command; see the module docstring.
 
@@ -858,7 +860,15 @@ def transition(
         _summary_entries(result, result_file, validation, validation_file)
         if command == "complete" else []
     )
-    record = resolve_target(root, ref, command)
+    if pending is None:
+        record = resolve_target(root, ref, command)
+    else:
+        # Creation can check the rendered document before reserving its ID.
+        if command != "start" or not dry_run or standby_current:
+            raise LifecycleError("A pending task only supports a start preview")
+        record = find_task(root, pending[0].task_id, candidate=pending[0])
+        if record.private:
+            raise LifecycleError("--start cannot activate a private task")
     rel = record.path.relative_to(root).as_posix()
     before = canonical_status(record.status)
     if before not in CANONICAL_STATUSES:
@@ -939,8 +949,8 @@ def transition(
     claims = other_worktrees_active(root, rel) if activating and not owns else []
 
     task_path = record.path
-    with file_lock(task_path):
-        text = read_text_exact(task_path)
+    with nullcontext() if pending else file_lock(task_path):
+        text = pending[1] if pending else read_text_exact(task_path)
         try:
             if summary_entries:
                 try:

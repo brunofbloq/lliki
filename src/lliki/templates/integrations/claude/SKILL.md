@@ -35,8 +35,8 @@ differ, follow the instruction file.
    that the recorded branch and commit still match, and continue from its next action.
 2. Otherwise start from `wiki/wiki-index.md` and open only the pages the work needs.
    `lliki search "words"` finds a page.
-3. New work: `lliki task -n "Title" --json`, write its goal and acceptance criteria,
-   then `lliki task start <id>`. To fix a known issue: `lliki task new --from-issue KI-003`.
+3. New work: `lliki task -n "Title" --start`, then write its goal and acceptance criteria.
+   To fix a known issue: `lliki task new --from-issue KI-003`.
 4. `lliki context --task <id> --format json` exports the task with the decisions,
    lessons and known issues it needs.
 

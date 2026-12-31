@@ -147,6 +147,11 @@ class DocumentedCommandTests(unittest.TestCase):
                 self.assert_shown(blocks(text), output)
         self.assert_handover(output)
 
+    def test_create_and_start_in_one_command(self):
+        for shell in ("bash", "powershell"):
+            self.assertEqual(commands(blocks(steps()[3]), shell).splitlines(),
+                             ['lliki task -n "Add a farewell function" --start'])
+
     def test_guide_has_the_expected_steps(self):
         self.assertEqual(sorted(steps()), [1, 2, 3, 4, 5])
         install = [body for _, body in blocks(steps()[1])]

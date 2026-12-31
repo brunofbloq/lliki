@@ -60,6 +60,10 @@ class TaskRecord:
 
 def parse_frontmatter(path: Path) -> Optional[TaskRecord]:
     text = path.read_text(encoding="utf-8")
+    return parse_task_text(path, text)
+
+
+def parse_task_text(path: Path, text: str) -> Optional[TaskRecord]:
     block = legacy_block(text)
     if block is None:
         return None
@@ -106,7 +110,7 @@ def _no_wiki_note(root: Path) -> str:
     return "" if (root / "wiki").is_dir() else " (no wiki folder found here; run `lliki init`, or use --root)"
 
 
-def find_task(root: Path, reference: str) -> TaskRecord:
+def find_task(root: Path, reference: str, *, candidate: Optional[TaskRecord] = None) -> TaskRecord:
     """Resolve a task by id (case-insensitive), file stem or repository path.
 
     Duplicate ids are reported, never guessed.
@@ -122,8 +126,13 @@ def find_task(root: Path, reference: str) -> TaskRecord:
     wanted = ref.lower()
     if wanted.endswith(".md"):
         wanted = wanted[:-3]
+    records = load_tasks(root)
+    if candidate is not None:
+        if not _is_task_candidate(candidate.path) or not candidate.path.match("*.md"):
+            raise TaskLookupError(f"Not a task filename: {candidate.path.name}")
+        records.append(candidate)
     matches = [
-        record for record in load_tasks(root)
+        record for record in records
         if record.task_id.lower() == wanted or record.path.stem.lower() == wanted
     ]
     if not matches:

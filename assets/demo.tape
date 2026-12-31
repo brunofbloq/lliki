@@ -22,13 +22,9 @@ Type `lliki init --yes`
 Enter
 Sleep 9s
 
-Type `ID=$(lliki task -n "Add a farewell function" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')`
+Type `lliki task -n "Add a farewell function" --start`
 Enter
-Sleep 5s
-
-Type `lliki task start "$ID"`
-Enter
-Sleep 8s
+Sleep 17s
 
 Type `sed 's/^Read the task, verify.*/Add farewell(name) to app.py, next to greet./' wiki/tasks/scratchpad.md > next.tmp`
 Enter

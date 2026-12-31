@@ -966,15 +966,15 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
         filename=args.filename,
         index=args.index,
         private=args.private,
+        start=getattr(args, "start", False),
         dry_run=bool(getattr(args, "dry_run", False)),
     )
-    result = create_markdown(
-        _root(args.root), options, non_interactive=bool(getattr(args, "non_interactive", False))
-    )
+    root = _root(args.root)
+    result = create_markdown(root, options, non_interactive=bool(getattr(args, "non_interactive", False)))
     if issue is not None:
         result["issue"] = issue.id
         if not result["dry_run"]:
-            issues.assign(_root(args.root), issue.id, Path(result["path"]))
+            issues.assign(root, issue.id, Path(result["path"]))
     if getattr(args, "json", False):
         _print_json(result, args)
     else:
@@ -988,6 +988,11 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
         print(f"{verb} {result['path']} ({', '.join(details)}); title from {result['title_source']}.")
         for warning in result["warnings"]:
             print(f"WARNING: {warning}", file=sys.stderr)
+        if options.start:
+            if options.dry_run:
+                print(f"Would make {result['id']} active.")
+            else:
+                print(lifecycle.format_result(result["start"]))
     return 0
 
 
@@ -1029,6 +1034,8 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str, *, suppress: 
     parser.add_argument("--public", dest="private", action="store_const", const=False, default=default,
                         help="Share the document (not private)")
     if kind == "task":
+        parser.add_argument("--start", action="store_true", default=argparse.SUPPRESS,
+                            help="Start the new task and make it active in the scratchpad")
         parser.add_argument("--priority", default=default, help="critical, high, normal or low")
         parser.add_argument("--prefix", default=default, help="Task id prefix (default from config, TASK)")
         parser.add_argument("--from-issue", dest="from_issue", default=default, metavar="KI-nnn",
@@ -1572,6 +1579,10 @@ def _render_document_list(args: argparse.Namespace, data: dict, key: str, render
 
 
 def command_tasks(args: argparse.Namespace) -> int:
+    if getattr(args, "start", False) and (
+        args.tasks_command not in (None, "new") or not _wants_creation(args, "tasks_command")
+    ):
+        raise ValueError("--start requires task creation with -n or new")
     if getattr(args, "tasks_command", None) == "evidence":
         return _evidence(args)
     if getattr(args, "tasks_command", None) == "verify":

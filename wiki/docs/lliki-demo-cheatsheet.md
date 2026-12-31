@@ -31,7 +31,7 @@ and `LLIKI_NO_UPDATE_CHECK=1` set. Without it, a command on a terminal may ask P
 | Time | Say |
 | --- | --- |
 | 0:00 | "Coding agents forget. This is a small project without any memory. One command adds a local wiki and the instructions for agents." |
-| 0:15 | "I capture a task. lliki gives it an ID, and I start it." |
+| 0:15 | "I create and start a task in one command. lliki gives it an ID." |
 | 0:35 | "While it works, the agent keeps one private note: the next action. Then its session ends." |
 | 0:55 | "Another agent opens the project. It has no chat history and no task ID. It asks for the context." |
 | 1:10 | "Here is the task, and here is the exact next action. No model was called, and no project content was sent anywhere." |
@@ -39,8 +39,7 @@ and `LLIKI_NO_UPDATE_CHECK=1` set. Without it, a command on a terminal may ask P
 <!-- demo:start -->
 ```bash
 lliki init --yes
-ID=$(lliki task -n "Add a farewell function" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')
-lliki task start "$ID"
+lliki task -n "Add a farewell function" --start
 sed 's/^Read the task, verify.*/Add farewell(name) to app.py, next to greet./' wiki/tasks/scratchpad.md > next.tmp
 mv next.tmp wiki/tasks/scratchpad.md
 lliki

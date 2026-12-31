@@ -24,6 +24,67 @@ NOW = datetime(2026, 12, 19, 9, 0, 0)
 
 
 class TaskCreationTests(IsolatedHome):
+    def test_create_and_start_preview_and_json(self):
+        before = snapshot(self.root)
+        code, out, err = self.make("task", "new", "Example", "--start", "--dry-run", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(json.loads(out)["start"]["dry_run"])
+        self.assertEqual(snapshot(self.root), before)
+        code, out, err = self.make("task", "new", "Example", "--start", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["start"]["to"], "active")
+        self.assertEqual(data["start"]["scratchpad"]["active_task"], data["path"])
+        self.assertIn("status: active", self.read(data["path"]))
+        self.assertIn(data["path"], self.read("wiki/tasks/scratchpad.md"))
+
+    def test_same_title_starts_only_the_new_task(self):
+        first = self.task("Example")
+        second = self.task("Example", start=True)
+        self.assertEqual(second["warnings"], [])
+        self.assertEqual(second["start"]["task"]["id"], second["id"])
+        self.assertIn("status: active", self.read(second["path"]))
+        self.assertIn("status: planned", self.read(first["path"]))
+
+    def test_start_needs_wiki(self):
+        empty = self.root / "empty"
+        empty.mkdir()
+        code, _, err = run("task", "-n", "Example", "--start", "--root", str(empty))
+        self.assertNotEqual(code, 0)
+        self.assertIn("wiki", err)
+        self.assertEqual(list(empty.iterdir()), [])
+
+    def test_start_refusals_create_nothing(self):
+        for kind in ("note", "doc", "explore"):
+            before = snapshot(self.root)
+            with self.assertRaises(SystemExit) as refused:
+                self.make(kind, "-n", "Example", "--start")
+            self.assertEqual(refused.exception.code, 2)
+            self.assertEqual(snapshot(self.root), before)
+        self.assertNotEqual(self.make("task", "-n", "Example", "--private", "--start")[0], 0)
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(self.make("task", "-n", "First", "--start")[0], 0)
+        before = snapshot(self.root)
+        code, _, err = self.make("task", "new", "Second", "--start")
+        self.assertNotEqual(code, 0)
+        self.assertIn("TASK-001", err)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_unsafe_scratchpad_prevents_creation(self):
+        pad = self.root / "wiki/tasks/scratchpad.md"
+        pad.unlink()
+        pad.mkdir()
+        before = snapshot(self.root)
+        self.assertNotEqual(self.make("task", "-n", "Example", "--start")[0], 0)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_late_start_failure_names_existing_task(self):
+        with mock.patch("lliki.core.lifecycle.safe_update", side_effect=OSError("write failed")):
+            code, _, err = self.make("task", "-n", "Example", "--start")
+        self.assertNotEqual(code, 0)
+        self.assertIn("lliki task start TASK-001", err)
+        self.assertEqual([task.task_id for task in load_tasks(self.root)], ["TASK-001"])
+
     def task(self, text=None, **kw):
         return create(self.root, CreateOptions(kind="task", text=text, **kw), now=NOW)
 

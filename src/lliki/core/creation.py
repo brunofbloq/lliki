@@ -123,6 +123,7 @@ class CreateOptions:
     index: Optional[bool] = None
     private: Optional[bool] = None
     dry_run: bool = False
+    start: bool = False
 
 
 @dataclass
@@ -445,6 +446,8 @@ def create(
         raise FileNotFoundError(f"Missing wiki folder: wiki/{KIND_FOLDER[kind]} (run lliki init/update first)")
     if kind != "task" and (options.priority or options.prefix):
         raise ValueError("--priority and --prefix apply to tasks only")
+    if options.start and kind != "task":
+        raise ValueError("--start applies to tasks only")
     priority = None
     if options.priority:
         priority = options.priority.strip().lower()
@@ -562,6 +565,19 @@ def create(
                 target, ident, text = build(number)
                 if os.path.lexists(target):
                     raise conflict(target)
+                if options.start:
+                    from . import lifecycle
+                    from .tasks import parse_task_text
+
+                    record = parse_task_text(target, text)
+                    if record is None or record.task_id != ident:
+                        raise ValueError(f"--start requires the task template to give the task ID {ident}")
+                    try:
+                        result["start"] = lifecycle.transition(
+                            root, "start", dry_run=True, pending=(record, text)
+                        )
+                    except lifecycle.Refused as exc:
+                        raise ValueError(str(exc)) from exc
                 warnings.extend(alloc.warnings)
                 if not options.dry_run:
                     try:
@@ -592,6 +608,15 @@ def create(
     if index:
         refresh_folder(root, folder)
         result["index_refreshed"] = KIND_FOLDER[kind]
+    if options.start:
+        ident = result["id"]
+        try:
+            result["start"] = lifecycle.transition(root, "start", ident)
+        except (lifecycle.Refused, ValueError, OSError) as exc:
+            raise ValueError(
+                f"Created {ident} at {result['path']}, but start failed: {exc}. "
+                f"Retry with `lliki task start {ident}`."
+            ) from exc
     return result
 
 

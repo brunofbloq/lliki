@@ -234,14 +234,20 @@ from the configured task prefix (default `TASK`), follows
 `documents.<type>` configuration, and `note new` is private by default like
 `note -n`.
 
+Use `lliki task new "Title" --start` or `lliki task -n "Title" --start` to create
+a shared task and make it active. If another task owns the scratchpad, run
+`lliki task standby` first. A failed start check leaves no new task. If the
+start fails after creation, retry with `lliki task start <id>`.
+`--json` adds the lifecycle result under `start`. With `--dry-run` both
+operations are previews.
+
 ## LLIKI maintenance loop
 
 Edit ordinary wiki Markdown directly under repository rules; use the `lliki`
 CLI for IDs, records, locks, indexes and validation:
 
 ```bash
-lliki task -n "Title" --json                     # create a task
-lliki task start <id>                            # activate it (scratchpad route)
+lliki task -n "Title" --start                    # create and activate a task
 lliki context --task <id> --format json          # deterministic context export
 lliki doc -n "Title"                             # maintained doc in wiki/docs
 lliki decisions new --title "..."                # decision; also: lliki lessons new --title "..."
