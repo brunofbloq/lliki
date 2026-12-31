@@ -68,9 +68,9 @@ Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python -m unittest tests.test_handover_benchmark`: passed, 10 tests at `1e886e1feb94` with uncommitted changes (2026-12-31)
-- `python3.9 -m unittest tests.test_handover_benchmark`: passed, 10 tests at `1e886e1feb94` with uncommitted changes (2026-12-31)
-- `python -m lliki templates validate`: passed at `1e886e1feb94` with uncommitted changes (2026-12-31)
+- `python -m unittest tests.test_handover_benchmark`: passed, 10 tests at `b0f9dd9c1a36` (2026-12-31)
+- `python3.9 -m unittest tests.test_handover_benchmark`: passed, 10 tests at `b0f9dd9c1a36` (2026-12-31)
+- `python -m lliki templates validate`: passed at `b0f9dd9c1a36` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -80,9 +80,9 @@ Added tests/bench_handover.py and tests/test_handover_benchmark.py. The script b
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `1e886e1feb94` to `b9b71880e8b8`
-- Files changed: 5, fingerprint `a83b90eecd09`
-  - `CHANGELOG.md` @ `bca66b57adb9`
+- Commits: `f3de088995e3` to `b0f9dd9c1a36`
+- Files changed: 5, fingerprint `9c49061ee13d`
+  - `CHANGELOG.md` @ `db40096baffd`
   - `tests/bench_handover.py` @ `4a7562e8aa9e`
   - `tests/test_handover_benchmark.py` @ `6e52b44bc48f`
   - `wiki/docs/BENCHMARKS.md` @ `e9523ae3072e`
