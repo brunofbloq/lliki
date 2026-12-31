@@ -68,12 +68,12 @@ Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 21 tests at `2c507b32a70d` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `2c507b32a70d` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `2c507b32a70d` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `2c507b32a70d` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `2c507b32a70d` (2026-12-31)
-- `python3 tests/bench_retrieval.py`: passed at `2c507b32a70d` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 21 tests at `a04a779c54d4` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `a04a779c54d4` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `a04a779c54d4` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `a04a779c54d4` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `a04a779c54d4` (2026-12-31)
+- `python3 tests/bench_retrieval.py`: passed at `a04a779c54d4` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
