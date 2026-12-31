@@ -165,10 +165,20 @@ class StoreTests(CaptureCase):
                 self.assertTrue(capture.worth_keeping(command, code))
 
     def test_masking_a_long_line_stays_fast(self):
-        started = time.monotonic()
-        for text in ("y" * 65536, "token" * 13000, "-" * 65536, "a:" * 32000, "eyJ" * 20000, " " * 65536):
-            capture.mask(text)
-        self.assertLess(time.monotonic() - started, 5)
+        # Growth, not seconds: a fixed limit depends on the machine. Four times the text
+        # takes about 4 times as long, and 16 times when the search is quadratic.
+        def best(text: str) -> float:
+            times = []
+            for _ in range(3):
+                started = time.perf_counter()
+                capture.mask(text)
+                times.append(time.perf_counter() - started)
+            return min(times)
+
+        for part in ("y", "token", "-", "a:", "eyJ", " "):
+            with self.subTest(part=part):
+                short, long = (best(part * (size // len(part))) for size in (2048, 8192))
+                self.assertLess(long, short * 10 + 0.05)
 
     def test_drop(self):
         for name in "abc":
