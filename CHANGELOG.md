@@ -1,9 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show API` and `lliki explore show experiment`.
+  `task append`, `explore append` and `doc append` accept a name or task ID
+  and read from stdin or `--file PATH`, like `notes append`.
+- Search with `lliki search --scope docs TERM`. Group searches still work.
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
-- `lliki lessons sync` and `lliki task evidence refresh` also work as
-  `lliki learning sync` and `lliki task evidence capture`.
+- `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
+  `lliki learning sync` and `lliki task evidence capture TASK-001`.
 
 - Plain `lliki` shows the active task, the recorded checks that failed or are outdated,
   and the next command, instead of a logo and a command list. It writes nothing, stays
@@ -85,7 +89,7 @@
   known issue the task was created for is still listed.
 - `lliki task complete` writes the completion evidence into the task file: the
   commits since `task start`, each changed file with its Git hash, the recorded
-  checks and what was not verified (`--not-verified`). `lliki task evidence capture`
+  checks and what was not verified (`--not-verified`). `lliki task evidence capture TASK-001`
   writes it again, for example for a commit range. `task verify status` names the
   files that changed since. See `wiki/docs/TASK_CONTINUITY.md` and DEC-062.
 - `task complete` warns when a task describes a validation but has no recorded check.

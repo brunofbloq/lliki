@@ -2,9 +2,13 @@
 
 Every `lliki` command, grouped as in `lliki --help --all`, with the forms and flags used most. Back to the [README](../../README.md).
 
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show API` and `lliki explore show experiment`.
+  `task append`, `explore append` and `doc append` accept a name or task ID
+  and read from stdin or `--file PATH`, like `notes append`.
+- Search with `lliki search --scope docs TERM`. Group searches still work.
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
-- `lliki lessons sync` and `lliki task evidence refresh` also work as
-  `lliki learning sync` and `lliki task evidence capture`.
+- `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
+  `lliki learning sync` and `lliki task evidence capture TASK-001`.
 
 ## Command groups
 
@@ -199,13 +203,20 @@ lliki task new "Implement API"
 lliki notes new "Toradex modem experiment"
 lliki explore new "Authentication alternatives"
 lliki notes list
-lliki notes search modem
+lliki search --scope notes modem
+lliki doc new "API overview" --tag api
+lliki doc list --public --tag api --limit 5 --json
+lliki doc show api-overview
+lliki explore show experiment
+lliki doc append api-overview --heading Changes --file changes.md
+lliki explore append experiment --file results.md
+lliki task append TASK-001 --file results.md
 ```
 
 `new` and `-n` are the same creation command for notes, tasks and exploratory
 documents, with the same input sources, options and configured privacy, prefix,
-template and index defaults; maintained docs use `lliki doc -n` only (there is
-no `doc new`). There is no separate legacy `new` behavior: `new` allocates ids
+template and index defaults. Maintained docs accept both `lliki doc -n` and
+`lliki doc new`. There is no separate legacy `new` behavior: `new` allocates ids
 from the configured task prefix (default `TASK`), follows
 `documents.<type>` configuration, and `note new` is private by default like
 `note -n`.
@@ -415,7 +426,7 @@ extend `wiki/decisions.md` and `wiki/lessons_learned.md`:
 ```bash
 lliki decisions                                  # the list (id, date, status, title)
 lliki decisions list --status accepted --limit 10 [--brief] [--json]
-lliki decisions search "file lock" [--limit N] [--json]   # lexical, only this file's entries
+lliki search --scope decisions "file lock" [--limit N] [--json]   # lexical, only this file's entries
 lliki decisions show DEC-012                     # print one entry (also: 12)
 lliki decisions new --title "Use a file lock" --context "Two writers" \
     --options "No lock" --options "File lock" --decision "File lock" \

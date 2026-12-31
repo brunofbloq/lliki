@@ -19,9 +19,13 @@ A local, human-readable wiki plus CLI that lets coding agents pick up where they
 
 <!-- TODO: record assets/demo.tape with `vhs assets/demo.tape`, then embed: ![lliki demo](https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/demo.gif) -->
 
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show API` and `lliki explore show experiment`.
+  `task append`, `explore append` and `doc append` accept a name or task ID
+  and read from stdin or `--file PATH`, like `notes append`.
+- Search with `lliki search --scope docs TERM`. Group searches still work.
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
-- `lliki lessons sync` and `lliki task evidence refresh` also work as
-  `lliki learning sync` and `lliki task evidence capture`.
+- `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
+  `lliki learning sync` and `lliki task evidence capture TASK-001`.
 
 ## Get started
 

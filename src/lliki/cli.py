@@ -1637,6 +1637,13 @@ def command_search(args: argparse.Namespace) -> int:
 def command_doc(args: argparse.Namespace) -> int:
     if _wants_creation(args, "doc_command"):
         return _create_from_args(args, "doc")
+    if args.doc_command == "list":
+        from .core.notes import list_folder_documents
+
+        data = list_folder_documents(_root(args.root), "wiki/docs", tags=args.tags or (), visibility=_visibility(args))
+        data["docs"] = data.pop("documents")
+        data["schema_version"] = JSON_SCHEMA_VERSION
+        return _render_document_list(args, data, "docs", _print_docs)
     if not getattr(args, "doc_command", None):
         raise ValueError("Use: lliki doc -n TEXT or lliki doc stale|revision-needed|reviewed PATH [--reason TEXT]")
     result = doc_revision.set_revision(
@@ -1684,6 +1691,10 @@ def _print_documents(data: dict, key: str, *, none: str, noun: str, brief: bool 
         print(f"WARNING: {warning}", file=sys.stderr)
 
 
+def _print_docs(data: dict, brief: bool = False) -> None:
+    _print_documents(data, "docs", none="No documents.", noun="document", brief=brief)
+
+
 def _print_notes(data: dict, brief: bool = False) -> None:
     _print_documents(data, "notes", none="No notes.", noun="note", brief=brief)
 
@@ -1701,8 +1712,53 @@ def command_explore(args: argparse.Namespace) -> int:
     return _render_document_list(args, data, "exploratory", _print_exploratory)
 
 
+def command_document_action(args: argparse.Namespace) -> int:
+    from .core.notes import append_to_document, find_document
+
+    root = _root(args.root)
+    path = find_document(root, args.name, args.document_folder)
+    if args.document_folder != "wiki/notes":
+        from .core.append import check_appendable
+        check_appendable(root, path)
+        if getattr(args, "dry_run", False) and args.document_action == "append":
+            raise ValueError("Use lliki append --dry-run to preview an append")
+    if args.document_action == "show":
+        text = path.read_text(encoding="utf-8")
+        if args.json:
+            _print_json({"ok": True, "name": args.name, "text": text}, args)
+        else:
+            print(text)
+        return 0
+    non_interactive = bool(getattr(args, "non_interactive", False))
+    if args.file is None and sys.stdin.isatty():
+        interaction.refuse_prompt(
+            "note content",
+            "Pass --file PATH (or --file - with piped input) instead.",
+            flag=non_interactive,
+        )
+    if args.file in {None, "-"}:
+        interaction.refuse_tty_stdin(
+            "note content",
+            "Pass --file PATH instead, or pipe the note text on stdin with --file - "
+            "(for example `--file - < note.md`).",
+            flag=non_interactive,
+        )
+        content = sys.stdin.read()
+    else:
+        content = Path(args.file).read_text(encoding="utf-8")
+    path = append_to_document(root, path, content, args.heading)
+    if args.json:
+        _print_json({
+            "ok": True, "path": path, "name": args.name,
+            "changed_paths": [path], "warnings": [],
+        }, args)
+    else:
+        print(f"Appended to {path}")
+    return 0
+
+
 def command_notes(args: argparse.Namespace) -> int:
-    from .core.notes import append_to_note, list_notes, search_notes, show_note
+    from .core.notes import list_notes, search_notes
 
     if _wants_creation(args, "notes_command"):
         return _create_from_args(args, "note")
@@ -1710,40 +1766,6 @@ def command_notes(args: argparse.Namespace) -> int:
     if args.notes_command in {None, "list"}:
         data = list_notes(root, tags=getattr(args, "tags", None) or (), visibility=_visibility(args))
         return _render_document_list(args, data, "notes", _print_notes)
-    if args.notes_command == "show":
-        text = show_note(root, args.name)
-        if args.json:
-            _print_json({"ok": True, "name": args.name, "text": text}, args)
-        else:
-            print(text)
-        return 0
-    if args.notes_command == "append":
-        non_interactive = bool(getattr(args, "non_interactive", False))
-        if args.file is None and sys.stdin.isatty():
-            interaction.refuse_prompt(
-                "note content",
-                "Pass --file PATH (or --file - with piped input) instead.",
-                flag=non_interactive,
-            )
-        if args.file in {None, "-"}:
-            interaction.refuse_tty_stdin(
-                "note content",
-                "Pass --file PATH instead, or pipe the note text on stdin with --file - "
-                "(for example `--file - < note.md`).",
-                flag=non_interactive,
-            )
-            content = sys.stdin.read()
-        else:
-            content = Path(args.file).read_text(encoding="utf-8")
-        path = append_to_note(root, args.name, content, heading=args.heading)
-        if args.json:
-            _print_json({
-                "ok": True, "path": path, "name": args.name,
-                "changed_paths": [path], "warnings": [],
-            }, args)
-        else:
-            print(f"Appended to {path}")
-        return 0
     if args.notes_command == "search":
         results = search_notes(root, args.term)
         if args.json:
@@ -2449,6 +2471,38 @@ class _GroupedHelpParser(_StrictParser):
         return "\n".join(lines) + "\n"
 
 
+def _add_document_filters(listing) -> None:
+    listing.add_argument("--root", default=argparse.SUPPRESS)
+    listing.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+    listing.add_argument("--tag", dest="tags", action="append", help="Only documents with this tag (repeatable: all must match)")
+    listing.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum documents after filters (default: all; 0 = all)")
+    listing.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
+                              help="Compact output: path, created date and title only")
+    visibility = listing.add_mutually_exclusive_group()
+    visibility.add_argument("--private", action="store_true", help="Only private documents")
+    visibility.add_argument("--public", action="store_true", help="Only documents that are not private")
+
+
+def _add_document_actions(commands, folder: str) -> None:
+    if folder != "wiki/tasks":
+        show = commands.add_parser("show")
+        show.add_argument("name")
+        show.add_argument("--root", default=argparse.SUPPRESS)
+        show.add_argument("--json", action="store_true")
+        show.set_defaults(func=command_document_action, document_folder=folder, document_action="show")
+    append = commands.add_parser("append")
+    append.add_argument("name")
+    append.add_argument("--file")
+    append.add_argument("--heading")
+    append.add_argument(
+        "--non-interactive", action="store_true", default=argparse.SUPPRESS,
+        help="Never prompt: fail fast instead of reading terminal input (pass --file; also LLIKI_NO_INPUT=1)",
+    )
+    append.add_argument("--root", default=argparse.SUPPRESS)
+    append.add_argument("--json", action="store_true")
+    append.set_defaults(func=command_document_action, document_folder=folder, document_action="append")
+
+
 def _add_learning_sync(commands) -> None:
     sync = commands.add_parser("sync", help="Reconcile the complete shared snapshot")
     sync.add_argument("--root", default=argparse.SUPPRESS)
@@ -2967,6 +3021,7 @@ def build_parser() -> argparse.ArgumentParser:
         ev.add_argument("--root", default=argparse.SUPPRESS)
         ev.add_argument("--json", action="store_true")
         ev.set_defaults(func=command_tasks)
+    _add_document_actions(task_sub, "wiki/tasks")
     _add_verify_parser(task_sub)
     _add_summary_parser(task_sub)
     tasks.set_defaults(func=command_tasks)
@@ -3010,22 +3065,7 @@ def build_parser() -> argparse.ArgumentParser:
     visibility.add_argument("--private", action="store_true", help="Only private notes")
     visibility.add_argument("--public", action="store_true", help="Only notes that are not private")
     notes_list.set_defaults(func=command_notes)
-    notes_show = notes_sub.add_parser("show")
-    notes_show.add_argument("name")
-    notes_show.add_argument("--root", default=argparse.SUPPRESS)
-    notes_show.add_argument("--json", action="store_true")
-    notes_show.set_defaults(func=command_notes)
-    notes_append = notes_sub.add_parser("append")
-    notes_append.add_argument("name")
-    notes_append.add_argument("--file")
-    notes_append.add_argument("--heading")
-    notes_append.add_argument(
-        "--non-interactive", action="store_true", default=argparse.SUPPRESS,
-        help="Never prompt: fail fast instead of reading terminal input (pass --file; also LLIKI_NO_INPUT=1)",
-    )
-    notes_append.add_argument("--root", default=argparse.SUPPRESS)
-    notes_append.add_argument("--json", action="store_true")
-    notes_append.set_defaults(func=command_notes)
+    _add_document_actions(notes_sub, "wiki/notes")
     notes_search = notes_sub.add_parser("search")
     notes_search.add_argument("term")
     notes_search.add_argument("--root", default=argparse.SUPPRESS)
@@ -3067,15 +3107,8 @@ def build_parser() -> argparse.ArgumentParser:
         "skipped. Read-only; the order is deterministic (creation date, then file name). Exit codes: 0 success "
         "(also with no documents), 2 error.",
     )
-    explore_list.add_argument("--root", default=argparse.SUPPRESS)
-    explore_list.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
-    explore_list.add_argument("--tag", dest="tags", action="append", help="Only documents with this tag (repeatable: all must match)")
-    explore_list.add_argument("--limit", type=int, default=argparse.SUPPRESS, help="Maximum documents after filters (default: all; 0 = all)")
-    explore_list.add_argument("--brief", action="store_true", default=argparse.SUPPRESS,
-                              help="Compact output: path, created date and title only")
-    explore_visibility = explore_list.add_mutually_exclusive_group()
-    explore_visibility.add_argument("--private", action="store_true", help="Only private documents")
-    explore_visibility.add_argument("--public", action="store_true", help="Only documents that are not private")
+    _add_document_filters(explore_list)
+    _add_document_actions(explore_sub, "wiki/exploratory")
     explore_list.set_defaults(func=command_explore)
 
     for record_kind in (records.DECISION, records.LESSON):
@@ -3117,6 +3150,9 @@ def build_parser() -> argparse.ArgumentParser:
     doc.add_argument("--json", action="store_true")
     _add_creation_args(doc, "doc")
     doc_sub = doc.add_subparsers(dest="doc_command")
+    _add_new_subcommand_args(doc_sub.add_parser("new", help="Create a maintained document"), "doc")
+    _add_document_filters(doc_sub.add_parser("list", help="List maintained documents"))
+    _add_document_actions(doc_sub, "wiki/docs")
     for name, text in (
         ("stale", "Mark outdated: excluded from automatic context selection"),
         ("revision-needed", "Mark as needing review: still eligible, with a warning"),

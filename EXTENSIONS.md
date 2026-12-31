@@ -404,7 +404,7 @@ state is explicit metadata set by a person or by a tool acting for them.
   structured results below) keeps that document unchanged; the stderr error
   object describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
-- Read-only commands (`search`, `index --check`, `doctor`, `check` without `--fix`, `context`,
+- Read-only commands (`search`, `index --check`, `doctor`, `check` without `--fix`, `doc list|show`, `explore show`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
@@ -498,6 +498,12 @@ fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
 convention: one `{code, path, hint, fix_command?}` object per missing
 (`missing-index`) or stale (`stale-index`) index and per broken link
 (`broken-link`, manual).
+
+The additive `doc list --json` uses the notes list fields with `docs` replacing `notes`.
+Private items are included and marked by default. Use `--public` to omit them.
+`doc show` and `explore show` return the same JSON as `notes show` (including the requested text).
+`doc new` uses the `doc -n` contract. The writing commands `task append`, `doc append` and
+`explore append` use the `notes append` fields (`ok`, `name`, `path`, `changed_paths`, `warnings`).
 
 `check --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
 `lessons sync` and `task evidence refresh` share the contracts of `learning sync` and `task evidence capture`.

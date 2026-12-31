@@ -76,6 +76,7 @@
 - [[tasks/TASK-120-isolate-the-tests-from-an-inherited-git-environment|TASK-120]]
 - [[tasks/TASK-121-l05-step-1-one-validation-call-in-the-agent-instructions|TASK-121]]
 - [[tasks/TASK-122-l05-step-2-optional-task-id-plain-lliki-and-short-help|TASK-122]]
+- [[tasks/TASK-123-index-repair-and-consistent-document-commands|TASK-123]]
 
 ## Current Task
 

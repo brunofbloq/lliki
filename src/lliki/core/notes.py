@@ -134,36 +134,46 @@ def list_notes(root: Path, *, tags: Sequence[str] = (), visibility: str = "all")
     }
 
 
-def _find_note(root: Path, query: str) -> Path:
-    directory = notes_dir(root)
+def find_document(root: Path, query: str, folder: str = NOTES_DIR) -> Path:
+    if folder == "wiki/tasks":
+        from .tasks import find_task
+        return find_task(root, query).path
+    directory = notes_dir(root) if folder == NOTES_DIR else safe_join(root, folder, label="wiki folder")
+    noun = "note" if folder == NOTES_DIR else "document"
     if query.lower().endswith(".md"):
         query = query[:-3]  # the file name printed by `notes list` works as well as the bare name
     if not query or "/" in query or "\\" in query or ".." in query or "\x00" in query or os.path.isabs(query):
-        raise ValueError(f"Invalid note name: {query!r} (use a note name, not a path)")
+        raise ValueError(f"Invalid {noun} name: {query!r} (use a {noun} name, not a path)")
     exact = directory / f"{query}.md"
     if exact.exists():
         if exact.is_symlink():
-            raise ValueError(f"Refusing to use symlinked note: {exact.name}")
+            raise ValueError(f"Refusing to use symlinked {noun}: {exact.name}")
+        if folder != NOTES_DIR and not is_note_file(exact):
+            raise ValueError(f"Invalid document: {query}")
         return exact
     matches = sorted(
         path
         for path in directory.glob(f"*{glob.escape(query)}*.md")
         if not path.name.endswith("-index.md") and not path.is_symlink()
+        and (folder == NOTES_DIR or is_note_file(path))
     )
     if not matches:
-        raise FileNotFoundError(f"No note matching: {query}")
+        raise FileNotFoundError(f"No {noun} matching: {query}")
     if len(matches) > 1:
         names = ", ".join(path.stem for path in matches)
-        raise ValueError(f"Ambiguous note '{query}'; matches: {names}")
+        raise ValueError(f"Ambiguous {noun} '{query}'; matches: {names}")
     return matches[0]
 
 
 def show_note(root: Path, query: str) -> str:
-    return _find_note(root, query).read_text(encoding="utf-8")
+    return find_document(root, query).read_text(encoding="utf-8")
 
 
 def append_to_note(root: Path, query: str, content: str, *, heading: Optional[str] = None) -> str:
-    path = _find_note(root, query)
+    return append_to_document(root, find_document(root, query), content, heading)
+
+
+def append_to_document(root: Path, path: Path, content: str, heading: Optional[str]) -> str:
     if path.name.lower().endswith("-index.md"):
         raise ValueError(f"Refusing to append to a generated index: {path.name}")
     content = content.strip()
@@ -177,6 +187,12 @@ def _append_locked(path: Path, content: str, heading: Optional[str]) -> None:
     """The note-specific shaping of the text (a heading section, or bullets for
     plain text); the write itself is the shared byte-preserving append."""
     existing = read_text_exact(path)
+    if path.parent.name != "notes":
+        docappend.check_regions(existing, path.name)
+        if "\x00" in existing:
+            raise ValueError("Cannot append to a binary document")
+        if heading is not None:
+            docappend.heading_line(heading)
     if heading:
         title = heading.strip()
         block = f"## {title}\n\n{content}" if f"## {title}" not in existing else content

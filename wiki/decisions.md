@@ -560,7 +560,7 @@ options (advisory).
 ## DEC-046: Generic `append` With Strict Safety Rules; `append decision|lesson` Uses the Record Logic
 
 - **Date:** 2026-12-20
-- **Status:** Accepted
+- **Status:** Accepted (partly superseded by DEC-070 on command placement)
 - **Context:** `lliki append` only accepted `decision` or `lesson`, appended the entry verbatim (a duplicate id was accepted) and `notes append` had its own, whitespace-normalising implementation. Users also need to add text to notes, tasks, exploratory documents and docs without opening an editor, and an agent that is told to "append" must not be able to escape `wiki/` or damage generated regions.
 - **Options considered:** Keep `append` as a decision/lesson-only command and add `notes append`-style commands per folder; make `append` free-form and rely on the caller; generic `append` with strict refusals plus a record-aware path for the old `decision`/`lesson` forms; drop `append decision|lesson` (rejected by the user: it is documented in EXTENSIONS.md).
 - **Decision (user decision):** `lliki append <target> [TEXT] [--file F | --stdin] [--heading H] [--level N] [--dry-run] [--json]` appends to the end of an existing `*.md` file below `wiki/`. TARGET is a repository-relative path (absolute paths, `..` and anything outside `wiki/` are refused) or a short name resolved like `notes show` / `tasks show`: an exact name or task id (notes, tasks, exploratory, `wiki/docs`, files directly in `wiki/`) first, then part of a note or exploratory name; more than one candidate is an error that lists them. Refused with exit 2 and nothing written: symlinks and Windows junctions (also through a parent), non-Markdown, binary (NUL) and non-UTF-8 files, generated indexes (`*-index.md`, including `wiki-index.md`), `wiki/raw/` evidence, hidden or backup files, a file that ends inside a `lliki:managed` / `lliki:generated` region (or has unbalanced markers) or inside an unclosed code fence, and a missing file (append never creates one). Existing bytes are preserved, exactly one blank line separates old and new text (the file's newline style is kept), `--heading H` adds `## H` (`--level 3` gives `### H`), and `updated:` is rewritten only when the front matter already has an `updated` key. TEXT may be omitted only with `--file`/`--stdin` or in an interactive terminal; otherwise it is refused (DEC-017). The folder index is refreshed only if the document's index label changed. `lliki append decision|lesson` (aliases `decisions`/`lessons` too) keeps working and is updated to the record logic: the entry must begin with `## `; a heading without a `DEC-`/`LL-` id receives the next id (`## Title` becomes `## DEC-nnn: Title` with the next free number), a heading whose id already exists in the file is refused with a clear error, any other id is accepted as written (as before); the file is read from `--file`, TEXT or stdin (stdin without `--stdin`, as documented in EXTENSIONS.md). Appending a `## ...` block to `wiki/decisions.md` or `wiki/lessons_learned.md` by path goes through the same logic. `lliki notes append` keeps its note-specific shaping (bullets, heading section) and shares the byte-preserving write.
@@ -819,3 +819,14 @@ options (advisory).
 - **Consequences:** Scripts that read the command list from `lliki --help` need `--all`. `LLIKI_NO_BANNER` now only matters for `lliki init`. A new command goes in `COMMAND_GROUPS`; it reaches the short help only on purpose. Plain `lliki` hashes the files that recorded checks watch, so its time grows with them.
 - **Evidence:** `src/lliki/core/overview.py`, `src/lliki/core/tasks.py`, `src/lliki/cli.py`, `tests/test_everyday_commands.py`, `tests/test_ux1_help.py`.
 - **Related tasks:** [[tasks/TASK-122-l05-step-2-optional-task-id-plain-lliki-and-short-help]]
+
+## DEC-070: Scoped document commands and explicit index repair
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** Grouping edits with reads makes the target folder predictable. Validation is used by read-only integrations.
+- **Options considered:** Implicit repair — why not: validation would write in CI; Separate append implementations — why not: locking and formatting could diverge
+- **Decision:** Partly supersedes DEC-046 on command placement. Keep generic append and add notes-style append under task, explore and doc. Only check --fix may refresh generated indexes before checking. Keep the validation response unchanged.
+- **Consequences:** Scripts can continue using old names. Link and content repairs remain manual.
+- **Evidence:** tests/test_combined_check.py and tests/test_group_documents.py
+- **Related tasks:** [[tasks/TASK-123-index-repair-and-consistent-document-commands]]
