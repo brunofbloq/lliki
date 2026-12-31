@@ -291,7 +291,7 @@ CONTEXT_PROFILE = {
     "name": "context-view", "marker": "When resuming active local work:",
     "calls_by_scenario": {
         name: calls if name == "review-finished-task" else [
-            calls[0], _CONTEXT_CALL, *[call for call in calls if call.get("path") == FOCUS_DOC]]
+            calls[0], _CONTEXT_CALL, *[call for call in calls if call.get("path") in (TASK_PATH, FOCUS_DOC)]]
         for name, calls in CALLS_BY_SCENARIO.items()
     },
 }
