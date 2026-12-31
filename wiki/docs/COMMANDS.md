@@ -788,7 +788,7 @@ any coding agent gets the same selection from the same repository.
 Task context reports missing local file links in Markdown and JSON `warnings`.
 It skips ambiguous targets, code examples and external links.
 
-The default export is short and names what it leaves out (DEC-077):
+The default export is short and names what it leaves out (DEC-079):
 `AGENTS.md` and `CLAUDE.md` are named, not copied (`--include-instructions`
 copies their text); each current decision is its id, title, status and decision
 sentence with the `lliki decisions show` command for the full text

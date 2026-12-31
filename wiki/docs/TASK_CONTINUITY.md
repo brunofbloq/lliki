@@ -99,7 +99,7 @@ the export holds one line with that Status (`"compact": true` in JSON) instead
 of the replaced text. An issue id that is not in the known-issues list is a
 warning.
 
-Short export (DEC-077, TASK-140). Three kinds of text are named but not copied,
+Short export (DEC-079, TASK-140). Three kinds of text are named but not copied,
 and each names a command that prints it in full, in the folder where the export
 was made:
 

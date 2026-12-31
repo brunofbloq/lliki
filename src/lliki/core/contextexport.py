@@ -61,7 +61,7 @@ privacy note says the explicitly selected session file is included verbatim
 while private wiki content still needs ``--include-private``; every existing
 JSON key is unchanged.
 
-Short export (TASK-140, DEC-077). Three kinds of text are left out for the agent
+Short export (TASK-140, DEC-079). Three kinds of text are left out for the agent
 to read only when it follows the printed command, and everything is named:
 
 * ``AGENTS.md`` and ``CLAUDE.md`` are named, not copied; ``--include-instructions``

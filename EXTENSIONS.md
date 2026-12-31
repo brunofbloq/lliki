@@ -450,7 +450,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 `lliki context` without an export option is the **routing view** (where an
 agent should start reading); with `--task`, `--format`, `--max-tokens`,
 `--include*`, `--session` or `--evidence-content` it is the **export**. Both are stable; only the export carries `schema_version`.
-The export's text is shortened (DEC-077): `AGENTS.md` and `CLAUDE.md` are named
+The export's text is shortened (DEC-079): `AGENTS.md` and `CLAUDE.md` are named
 instead of copied (`--include-instructions`), a current decision entry is id,
 title, status and decision sentence (`--include-decision-text`), and a
 history-only section of the task is skipped and named (`--include-history`).
