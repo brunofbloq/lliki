@@ -68,7 +68,8 @@ class FirstUseTests(IsolatedHome):
     def test_hidden_aliases(self):
         path = self.root / "wiki/docs/acme-merger.md"
         path.write_text("---\nprivate: true\n---\n# Hidden\n", encoding="utf-8")
-        self.create(body="[[acme-merger]] [x](../docs/acme-merger) [[wiki/docs/acme-merger]]")
+        self.create(body="[[acme-merger]] [x](../docs/acme-merger) [[wiki/docs/acme-merger]] "
+                         "[[acme-merger.md]] [x](docs/acme-merger.md) [x](../docs/acme-merger.md:12)")
         data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
         self.assertEqual(data["warnings"], [])
         self.assertEqual([o["count"] for o in data["omitted"] if o["reason"] == "private"], [1])

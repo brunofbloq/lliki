@@ -311,14 +311,15 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     stems = {Path(rel).stem.lower(): rel for rel in known}
     hidden_aliases = {}
     for rel in sorted(hidden):
-        for alias in (rel, posixpath.splitext(rel)[0], Path(rel).stem):
+        for alias in (rel, rel.removeprefix("wiki/"), Path(rel).name):
             hidden_aliases[alias.casefold()] = rel
+            hidden_aliases[posixpath.splitext(alias)[0].casefold()] = rel
     docs: List[str] = []
     others: List[str] = []
     private: Set[str] = set()
     task_dir = record.path.parent
     for kind, value in raw:
-        value = value.replace("\\", "/")
+        value = re.sub(r":\d+$", "", value.replace("\\", "/"))
         if not value or value.startswith(("//", "~", "#", "-")) or ":" in value or any(
                 ord(c) < 32 for c in value):
             continue
