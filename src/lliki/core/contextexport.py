@@ -105,7 +105,7 @@ _RECORD_SCOPES = frozenset({"decisions", "lessons"})
 
 _NON_NEGATIVE_INT = re.compile(r"^[0-9]+$")
 _MDLINK = re.compile(
-    r'\[[^\]\n]*\]\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))'
+    r'\]\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))'
     r"""(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)"""
 )
 _BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -301,9 +301,17 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     prose = visible_text(visible)
     for match in WIKI_LINK.finditer(prose):
         raw.append(("wikilink", match.group(1).strip()))
-    for match in _MDLINK.finditer(prose):
+    # Selection starts at ]( so nested labels, badges and line breaks work.
+    # Require an unambiguous label in prose only when reporting a miss.
+    notice_targets = set()
+    for label in re.finditer(r"(?<!\w)\[[^\[\]\n]*(?=\]\()", prose):
+        destination = _MDLINK.match(prose, label.end())
+        if destination:
+            notice_targets.add(destination.group())
+    for match in _MDLINK.finditer(visible):
         target = match.group(1) or match.group(2)
-        raw.append(("md", unquote(re.split(r"[?#]", target, 1)[0])))
+        kind = "md" if match.group() in notice_targets else "md-silent"
+        raw.append((kind, unquote(re.split(r"[?#]", target, 1)[0])))
     for match in _BACKTICK.finditer(visible):
         value = match.group(1).strip()
         if "/" in value and " " not in value and not value.startswith(("-", "http")):
@@ -334,7 +342,7 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
             candidates += [f"{prefix}{value}.md", f"{prefix}{value}"]
             if value.lower() in stems:
                 candidates.append(stems[value.lower()])
-        elif kind == "md" and not rooted:
+        elif kind.startswith("md") and not rooted:
             candidates.append(f"{task_dir.relative_to(root).as_posix()}/{value}")
             if ".." not in value.split("/"):
                 candidates.append(value)
@@ -343,7 +351,7 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
         candidates = [posixpath.normpath(path) for path in candidates]
         if any(path == ".." or path.startswith("../") for path in candidates):
             continue
-        if kind == "md":
+        if kind.startswith("md"):
             candidates += [path + ".md" for path in candidates if not Path(path).suffix]
         for candidate in candidates:
             private_path = hidden_paths.get(os.path.normcase(candidate))
@@ -373,7 +381,7 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
                 private.add(private_match)
                 continue
             # Warn only for explicit links, never guesses from inline code.
-            if kind == "code" or re.fullmatch(r"[A-Za-z]+-\d+", value):
+            if kind in {"code", "md-silent"} or re.fullmatch(r"[A-Za-z]+-\d+", value):
                 continue
             if kind == "md" and not Path(value).suffix:
                 continue

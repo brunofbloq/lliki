@@ -85,7 +85,7 @@ class FirstUseTests(IsolatedHome):
         self.create(body=(
             "[a](a.py?plain=1) [b](my%20file.py) [c](<../../a.py>) [d](a(1).py) [e](a.py:12) "
             "[[DEC-001]] [[TASK-002]] [[wiki/docs/project-overview]] "
-            "`[a](fake.py)` <!-- [[comment]] --> handlers[i](event) [[ -f x ]] "
+            "`[a](fake.py)` <!-- [[comment]] --> handlers[i](event) handlers[i](event.name) [[ -f x ]] "
             "[a](./../../../other/x.py) [[../../../other/x]] [b](~/x.md) "
             '[a](/src/gone.py) [b](<../../src/gone b.py>) [c](gone.py "Title")'
         ))
@@ -109,3 +109,19 @@ class FirstUseTests(IsolatedHome):
         self.assertEqual(set(data["references"]["files"]), {"README.md", "docs/api.md"})
         self.assertIn("wiki/docs/guide.md", [item["path"] for item in data["items"]])
         self.assertFalse(any(o["reason"] == "private" for o in data["omitted"]))
+
+    def test_baseline_markdown_selections(self):
+        # Expected selections checked against the pre-notice parser at 9eada62.
+        labels = ("plain", "a `code` label", "two\nlines", "a [b] c", r"a\]b", "![badge](../../i.png)")
+        (self.root / "i.png").touch()
+        task = self.create()
+        original = task.read_text(encoding="utf-8")
+        guide = "wiki/docs/guide.md"
+        (self.root / guide).write_text("# Guide", encoding="utf-8")
+        for label in labels:
+            with self.subTest(label=label):
+                task.write_text(original + f"\n[{label}](../docs/guide.md)\n", encoding="utf-8")
+                data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
+                selected = [i["path"] for i in data["items"] if "linked" in i["selection"]]
+                self.assertEqual(selected, [guide])
+                self.assertEqual(data["references"]["files"], ["i.png"] if label.startswith("!") else [])
