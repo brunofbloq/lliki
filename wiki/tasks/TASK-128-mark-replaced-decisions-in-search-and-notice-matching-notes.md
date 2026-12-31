@@ -2,12 +2,13 @@
 id: "TASK-128"
 type: task
 title: "Mark replaced decisions in search and notice matching notes in context"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: ["search", "context"]
 base_commit: "42df3af63b5f"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -143,3 +144,23 @@ Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card)
 
 - Resolved KI-007: `lliki search` can show the text of a replaced decision without saying so (Search prefers an in-force entry and marks a quote from a Superseded entry with its replacement (85dd937, DEC-068 pin updated))
 - Resolved KI-008: `lliki context` leaves out matching notes without saying so (Context now warns when notes match but were not considered, naming them and the search command (8fddef7, DEC-072))
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `c053edb011d8` to `8a8c97de0025`
+- Files changed: 11, fingerprint `9a2464d2941a`
+  - `CHANGELOG.md` @ `21ccadd2d923`
+  - `src/lliki/cli.py` @ `787445b7c450`
+  - `src/lliki/core/contextexport.py` @ `317eaf02496b`
+  - `src/lliki/core/records.py` @ `50c387c0597a`
+  - `src/lliki/core/search.py` @ `5146f22612d1`
+  - `tests/bench_retrieval.py` @ `46958f307d3f`
+  - `tests/test_context_notes_notice.py` @ `9ec9c8107942`
+  - `tests/test_retrieval_benchmark.py` @ `391178affee8`
+  - `tests/test_search_superseded.py` @ `b8a90a4531ec`
+  - `wiki/docs/COMMANDS.md` @ `322e618cefd8`
+  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `4690d6db4c27`
+- Checks: 5 valid; 5 recorded privately, without `--shared`
+- Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timing on other machines and under parallel load: only the single machine figures in Validation. Layer B (agent runs) of TASK-114 was not re-run.
+<!-- lliki:managed:end id=task-completion -->
