@@ -322,16 +322,17 @@ call with `-c`.
 ### Shorter task export (TASK-140)
 
 Measured with `lliki context --task ID` (Markdown, default budget 6000, characters / 4)
-in clean clones, before (`0754fff`) and after (the TASK-140 commit), so neither side has
+in clean clones, before (`0754fff`) and after (the TASK-140 work), so neither side has
 local check records. Over the 88 task files of this repository the median export goes
-from **5952.0 to 5893.0** estimated tokens: the budget is fixed, so the saving buys more
-documents (document text 621,478 to 1,310,550 characters, two times as much) instead of
-more output. The text of the instruction files falls from 385,833 to 21,471 characters
-(20.4% to 1.2% of exported content) and decision text from 471,035 to 120,256 (25.0% to
-6.5%). The median number of items left out falls from **6.5 to 3.0** (total 631 to 473):
-decisions 202 to 102, documents 363 to 316, instructions 56 to 47, lessons 8 to 6,
-private 2 to 2; by reason token-budget 609 to 451, record-log 20 to 20, private 2 to 2.
-Seven history sections in three tasks are skipped and named.
+from **5952.0 to 5895.5** estimated tokens: the budget is fixed, so the saving buys more
+documents (document text 621,478 to 1,308,097 characters, two times as much) instead of
+more output. The text of the instruction files falls from 385,833 to 21,139 characters
+(20.4% to 1.1% of exported content) and decision text from 471,035 to 119,172 (25.0% to
+6.4%). The median number of items left out falls from **6.5 to 3.0** (total 631 to 484):
+decisions 202 to 106, documents 363 to 321, instructions 56 to 49, lessons 8 to 6,
+private 2 to 2; by reason token-budget 609 to 461, record-log 20 to 21, private 2 to 2.
+Seven history sections in three tasks are skipped and named. The 88 tasks include this
+task itself, so the totals move a few items as its file grows; the medians do not.
 
 | Repository (TASK-135 fixtures, export call only) | Bytes before | Bytes after | Tokens (~) before | Tokens (~) after |
 | --- | ---: | ---: | ---: | ---: |
