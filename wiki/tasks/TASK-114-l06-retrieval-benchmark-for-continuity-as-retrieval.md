@@ -262,16 +262,16 @@ outside what these runs cover (noted).
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `8fcc51a6c486` (2026-12-31)
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3.9 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `8fcc51a6c486` (2026-12-31)
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 tests/bench_retrieval.py --twice --json /tmp/l06-record.json`: passed at `8fcc51a6c486` (2026-12-31)
-- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1272 tests at `8fcc51a6c486` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `eae6732a817b` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3.9 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `eae6732a817b` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 tests/bench_retrieval.py --twice --json /tmp/l06-record.json`: passed at `eae6732a817b` (2026-12-31)
+- `env TMPDIR=/tmp/l06-verify GIT_CEILING_DIRECTORIES=/tmp PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1309 tests at `eae6732a817b` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `0b5a3399173f` to `8fcc51a6c486`
+- Commits: `dc7f3164e728` to `eae6732a817b`
 - Files changed: 3, fingerprint `f326ce96eaf0`
   - `tests/bench_retrieval.py` @ `a0918a212e9e`
   - `tests/bench_retrieval_agent.py` @ `091f13da5ffd`
