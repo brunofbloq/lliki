@@ -53,10 +53,24 @@ def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
     return completed.stdout.decode("utf-8", errors="replace").strip("\r\n")
 
 
+def _points_back(worktree: Path, record: Path) -> bool:
+    """True when ``<worktree>/.git`` names ``record``. A record outlives a deleted
+    worktree, and another repository can sit at that path since."""
+    pointer = worktree / ".git"
+    try:
+        if pointer.is_symlink() or not pointer.is_file():
+            return False
+        with pointer.open("rb") as handle:
+            key, _, value = handle.read(65536).decode("utf-8").partition(":")
+        return key == "gitdir" and os.path.samefile(worktree / value.strip(), record)
+    except (OSError, ValueError):
+        return False
+
+
 def linked_worktrees(root: Path, *, include_main: bool = True) -> List[Path]:
     """Worktree roots of the repository that contains ``root``: the main checkout
     (when the common directory is its ``.git`` and ``include_main``) and each
-    linked worktree that still exists. Read from Git's ``worktrees/*/gitdir``
+    linked worktree that still exists and still belongs to this repository. Read from Git's ``worktrees/*/gitdir``
     records, so no Git process runs (the cached :func:`git_info` supplies the
     common directory)."""
     info = git_info(root)
@@ -72,8 +86,11 @@ def linked_worktrees(root: Path, *, include_main: bool = True) -> List[Path]:
                 pointer = (entry / "gitdir").read_text(encoding="utf-8").strip()
             except (OSError, ValueError):
                 continue
-            if pointer:
-                found.append(Path(pointer).parent)  # ``<worktree>/.git`` -> ``<worktree>``
+            if not pointer:
+                continue
+            worktree = Path(pointer).parent  # ``<worktree>/.git`` -> ``<worktree>``
+            if _points_back(worktree, entry):
+                found.append(worktree)
     return [path for path in found if path.is_dir()]
 
 

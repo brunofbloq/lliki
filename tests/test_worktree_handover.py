@@ -233,6 +233,35 @@ class TakeoverTests(IsolatedHome):
                 for wt in (self.wt_a, self.wt_b):
                     self.assertEqual(git(wt, "checkout", "-q", "--", "wiki").returncode, 0)
 
+    def test_an_unrelated_repository_at_a_stale_worktree_path_is_refused(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        foreign = self.outside / "foreign"
+        shutil.copytree(self.wt_a, foreign, ignore=shutil.ignore_patterns(".git"))
+        shutil.rmtree(self.wt_a)
+        shutil.move(str(foreign), str(self.wt_a))
+        self.assertEqual(git(self.wt_a, "init", "-q").returncode, 0)
+        self.standby_in_b()
+        self.assertEqual(self.ok(self.wt_b, "show", self.task_id)["active_in_other_worktrees"], [])
+        code, out, err = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(json.loads(out)["error"], "takeover-not-linked")
+
+    def test_a_worktree_of_another_repository_at_a_stale_path_is_refused(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        content = self.outside / "content"
+        shutil.copytree(self.wt_a, content, ignore=shutil.ignore_patterns(".git"))
+        shutil.rmtree(self.wt_a)
+        other = self.outside / "other"
+        self.assertEqual(git(self.outside, "init", "-q", str(other)).returncode, 0)
+        self.assertEqual(git(other, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                             "commit", "-q", "--allow-empty", "-m", "x").returncode, 0)
+        self.assertEqual(git(other, "worktree", "add", "-q", str(self.wt_a), "-b", "a").returncode, 0)
+        shutil.copytree(content / "wiki", self.wt_a / "wiki")
+        self.standby_in_b()
+        code, out, err = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(json.loads(out)["error"], "takeover-not-linked")
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files need a POSIX system")
     def test_a_fifo_source_scratchpad_is_refused_without_blocking(self):
         self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)
