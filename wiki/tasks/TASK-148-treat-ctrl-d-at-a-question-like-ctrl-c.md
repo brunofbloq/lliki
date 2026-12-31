@@ -61,11 +61,11 @@ New tests, `tests/test_ux1_setup.py`, `tests/test_verify.py`, `tests/test_non_in
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 36 tests at `27f2f2e96be8` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `27f2f2e96be8` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `27f2f2e96be8` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `27f2f2e96be8` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `27f2f2e96be8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 36 tests at `5bc1669a54d8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `5bc1669a54d8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `5bc1669a54d8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `5bc1669a54d8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `5bc1669a54d8` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -77,12 +77,12 @@ The review of `c2134f5` asked for the further questions of `bootstrap.py` and th
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `afc1ebbce47f` to `27f2f2e96be8`
-- Files changed: 17, fingerprint `6dd110bfac0f`
-  - `CHANGELOG.md` @ `9b242ba019ee`
+- Commits: `7fd0d924a17b` to `5bc1669a54d8`
+- Files changed: 17, fingerprint `98e70c6fb463`
+  - `CHANGELOG.md` @ `df55dbd22da3`
   - `README.md` @ `51ce3553583d`
   - `src/lliki/branding.py` @ `965225e76b21`
-  - `src/lliki/cli.py` @ `7f763e82839b`
+  - `src/lliki/cli.py` @ `a30052d6eb13`
   - `src/lliki/core/bootstrap.py` @ `4fc91521838a`
   - `src/lliki/core/creation.py` @ `68bf2735141c`
   - `src/lliki/core/interaction.py` @ `85bfb9885e7c`
@@ -93,7 +93,7 @@ The review of `c2134f5` asked for the further questions of `bootstrap.py` and th
   - `tests/test_everyday_commands.py` @ `1cfd98bca613`
   - `tests/test_regular_files.py` @ `d5f342c9cf80`
   - `tests/test_verify.py` @ `8120ee803b5a`
-  - `wiki/docs/COMMANDS.md` @ `9705ad55ba84`
+  - `wiki/docs/COMMANDS.md` @ `d185bf2ef691`
   - `wiki/docs/CONFIGURATION.md` @ `e3e8530c59de`
   - `wiki/docs/project-overview.md` @ `21376341f379`
 - Checks: 5 valid (see Recorded checks)
