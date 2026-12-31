@@ -669,6 +669,9 @@ documents are left out unless requested, revision-needed ones carry a warning,
 and private content is excluded by default. The export is deterministic, so
 any coding agent gets the same selection from the same repository.
 
+Task context reports missing local file links in Markdown and JSON `warnings`.
+It skips ambiguous targets, code examples and external links.
+
 For resuming a task, `--include-private` adds a JSON `resume` object for the
 selected task: `source` is `scratchpad` when the active scratchpad names that
 task (with `path` and `active_task`), else `handover` when a saved local

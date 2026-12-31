@@ -73,3 +73,19 @@ class FirstUseTests(IsolatedHome):
         self.assertEqual(data["warnings"], [])
         self.assertEqual([o["count"] for o in data["omitted"] if o["reason"] == "private"], [1])
         self.assertNotIn("acme-merger", str(data["references"]))
+
+    def test_explicit_local_links(self):
+        for name in ("a.py", "my file.py", "a(1).py"):
+            (self.root / name).touch()
+        self.create(body=(
+            "[a](a.py?plain=1) [b](my%20file.py) [c](<../../a.py>) [d](a(1).py) [e](a.py:12) "
+            "[[DEC-001]] [[TASK-002]] [[wiki/docs/project-overview]] "
+            "`[a](fake.py)` <!-- [[comment]] --> handlers[i](event) [[ -f x ]] "
+            "[a](./../../../other/x.py) [[../../../other/x]] [b](~/x.md) "
+            '[a](/src/gone.py) [b](<../../src/gone b.py>) [c](gone.py "Title")'
+        ))
+        data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
+        self.assertEqual(data["warnings"], [
+            "missing linked file: src/gone.py", "missing linked file: src/gone b.py",
+            "missing linked file: gone.py",
+        ])

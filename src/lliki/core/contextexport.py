@@ -61,12 +61,14 @@ import posixpath
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
 from .indexing import is_private_document
 from .knowledge import KnowledgeDocument, discover, selection_policy
+from .links import WIKI_LINK, resolve_wiki_link, visible_text
 from .paths import missing_wiki_warnings, scratchpad_path
 from .search import fold, tokenize
 from .tasks import TaskRecord, canonical_status, find_task
@@ -102,8 +104,10 @@ _ENTRY_KINDS = frozenset(_KIND_ORDER)
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
 
 _NON_NEGATIVE_INT = re.compile(r"^[0-9]+$")
-_WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
-_MDLINK = re.compile(r"\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
+_MDLINK = re.compile(
+    r'\[[^\]\n]*\]\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))'
+    r"""(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)"""
+)
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _ENTRY_ID = re.compile(r"\b(DEC|LL)-(\d{1,4})\b")
 _STOPWORDS = {
@@ -294,10 +298,12 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     in order of first appearance."""
     visible = _strip_fences(text)
     raw: List[Tuple[str, str]] = []
-    for match in _WIKILINK.finditer(visible):
+    prose = visible_text(visible)
+    for match in WIKI_LINK.finditer(prose):
         raw.append(("wikilink", match.group(1).strip()))
-    for match in _MDLINK.finditer(visible):
-        raw.append(("md", match.group(1).strip()))
+    for match in _MDLINK.finditer(prose):
+        target = match.group(1) or match.group(2)
+        raw.append(("md", unquote(re.split(r"[?#]", target, 1)[0])))
     for match in _BACKTICK.finditer(visible):
         value = match.group(1).strip()
         if "/" in value and " " not in value and not value.startswith(("-", "http")):
@@ -312,22 +318,31 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     private: Set[str] = set()
     task_dir = record.path.parent
     for kind, value in raw:
-        if "://" in value or value.startswith("#") or ":" in value.replace("\\", "/").split("/")[0]:
-            continue
         value = value.replace("\\", "/")
-        candidates: List[str] = []
+        if not value or value.startswith(("//", "~", "#", "-")) or ":" in value or any(
+                ord(c) < 32 for c in value):
+            continue
+        rooted = value.startswith("/")
+        value = value.lstrip("/")
+        if not value or value.endswith("/"):
+            continue
+        candidates = []
         if kind == "wikilink":
-            candidates += [f"wiki/{value}.md", f"wiki/{value}"]
+            prefix = "" if value.startswith("wiki/") else "wiki/"
+            candidates += [f"{prefix}{value}.md", f"{prefix}{value}"]
             if value.lower() in stems:
                 candidates.append(stems[value.lower()])
-        elif kind == "md":
-            try:
-                candidates.append((task_dir / value).resolve().relative_to(root.resolve()).as_posix())
-            except (ValueError, OSError):
-                pass
-            candidates.append(value.lstrip("./"))
+        elif kind == "md" and not rooted:
+            candidates.append(f"{task_dir.relative_to(root).as_posix()}/{value}")
+            if ".." not in value.split("/"):
+                candidates.append(value)
         else:
-            candidates.append(value.lstrip("./"))
+            candidates.append(value)
+        candidates = [posixpath.normpath(path) for path in candidates]
+        if any(path == ".." or path.startswith("../") for path in candidates):
+            continue
+        if kind == "md":
+            candidates += [path + ".md" for path in candidates if not Path(path).suffix]
         aliases = [*candidates, value]
         private_match = next((hidden_aliases[a.casefold()] for a in aliases
                               if a.casefold() in hidden_aliases), None)
@@ -355,14 +370,16 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
                 break
         else:
             # Warn only for explicit links, never guesses from inline code.
-            if kind == "code" or value.startswith("/") or value.endswith("/"):
+            if kind == "code" or re.fullmatch(r"[A-Za-z]+-\d+", value):
                 continue
-            if any((root / candidate).is_dir() for candidate in candidates):
+            if kind == "md" and not Path(value).suffix:
                 continue
-            if kind == "md" and value.startswith("../"):
-                if len(candidates) == 1:  # outside the repository
-                    continue
-                value = posixpath.normpath(f"{task_dir.relative_to(root).as_posix()}/{value}")
+            if kind == "wikilink" and resolve_wiki_link(root, record.path, value):
+                continue
+            if any((root / candidate).exists() for candidate in candidates):
+                continue
+            if kind == "md" and ".." in value.split("/"):
+                value = candidates[0]
             warning = f"missing linked file: {value}"
             if warning not in warnings:
                 warnings.append(warning)
