@@ -2,11 +2,13 @@
 id: "TASK-144"
 type: task
 title: "Recognise supersession sentences and credit the right decision"
-status: planned
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "1e886e1feb94"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -59,3 +61,35 @@ Out of scope: changing old decisions to fit the check, and a language model.
 # Dependencies
 
 - None. Fixes KI-005.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m lliki templates validate`: passed at `3858a46db1ea` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_knowledge_hygiene tests.test_search_superseded`: passed, 76 tests at `3858a46db1ea` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+`decision-supersession-unmarked` now finds active `supersedes` and `replaces` claims in `core/docrefs.py`, credits an id directly before the verb to that decision (otherwise the entry that holds the sentence), and reads a target across a sentence break, an `e.g.` abbreviation, the next line of the same paragraph or list item, and an unrelated `no`/`not` elsewhere in the sentence. Negated wording, fenced code, HTML comments and inline code stay quiet. The marked test uses `core/search.py` `says_superseded`: a Status that `is_replaced_status` shows as replaced is never reported, and a partial mark stays accepted. `wiki/docs/COMMANDS.md` states what stays a heuristic.
+
+On `wiki/decisions.md` (75 headings, 74 live entries: one `DEC-001` heading is the commented template): before the change the old check reported 0 warnings and recognised 8 of 9 active replacement claims (it missed DEC-059 `replaces DEC-052`); after, 0 warnings and 9 of 9. Reading the 9 entries that name another decision gives 11 target statuses, all superseded or partly superseded: no wrong marks and no misses. The check still reports 0 warnings on this repository.
+
+Validation after the rebase onto `feat/improve-token-handover-loop`: 72 test modules in separate processes on Python 3.14.10, 1447 tests, 4 skipped, no failure; 133 tests in the four affected modules on Python 3.9.25, no failure; template validation passes. `lliki check --strict` in a clean clone: index check passes and doctor has 0 errors but 1 warning, `known-issue-missing` for KI-005 named by the planned TASK-142, which is outside this task's allowed paths.
+
+- Resolved KI-005: Some supersession sentences are missed or credited to the wrong decision (doctor recognises `replaces`, `e.g.`, unrelated `no`/`not` and a next-line target, and credits the subject; status rule shared with search)
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `f3de088995e3` to `3858a46db1ea`
+- Files changed: 6, fingerprint `8a7e2376bc2a`
+  - `CHANGELOG.md` @ `4d73b8c4530d`
+  - `src/lliki/core/docrefs.py` @ `56a207019434`
+  - `src/lliki/core/search.py` @ `f175b0499eee`
+  - `tests/test_knowledge_hygiene.py` @ `aa0540251250`
+  - `tests/test_search_superseded.py` @ `bf5737f11d78`
+  - `wiki/docs/COMMANDS.md` @ `025f0aa235ac`
+- Checks: 2 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI: nothing is pushed.
+<!-- lliki:managed:end id=task-completion -->

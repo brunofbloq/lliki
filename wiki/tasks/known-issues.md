@@ -24,14 +24,6 @@ matter because it is not a task.
 - **Workaround:** What to do until it is fixed, or TBD
 -->
 
-## KI-005: Some supersession sentences are missed or credited to the wrong decision
-
-- **Found in:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]] (2026-12-31)
-- **Impact:** `decision-supersession-unmarked` is a text heuristic. It does not recognise "Replaces DEC-001", and misses a target after `e.g.`, on the next line, or in a sentence that holds an unrelated "no" or "not", and it credits "DEC-003 supersedes DEC-001" to the entry that contains the sentence.
-- **Reproduce:** Give DEC-002 the decision text "Supersedes parts (e.g. the limit) of DEC-001." while DEC-001 is Accepted: `lliki doctor` does not warn. With "Supersedes parts of DEC-001." it does.
-- **Workaround:** Write "Supersedes DEC-nnn" as its own sentence in the superseding entry.
-- **Task:** [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right]]
-
 ## KI-010: `lliki task summary` and the notes of `task complete` name files of other work
 
 - **Found in:** [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]] (2026-12-31)
