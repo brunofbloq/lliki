@@ -12,6 +12,7 @@ advisory and only coordinate cooperating lliki processes.
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -22,7 +23,7 @@ import stat
 import tempfile
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Iterator, Optional, Tuple
+from typing import BinaryIO, Iterator, Optional, Tuple
 
 TEMP_MARKER = "lliki"
 # Strictly formatted temp name: .<original>.lliki-<pid>-<epoch>-<token>.tmp
@@ -36,6 +37,32 @@ LOCK_DENIED_GRACE_SECONDS = 2.0  # how long "access denied" with no visible lock
 
 class PathSafetyError(ValueError):
     """A path escapes its authorized root or traverses a symlink."""
+
+
+class NotRegularFile(OSError):
+    """A file lliki has to read is a FIFO, a device, a socket or a folder.
+
+    The text is made only when it is shown, because it can need Git: most readers
+    skip the file and never show it."""
+
+    def __init__(self, path: Path, mode: int) -> None:
+        super().__init__(errno.EINVAL, "not a regular file")
+        self.path = Path(path)
+        self.kind = ("a FIFO" if stat.S_ISFIFO(mode) else "a folder" if stat.S_ISDIR(mode)
+                     else "a socket" if stat.S_ISSOCK(mode) else "a device")
+        self.advice = (f"not a regular file but {self.kind}, so lliki does not read it; "
+                       "move it aside or delete it, then run the command again")
+        self._shown: Optional[Path] = None
+
+    @property
+    def shown(self) -> Path:
+        """The path, with ``*`` for the part of the name that may be private."""
+        if self._shown is None:
+            self._shown = self.path.with_name(_shareable_name(self.path))
+        return self._shown
+
+    def __str__(self) -> str:
+        return f"{self.shown} is {self.advice}"
 
 
 class LockTimeout(OSError):
@@ -200,11 +227,63 @@ def display_path(root: Path, path: Path) -> str:
 
 # -------------------------------------------------------------------- writes
 
+_FIXED_NAMES = {"scratchpad.md", "resume.md", "dashboard.md", "known-issues.md", "index.md",
+                "decisions.md", "lessons_learned.md", "wiki-rules.md"}
+
+
+def _shareable_name(path: Path) -> str:
+    """How a message names a file whose content, and so its ``private`` flag, cannot be read.
+    A document name repeats the title. It is shown only when Git tracks the file with a text
+    that is not private; otherwise only the task id and the folder are."""
+    if "wiki" not in path.parts or path.name in _FIXED_NAMES or path.name.endswith("-index.md"):
+        return path.name
+    from .frontmatter import is_private
+    from .gitinfo import run_git
+
+    known = run_git(path.parent, "cat-file", "blob", f":./{path.name}")
+    if known is not None and known.returncode == 0 and not is_private(known.stdout.decode("utf-8", errors="replace")):
+        return path.name
+    match = re.match(r"[A-Za-z]+-\d+(?![A-Za-z0-9])", path.name)
+    return f"{match.group(0) if match else ''}*.md"
+
+
+def open_regular(path: Path) -> BinaryIO:
+    """Open ``path`` for reading, or raise :class:`NotRegularFile`. Never waits.
+
+    Opening a FIFO waits for a writer, so the type is checked first, and the file is opened
+    without waiting and checked again: it can be replaced between the two. Links are followed.
+    Every read of the scratchpad or a task file goes through here."""
+    mode = os.stat(path).st_mode
+    if not stat.S_ISREG(mode):
+        raise NotRegularFile(path, mode)
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags)
+    try:
+        mode = os.fstat(fd).st_mode
+        if not stat.S_ISREG(mode):
+            raise NotRegularFile(path, mode)
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def read_regular_bytes(path: Path) -> bytes:
+    """``Path.read_bytes`` through :func:`open_regular`."""
+    with open_regular(path) as handle:
+        return handle.read()
+
+
+def read_regular_text(path: Path) -> str:
+    """``Path.read_text(encoding="utf-8")`` through :func:`open_regular`, line ends translated."""
+    return read_regular_bytes(path).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def read_text_exact(path: Path) -> str:
     """Read UTF-8 text without newline translation (CRLF files stay CRLF) and
     with an actionable error for non-UTF-8 content."""
     try:
-        return path.read_bytes().decode("utf-8")
+        return read_regular_bytes(path).decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError(f"{path} is not valid UTF-8 text ({exc.reason}); refusing to modify it") from exc
 

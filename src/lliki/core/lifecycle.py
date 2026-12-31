@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
 from .change import hidden
-from .context import scratchpad_route
+from .context import not_regular_scratchpad, scratchpad_route
 from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
 from .gitinfo import changed_paths, linked_worktrees
@@ -140,7 +140,7 @@ def _is_inert(text: str) -> bool:
 
 def _read_scratchpad(root: Path) -> Optional[str]:
     path = scratchpad_path(root)
-    if not path.is_file():
+    if not path.exists() or path.is_dir():  # a folder is refused by _preflight_writes
         return None
     try:
         return read_text_exact(path).replace("\r\n", "\n")
@@ -442,7 +442,9 @@ def resolve_target(root: Path, ref: Optional[str], command: str) -> TaskRecord:
         raise LifecycleError(f"`lliki task {command}` needs an explicit task id")
     mode, active = scratchpad_route(root)
     if mode != "resume" or not active:
-        raise LifecycleError(f"No active task in the scratchpad: give a task id to `lliki task {command}`")
+        problem = not_regular_scratchpad(root)
+        raise LifecycleError(f"No active task in the scratchpad: give a task id to `lliki task {command}`"
+                             + (f". {problem}" if problem else ""))
     return find_task(root, Path(active).stem)
 
 

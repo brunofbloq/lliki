@@ -819,8 +819,9 @@ class NonGitRepositoryTests(IsolatedHome):
         worker.start()
         worker.join(30)
         self.assertFalse(worker.is_alive(), "task show/start blocked on a FIFO task file")
-        self.assertEqual(outcome["show"][0], 0)
-        self.assertEqual(outcome["start"][0], 0, outcome["start"][2])
+        for name in ("show", "start"):  # not left out in silence: the codes of an unreadable task file (TASK-143)
+            self.assertEqual(outcome[name][0], 2)
+            self.assertIn("not a regular file but a FIFO", outcome[name][2])
 
     def test_show_reports_no_other_worktrees_outside_git(self):
         code, _, err = self.make("tasks", "-n", "# Solo\n\nBody.", "--title", "Solo")

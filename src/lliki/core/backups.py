@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .fsutil import atomic_write, display_path, safe_relative
+from .fsutil import atomic_write, display_path, open_regular, read_regular_bytes, safe_relative
 
 STATE_DIRNAME = ".lliki-state"
 SIDECAR_SUFFIX = ".lliki.json"
@@ -82,7 +82,7 @@ def _ensure_state(root: Path, directory: Path) -> None:
 
 def sha256_of(path: Path) -> str:
     digest = hashlib.sha256()
-    with open(path, "rb") as handle:
+    with open_regular(path) as handle:
         for chunk in iter(lambda: handle.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -129,7 +129,7 @@ def create_backup(root: Path, path: Path, *, backup_dir: Optional[Path] = None, 
         _ensure_state(root, backup_dir)
     else:
         backup_dir.mkdir(parents=True, exist_ok=True)
-    data = path.read_bytes()
+    data = read_regular_bytes(path)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup: Optional[Path] = None
     for _ in range(100):
@@ -213,7 +213,7 @@ def safe_update(
     encoded = content.encode("utf-8")
     backup: Optional[Path] = None
     if path.exists():
-        if path.read_bytes() == encoded:
+        if read_regular_bytes(path) == encoded:
             return None
         backup = create_backup(root, path, backup_dir=backup_dir, operation=operation)
     try:

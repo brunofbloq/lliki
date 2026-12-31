@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
 from . import frontmatter
+from .fsutil import NotRegularFile, read_regular_bytes
 from .indexing import is_private_document, refresh_indexes
 from .knowledge import iter_markdown
 from .links import WIKI_LINK, resolve_wiki_link, visible_text
@@ -80,7 +81,10 @@ def broken_links(root: Path, folders: Optional[List[str]] = None) -> tuple:
             continue
         relative = path.relative_to(root).as_posix()
         try:
-            text = path.read_bytes().decode("utf-8")
+            text = read_regular_bytes(path).decode("utf-8")
+        except NotRegularFile as exc:
+            skipped.append(exc.shown.relative_to(root).as_posix())
+            continue
         except (UnicodeDecodeError, OSError):
             if not is_private_document(path):
                 skipped.append(relative)

@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 from .core import capture
 from .core.context import scratchpad_route
 from .core.doctor import run_doctor
+from .core.fsutil import read_regular_text
 from .core.indexing import refresh_indexes
 from .core.paths import WIKI_INDEX_RELATIVE_PATH, scratchpad_path
 
@@ -30,7 +31,7 @@ def _session_context(root: Path) -> Optional[str]:
     if mode != "resume" or not active_task or not path.exists():
         return None
     try:
-        scratchpad = path.read_text(encoding="utf-8")
+        scratchpad = read_regular_text(path)
     except (UnicodeDecodeError, OSError):
         return None
     return (

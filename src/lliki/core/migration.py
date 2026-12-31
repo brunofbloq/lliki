@@ -19,7 +19,7 @@ from .paths import (
     LEGACY_WIKI_INDEX_RELATIVE_PATH,
     WIKI_INDEX_RELATIVE_PATH,
 )
-from .fsutil import PathSafetyError, move_no_clobber, safe_join, unique_sibling
+from .fsutil import PathSafetyError, move_no_clobber, read_regular_bytes, safe_join, unique_sibling
 from .tasks import migrate_task_backups
 
 
@@ -42,7 +42,7 @@ def _retire(root: Path, path: Path, actions: List[str], *, dry_run: bool) -> Non
     if backup.exists():
         # Never delete the source unless an identical copy is already preserved;
         # otherwise keep both under a unique name.
-        if backup.read_bytes() == path.read_bytes():
+        if read_regular_bytes(backup) == read_regular_bytes(path):
             if not dry_run:
                 path.unlink()
             actions.append(f"removed {path.relative_to(root).as_posix()} (identical copy already in wiki/tasks/.backup/)")

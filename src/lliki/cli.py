@@ -23,11 +23,12 @@ from .core.agents import (
     resolve_agents,
 )
 from .core.gitinfo import git_info, git_info_cache
+from .core.fsutil import read_regular_text
 from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, missing_wiki_warnings
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
-from .core.context import context_routes
+from .core.context import context_routes, not_regular_scratchpad
 from .core import evidence as task_evidence
 from .core import lifecycle
 from .core.doctor import apply_issue_hints, run_doctor
@@ -650,7 +651,7 @@ def _template_diff(root: Path) -> list[dict]:
             diffs.append({"path": item.target, "status": "missing"})
             continue
         if item.strategy == "managed-section" and item.section_id:
-            existing = target.read_text(encoding="utf-8")
+            existing = read_regular_text(target)
             template = managed_template(root, item.template, item.section_id)
             try:
                 old = extract_section(existing, item.section_id)
@@ -1751,7 +1752,7 @@ def command_document_show(args: argparse.Namespace) -> int:
     from .core.notes import find_document
 
     path = find_document(_root(args.root), args.name, args.document_folder)
-    return _show_document(args, path.read_text(encoding="utf-8"))
+    return _show_document(args, read_regular_text(path))
 
 
 def _show_document(args: argparse.Namespace, text: str) -> int:
@@ -2161,6 +2162,7 @@ def command_context(args: argparse.Namespace) -> int:
         # The routing document keeps its keys (DEC-029), so the notice goes to stderr.
         for warning in missing_wiki_warnings(root):
             print(f"WARNING: {warning}", file=sys.stderr)
+        _warn_scratchpad(root)
         return 0
     fmt = args.format or ("json" if args.json else "markdown")
     options = context_export.ContextOptions(
@@ -3413,6 +3415,13 @@ def _argv_flag(argv: Sequence[str], flag: str) -> bool:
     return False
 
 
+def _warn_scratchpad(root: Path) -> None:
+    """Say that a command went on without a scratchpad it could not read as a file."""
+    problem = not_regular_scratchpad(root)
+    if problem:
+        print(f"WARNING: {problem}", file=sys.stderr)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     global _USAGE_JSON, _USAGE_PRETTY
     _configure_stdio()
@@ -3475,6 +3484,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         with git_info_cache():
             code = int((args.func if args.command else command_overview)(args))
+            if args.command in {"task", "tasks", "index", "capture"}:
+                _warn_scratchpad(_root(getattr(args, "root", None)))
         if (
             code != 0 and _json_enabled(args) and not getattr(args, "_json_error_emitted", False)
         ):

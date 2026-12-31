@@ -10,7 +10,7 @@ from . import docrefs, gitinfo, records
 from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
-from .fsutil import display_path
+from .fsutil import display_path, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
@@ -267,7 +267,7 @@ def _is_tracked(root: Path, relative_path: str) -> bool:
 
 
 def _frontmatter_data(path: Path) -> dict[str, str] | None:
-    text = path.read_text(encoding="utf-8")
+    text = read_regular_text(path)
     block = legacy_block(text)
     if block is None:
         return None
@@ -376,7 +376,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             issues.append(_issue(severity, "missing-file", item.target, detail))
             continue
         if item.needs_context:
-            text = path.read_text(encoding="utf-8")
+            text = read_regular_text(path)
             if "NEEDS_CONTEXT: LLM_OR_HUMAN" in text or "Needs validation" in text:
                 issues.append(_issue("warning", "needs-context", item.target))
     _check_agent_contracts(root, issues)
@@ -387,7 +387,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             issues.append(_issue("warning", "missing-scratchpad", SCRATCHPAD_RELATIVE_PATH))
     else:
         try:
-            scratchpad_text = scratchpad.read_text(encoding="utf-8")
+            scratchpad_text = read_regular_text(scratchpad)
         except UnicodeDecodeError:
             issues.append(_issue("warning", "non-utf8", SCRATCHPAD_RELATIVE_PATH))
             scratchpad_text = ""
@@ -445,7 +445,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                 continue
             relative = path.relative_to(root).as_posix()
             try:
-                text = path.read_text(encoding="utf-8")
+                text = read_regular_text(path)
             except UnicodeDecodeError:
                 issues.append(_issue("warning", "non-utf8", relative))
                 continue
@@ -501,7 +501,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
         index = root / WIKI_INDEX_RELATIVE_PATH
         if index.exists():
-            index_text = index.read_text(encoding="utf-8")
+            index_text = read_regular_text(index)
             for section in _LEGACY_INDEX_SECTIONS:
                 if section in index_text:
                     issues.append(_issue("warning", "legacy-mutable-index-section", WIKI_INDEX_RELATIVE_PATH, section))
@@ -570,7 +570,7 @@ def _check_issue_references(root: Path, issues: List[Dict[str, str]]) -> None:
         if record.private or canonical_status(record.status) in {"completed", "cancelled"}:
             continue
         try:
-            text = record.path.read_text(encoding="utf-8")
+            text = read_regular_text(record.path)
         except (OSError, UnicodeDecodeError):
             continue
         for ident in issues_log.unresolved(text):
@@ -645,7 +645,7 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
         for stray in directory.glob("index.md"):
             issues.append(_issue("warning", WIKI006, stray.relative_to(root).as_posix(), f"expected {expected.name}"))
         # WIKI007: index links each child folder index.
-        links = _linked_targets(expected.read_text(encoding="utf-8"))
+        links = _linked_targets(read_regular_text(expected))
         prefix = directory.relative_to(wiki).as_posix()
         prefix = "" if prefix == "." else prefix + "/"
         for child in sorted(
@@ -705,7 +705,7 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
         target = index_path(directory, wiki)
         if target.exists():
             try:
-                index_texts[target] = _linked_targets(target.read_text(encoding="utf-8"))
+                index_texts[target] = _linked_targets(read_regular_text(target))
             except UnicodeDecodeError:
                 continue
     all_index_links: set[str] = set()
@@ -756,6 +756,6 @@ def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:
 
 def _read_safe(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        return read_regular_text(path)
     except (UnicodeDecodeError, OSError):
         return ""

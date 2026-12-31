@@ -138,7 +138,7 @@ class OptionalTaskTests(Case):
         (self.root / SCRATCHPAD).unlink()
         self.assert_refused("does not exist")
         (self.root / SCRATCHPAD).mkdir()
-        self.assert_refused("does not exist")
+        self.assert_refused("not a regular file but a folder")
 
     def assert_refused(self, expected: str) -> None:
         marker = self.root / "ran"

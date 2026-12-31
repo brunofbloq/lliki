@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .frontmatter import is_private, legacy_block
-from .fsutil import PathSafetyError, move_no_clobber
+from .fsutil import PathSafetyError, move_no_clobber, read_regular_bytes, read_regular_text
 
 SUPPORTED_STATUSES = {
     "active",
@@ -59,7 +59,7 @@ class TaskRecord:
 
 
 def parse_frontmatter(path: Path) -> Optional[TaskRecord]:
-    text = path.read_text(encoding="utf-8")
+    text = read_regular_text(path)
     return parse_task_text(path, text)
 
 
@@ -158,8 +158,9 @@ def load_tasks(root: Path) -> List[TaskRecord]:
         return []
     records: List[TaskRecord] = []
     for path in sorted(task_dir.glob("*.md")):
-        # A FIFO or device named *.md would block the read: only regular files are task records.
-        if not _is_task_candidate(path) or not path.is_file():
+        # A folder or a dangling link is no task record. A FIFO or a device stops the command, like
+        # an unreadable file: its record would be missing from the result.
+        if not _is_task_candidate(path) or path.is_dir() or not path.exists():
             continue
         record = parse_frontmatter(path)
         if record:
@@ -251,7 +252,7 @@ def migrate_task_backups(task_dir: Path, *, dry_run: bool = False) -> list[str]:
             raise PathSafetyError(f"Refusing to migrate symlink: {path}")
         backup_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
-            if destination.read_bytes() == path.read_bytes():
+            if read_regular_bytes(destination) == read_regular_bytes(path):
                 path.unlink()
                 continue
             raise FileExistsError(f"Refusing to overwrite existing backup: {destination}")

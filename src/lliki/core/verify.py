@@ -48,7 +48,7 @@ from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence, Se
 
 from . import change, localstate, testoutput, verifyhook
 from .evidence import normalize
-from .fsutil import atomic_write, file_lock, read_text_exact
+from .fsutil import atomic_write, file_lock, read_regular_bytes, read_text_exact
 from .gitinfo import _git, git_info, run_git
 from .patching import append_block, extract_section, marker_pair, replace_section
 from .tasks import TaskRecord
@@ -174,7 +174,7 @@ def _is_python(argv: Sequence[str], env: Dict[str, str], cwd: Path) -> bool:
 def _blob(path: Path) -> str:
     """Hash of the file's bytes (Git's blob form), or ``missing``."""
     try:
-        data = path.read_bytes()
+        data = read_regular_bytes(path)
     except OSError:
         return MISSING
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()

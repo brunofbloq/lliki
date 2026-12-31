@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict
 
+from .fsutil import NotRegularFile, open_regular, read_regular_text
 from .indexing import iter_wiki_dirs
 from .paths import (
     DOCS_INDEX_RELATIVE_PATH,
@@ -44,7 +45,7 @@ def scratchpad_route(root: Path) -> tuple[str, str | None]:
     if not scratchpad.exists():
         return "new-work", None
     try:
-        text = scratchpad.read_text(encoding="utf-8")
+        text = read_regular_text(scratchpad)
     except (UnicodeDecodeError, OSError):
         return "new-work", None
     task_section = _section_text(text, "Task")
@@ -62,6 +63,22 @@ def scratchpad_route(root: Path) -> tuple[str, str | None]:
     return "resume", value
 
 
+def _not_regular(path: Path) -> "str | None":
+    try:
+        open_regular(path).close()
+    except NotRegularFile as exc:
+        return str(exc)
+    except OSError:
+        pass
+    return None
+
+
+def not_regular_scratchpad(root: Path) -> "str | None":
+    """What to do about a scratchpad that is a FIFO, a device or a folder; ``None`` for any other.
+    :func:`scratchpad_route` treats it like an unreadable one, so a command that goes on says this."""
+    return _not_regular(scratchpad_path(root))
+
+
 def scratchpad_problem(root: Path) -> "str | None":
     """Why the scratchpad does not name exactly one task file, or ``None`` when it does.
 
@@ -69,10 +86,12 @@ def scratchpad_problem(root: Path) -> "str | None":
     that acts on the task must not pick one of several. The reason leaves the file names
     out, because they repeat the titles of private tasks."""
     scratchpad = scratchpad_path(root)
-    if not scratchpad.is_file():
+    if not scratchpad.exists():
         return f"{SCRATCHPAD_RELATIVE_PATH} does not exist"
     try:
-        text = scratchpad.read_text(encoding="utf-8")
+        text = read_regular_text(scratchpad)
+    except NotRegularFile as exc:
+        return str(exc)
     except (UnicodeDecodeError, OSError):
         return f"{SCRATCHPAD_RELATIVE_PATH} cannot be read"
     named = sorted({value for part in re.split(r"(?m)^(?=##\s)", text) for value in _TASK_FILE.findall(_section_text(part, "Task") or "")})
@@ -81,6 +100,8 @@ def scratchpad_problem(root: Path) -> "str | None":
     mode, target = scratchpad_route(root)
     if mode == "resume" and target and Path(target).parent.as_posix() == "wiki/tasks" and (root / target).is_file():
         return None
+    if mode == "resume" and target and _not_regular(root / target):
+        return _not_regular(root / target)
     if named and not _NO_ACTIVE.search(_section_text(text, "Task") or ""):
         return f"{SCRATCHPAD_RELATIVE_PATH} names a file that is not a task here"
     return f"{SCRATCHPAD_RELATIVE_PATH} names no task"

@@ -24,7 +24,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 from .backups import safe_update
-from .fsutil import atomic_write, display_path, file_lock, is_link_like, read_text_exact, safe_join
+from .fsutil import atomic_write, display_path, file_lock, is_link_like, read_regular_bytes, read_text_exact, safe_join
 from .patching import append_block, detect_newline, locate_section, marker_pair, remove_section, with_newline
 
 SECTION_ID = "lliki-readme"
@@ -121,7 +121,7 @@ def discover_established(root: Path) -> List[Path]:
             try:
                 if path.stat().st_size > DISCOVERY_MAX_BYTES:
                     continue
-                data = path.read_bytes()
+                data = read_regular_bytes(path)
             except OSError:
                 continue
             if needle not in data:

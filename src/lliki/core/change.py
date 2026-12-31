@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence
 
+from .fsutil import read_regular_bytes
 from .gitinfo import _git, git_info
 from .indexing import is_private_document
 
@@ -64,7 +65,7 @@ def changed_files(root: Path, base: Base) -> List[ChangedFile]:
     for path in fresh.split("\0"):
         if path and path not in found:
             try:
-                data = (root / path).read_bytes()
+                data = read_regular_bytes(root / path)
             except OSError:
                 continue
             lines = None if b"\0" in data[:8000] else len(data.splitlines())

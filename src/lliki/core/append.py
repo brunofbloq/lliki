@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
-from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact, safe_join, safe_relative
+from .fsutil import atomic_write, file_lock, is_link_like, read_regular_bytes, read_text_exact, safe_join, safe_relative
 from .indexing import is_examples_path, label_from_text, refresh_folder
 from .taskids import is_task_id
 from .tasks import load_tasks
@@ -153,7 +153,7 @@ def check_appendable(root: Path, path: Path) -> str:
 
 
 def _read_checked(path: Path, rel: str) -> str:
-    data = path.read_bytes()
+    data = read_regular_bytes(path)
     if b"\x00" in data:
         raise TargetError(f"{rel} looks binary (NUL bytes); refusing to modify it")
     return read_text_exact(path)

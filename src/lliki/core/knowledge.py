@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import frontmatter
+from .fsutil import NotRegularFile, read_regular_bytes
 from .indexing import RAW_FOLDER, is_examples_path, is_index_file, is_private_document
 from .tasks import IGNORED_TASK_FILENAMES
 
@@ -258,9 +259,12 @@ def discover(
             if path.stat().st_size > MAX_BYTES:
                 skip(path, rel, f"larger than {MAX_BYTES // 1024} KiB")
                 continue
-            text = path.read_bytes().decode("utf-8")
+            text = read_regular_bytes(path).decode("utf-8")
         except UnicodeDecodeError:
             skip(path, rel, "not valid UTF-8")
+            continue
+        except NotRegularFile as exc:  # also without name_private: `shown` hides a private name
+            warnings.append(f"skipped {exc.shown.relative_to(root).as_posix()}: {exc.advice}")
             continue
         except OSError as exc:
             skip(path, rel, str(exc.strerror or exc))

@@ -12,7 +12,7 @@ from .. import JSON_SCHEMA_VERSION
 from . import docappend, frontmatter
 from .creation import CreateOptions, create as create_markdown
 from .indexing import refresh_folder
-from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
+from .fsutil import atomic_write, file_lock, read_regular_bytes, read_regular_text, read_text_exact, safe_join
 
 NOTES_DIR = "wiki/notes"
 
@@ -57,7 +57,7 @@ def _first_h1(body: str) -> str:
 
 
 def _describe_note(root: Path, path: Path) -> dict:
-    text = path.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
+    text = read_regular_bytes(path).decode("utf-8", errors="replace").lstrip("\ufeff")
     front, body = frontmatter.split(text)
     data = frontmatter.parse(text) if front is not None else {}
     title = _first_h1(body) or frontmatter.scalar(data, "title").strip() or path.stem
@@ -165,7 +165,7 @@ def find_document(root: Path, query: str, folder: str = NOTES_DIR) -> Path:
 
 
 def show_note(root: Path, query: str) -> str:
-    return find_document(root, query).read_text(encoding="utf-8")
+    return read_regular_text(find_document(root, query))
 
 
 def append_to_note(root: Path, query: str, content: str, *, heading: Optional[str] = None) -> str:
@@ -203,7 +203,7 @@ def search_notes(root: Path, term: str) -> List[dict]:
         name_hit = lowered in path.stem.lower()
         lines = [
             f"{number}: {line.strip()}"
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            for number, line in enumerate(read_regular_text(path).splitlines(), 1)
             if lowered in line.lower()
         ]
         if name_hit or lines:

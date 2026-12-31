@@ -12,6 +12,7 @@ from .indexing import refresh_indexes
 from .inspection import find_legacy_locations, repository_signals
 from .migration import migrate_legacy_layout
 from .paths import LEGACY_SCRATCHPAD_RELATIVE_PATH, SCRATCHPAD_RELATIVE_PATH, legacy_scratchpad_path
+from .fsutil import read_regular_text
 from .prompts import format_prompt, load_prompts
 from .readme import update_readme
 
@@ -30,7 +31,7 @@ def _legacy_index_sections(root: Path) -> list[str]:
         if not path.exists():
             continue
         try:
-            text = path.read_text(encoding="utf-8")
+            text = read_regular_text(path)
         except (UnicodeDecodeError, OSError):
             return []
         return [section for section in _LEGACY_INDEX_SECTIONS if section in text]

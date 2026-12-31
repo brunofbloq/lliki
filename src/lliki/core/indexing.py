@@ -13,7 +13,7 @@ from typing import Iterable, List, Optional
 
 from .backups import safe_update
 from .frontmatter import is_private, legacy_block
-from .fsutil import atomic_write, file_lock
+from .fsutil import atomic_write, file_lock, open_regular, read_regular_text
 from .patching import extract_section, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
@@ -95,7 +95,7 @@ def iter_wiki_dirs(wiki: Path) -> List[Path]:
 
 def _read_text(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        return read_regular_text(path)
     except (UnicodeDecodeError, OSError):
         return ""
 
@@ -141,7 +141,7 @@ def is_private_document(path: Path) -> bool:
     """:func:`frontmatter.is_private` of a file, also of one that is not valid UTF-8.
     A file that exists and cannot be read counts as private."""
     try:
-        with path.open("rb") as handle:
+        with open_regular(path) as handle:
             data = handle.read(_PRIVACY_BYTES + 1)
     except FileNotFoundError:
         return False

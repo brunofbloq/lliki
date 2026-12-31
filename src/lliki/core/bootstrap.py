@@ -13,7 +13,7 @@ from .indexing import refresh_indexes
 from .inspection import find_legacy_locations, repository_signals
 from .models import OperationResult, SetupConfig, TemplateFile
 from .backups import safe_update
-from .fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
+from .fsutil import atomic_write, display_path, file_lock, read_regular_text, read_text_exact, safe_join
 from .patching import append_section, locate_section, replace_section
 from .prompts import format_prompt, load_prompts
 from .readme import update_readme
@@ -176,7 +176,7 @@ def apply_template_pack(
         else:
             result.preserved.append(item.target)
             if item.needs_context:
-                text = target.read_text(encoding="utf-8")
+                text = read_regular_text(target)
                 if "NEEDS_CONTEXT: LLM_OR_HUMAN" in text or "Needs validation" in text:
                     result.needs_context.append(item.target)
 

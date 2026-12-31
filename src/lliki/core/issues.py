@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 from .. import JSON_SCHEMA_VERSION
 from . import patching, records
 from .docappend import append_to_text, touch_updated
-from .fsutil import atomic_write, file_lock, read_text_exact
+from .fsutil import atomic_write, file_lock, read_regular_bytes, read_text_exact
 from .gitinfo import linked_worktrees
 from .tasks import TaskRecord, canonical_status, find_task, load_tasks, shared_link
 
@@ -63,7 +63,7 @@ def read_entries(root: Path) -> List["tuple[records.Entry, str]"]:
     if path.is_symlink() or not path.is_file():
         return []
     try:
-        text = path.read_bytes().decode("utf-8")
+        text = read_regular_bytes(path).decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return []
     scanned = records.scan(text)
@@ -86,7 +86,7 @@ def _highest_used(root: Path) -> int:
         if path.is_symlink() or not path.is_file():
             continue
         try:
-            texts.append(path.read_bytes().decode("utf-8"))
+            texts.append(read_regular_bytes(path).decode("utf-8"))
         except (OSError, UnicodeDecodeError):
             continue
     return max((int(ident.split("-")[1]) for text in texts for ident in references(text)), default=0)

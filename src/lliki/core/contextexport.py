@@ -80,7 +80,7 @@ from urllib.parse import unquote
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from . import completion, frontmatter, issues, records
-from .fsutil import PathSafetyError, resolve_alias_components
+from .fsutil import PathSafetyError, read_regular_bytes, read_regular_text, resolve_alias_components
 from .indexing import is_private_document
 from .knowledge import SCOPES, KnowledgeDocument, discover, selection_policy
 from .links import WIKI_LINK, resolve_wiki_link, visible_text
@@ -470,7 +470,7 @@ def _add_resume_sections(data: Dict[str, Any], text: str) -> None:
 def _scratchpad_resume(root: Path, active_task: str, scratchpad_rel: Optional[str]) -> Optional[Dict[str, Any]]:
     """Summary and next action of the active scratchpad (local content)."""
     try:
-        text = scratchpad_path(root).read_text(encoding="utf-8").replace("\r\n", "\n")
+        text = read_regular_text(scratchpad_path(root)).replace("\r\n", "\n")
     except (OSError, UnicodeDecodeError):
         return None
     data: Dict[str, Any] = {"source": "scratchpad"}
@@ -624,7 +624,7 @@ def _normalise_include(root: Path, value: str) -> str:
 
 def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     """Return the context mapping (schema_version 1); see ``lliki.core.contextexport``."""
-    from .context import context_routes  # local import: context imports tasks
+    from .context import context_routes, not_regular_scratchpad  # local import: context imports tasks
 
     if options.max_tokens < 0:
         raise ContextError("--max-tokens must be 0 (unlimited) or positive")
@@ -658,6 +658,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         )
     if record is None:
         warnings.append("no task selected and no active task in the scratchpad: repository-level context only")
+    problem = not_regular_scratchpad(root)
+    if problem:
+        warnings.append(problem)
 
     # Resume metadata is local content (scratchpad, saved handover): local use only.
     resume_info: Optional[Dict[str, Any]] = None
@@ -725,7 +728,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             # A private task requested explicitly is loaded even when discovery skipped it.
             from .knowledge import load_document
 
-            task_doc = load_document(root, record.path, "tasks", record.path.read_bytes().decode("utf-8"))
+            task_doc = load_document(root, record.path, "tasks", read_regular_bytes(record.path).decode("utf-8"))
         task_front = task_doc.front
         item = _document_item(task_doc, ["task"], PRIORITY["task"], kind="task")
         item.content = completion.shorten(root, item.content)

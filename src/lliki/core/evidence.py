@@ -26,7 +26,7 @@ from urllib.parse import quote, unquote
 
 from . import localstate
 from .backups import safe_update
-from .fsutil import PathSafetyError, check_no_symlink_components, file_lock, read_text_exact, safe_join
+from .fsutil import PathSafetyError, check_no_symlink_components, file_lock, read_regular_bytes, read_text_exact, safe_join
 from .gitinfo import git_info, tracked_files
 from .indexing import is_private_document
 from .patching import append_block, extract_section, locate_section, remove_section, replace_section
@@ -111,7 +111,7 @@ def read_text_for_context(root: Path, relative: str, limit: int) -> Optional[str
         check_no_symlink_components(root, target)
         if not target.is_file() or target.stat().st_size > limit:
             return None
-        data = target.read_bytes()
+        data = read_regular_bytes(target)
         if b"\x00" in data:
             return None
         return data.decode("utf-8").lstrip("\ufeff").replace("\r\n", "\n")
