@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140 - Shorten the task export and say what it leaves out]]
 
 ## Blocked
 
@@ -99,6 +98,7 @@
 - [[tasks/TASK-134-name-the-missing-claude-skill-after-init-and-keep-tests-off|TASK-134]]
 - [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work|TASK-135]]
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136]]
+- [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140]]
 - [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143]]
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144]]
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145]]
@@ -107,6 +107,6 @@
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140 - Shorten the task export and say what it leaves out]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->

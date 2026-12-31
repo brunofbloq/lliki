@@ -2,12 +2,13 @@
 id: "TASK-140"
 type: task
 title: "Shorten the task export and say what it leaves out"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "0754fff61140"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -42,6 +43,14 @@ Measured on 73 tasks at `8c7993e` with the default budget of 6,000 (characters /
 
 `tests/test_wp05_context.py`, `tests/test_context_entries.py`, `tests/test_wp07_contract.py`, `tests/bench_retrieval.py`, new tests, and the script of [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work]].
 
+Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
+
+- Checks 1 to 6 at `2c507b3`: new tests `tests/test_short_export.py` (21), `test_wp05_context.py` (21), `test_context_entries.py` (14), `test_wp07_contract.py` (23), `test_retrieval_benchmark.py` (27) and `tests/bench_retrieval.py` passed.
+- The full suite split by module (76 modules, at most four at a time) passed on Python 3.14; the affected modules passed on Python 3.9.
+- `tests/bench_handover.py --profile context-view` gave the same numbers as TASK-136: 2182.2 / 4775.8 / 2155.5 / 2250.0 / 2153.0.
+- `lliki templates validate` passed; `lliki check --strict` in a clean clone of the final commit passed (exit 0).
+- Not run: Windows, macOS and hosted CI. No agent ran, tokens are characters / 4.
+
 # Constraints
 
 - Python 3.9 or later, no new dependency, linear text patterns, and the same result on Windows.
@@ -55,3 +64,43 @@ Measured on 73 tasks at `8c7993e` with the default budget of 6,000 (characters /
 # Dependencies
 
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] comes first in the order; both show decisions in a short form.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 21 tests at `2c507b32a70d` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `2c507b32a70d` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `2c507b32a70d` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `2c507b32a70d` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `2c507b32a70d` (2026-12-31)
+- `python3 tests/bench_retrieval.py`: passed at `2c507b32a70d` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+The task export is shorter and names everything it leaves out (DEC-077, which changes the export part of DEC-029). The short decision form of TASK-136 moved to `core/contextexport.py` and both the view and the export use it; the view's numbers are unchanged. Default export: `AGENTS.md` and `CLAUDE.md` are named, not copied (`--include-instructions`); a current decision is `id [status] title`, the `Decision` field on one line cut at 200 characters, and `Full text: lliki decisions show DEC-nnn` (`--include-decision-text`); a replaced decision keeps its one-line mark; a history-only task section is skipped and named in one line and in `skipped_sections` (`--include-history`). The rule is defined in `wiki/docs/TASK_CONTINUITY.md`; Goal, acceptance criteria, criteria, blocker, validation and result are never skipped, and a task without such a section is exported whole. Every 1.4.0 JSON key keeps its meaning; `options` gains three flags and shortened items gain additive keys only. JSON and Markdown name the same things, every printed command runs as copied (also for a private task), and no private content is added.
+
+Measured in clean clones at `0754fff` and `2c507b3` (`lliki context --task`, Markdown, default budget, characters / 4) over the 88 task files: median export 5952.0 -> 5893.0 estimated tokens; median items left out 6.5 -> 3.0 (total 631 -> 473: decisions 202 -> 102, documents 363 -> 316, instructions 56 -> 47, lessons 8 -> 6, private 2 -> 2). The saved budget buys more documents: instruction text 20.4% -> 1.2% of exported content, decision text 25.0% -> 6.5%, document text 621,478 -> 1,310,550 characters; 7 history sections in 3 tasks are skipped. Six repositories of TASK-135 (export call only, bytes / tokens): normal-handover 10989/2748 -> 2021/506, large-handover 23006/5752 -> 12942/3236, stopped-before-note 10989/2748 -> 2021/506, linked-worktree 10989/2748 -> 2021/506, clone-other-machine 10909/2728 -> 1941/486, review-finished-task 11202/2801 -> 2234/559; the nine facts are the same before and after. Three real tasks (bytes / tokens, left out before -> after): TASK-112 23222/5806, 0 -> 17088/4272, 0; TASK-128 26188/6547, 21 -> 25062/6265, 12 (5 history sections skipped); TASK-132 24166/6038, 8 -> 23451/5860, 3 (1 skipped). No longer in the export, all named there: the instruction file text (`--include-instructions`); a decision's Date, Context, Options considered, Consequences, Evidence and Related tasks fields and the Decision field after 200 characters (`--include-decision-text` or `lliki decisions show DEC-nnn`); the body of a history-only task section (`--include-history`).
+
+Tests updated where the old text was pinned: the budget-omission test uses `--include-decision-text`, the benchmark guard's lower size bound, and the conflicting-decisions test now checks the decision sentences instead of Date lines. `core/takeover.py` changed only to import the moved short form; `wiki/decisions.md` holds DEC-077; the task file and tasks index are bookkeeping. Rules and numbers are in `wiki/docs/TASK_CONTINUITY.md`, `wiki/docs/COMMANDS.md`, `wiki/docs/BENCHMARKS.md`, `EXTENSIONS.md` and `CHANGELOG.md`. Validated: checks 1 to 6 at `2c507b3`, full suite by module on Python 3.14, affected modules on 3.9, templates valid, strict check in a clean clone. Not verified: Windows, macOS and hosted CI.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `0754fff61140` to `2c507b32a70d`
+- Files changed: 12, fingerprint `310abba87691`
+  - `CHANGELOG.md` @ `0c979b84dd1f`
+  - `EXTENSIONS.md` @ `46900c974dcd`
+  - `src/lliki/cli.py` @ `70cb692fbe0c`
+  - `src/lliki/core/contextexport.py` @ `7e6c7127ae14`
+  - `src/lliki/core/takeover.py` @ `cd99df85e4d4`
+  - `tests/test_benchmark_guard.py` @ `86c569f9c6ed`
+  - `tests/test_context_entries.py` @ `fce3b9208850`
+  - `tests/test_retrieval_benchmark.py` @ `5f9036313121`
+  - `tests/test_short_export.py` @ `9f08e27deb5c`
+  - `wiki/docs/BENCHMARKS.md` @ `da255bd3082a`
+  - `wiki/docs/COMMANDS.md` @ `d4d256dd3fa7`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `b195d4e8cbdd`
+- Checks: 6 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI. No agent ran, tokens are characters / 4.
+<!-- lliki:managed:end id=task-completion -->
