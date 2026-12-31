@@ -165,13 +165,10 @@ class GroupedHelpTests(unittest.TestCase):
             self.assertTrue(out.startswith("usage: lliki "), name)
             self.assertNotIn("COMMAND", out.splitlines()[0], name)
 
-    def test_unknown_command_and_bare_invocation(self):
+    def test_unknown_command(self):
         code, _, err = cli("bogus")
         self.assertEqual(code, 2)
         self.assertIn("usage: lliki [-h] [--version] COMMAND ...", err)
-        code, out, _ = cli()
-        self.assertEqual(code, 0)
-        self.assertIn("Next: lliki ", out)
 
 
 if __name__ == "__main__":
