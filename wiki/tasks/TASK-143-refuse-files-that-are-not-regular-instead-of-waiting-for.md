@@ -63,19 +63,20 @@ New tests under a time limit, `tests/test_worktree_handover.py`, `tests/test_fil
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest tests.test_regular_files tests.test_worktree_handover tests.test_filesystem_reliability tests.test_everyday_commands tests.test_wp03_record_integrity`: passed, 168 tests at `fb9b404379d3` with uncommitted changes (2026-12-31)
+- `python3 -m unittest tests.test_regular_files tests.test_worktree_handover tests.test_filesystem_reliability tests.test_everyday_commands tests.test_wp03_record_integrity`: passed, 169 tests at `fe4e0d8149b6` with uncommitted changes (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
 
 - Resolved KI-004: A FIFO in place of the scratchpad or a task file blocks several commands (reads of the scratchpad and task files go through fsutil.open_regular)
-- `fsutil.open_regular` checks the type, opens without waiting, and checks the opened file again. It raises `NotRegularFile` with the path and the repair. `read_regular_bytes`, `read_regular_text` and `read_text_exact` use it.
+- `fsutil.open_regular` checks the type, opens without waiting, and checks the opened file again. It raises `NotRegularFile` with the path relative to the repository, never the absolute one, and the repair. `read_regular_bytes`, `read_regular_text` and `read_text_exact` use it.
 - Exit codes for a FIFO are those for a file without read permission, for the 27 commands compared. Before, 28 pairs of command and scenario (FIFO as scratchpad or as task file) hung; now none does. `update` hung in the README search (`readme.py`), and both agent hooks hung too.
 - A command that goes on without the scratchpad says so on stderr, or in `warnings` of a context export.
 - A task file is named in full only when Git tracks it with a text that is not private. Otherwise the message shows `TASK-002*.md`, or `*.md` for a name without an ID.
 - Changed on purpose: `task list`, `task show`, `task start`, `index tasks` and others skipped a FIFO task file in silence and exited 0. They now exit 2 like for an unreadable file, so one test in `tests/test_worktree_handover.py` expects 2. A new task is refused before it is written.
 - A folder as scratchpad still exits 1 for `task start` and `task resume`, which an older test requires, and 2 for `doctor`. It now gets the same message in both `doctor` and `context`.
-- Outside the allowed paths: `src/lliki/core/readme.py` and `src/lliki/core/change.py`, one read each. Without the first, `update` still hangs.
+- Outside the allowed paths, accepted by the orchestrator: `src/lliki/core/readme.py` and `src/lliki/core/change.py`, one read each. Without the first, `update` still hangs.
+- TASK-142 names the tasks that fix the known issues instead of the issue numbers, so that `lliki check --strict` does not fail when one is resolved.
 
 Places that read the scratchpad or a task file, all through the shared function:
 
@@ -87,9 +88,9 @@ Places that read the scratchpad or a task file, all through the shared function:
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `f3de088995e3` to `fb9b404379d3`, with uncommitted changes
-- Files changed: 29, fingerprint `63727786cf80`
-  - `CHANGELOG.md` @ `298bffe4c9e9`
+- Commits: `f3de088995e3` to `fe4e0d8149b6`, with uncommitted changes
+- Files changed: 29, fingerprint `094d128a8529`
+  - `CHANGELOG.md` @ `782002b7f6f9`
   - `src/lliki/cli.py` @ `f5bf62d9de5e`
   - `src/lliki/core/append.py` @ `30f05199ad5d`
   - `src/lliki/core/backups.py` @ `bc3967c0118b`
@@ -99,7 +100,7 @@ Places that read the scratchpad or a task file, all through the shared function:
   - `src/lliki/core/contextexport.py` @ `aafdc1ed32dd`
   - `src/lliki/core/doctor.py` @ `ea09bf10f114`
   - `src/lliki/core/evidence.py` @ `db0a3eac25d4`
-  - `src/lliki/core/fsutil.py` @ `6e6751f5fc60`
+  - `src/lliki/core/fsutil.py` @ `9a9c85729511`
   - `src/lliki/core/indexcheck.py` @ `4e1317e4e942`
   - `src/lliki/core/indexing.py` @ `04166baafde9`
   - `src/lliki/core/issues.py` @ `076405d5c209`
@@ -114,7 +115,7 @@ Places that read the scratchpad or a task file, all through the shared function:
   - `src/lliki/core/verify.py` @ `e1b8a609b61b`
   - `src/lliki/hooks.py` @ `7316a80bc952`
   - `tests/test_everyday_commands.py` @ `a68773710313`
-  - `tests/test_regular_files.py` @ `cdebbb233e8e`
+  - `tests/test_regular_files.py` @ `4e2703a00406`
   - `tests/test_worktree_handover.py` @ `1392569ec7cb`
   - `tests/test_wp03_record_integrity.py` @ `95a13c0fcf51`
   - `wiki/docs/TASK_CONTINUITY.md` @ `4e6655bea223`

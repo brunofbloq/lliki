@@ -114,9 +114,9 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 - Example paths in `wiki/docs/SESSION_IMPORT.md` and `wiki/docs/CONFIGURATION.md` use neutral names.
 - No command waits forever when the scratchpad or a task file is a FIFO (named pipe). `doctor`, `check`,
   `context`, `update`, `index`, `search`, `capture`, most `task` commands and the agent hooks did. The
-  message names the file by its path in the repository and says to move it aside or delete it; a name that may be private is cut to
-  `TASK-002*.md`. Exit codes are those for a file without read permission. Task commands that skipped such
-  a task file without a word, such as `task list`, now exit 2.
+  message names the file by its path in the repository and says to move it aside or delete it; a name
+  that may be private is cut to `TASK-002*.md`. Exit codes are those for a file without read permission.
+  Task commands that skipped such a task file without a word, such as `task list`, now exit 2.
 
 ## 1.3.0 - 2026-12-28
 

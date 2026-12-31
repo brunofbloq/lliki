@@ -32,7 +32,7 @@ Out of scope: the version number, tag, publishing, new features, and runs with a
 - After the upgrade, `lliki check`, `lliki index` and `lliki append` with their options still work with the exit codes of 1.4.0. Their output differs only as TASK-149 and TASK-150 state. A hook and a CI file of 1.4.0 that call `lliki check --strict` give the same result.
 - Every command named in the documents that changed since `8c7993e` exists, and each example was run or is listed as not run.
 - The changelog has an entry for each change that a user can see.
-- `wiki/tasks/known-issues.md` no longer lists KI-001, KI-004, KI-005, KI-010 and KI-011. Each has a "Resolved" line in its task. New problems are listed with steps to reproduce.
+- `wiki/tasks/known-issues.md` no longer lists the issues that TASK-137, TASK-139, TASK-143 and TASK-144 fix. Each has a "Resolved" line in its task. New problems are listed with steps to reproduce.
 - The review names the commit range it read. Each finding is fixed or listed with a reason.
 - The full test suite passes on Python 3.14, the affected tests on 3.9, and `lliki check --strict` in a clean clone.
 
