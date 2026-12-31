@@ -62,13 +62,16 @@ that is still in force: a quote of a `Superseded by DEC-nnn` entry anchors on
 the current entry when one matches with at least as many of the search words,
 and the replaced entry is quoted and marked when it matches strictly more. A
 replaced entry is one whose Status begins with `Superseded` (emphasis ignored)
-without `in part`, `partly` or `partially`. When only a replaced entry matches,
+whose rest contains no whole-word `in part`, `partly` or `partially` ("in
+particular" stays replaced). When only a replaced entry matches,
 the snippet gains `entry`, `entry_status` and `superseded_by` — the ids named
-after `by`, all of them, a self-reference dropped (`""` when none survive) —
+after `by`, up to a parenthesis, semicolon or comma that no id follows, a
+self-reference dropped (`""` when none survive) —
 plus `superseded_target_replaced` when the first named replacement is itself
 replaced; the result `warnings` explain it and the text output prints a
-`SUPERSEDED:` line. `lliki decisions search` marks replaced hits the same way in
-text and JSON. Scores and ordering are unchanged.
+`SUPERSEDED:` line. `lliki decisions search` marks replaced hits in text and
+JSON with the same ids; the chain marker is `lliki search` only. Scores and
+ordering are unchanged.
 
 Known limits, recorded rather than fixed: a task title without spaces (for
 example Chinese) or a very short one produces too few terms for the context

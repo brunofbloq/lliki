@@ -165,12 +165,13 @@ passes on this branch.
 ## Follow-up: the KI-007 and KI-008 fixes (TASK-128, 2026-12-31)
 
 Two of the proposals above landed on branch `v140/add-search-context`
-(`85dd937`, `8fddef7`), and the record was re-run on that code. The review
-(repair round) then corrected four points on the same branch (search word-count
-preference, one shared Status rule, notice matching, self-consistent printed
-commands); the record was re-run on the corrected code. This is a follow-up
-entry only: nothing recorded above at `9eada62`, `75e3846`, `0b5a339` or
-`dc7f316` changes.
+(`85dd937`, `8fddef7`), and the record was re-run on that code. Two review
+rounds then corrected points on the same branch - four in the first (search
+word-count preference, one shared Status rule, notice matching, self-consistent
+printed commands, `da46846`), three small ones in the second (whole-word
+`in part`, replacement-list end, `--limit 0`); the record was re-run on each.
+This is a follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
+`0b5a339` or `dc7f316` changes.
 
 - Proposal 2 (search snippets): a snippet in the decisions or lessons log
   anchors on an entry still in force only when its best line matches at least
@@ -197,12 +198,18 @@ entry only: nothing recorded above at `9eada62`, `75e3846`, `0b5a339` or
   current note is still neither in `items` nor in `omitted`. The recorder's
   stale-note note text says what the export really does now, and the context
   facts of that probe carry the notice.
-- Re-recorded on the corrected rebased branch (Linux, Python 3.14): digest
-  `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`, two
-  independent builds identical, 27 unittest cases OK with five expected
-  failures: conflict-in-context, conflict-in-search, renamed-file context,
-  renamed-file markdown link in check, and stale-note default context. The
-  superseded-decision case is now pass on all three graded commands.
+- Re-recorded on the corrected rebased branch (Linux, Python 3.14): after the
+  first repair round digest `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`
+  (the earlier `ada510bf...` was superseded by its Status-rule wording in two
+  records), two independent builds identical, 27 unittest cases OK with five
+  expected failures: conflict-in-context, conflict-in-search, renamed-file
+  context, renamed-file markdown link in check, and stale-note default
+  context. The superseded-decision case is now pass on all three graded
+  commands. A second review round (whole-word `in part`, replacement lists
+  ending at `( ;` or a non-id comma, `--limit 0` in the printed search) changed
+  the notice text in two records and nothing else: re-recorded digest
+  `73159a0add010f4bf73ce3a3326199b07659a3d736b06e4bab7f838d5b960b4c`,
+  repeatable, same five expected failures.
 
 ## Relationship to L02 (re-recorded after the rebase)
 

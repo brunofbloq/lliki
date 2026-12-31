@@ -126,6 +126,41 @@ class SearchSupersededTests(IsolatedHome):
         self.assertEqual(code, 0, err)
         self.assertIn("SUPERSEDED: DEC-005 is no longer in force (replaced by DEC-999)", text)
 
+    def test_partly_words_are_whole_words(self):
+        # Review B2: "in particular" is not "in part"; a parenthetical "partly"
+        # stays ambiguous and counts as in force (reviewer: leave it).
+        from lliki.core import search as knowledge_search
+
+        self.assertTrue(knowledge_search.is_replaced_status(
+            "Superseded by DEC-003, in particular the cache rule"))
+        self.assertFalse(knowledge_search.is_replaced_status("Superseded by DEC-003 (partly kept)"))
+        self.assertFalse(knowledge_search.is_replaced_status("Superseded in part by DEC-003"))
+        self.assertTrue(knowledge_search.is_replaced_status("_Superseded_ by DEC-003"))
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003 (see LL-003)"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003, which also replaced DEC-001"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003, DEC-004 and DEC-005"), ["DEC-003", "DEC-004", "DEC-005"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003; see also DEC-004"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by [[DEC-003]] and DEC-004"), ["DEC-003", "DEC-004"])
+
+    def test_emphasis_status_is_marked(self):
+        path = self.root / "wiki" / "decisions.md"
+        path.write_text(
+            "# Architecture Decision Log\n"
+            + decision(1, "Rotate the ledger", "_Superseded_ by DEC-003", "Nightly rotation of the ledger.")
+            + decision(3, "Keep the ledger", "Accepted", "The ledger stays put."),
+            encoding="utf-8",
+        )
+        data = self.search_json("nightly")
+        self.assertEqual(data["results"][0]["snippet"]["entry"], "DEC-001")
+        code, text, err = self.make("search", "nightly", "--scope", "decisions")
+        self.assertEqual(code, 0, err)
+        self.assertIn("SUPERSEDED: DEC-001", text)
+
     def test_scoring_and_result_shape_are_unchanged(self):
         # Only the snippet moved: scores, result keys and schema are the ones
         # the base commit produced for the same document.

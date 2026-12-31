@@ -764,13 +764,15 @@ It skips ambiguous targets, code examples and external links.
 
 When notes in `wiki/notes` match the task but the ranked selection (which walks
 the `docs` scope) never considered them, one `warnings` notice says so: it names
-up to three matching notes (a `stale` or `revision-needed` note carries that
-label), counts the rest, and ends with the commands that reach them. A note
+up to three matching notes (a `stale` one carries that label), counts the rest,
+and ends with the commands that
+reach them. A note
 matches only on its own title, tags and headings — never its body, path or
 folder, so nothing about the folder name can match every note — and task tags
 go through the same common-word list as the title, so everyday words alone
 never trigger it. Notes already linked or included do not count. The commands
-work when copied exactly as printed: one search that finds every named note and
+work when copied exactly as printed: one `lliki search` with `--limit 0` that
+finds every named note and
 the export with their real `--include` paths; when no single search can find
 them all, only the export command is printed, and with `--include-private` both
 commands carry the flag. No note is exported by the notice and no ranking

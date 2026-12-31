@@ -51,8 +51,13 @@ _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
 _STATUS_ID = re.compile(r"\b(DEC|LL)-(\d{1,4})\b", re.IGNORECASE)
 _BY_WORD = re.compile(r"\bby\b", re.IGNORECASE)
-# A Status naming one of these leaves the entry in force (DEC-057).
-_PARTIAL_WORDS = ("in part", "partly", "partially")
+# A Status naming one of these, as whole words, leaves the entry in force
+# (DEC-057): "Superseded by DEC-003, in particular the cache rule" stays replaced.
+_PARTIAL = re.compile(r"\b(?:in part|partly|partially)\b", re.IGNORECASE)
+# The replacement list ends at a parenthesis, a semicolon, or a comma that no
+# id follows, so later mentions are not named as replacements. A wiki-link list
+# continues: ``by [[DEC-003]] and DEC-004`` names both.
+_LIST_END = re.compile(r"[(;]|,(?!\s*(?:and\s+)?(?:\[\[\S*?)?(?:DEC|LL)-)", re.IGNORECASE)
 # Prefix of the structured quote warning (KI-007); format_text renders it as a
 # dedicated SUPERSEDED line instead of repeating it.
 QUOTE_WARNING = "quoted line is from"
@@ -86,21 +91,26 @@ class SearchOptions:
 
 
 def _plain_status(status: str) -> str:
-    """Status text without Markdown emphasis, so ``**Superseded** by DEC-003``
-    reads like ``Superseded by DEC-003``."""
-    return status.replace("*", "").strip()
+    """Status text without Markdown emphasis: asterisks are never word
+    characters in a Status line, and an underscore is emphasis unless it joins
+    two word characters, so ``_Superseded_`` reads as ``Superseded`` while a
+    ``snake_case`` word keeps its shape."""
+    cleaned = status.replace("*", "")
+    cleaned = re.sub(r"(?<!\w)_|_(?!\w)", "", cleaned)
+    return cleaned.strip()
 
 
 def is_replaced_status(status: str) -> bool:
     """True for one entry Status with a single meaning: the entry is fully
     replaced. The line must begin with ``Superseded`` (emphasis ignored), and
     ``Accepted; partly superseded by DEC-002``, ``Superseded in part by
-    DEC-002``, ``partly`` and ``partially`` all leave it in force (DEC-057).
+    DEC-002``, ``partly`` and ``partially`` all leave it in force (DEC-057) -
+    as whole words, so ``in particular`` does not.
     One rule for search, ``decisions search`` and the context export."""
     plain = _plain_status(status).casefold()
     if not plain.startswith("superseded"):
         return False
-    return not any(word in plain for word in _PARTIAL_WORDS)
+    return _PARTIAL.search(plain) is None
 
 
 def named_replacements(status: str, self_id: str = "") -> List[str]:
@@ -108,15 +118,18 @@ def named_replacements(status: str, self_id: str = "") -> List[str]:
 
     Only ids after the word ``by`` count, so ``Superseded (see LL-003) by
     DEC-003`` names DEC-003 and ``Superseded; it replaced DEC-001, now
-    DEC-003`` names none. ``Superseded by DEC-003 and DEC-004`` names both. An
-    id equal to ``self_id`` is dropped, so a self-reference names none; nothing
-    is invented."""
+    DEC-003`` names none. ``Superseded by DEC-003 and DEC-004`` names both.
+    The list ends at ``(``, ``;`` or a comma that no id follows, so
+    ``Superseded by DEC-003 (see LL-003)`` and ``Superseded by DEC-003,
+    which also replaced DEC-001`` name only DEC-003. An id equal to
+    ``self_id`` is dropped, so a self-reference names none; nothing is invented."""
     body = _plain_status(status)
-    match = _BY_WORD.search(body)
-    if match is None:
+    start = _BY_WORD.search(body)
+    if start is None:
         return []
+    stop = _LIST_END.search(body, start.end())
     found: List[str] = []
-    for ident in _STATUS_ID.finditer(body, match.end()):
+    for ident in _STATUS_ID.finditer(body, start.end(), stop.end() if stop else len(body)):
         name = f"{ident.group(1).upper()}-{int(ident.group(2)):03d}"
         if name.upper() != str(self_id).upper() and name not in found:
             found.append(name)

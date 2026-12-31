@@ -39,12 +39,13 @@
   force unless the replaced entry matches more of the search words, and a quoted
   replaced entry is marked `SUPERSEDED` in text and gains `entry`, `entry_status`,
   `superseded_by` and `superseded_target_replaced` in `--json`. Replacement ids are
-  the ones after `by`, all of them, self-references dropped; `in part`, `partly` and
+  the ones after `by` until a parenthesis, a semicolon or a comma that no id follows,
+  self-references dropped; a whole-word `in part`, `partly` or
   `partially` leave an entry in force. `decisions search` marks replaced entries too.
   Scores and order are unchanged. Fixes KI-007.
 - `lliki context` now says when notes in `wiki/notes` match the task but the ranked selection left
   them out: one warning names the matching notes and ends with commands that reach them — copied
-  exactly, they work: a search that finds every named note (or none printed when no single search
+  exactly, they work: a search with `--limit 0` that finds every named note (or none printed when no single search
   can), and the export with the real `--include` paths, both carrying `--include-private` when used.
   A note matches on its title, tags and headings only — never body, path or folder — and task tags
   pass the common-word list, so everyday words alone never trigger it; a stale note says so. Notes

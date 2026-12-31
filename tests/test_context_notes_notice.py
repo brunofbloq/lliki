@@ -207,13 +207,51 @@ class ContextNotesNoticeTests(IsolatedHome):
         task = self.new_task("Meter drift calibration study")
         notice = self.notices(self.context(task, "--include-private"))[0]
         self.assertIn("--include-private", notice)
-        search_cmd = re.search(r'lliki search "[^"]+" --scope notes --include-private', notice).group(0)
+        search_cmd = re.search(r'lliki search "[^"]+" --scope notes --include-private --limit 0', notice).group(0)
         out = self.run_printed(search_cmd)
         self.assertIn("private-meter-drift", out)
         export_cmd = notice[notice.index("lliki context"):]
         self.assertIn("--include-private", export_cmd)
         markdown = self.run_printed(export_cmd)
         self.assertIn("wiki/notes/2026-12-31-private-meter-drift-calibration-diary.md", markdown)
+
+    def test_printed_search_covers_more_than_its_default_page(self):
+        # Review B2-3: search stops at 20 results; with 40 matching notes the
+        # printed command must still find the named ones (--limit 0).
+        for i in range(40):
+            self.new_note(f"Meter drift gauge reading number {i}", "--index")
+        task = self.new_task("Meter drift calibration study")
+        notice = self.notices(self.context(task))[0]
+        self.assertIn("40 note(s)", notice)
+        self.assertIn("--limit 0", notice)
+        named = re.findall(r"wiki/notes/[\w.-]+\.md", notice.split(":")[1].split("Find")[0])
+        self.assertEqual(len(named), 3)
+        search_cmd = re.search(r'lliki search "[^"]+" --scope notes --limit 0', notice).group(0)
+        out = self.run_printed(search_cmd)
+        for path in named:
+            self.assertIn(path, out, search_cmd)
+
+    def test_undecided_private_forms_keep_the_notice_shut(self):
+        # The shared reader (DEC-074) treats any non-clearly-false private key
+        # as private: a trailing comment and an odd word both count. Without
+        # --include-private nothing may reveal these notes.
+        for rel, value in (("wiki/notes/a-true-comment.md", "true  # note"),
+                           ("wiki/notes/b-on.md", "on")):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                "---\ntitle: \"Meter drift calibration diary\"\n"
+                f"private: {value}\n---\n\n# Meter drift calibration diary\n",
+                encoding="utf-8",
+            )
+        task = self.new_task("Meter drift calibration study")
+        data = self.context(task)
+        self.assertEqual(self.notices(data), [])
+        shown = self.context(task, "--include-private")
+        notice = self.notices(shown)[0]
+        self.assertIn("2 note(s)", notice)
+        self.assertIn("a-true-comment.md", notice)
+        self.assertIn("b-on.md", notice)
 
     def test_stale_note_is_labelled_in_the_notice(self):
         note = self.new_note("Meter drift was 9 percent", "--index")

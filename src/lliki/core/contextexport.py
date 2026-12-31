@@ -29,8 +29,9 @@ budget, later ones are reported as omitted):
    title and tags (fixed weights, see :func:`_rank`), top few per kind.
 
 A fully replaced decision (see :func:`lliki.core.search.is_replaced_status`:
-a Status that begins with ``Superseded`` without ``in part`` or ``partly``) is
-never ranked. When the task names it, one line with its Status is exported
+a Status that begins with ``Superseded`` with no whole-word ``in part``,
+``partly`` or ``partially`` after it) is never ranked. When the task names it,
+one line with its Status is exported
 instead of the entry (``compact`` in JSON), so replaced text is not presented
 as current (DEC-057).
 
@@ -40,8 +41,9 @@ visible ones and the commands that reach them: a notice only — no note is
 exported and no ranking changes (KI-008). A note matches only on its title,
 tags and headings, never its body, path or folder, and task tags go through the
 common-word list. Every command in the notice works when copied as printed:
-one search finds every named note, or no search is printed and the export
-command names the files; with ``--include-private`` both commands carry the
+one search with ``--limit 0`` finds every named note, or no search is printed
+and the export command names the files; with ``--include-private`` both
+commands carry the
 flag. Without ``--include-private`` a private note is never revealed by the
 notice, not by title, path or a count that includes it.
 
@@ -912,7 +914,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                 common &= set(terms)
             shared = [t for t in named[0][2] if t in common][:3]
             if shared:  # one printed search must find every named note, or it is not printed
-                parts.append(f'Find them with: lliki search "{" ".join(shared)}" --scope notes{flag};')
+                parts.append(
+                    f'Find them with: lliki search "{" ".join(shared)}" --scope notes{flag} --limit 0;'
+                )
             includes = " ".join(f'--include "{doc.rel}"' for _, doc, _ in named)
             verb = "export" if len(parts) > 1 else "Export"
             # The notice ends with the command so a copy of the line is exact.

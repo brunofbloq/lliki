@@ -116,10 +116,9 @@ Four must-fix points, all in the two files above:
    adds `superseded_target_replaced` and is said in text.
 3. Notice: notes match only on their title, tags and headings - never body,
    path or folder (every path contains `wiki/notes/`); task tags go through the
-   common-word list plus the scope words (`notes`, `docs`, ...). On this
-   repository the notice fired for 34 of 49 task files before this round and
-   6 after (all six on one real architecture note; per-case judgement in
-   Result).
+   common-word list plus the scope words (`notes`, `docs`, ...). The notice
+   count on the merged tree is recorded in the second repair round below and
+   in DEC-072 (48 of 68 before the review corrections, 7 after).
 4. The notice ends with the commands themselves, copied exactly as printed: a
    single search that finds every named note - or no search when the named
    notes share no matching words - and the export with their real `--include`
@@ -132,13 +131,44 @@ scope-word tag, running the printed commands (with `--include-private` too),
 the disjoint-terms case without a search command, the stale label, and the
 `in part` rule through the context export.
 
+## Second repair round (review `review-add-b-2.md`, on top of `da46846`)
+
+Three small points, each with the fix the reviewer tried:
+
+1. `search._PARTIAL` is a word-boundary regex `\b(?:in part|partly|partially)\b`,
+   so `Superseded by DEC-003, in particular the cache rule` stays replaced.
+   `_Superseded_` with underscore emphasis also counts (asterisks are stripped,
+   underscores are dropped when they delimit a word, `snake_case` untouched).
+2. `named_replacements` ends the list at `(`, `;` or a comma that no id follows
+   (`_LIST_END`), so `by DEC-003 (see LL-003)` names only DEC-003 and
+   `by DEC-003, which also replaced DEC-001` names only DEC-003, while
+   `by DEC-003, DEC-004 and DEC-005` names all three and `by [[DEC-003]] and
+   DEC-004` keeps the wiki-link form.
+3. The printed search carries `--limit 0` (after `--include-private`), because
+   plain `lliki search` stops at 20 results; a test creates 40 matching notes,
+   checks the notice counts 40, names 3, and that the printed command finds all
+   three.
+
+Counts corrected to the reviewer's method (all task files in the merged tree):
+48 of 68 carried the notice with the pre-review rule, 7 with the corrected one
+(LLIKI-005/043/044/071/092/093 + TASK-128, all on one real architecture note);
+three of the seven are weak: LLIKI-043 on "index json", LLIKI-044 counting
+"note"+"notes" as two words, TASK-128 on "mark" inside "Markdown". My own
+earlier 34/49 and 6 figures counted the `main`-checked-out wiki (49 task files)
+instead of the merged branch; both runs agree file for file on the shared set.
+New tests: `_partly_words_are_whole_words`, `_emphasis_status_is_marked`, plus
+the two list-end and limit assertions inside the notice tests; 4 of the 30 fail
+on `da46846`, none on this round.
+
 # Validation
 
-- `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`:
-  17 new tests pass on the branch; on a clean checkout of `42df3af` the same files give
-  1 failure and 8 errors (`tests/test_search_superseded.py`, `tests/test_context_notes_notice.py`).
-  After the repair round the two files hold 27 tests, all passing here; on the reviewed
-  commit `0771ad1` 9 of the 27 fail (7 failures, 2 errors), so they bind the corrections.
+- `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`
+  and `tests.test_context_entries`: 17 new tests passed at `0771ad1`, where 9 of them
+  fail on a clean `42df3af`; after the first repair round 27 tests, 9 failing on
+  `0771ad1`; after the second, 30 tests all passing here, 4 failing on `da46846`
+  (`test_partly_words_are_whole_words`, `test_emphasis_status_is_marked`,
+  `test_printed_commands_work_as_printed`, `test_printed_search_covers_more_than_its_default_page`),
+  and 20 of 30 failing on `42df3af` - each file pins the behaviour it tests.
 - Full suite: `python3 -m unittest discover -s tests` (recorded check); module by module,
   69 modules at most 6 in parallel, zero failures; `python3.9 -m unittest` on the nine
   affected modules (`test_search_superseded`, `test_context_notes_notice`,
@@ -146,20 +176,19 @@ the disjoint-terms case without a search command, the stale label, and the
   `test_wp05_context`, `test_context_entries`, `test_benchmark_guard`,
   `test_git_environment`): OK.
 - `python3 tests/bench_retrieval.py --twice`: repeatable; the superseded-decision
-  search case passes and the five other pins stay recorded failures; digest
-  `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`.
+  search case passes and the five other pins stay recorded failures; digest re-recorded
+  after the second repair round (the notice text gains `--limit 0`); see TASK-114.
 - `lliki templates validate`: valid. `lliki check --strict`: in a clean clone
   (the worktree's ignored `.claude/` folder would make it fail here).
-- Notice matching count on this repository: `lliki context --task X --format json`
-  for all 49 task files fired the notice for 34 before the review corrections and
-  for 6 after: LLIKI-005, 043, 044, 071, 092, 093, all on the real note
-  `lliki_agent_memory_architecture.md` — LLIKI-043/092 match its "Index File
-  (index.json)" heading on a task about index contracts (real), LLIKI-005/071
-  match "Local"/"Agent workflows" on tasks about local handover and session
-  import (real), LLIKI-044 matches "Implementation Notes" on the notes-feature
-  task (borderline: the heading is generic but the topic is the notes system),
-  LLIKI-093 matches the same generic heading plus "Agent" on a UX menu task
-  (weak). No path or stopword firing remains.
+- Notice matching count on the merged tree (`lliki context --task X --format json`
+  for every task file, the reviewer's method): 48 of 68 fired with the pre-review
+  rule, 7 after: LLIKI-005, 043, 044, 071, 092, 093 and TASK-128 - all on the real
+  note `lliki_agent_memory_architecture.md`. Three are weak by the reviewer's
+  reading: LLIKI-043 ("index json" - a real topic match on a context-contract
+  task), LLIKI-044 ("note" + "notes" counted as two words), TASK-128 ("mark"
+  inside "Markdown"). No path or stopword firing remains. My own earlier count
+  (34/49 then 6) ran on the `main` checkout's wiki, which lacks the merged
+  branch's task files; on the shared 49 files both runs agree.
 - Cost of the notice, `lliki context --task TASK-001 --format json`, median of 7 runs
   each on identical fresh fixtures — base `42df3af` / reviewed `0771ad1` / corrected:
   0 notes 0.129 s / 0.138 s / 0.136 s; 100 notes 0.139 s / 0.148 s / 0.141 s;
@@ -196,7 +225,16 @@ Behaviour before and after, on `42df3af` versus commits `85dd937` and `8fddef7`:
   (two independent builds identical).
 - Notice cost (median of 7 runs, base / reviewed / corrected): 0 notes
   0.129 s / 0.138 s / 0.136 s, 100 notes 0.139 s / 0.148 s / 0.141 s, 1,000 notes
-  0.243 s / 0.241 s / 0.244 s; the corrected scan costs within run noise of the base.
+  0.243 s / 0.241 s / 0.244 s; the corrected scan costs within run noise of the
+  base. Re-measured once on the final code: 0.136 s / 0.161 s / 0.251 s, the
+  spread of the repeated runs saying more than the differences do.
+- Second review round: `in particular` no longer keeps a replaced decision in
+  force; `by DEC-003 (see LL-003)` names only DEC-003 while `by DEC-003,
+  DEC-004 and DEC-005` names all three; the printed search carries `--limit 0`
+  so 40 matching notes cannot hide the named ones. Counts in DEC-072 and here
+  corrected to the reviewer's merged-tree method: 48 of 68 task files fired
+  before the review rules, 7 after (three weak, named). New digest
+  `73159a0add010f4bf73ce3a3326199b07659a3d736b06e4bab7f838d5b960b4c`.
 
 Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card).
 The review's own timing run (about 5 % at 1,000 notes on the reviewed code) was
