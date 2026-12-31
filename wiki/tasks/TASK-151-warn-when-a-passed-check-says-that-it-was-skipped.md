@@ -59,9 +59,9 @@ A recorded check whose output says that it was skipped, while its exit code is 0
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 129 tests at `fe87b167bb9b` (2026-12-31)
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3.9 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 129 tests at `fe87b167bb9b` (2026-12-31)
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1504 tests at `fe87b167bb9b` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 130 tests at `4f4300e4a406` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3.9 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 130 tests at `4f4300e4a406` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1505 tests at `4f4300e4a406` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -88,3 +88,16 @@ A recorded check whose output says that it was skipped, while its exit code is 0
 - Checks: 3 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; the full suite on Python 3.9 (the affected tests ran there).
 <!-- lliki:managed:end id=task-completion -->
+
+## Review follow-up
+
+- `verify.summary_line` now adds the skip hint when a passed check has it, so `task show` in text and
+  JSON shows it where checks are listed (commit `4f4300e`). The hint was already in the stored result,
+  `verify status`, `task summary`, the shared line and completion evidence.
+- `test_the_shared_warning_survives_a_fresh_clone` records a skipping check with `--shared`, completes
+  the task, commits, clones the repository into a fresh folder, and reads the shared line and completion
+  evidence there: both hold the fixed text, the output secret is absent, and the clone's `context --task`
+  shows them.
+- Checks rerun at `4f4300e`: affected 130 tests pass on Python 3.14 and 3.9; full suite 1505 tests in
+  75 modules, 4 skips, 5 expected failures, no failure. Templates validate and `lliki check --strict`
+  passes in a clean clone.
