@@ -54,14 +54,14 @@ Found and not fixed here, because it is in `src/`: lliki itself follows an inher
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 5 tests at `5a72d829bee6` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 5 tests at `065c7945b3cd` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `93879c5a26e5` to `5a72d829bee6`
-- Files changed: 68, fingerprint `de660fad83e6`
+- Commits: `93879c5a26e5` to `065c7945b3cd`
+- Files changed: 69, fingerprint `3e47d67d0997`
   - `tests/bench_cli.py` @ `9ea9f1c9f8a0`
   - `tests/bench_traversal.py` @ `4e84fe3e7e68`
   - `tests/bench_wp04.py` @ `762731ef8c2d`
@@ -92,7 +92,7 @@ Found and not fixed here, because it is in `src/`: lliki itself follows an inher
   - `tests/test_index_consistency.py` @ `f93c460fe52d`
   - `tests/test_isolation.py` @ `3006851a1f01`
   - `tests/test_issues.py` @ `f89be7a66e2a`
-  - and 38 more (`git diff --stat 93879c5a26e5 5a72d829bee6`)
+  - and 39 more (`git diff --stat 93879c5a26e5 065c7945b3cd`)
 - Checks: 1 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI: nothing is pushed.
 <!-- lliki:managed:end id=task-completion -->
