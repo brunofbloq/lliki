@@ -11,6 +11,11 @@ from pathlib import Path
 from typing import Dict, Tuple
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import main
 from lliki.core.agents import established_agents
 from lliki.core.patching import append_section, locate_section, replace_section

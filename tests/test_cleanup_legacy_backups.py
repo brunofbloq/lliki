@@ -24,6 +24,11 @@ from pathlib import Path
 from typing import Dict, List
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import main
 from lliki.core import backups as backups_mod
 from lliki.core import cleanup as cleanup_mod

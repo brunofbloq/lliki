@@ -10,6 +10,11 @@ from pathlib import Path
 from typing import Dict, Tuple
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import _interactive_config, build_parser, main
 from lliki.core.agents import CHOICES, NATIVE_READERS, established_agents, parse_agents, resolve_agents
 from lliki.core.patching import locate_section

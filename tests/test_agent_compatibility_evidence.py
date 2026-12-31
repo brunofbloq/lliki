@@ -15,6 +15,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import build_parser, main
 from lliki.core.agents import (
     CONTRACTS,

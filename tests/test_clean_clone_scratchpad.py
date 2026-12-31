@@ -9,6 +9,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.core.bootstrap import initialize_repository
 from lliki.core.context import scratchpad_route
 from lliki.core.doctor import run_doctor

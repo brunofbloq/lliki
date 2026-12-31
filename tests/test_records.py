@@ -16,6 +16,11 @@ from pathlib import Path
 from typing import Tuple
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import main
 from lliki.core import records
 from lliki.core.bootstrap import initialize_repository

@@ -14,6 +14,11 @@ from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 import lliki
 from lliki import _version
 from lliki.branding import render_welcome

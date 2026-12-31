@@ -31,6 +31,11 @@ import tempfile
 import time
 from pathlib import Path
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 import lliki
 import lliki.core.doctor as doctor
 from lliki.core.bootstrap import initialize_repository

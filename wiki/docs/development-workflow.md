@@ -38,6 +38,11 @@ Primary local regression suite:
 python -m unittest discover -s tests -v
 ```
 
+Every test and benchmark file imports `tests/isolation.py`, directly or through
+`wp03_support`. It drops inherited `GIT_*` variables and uses an empty Git
+configuration and a temporary home folder, so the tests are safe to start from a
+Git hook. A fixture repository sets its own identity.
+
 Syntax/package checks used by CI:
 
 ```bash

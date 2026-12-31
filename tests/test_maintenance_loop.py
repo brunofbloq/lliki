@@ -12,6 +12,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Tuple
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import build_parser, main
 from lliki.core.prompts import load_prompts
 from lliki.core.resources import read_template, validate_template_pack

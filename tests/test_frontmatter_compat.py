@@ -15,6 +15,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.core import doctor, frontmatter, indexing, tasks
 
 KEYS = ("id", "title", "status", "priority", "updated", "private", "tags", "type")

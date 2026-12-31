@@ -9,6 +9,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Dict, Tuple
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import main
 from lliki.core.agents import agent_proposals, agent_report, detect_signals, established_agents
 

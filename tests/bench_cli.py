@@ -34,6 +34,11 @@ import tempfile
 import time
 from pathlib import Path
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 REPO = Path(__file__).resolve().parents[1]
 
 COMMANDS = (

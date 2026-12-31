@@ -8,6 +8,11 @@ import unittest
 from typing import Optional
 from pathlib import Path
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 
 class CLISubprocessTests(unittest.TestCase):
     def run_cli(self, *args: str, cwd: Optional[str] = None):

@@ -14,6 +14,11 @@ from pathlib import Path
 from typing import Sequence, Tuple
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import main
 from lliki.core.agents import MENU_AGENTS, native_compatible_labels, parse_menu_selection
 from lliki.core.resources import load_template_pack, validate_template_pack

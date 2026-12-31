@@ -8,6 +8,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import main
 from lliki.branding import AUTHOR, banner_enabled, render_welcome
 from lliki.core.bootstrap import initialize_repository

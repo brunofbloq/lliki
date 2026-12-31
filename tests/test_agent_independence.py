@@ -11,6 +11,11 @@ from typing import Dict, List, Tuple
 
 from unittest import mock
 
+try:
+    import isolation  # noqa: F401
+except ImportError:
+    from tests import isolation  # noqa: F401
+
 from lliki.cli import _interactive_config, main
 from lliki.core.agents import established_agents, parse_agents, resolve_agents
 from lliki.core.bootstrap import initialize_repository
