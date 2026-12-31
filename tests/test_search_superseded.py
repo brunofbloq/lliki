@@ -147,6 +147,22 @@ class SearchSupersededTests(IsolatedHome):
         self.assertEqual(knowledge_search.named_replacements(
             "Superseded by [[DEC-003]] and DEC-004"), ["DEC-003", "DEC-004"])
 
+    def test_replacement_list_ends_at_a_break(self):
+        # Review B2-2, on its own: ids after the first one stop at a
+        # parenthesis, a semicolon or a comma that no id follows.
+        from lliki.core import search as knowledge_search
+
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003 (see LL-003)"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003, which also replaced DEC-001"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003; DEC-004 stayed out"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by DEC-003, DEC-004 and DEC-005"), ["DEC-003", "DEC-004", "DEC-005"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by [[DEC-003]] and DEC-004"), ["DEC-003", "DEC-004"])
+
     def test_emphasis_status_is_marked(self):
         path = self.root / "wiki" / "decisions.md"
         path.write_text(
