@@ -125,8 +125,19 @@ without an argument.
 
 It writes nothing, runs no check, stays offline and always exits 0, also without a wiki,
 without Git or before the first commit. It has no JSON form, so `LLIKI_AGENT=1` prints the
-same text; scripts use `lliki task verify status --json`. See DEC-077, which replaces this
+same text; scripts use `lliki task verify status --json`. See DEC-078, which replaces this
 part of DEC-069.
+
+At any question Ctrl+D cancels like Ctrl+C: `Cancelled.` on standard error, exit 130, and no
+file is written and no stored command run. Text without Enter followed by Ctrl+D is a cancel
+too, never the default answer; a piped answer without a final line break still works. A
+question about an existing managed file (`lliki init`, `lliki templates sync`) comes before
+the first write. Where lliki reads free text to its end on purpose, Ctrl+D ends the text and
+does not cancel: `lliki notes new` and the other creation commands without content or
+`--template`, `lliki append` and the task, exploratory and doc append commands on a terminal,
+and `lliki templates new --paste`; an empty text is refused with exit 2. The `Title:` and
+section questions of `task new --template` and its siblings are questions: an empty one is
+blank and Ctrl+D cancels.
 
 `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`,
 `tasks`, `context`, `capture`, `search` and `check`. `lliki --help --all` lists every

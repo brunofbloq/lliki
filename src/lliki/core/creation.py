@@ -72,7 +72,9 @@ def read_tty_text(prompt: str, stream: Optional[TextIO] = None) -> str:
 
 def read_tty_line(prompt: str, stream: Optional[TextIO] = None) -> str:
     """One line of terminal input with the same prompt stream as ``read_tty_text``.
-    The answer is returned as typed, with only its line ending removed."""
+    The answer is returned as typed, with only its line ending removed.
+    The end of input (Ctrl+D) cancels like Ctrl+C, also after text without Enter, so a
+    template question never creates an empty document."""
     interaction.ensure_prompt_allowed(
         "terminal content", "Pass the content inline, with --file or with --stdin instead."
     )
@@ -84,10 +86,8 @@ def read_tty_line(prompt: str, stream: Optional[TextIO] = None) -> str:
         text = _decode(raw if isinstance(raw, bytes) else raw.encode("utf-8"), "terminal input")
     else:
         line = stream.readline()
-        if not line:
-            return ""
-        text = _decode(line.encode("utf-8"), "terminal input")
-    return text[:-1] if text.endswith("\n") else text
+        text = _decode(line.encode("utf-8"), "terminal input") if line else ""
+    return interaction.ended_line(text)
 
 
 # ====================================================================== engine

@@ -1,4 +1,4 @@
-"""TASK-122 (DEC-069) and TASK-147 (DEC-077): the optional task id, plain ``lliki`` and the short help."""
+"""TASK-122 (DEC-069) and TASK-147 (DEC-078): the optional task id, plain ``lliki`` and the short help."""
 from __future__ import annotations
 
 import io
@@ -239,7 +239,7 @@ class OptionalTaskTests(Case):
         self.assertEqual((code, out, json.loads(err)["code"]), (2, "", "no-active-task"))
         code, out, _ = self.cli()
         self.assertEqual(code, 0)
-        self.assertNotIn("No active task", out)  # the removed line (DEC-077)
+        self.assertNotIn("No active task", out)  # the removed line (DEC-078)
         self.assertNotIn("Marked active", out)
         self.assertNotIn("TASK-001", out)
         self.assertTrue(re.search(r"^Next: lliki tasks$", out, re.MULTILINE), out)

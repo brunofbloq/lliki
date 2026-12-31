@@ -567,10 +567,15 @@ class MigrationTests(unittest.TestCase):
         self.assertNotIn("CLAUDE", read_template("prompts/initialize-project.md"))
 
 
+class _TTY(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
 class InteractiveSetupTests(unittest.TestCase):
     def _answers(self, *answers: str):
-        it = iter(answers)
-        return mock.patch("builtins.input", lambda prompt="": next(it))
+        """A terminal that types these answers as lines; a read past them is Ctrl+D."""
+        return mock.patch("sys.stdin", _TTY("".join(answer + "\n" for answer in answers)))
 
     def test_custom_mode_asks_agents_and_readme(self):
         with tempfile.TemporaryDirectory() as temp, redirect_stdout(io.StringIO()):

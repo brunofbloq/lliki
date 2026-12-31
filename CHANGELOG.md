@@ -170,10 +170,14 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   Task commands that skipped such a task file without a word, such as `task list`, now exit 2.
 - `lliki issues new` could give the number of a resolved issue again when the task file that names it could
   not be read. It now stops with exit code 2.
-- Ctrl+D at a question of `lliki init` or at "Run them?" of `task verify rerun` and `task verify
-  contrast` printed a Python traceback and exited 1. Like Ctrl+C it now prints "Cancelled." on standard
-  error and exits 130, with nothing written and no stored command run. `notes new`, which reads text
-  until Ctrl+D on purpose, is unchanged.
+- Ctrl+D at a question of `lliki init`, `lliki templates sync`, at "Run them?" of `task verify rerun`
+  and `task verify contrast`, or at the `Title:` and section questions of `task new --template` printed
+  a Python traceback, or left the wiki half written, or created an empty task. Like Ctrl+C it now
+  prints "Cancelled." on standard error and exits 130, with nothing written: questions about an
+  existing managed file come before the first write. Text followed by Ctrl+D without Enter is a cancel
+  too, never the default answer, while a piped answer without a final line break still works. `notes
+  new` and the other readers of free text keep Ctrl+D as the end of the text; `wiki/docs/COMMANDS.md`
+  names them.
 
 ## 1.3.0 - 2026-12-28
 

@@ -1,7 +1,7 @@
-"""The short status of plain ``lliki`` (DEC-077): checks that need attention and the next command.
+"""The short status of plain ``lliki`` (DEC-078): checks that need attention and the next command.
 
 The task named in the scratchpad can be out of date at that moment, so no line names it or its
-title (DEC-069 did; DEC-077 removes those lines). Read-only and offline: it reads the scratchpad,
+title (DEC-069 did; DEC-078 removes those lines). Read-only and offline: it reads the scratchpad,
 one task file and the recorded checks, and never runs a stored command. It must work in any
 folder, so an unreadable part becomes a line of text and not an error.
 Of a private task only the number and state of its checks are shown.

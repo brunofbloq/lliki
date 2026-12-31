@@ -31,6 +31,13 @@ class T(unittest.TestCase):
 '''
 
 
+class _TTY(io.StringIO):
+    """A terminal stream for the questions of ``verify``; empty input is the default answer."""
+
+    def isatty(self) -> bool:
+        return True
+
+
 class VerifyCase(IsolatedHome):
     use_git = True
 
@@ -351,9 +358,7 @@ class SafetyTests(VerifyCase):
             self.lliki("task", "verify", "rerun", "TASK-001", "--all", "--json", code=2)
             self.assertIn("tests.test_mod", self.err)
             self.lliki("task", "verify", "rerun", "TASK-001", "7", "--yes", code=2)
-            with mock.patch("sys.stdin") as stdin, mock.patch("builtins.input", return_value=""), \
-                    mock.patch.dict(os.environ, {"LLIKI_NO_INPUT": ""}):
-                stdin.isatty.return_value = True
+            with mock.patch("sys.stdin", _TTY("\n")), mock.patch.dict(os.environ, {"LLIKI_NO_INPUT": ""}):
                 self.assertIn("Nothing was run", self.lliki("task", "verify", "rerun", "TASK-001", "--all"))
         self.write("src/mod.py", "def value():\n    return 2\n")
         self.lliki("task", "verify", "rerun", "TASK-001", "--yes", code=1)

@@ -40,67 +40,65 @@ def _ask_yes_no(prompt: str, default: bool, input_fn: InputFn, output_fn: Output
         output_fn("Please answer y or n.")
 
 
+def _managed_question(item: TemplateFile, existing: str, template: str) -> "tuple[Optional[str], str]":
+    """The action for an existing managed file and the yes/no question asked about it.
+
+    Read-only: ``("update", question)`` when its managed section differs, ``("append",
+    question)`` when a selected agent contract has no lliki section yet, ``("unmarked", "")``
+    for another unmarked managed file, and ``(None, "")`` when nothing is asked."""
+    assert item.section_id
+    _, changed = replace_section(existing, template, item.section_id)
+    if changed:
+        return "update", f"Update managed section in {item.target}?"
+    if locate_section(existing, item.section_id) is not None:
+        return None, ""
+    # A selected agent contract (AGENTS.md, CLAUDE.md, .hermes.md) adopts an
+    # existing file by appending the managed section. Other unmarked managed
+    # files are preserved to avoid duplicating an existing document.
+    if item.agent:
+        return "append", f"Existing {item.target} has no lliki section. Append the stable managed contract?"
+    return "unmarked", ""
+
+
 def _handle_existing_managed(
     root: Path,
     item: TemplateFile,
     template: str,
     interactive: bool,
     yes: bool,
-    input_fn: InputFn,
-    output_fn: OutputFn,
+    approved: "dict[str, bool]",
     result: OperationResult,
     dry_run: bool,
 ) -> None:
     path = safe_join(root, item.target, label="template target")
-    existing = read_text_exact(path)
-    assert item.section_id
-    updated, changed = replace_section(existing, template, item.section_id)
-    if changed:
-        proceed = yes or not interactive or _ask_yes_no(
-            f"Update managed section in {item.target}?", True, input_fn, output_fn
-        )
-        if proceed:
-            if not dry_run:
-                with file_lock(path):
-                    latest, _ = replace_section(read_text_exact(path), template, item.section_id)
-                    backup = safe_update(root, path, latest, operation="template-sync")
-                if backup is not None:
-                    result.backups.append(display_path(root, backup))
-            result.updated.append(item.target)
-        else:
-            result.preserved.append(item.target)
-        return
-
-    if locate_section(existing, item.section_id) is not None:
+    action, _ = _managed_question(item, read_text_exact(path), template)
+    if action is None:
         result.preserved.append(item.target)
         return
-
-    # A selected agent contract (AGENTS.md, CLAUDE.md, .hermes.md) adopts an
-    # existing file by appending the managed section. Other unmarked managed
-    # files are preserved to avoid duplicating an existing document.
-    if item.agent:
-        proceed = yes or not interactive or _ask_yes_no(
-            f"Existing {item.target} has no lliki section. Append the stable managed contract?",
-            True,
-            input_fn,
-            output_fn,
-        )
-        if proceed:
-            appended = append_section(existing, template, item.section_id)
-            if not dry_run:
-                with file_lock(path):
-                    latest = append_section(read_text_exact(path), template, item.section_id)
-                    backup = safe_update(root, path, latest, operation="template-sync")
-                if backup is not None:
-                    result.backups.append(display_path(root, backup))
-            result.updated.append(item.target)
-        else:
-            result.preserved.append(item.target)
-    else:
+    if action == "unmarked":
         result.preserved.append(item.target)
         result.warnings.append(
             f"Preserved unmarked managed file {item.target}; run templates sync with review to adopt managed sections."
         )
+        return
+    proceed = yes or not interactive or approved[item.target]
+    if not proceed:
+        result.preserved.append(item.target)
+        return
+    if action == "update":
+        if not dry_run:
+            with file_lock(path):
+                latest, _ = replace_section(read_text_exact(path), template, item.section_id)
+                backup = safe_update(root, path, latest, operation="template-sync")
+            if backup is not None:
+                result.backups.append(display_path(root, backup))
+    elif not dry_run:
+        with file_lock(path):
+            latest = append_section(read_text_exact(path), template, item.section_id)
+            backup = safe_update(root, path, latest, operation="template-sync")
+        if backup is not None:
+            result.backups.append(display_path(root, backup))
+    result.updated.append(item.target)
 
 
 def _ensure_private_directories(root: Path, directories: Iterable[str], result: OperationResult, dry_run: bool) -> None:
@@ -129,12 +127,13 @@ def apply_template_pack(
     interactive: bool = True,
     yes: bool = False,
     dry_run: bool = False,
-    input_fn: InputFn = input,
+    input_fn: Optional[InputFn] = None,
     output_fn: OutputFn = print,
     agents: Optional[Iterable[str]] = None,
 ) -> OperationResult:
     """``agents`` is the resolved set of agent contracts to manage. None means
     "auto": established agents only (generic AGENTS.md when there are none)."""
+    input_fn = input_fn or interaction.prompt
     pack = load_template_pack()
     result = OperationResult()
     selected_agents = set(agents) if agents is not None else resolve_agents(root, ("auto",))
@@ -145,6 +144,20 @@ def apply_template_pack(
                 f"Custom template pack has no {target} entry, so that agent contract was not created; "
                 "run `lliki templates validate` for the entry to add."
             )
+    # Every question about an existing managed file comes before the first write, so an
+    # interrupted sync (Ctrl+C or Ctrl+D) leaves the tree as it was.
+    approved: "dict[str, bool]" = {}
+    if interactive and not yes:
+        for item in pack.files:
+            if item.agent and item.agent not in selected_agents:
+                continue
+            target = safe_join(root, item.target, label="template target")
+            if not target.exists() or item.strategy != "managed-section":
+                continue
+            template = managed_template(root, item.template, item.section_id)
+            action, question = _managed_question(item, read_text_exact(target), template)
+            if action in {"update", "append"}:
+                approved[item.target] = _ask_yes_no(question, True, input_fn, output_fn)
     for directory in pack.directories:
         path = safe_join(root, directory, label="template directory")
         if not path.exists():
@@ -170,9 +183,7 @@ def apply_template_pack(
             continue
 
         if item.strategy == "managed-section":
-            _handle_existing_managed(
-                root, item, template, interactive, yes, input_fn, output_fn, result, dry_run
-            )
+            _handle_existing_managed(root, item, template, interactive, yes, approved, result, dry_run)
         else:
             result.preserved.append(item.target)
             if item.needs_context:
@@ -199,7 +210,7 @@ def initialize_repository(
     yes: bool = False,
     dry_run: bool = False,
     max_depth: int = 6,
-    input_fn: InputFn = input,
+    input_fn: Optional[InputFn] = None,
     output_fn: OutputFn = print,
 ) -> dict:
     root = root.resolve()

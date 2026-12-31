@@ -6,10 +6,10 @@ import io
 import os
 import runpy
 import subprocess
+import symtable
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Dict, List, Tuple
 from unittest import mock
@@ -24,6 +24,7 @@ except ImportError:  # Windows
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
+from lliki.core import interaction
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src"
@@ -65,37 +66,39 @@ def local_state(root: Path) -> Dict[str, object]:
 
 
 class _TTY(io.StringIO):
+    """A fake terminal stream: answers are lines, and a line without its line break is the
+    end of input, as Ctrl+D is. ``interrupt`` makes the next read raise Ctrl+C's exception."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text)
+        self.interrupt = False
+
     def isatty(self) -> bool:
         return True
 
+    def readline(self, *args) -> str:
+        if self.interrupt:
+            raise KeyboardInterrupt
+        return super().readline(*args)
 
-def run_in_process(argv, cwd, *, answers=(), stdin_text: str = "", home: Path = None) -> Tuple[int, str, str]:
-    """Run ``main`` with a terminal-looking output and a replacement for ``input``.
 
-    ``answers`` are returned by ``input`` in order; when they end, ``input`` raises ``EOFError``
-    as Ctrl+D does. An exception in ``answers`` is raised instead (for Ctrl+C).
+def run_in_process(argv, cwd, *, stdin_text: str = "", interrupt: bool = False,
+                   home: Path = None) -> Tuple[int, str, str]:
+    """Run ``main`` with a terminal-looking output and ``stdin_text`` as the typed lines.
+
+    A last line without its line break is the end of input (Ctrl+D); ``interrupt`` raises
+    ``KeyboardInterrupt`` at the first read (Ctrl+C).
     """
-    out, err = _TTY(), io.StringIO()
-    pending = list(answers)
-
-    def fake_input(prompt: str = "") -> str:
-        print(prompt, end="", file=out)
-        if not pending:
-            raise EOFError()
-        answer = pending.pop(0)
-        if isinstance(answer, BaseException):
-            raise answer
-        return answer
-
+    out, err, stdin = _TTY(), io.StringIO(), _TTY(stdin_text)
+    stdin.interrupt = interrupt
     env = {"LLIKI_AGENT": "", "LLIKI_NO_INPUT": "", "LLIKI_NO_UPDATE_CHECK": "1", "LLIKI_NO_BANNER": "1"}
     if home is not None:
         env["LLIKI_HOME"] = str(home)
     before = os.getcwd()
     os.chdir(str(cwd))
     try:
-        with mock.patch.dict(os.environ, env), mock.patch("sys.stdin", _TTY(stdin_text)), \
-                mock.patch("sys.stdout", out), mock.patch("sys.stderr", err), \
-                mock.patch("builtins.input", fake_input):
+        with mock.patch.dict(os.environ, env), mock.patch("sys.stdin", stdin), \
+                mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
             code = main(list(argv))
     finally:
         os.chdir(before)
@@ -208,6 +211,12 @@ class FolderCase(unittest.TestCase):
     def state(self) -> Tuple[Dict[str, bytes], Dict[str, bytes]]:
         return folder_state(self.root), folder_state(self.home)
 
+    def initialise(self) -> None:
+        result = subprocess.run([sys.executable, "-m", "lliki", "init", "--yes", "--root", str(self.root)],
+                                cwd=str(self.root), env=self.env(), capture_output=True, text=True,
+                                encoding="utf-8", timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 class InitTerminalTests(FolderCase):
     """Ctrl+D at each question of ``lliki init`` on a real pseudo terminal."""
@@ -238,24 +247,46 @@ class InitTerminalTests(FolderCase):
         term.finish_cancelled("confirmation")
         self.assertEqual(self.state(), before)
 
-    def test_end_of_input_at_each_question_without_a_terminal(self):
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_ctrl_d_at_the_append_contract_question_writes_nothing_and_leaves_the_repo(self):
+        (self.root / "AGENTS.md").write_text("# My own rules\n\nKeep me.\n", encoding="utf-8")
         before = self.state()
-        for argv, answers in (
-            (["init", "--root", str(self.root)], []),  # setup mode
-            (["init", "--root", str(self.root)], ["1"]),  # Proceed with this setup?
-            (["init", "--root", str(self.root), "--custom"], []),  # agent selection
+        term = Terminal([sys.executable, "-m", "lliki", "init", "--root", str(self.root)], self.root, env=self.env())
+        term.expect("Select [1]:").send(b"\n")
+        term.expect("Proceed with this setup?").send(b"\n")
+        term.expect("Append the stable managed contract?").send(b"\x04")
+        term.finish_cancelled("append contract")
+        self.assertEqual(self.state(), before)
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_text_without_enter_then_ctrl_d_is_a_cancel_not_the_default_answer(self):
+        before = self.state()
+        term = Terminal([sys.executable, "-m", "lliki", "init", "--root", str(self.root)], self.root, env=self.env())
+        term.expect("Select [1]:").send(b"\n")
+        term.expect("Proceed with this setup?").send(b"n\x04\x04\x04")
+        term.finish_cancelled("n without Enter, then Ctrl+D")
+        self.assertEqual(self.state(), before)
+
+    def test_end_of_input_at_each_question_without_a_terminal(self):
+        (self.root / "AGENTS.md").write_text("# My own rules\n\nKeep me.\n", encoding="utf-8")
+        before = self.state()
+        for argv, stdin_text in (
+            (["init", "--root", str(self.root)], ""),  # setup mode
+            (["init", "--root", str(self.root)], "1\n"),  # Proceed with this setup?
+            (["init", "--root", str(self.root)], "\n\n"),  # Append the stable managed contract?
+            (["init", "--root", str(self.root), "--custom"], ""),  # agent selection
         ):
-            with self.subTest(argv=argv, answers=answers):
-                code, out, err = run_in_process(argv, self.root, answers=answers, home=self.home)
+            with self.subTest(argv=argv, stdin_text=stdin_text):
+                code, out, err = run_in_process(argv, self.root, stdin_text=stdin_text, home=self.home)
                 self.assertEqual(code, 130, out + err)
                 self.assertIn("Cancelled.", err)
                 self.assertNotIn("Traceback", out + err)
                 self.assertEqual(self.state(), before)
 
-    def test_ctrl_c_without_a_terminal_is_unchanged(self):
+    def test_ctrl_c_at_a_question_is_unchanged(self):
         before = self.state()
         code, out, err = run_in_process(["init", "--root", str(self.root)], self.root,
-                                        answers=[KeyboardInterrupt()], home=self.home)
+                                        interrupt=True, home=self.home)
         self.assertEqual(code, 130, out + err)
         self.assertIn("Cancelled.", err)
         self.assertNotIn("Traceback", out + err)
@@ -263,24 +294,90 @@ class InitTerminalTests(FolderCase):
 
     def test_an_empty_answer_still_takes_the_default(self):
         code, out, err = run_in_process(["init", "--root", str(self.root)], self.root,
-                                        answers=["", ""], home=self.home)
+                                        stdin_text="\n\n", home=self.home)
         self.assertEqual(code, 0, out + err)
         self.assertIn("Setup summary", out)
         self.assertTrue((self.root / "wiki" / "wiki-index.md").is_file())
 
     def test_a_wrong_answer_is_asked_again_as_before(self):
         code, out, err = run_in_process(["init", "--root", str(self.root)], self.root,
-                                        answers=["9", "1", "y"], home=self.home)
+                                        stdin_text="9\n1\ny\n", home=self.home)
         self.assertEqual(code, 0, out + err)
         self.assertIn("Please select a valid number.", out)
         self.assertTrue((self.root / "wiki" / "wiki-index.md").is_file())
         before = self.state()
         code, out, err = run_in_process(["init", "--root", str(self.root), "--custom"], self.root,
-                                        answers=["", "maybe", "n", "n"], home=self.home)
+                                        stdin_text="\nmaybe\nn\nn\n", home=self.home)
         self.assertEqual(code, 1, out + err)
         self.assertIn("Please answer y or n.", out)
         self.assertIn("Cancelled; nothing was changed.", out)
         self.assertEqual(self.state(), before)
+
+
+class TemplatesSyncTests(FolderCase):
+    """A managed section that differs: the question comes before the first write."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.initialise()
+        agents = self.root / "AGENTS.md"
+        text = agents.read_text(encoding="utf-8")
+        self.assertIn("stable repository-wide contract", text)
+        agents.write_text(text.replace("stable repository-wide contract", "STALE managed section", 1),
+                          encoding="utf-8")
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_ctrl_d_at_update_managed_section_writes_nothing(self):
+        before = self.state()
+        term = Terminal([sys.executable, "-m", "lliki", "templates", "sync", "--root", str(self.root)],
+                        self.root, env=self.env())
+        term.expect("Update managed section in AGENTS.md?").send(b"\x04")
+        term.finish_cancelled("templates sync")
+        self.assertEqual(self.state(), before)
+
+    def test_end_of_input_at_update_managed_section_without_a_terminal(self):
+        before = self.state()
+        code, out, err = run_in_process(["templates", "sync", "--root", str(self.root)], self.root, home=self.home)
+        self.assertEqual(code, 130, out + err)
+        self.assertIn("Cancelled.", err)
+        self.assertNotIn("Traceback", out + err)
+        self.assertEqual(self.state(), before)
+
+
+class TemplateQuestionTests(FolderCase):
+    """``task new --template`` asks a line per section: Ctrl+D there cancels and writes nothing."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.initialise()
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_ctrl_d_at_title_creates_no_task(self):
+        before = self.state()
+        term = Terminal([sys.executable, "-m", "lliki", "task", "new", "--template", "bug"], self.root, env=self.env())
+        term.expect("Title:").send(b"\x04")
+        term.finish_cancelled("Title")
+        self.assertEqual(self.state(), before)
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_ctrl_d_at_a_section_after_the_title_creates_no_task(self):
+        before = self.state()
+        term = Terminal([sys.executable, "-m", "lliki", "task", "new", "--template", "bug"], self.root, env=self.env())
+        term.expect("Title:").send(b"Fix the parser\n")
+        term.expect("Summary:").send(b"\x04")
+        term.finish_cancelled("Summary")
+        self.assertEqual(self.state(), before)
+
+    def test_end_of_input_at_the_template_questions_without_a_terminal(self):
+        before = self.state()
+        for stdin_text in ("", "Fix the parser\n"):
+            with self.subTest(stdin_text=stdin_text):
+                code, out, err = run_in_process(["task", "new", "--template", "bug"], self.root,
+                                                stdin_text=stdin_text, home=self.home)
+                self.assertEqual(code, 130, out + err)
+                self.assertIn("Cancelled.", err)
+                self.assertNotIn("Traceback", out + err)
+                self.assertEqual(self.state(), before)
 
 
 class VerifyCase(FolderCase):
@@ -332,6 +429,15 @@ class VerifyTerminalTests(VerifyCase):
         term.finish_cancelled("contrast")
         self.assertEqual(self.state(), before)
 
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_text_without_enter_then_ctrl_d_at_run_them_runs_nothing(self):
+        before = self.state()
+        term = Terminal([sys.executable, "-m", "lliki", "task", "verify", "rerun", "TASK-001", "--all"],
+                        self.root, env=self.env())
+        term.expect("Run them?").send(b"y\x04\x04\x04")
+        term.finish_cancelled("Run them? without Enter")
+        self.assertEqual(self.state(), before)
+
     def test_end_of_input_at_run_them_without_a_terminal(self):
         before = self.state()
         for argv in (["task", "verify", "rerun", "TASK-001", "--all"], ["task", "verify", "contrast", "TASK-001"]):
@@ -343,10 +449,10 @@ class VerifyTerminalTests(VerifyCase):
                 self.assertIn("Run them?", out)
                 self.assertEqual(self.state(), before)
 
-    def test_ctrl_c_at_run_them_without_a_terminal_is_unchanged(self):
+    def test_ctrl_c_at_run_them_is_unchanged(self):
         before = self.state()
         code, out, err = run_in_process(["task", "verify", "rerun", "TASK-001", "--all"], self.root,
-                                        answers=[KeyboardInterrupt()], home=self.home)
+                                        interrupt=True, home=self.home)
         self.assertEqual(code, 130, out + err)
         self.assertIn("Cancelled.", err)
         self.assertNotIn("Traceback", out + err)
@@ -354,14 +460,11 @@ class VerifyTerminalTests(VerifyCase):
 
 
 class NotesNewTests(FolderCase):
-    """``notes new`` reads its text until Ctrl+D on purpose (out of scope of the cancel)."""
+    """``notes new`` reads its text until Ctrl+D on purpose: there it ends the text."""
 
     def setUp(self) -> None:
         super().setUp()
-        result = subprocess.run([sys.executable, "-m", "lliki", "init", "--yes", "--root", str(self.root)],
-                                cwd=str(self.root), env=self.env(), capture_output=True, text=True,
-                                encoding="utf-8", timeout=120)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.initialise()
 
     def notes(self) -> List[Path]:
         folder = self.root / "wiki" / "notes"
@@ -404,23 +507,55 @@ class NotesNewTests(FolderCase):
         self.assertEqual(folder_state(self.root), before)
 
 
-class OnePlaceTests(unittest.TestCase):
-    def test_no_input_call_is_outside_the_one_prompt_helper(self):
-        callers = []
-        for path in sorted((SRC / "lliki").rglob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "input":
-                    callers.append(path.relative_to(SRC).as_posix())
-        self.assertEqual(sorted(set(callers)), ["lliki/core/interaction.py"])
+class PromptStreamTests(unittest.TestCase):
+    """A pipe, not a terminal: answers without a final line break keep working."""
 
-        path = SRC / "lliki" / "core" / "interaction.py"
-        tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
-        owners = [node.name for node in ast.walk(tree)
-                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                  for inner in ast.walk(node)
-                  if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id == "input"]
-        self.assertEqual(owners, ["prompt"])
+    def test_a_pipe_answer_without_a_final_line_break_keeps_working(self):
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO("y")), mock.patch("sys.stdout", out):
+            self.assertEqual(interaction.prompt("P: "), "y")
+        self.assertEqual(out.getvalue(), "P: ")
+
+    def test_the_end_of_a_pipe_cancels(self):
+        with mock.patch("sys.stdin", io.StringIO("")), mock.patch("sys.stdout", io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                interaction.prompt("P: ")
+
+    def test_a_replaced_input_that_raises_EOFError_cancels(self):
+        with mock.patch("sys.stdin", io.StringIO("")), mock.patch("sys.stdout", io.StringIO()), \
+                mock.patch("builtins.input", side_effect=EOFError):
+            with self.assertRaises(KeyboardInterrupt):
+                interaction.prompt("P: ")
+
+    def test_a_terminal_line_without_its_line_break_cancels_and_one_with_it_does_not(self):
+        with mock.patch("sys.stdin", _TTY("no line break")), mock.patch("sys.stdout", io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                interaction.prompt("P: ")
+        with mock.patch("sys.stdin", _TTY("answer\n")), mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(interaction.prompt("P: "), "answer")
+        with mock.patch("sys.stdin", _TTY("\n")), mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(interaction.prompt("P: "), "")  # Enter: the default answer
+
+
+class OnePlaceTests(unittest.TestCase):
+    """Every reference to the builtin ``input`` -- a call or a default such as ``input_fn=input``
+    -- is inside ``interaction.prompt``. A local variable of that name, as the ``input=`` of
+    ``subprocess.run``, is not a reference to the builtin."""
+
+    def test_no_reference_to_input_is_outside_the_one_prompt_helper(self):
+        found = []
+        for path in sorted((SRC / "lliki").rglob("*.py")):
+            source = path.read_text(encoding="utf-8")
+            ast.parse(source, str(path))  # a syntax error fails here first
+            stack = [symtable.symtable(source, str(path), "exec")]
+            while stack:
+                scope = stack.pop()
+                stack.extend(scope.get_children())
+                for symbol in scope.get_symbols():
+                    if symbol.get_name() == "input" and symbol.is_referenced() and not symbol.is_local():
+                        found.append((path.relative_to(SRC).as_posix(), scope.get_name()))
+        self.assertEqual([path for path, _ in found], ["lliki/core/interaction.py"])
+        self.assertEqual([name for _, name in found], ["prompt"])
 
 
 if __name__ == "__main__":

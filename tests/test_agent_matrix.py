@@ -288,6 +288,11 @@ class StatusMatrixTests(unittest.TestCase):
             self.assertFalse(status["agents"]["gemini"]["selected"])
 
 
+class _TTY(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
 class HelpAndPromptTests(unittest.TestCase):
     def test_init_help_explains_agents_md_is_always_created(self):
         out = io.StringIO()
@@ -302,11 +307,9 @@ class HelpAndPromptTests(unittest.TestCase):
     def test_interactive_default_label_and_agent_prompt_explain_agents_md(self):
         out = io.StringIO()
         with redirect_stdout(out), tempfile.TemporaryDirectory() as temp:
-            answers = iter(["1"])
-            with mock.patch("builtins.input", lambda prompt="": next(answers)):
+            with mock.patch("sys.stdin", _TTY("1\n")):
                 _interactive_config(Path(temp), None, False)
-            answers = iter(["", "n"])  # agent menu (Enter), README
-            with mock.patch("builtins.input", lambda prompt="": next(answers)):
+            with mock.patch("sys.stdin", _TTY("\nn\n")):  # agent menu (Enter), README
                 _interactive_config(Path(temp), "custom", False)
         text = out.getvalue()
         self.assertIn("AGENTS.md (always created", text)
