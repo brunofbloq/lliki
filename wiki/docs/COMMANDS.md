@@ -872,7 +872,9 @@ step: `standby` and `block` save the handover locally and clear the active
 task, `resume` restores it, and starting another task is refused unless you
 pass `--standby-current`. Completing a task does not mean its acceptance
 criteria passed; record validation in the task. Evidence references never copy,
-parse or delete the file and are private unless `--shared`. Local handover and
+parse or delete the file and are private unless `--shared`. A shared reference to a
+file below `wiki/raw/` puts its path in the task file, where others can read it; the
+file itself stays on this computer, because Git ignores that folder. Local handover and
 private references live under `.git/lliki/` (never tracked). Contract, JSON
 shapes and exit codes: `wiki/docs/TASK_CONTINUITY.md`.
 

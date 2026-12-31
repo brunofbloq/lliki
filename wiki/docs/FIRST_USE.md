@@ -50,7 +50,9 @@ It worked when the last line prints `lliki` and a version. For daily use, `pipx 
 installs the command once for all projects.
 
 > [!NOTE]
-> Steps 3 and 5 need a release after 1.3.0. Version 1.3.0 lacks `--start` and omits the next action from Markdown.
+> This guide needs lliki 1.4.0 or later. If you were given a wheel file, go on whatever version it
+> prints: a test build can still show an older number. Your copy is new enough when
+> `lliki task new --help` lists `--start`.
 
 ## 2. Set up a project
 

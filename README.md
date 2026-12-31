@@ -27,7 +27,7 @@ lliki init
 
 `init` shows a setup summary and asks before writing anything. Open `wiki/wiki-index.md` next: it is the entry point for you and your agent.
 
-Create and start a task (Bash or PowerShell). If lliki does not know `--start`, run `pipx upgrade lliki`.
+Create and start a task (Bash or PowerShell). `--start` needs lliki 1.4.0 or later; `pipx upgrade lliki` gets the newest version.
 
 ```bash
 lliki task -n "Implement API" --start

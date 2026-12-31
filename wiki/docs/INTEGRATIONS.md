@@ -33,7 +33,7 @@ selected, and user-written content in `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` i
 preserved (only the managed section is edited, with a backup). Codex, Cursor,
 OpenCode, Pi, JetBrains Junie and GitHub Copilot (partially) read `AGENTS.md`
 natively and need no extra files, so they are not menu entries.
-`lliki update` also refreshes an already-installed Claude skill.
+`lliki update` also refreshes the managed text of an already-installed Claude skill.
 
 Scripts keep the non-interactive flags. `--integrate claude` creates `CLAUDE.md` and the
 skill; `--agent claude` creates only `CLAUDE.md` (KI-003):
@@ -114,9 +114,10 @@ Or copy the folder to where your agent reads skills. `skills` is a third-party t
 collects usage data unless `DISABLE_TELEMETRY=1` is set; lliki does not use it.
 
 Keep the contract in `AGENTS.md` or `CLAUDE.md`: an agent always reads that file, and
-opens a skill only when it decides to. `lliki update` refreshes the copy in
-`.claude/skills/lliki/`, except its description line. Update other copies with the tool
-that installed them. See DEC-065.
+opens a skill only when it decides to. `lliki update` refreshes the managed text of the copy in
+`.claude/skills/lliki/` and keeps its front matter, so an older copy keeps its old description.
+To get the new one, delete that `SKILL.md` and run `lliki integration install claude`. Update
+other copies with the tool that installed them. See DEC-065.
 
 ### Managing integrations
 
