@@ -114,9 +114,9 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   on ordinary prose. It knows `replaces` with the decision as its direct object, a target on the
   next line of the same paragraph or list item, and sentences with an unrelated `no` or `not`, and
   credits `DEC-003 supersedes DEC-001` to DEC-003. It is an allowlist: only an allowed subject in a
-  main clause counts, so conditions, questions, quotations, options, words that limit the target and
-  negated or limiting wording stay quiet, as do code and comments. It is still a text heuristic and
-  stays silent when in doubt.
+  main clause counts, so conditions, questions, options and negated or limiting wording stay quiet,
+  as do code, comments and the `Options considered` field. Partial replacements still warn. It is
+  still a text heuristic and stays silent when in doubt.
 - `lliki init --agent claude` creates `CLAUDE.md` but not the Claude skill, and did not say so. It now names
   the command that adds it, `lliki integration install claude`. `--integrate claude` installs both.
 - Example paths in `wiki/docs/SESSION_IMPORT.md` and `wiki/docs/CONFIGURATION.md` use neutral names.

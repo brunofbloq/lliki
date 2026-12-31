@@ -50,14 +50,17 @@ _DECISION_HEADING = re.compile(r"^##[ \t]+(DEC-\d+)\b", re.MULTILINE)
 # Only the statement forms are claims. The infinitive, -ing form, past and
 # imperative "replace"/"supersede" are ordinary prose.
 _REPLACE_VERB = re.compile(r"\b(?:supersedes|replaces)\b", re.IGNORECASE)
-# A claim is an allowlist: the subject of the verb must be "this", "it", "this
-# decision/entry/record", one decision id, or absent (the clause begins with the
-# verb), with a few plain adverbs between. Anything else is silent.
+# A claim is an allowlist: the subject of the verb must be "it", "this"/"the"
+# plus at most two words, one decision id, or absent (the clause begins with the
+# verb, optionally after a plain adverb), with a few plain adverbs between. A
+# subject naming a rejected, proposed or old thing is silent.
 _SUBJECT_HEAD = re.compile(
-    r"\s*[`*_'\"]*(?:(?P<word>this\s+decision|this\s+entry|this\s+record|this|it)\b"
+    r"\s*[`*_'\"]*(?:(?P<word>it|this(?:\s+[A-Za-z][A-Za-z0-9-]*){0,2}"
+    r"|the(?:\s+[A-Za-z][A-Za-z0-9-]*){1,2})\b"
     r"|(?:\[)?(?P<id>DEC-\d+)(?:\])?(?:\([^)\n]*\))?)",
     re.IGNORECASE,
 )
+_REJECT_SUBJECT = re.compile(r"\b(?:rejected|proposed|old)\b", re.IGNORECASE)
 # Words allowed between the subject and the verb: plain adverbs, plus the
 # negating or limiting ones that rule 3 rejects.
 _SUBJECT_TRAIL_WORDS = frozenset({
@@ -84,9 +87,8 @@ _OPTION = re.compile(
 )
 _NEGATED_CLAUSE = re.compile(r"\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
 _NEGATED_TARGET = re.compile(r"\b(?:not|no|never|neither|nor)\b[\s*_`'\"]*\Z", re.IGNORECASE)
-# Words directly after a replaced number that limit the claim or name only a part.
-_POSSESSIVE_AFTER = re.compile(r"['\u2019]s\b", re.IGNORECASE)
-_LIMIT_AFTER = re.compile(r"(?:only|partly|partially|in\s+part|nowhere)\b", re.IGNORECASE)
+# A target followed directly by "nowhere" is not a replacement (a small rule).
+_LIMIT_AFTER = re.compile(r"nowhere\b", re.IGNORECASE)
 _FIELD_PREFIX = re.compile(
     r"[ \t]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]+)?(?:\*\*[^*\n]+:\*\*[ \t]*)?")
 _SEPARATOR = re.compile(r"[,;:]|\b(?:and|or|nor|but)\b", re.IGNORECASE)
@@ -100,6 +102,7 @@ _JOIN_AT = re.compile(r",|\band\b|&|/", re.IGNORECASE)
 # A dot in one of these does not end the sentence that names the target.
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.", "al.", "fig.", "no.", "resp.", "approx.")
 _LOOKBACK = 200
+_MARKS = str.maketrans(dict.fromkeys("*_`'\" \t\r\n", " "))
 _STATUS_LINE = re.compile(r"^-[ \t]+\*\*Status:\*\*[ \t]*(.*)$", re.MULTILINE)
 
 
@@ -250,13 +253,6 @@ def _decision_blocks(text: str) -> "Dict[str, str]":
     return blocks
 
 
-def _claim_blocks(text: str) -> "Dict[str, str]":
-    """Decision blocks with HTML comments and fenced code removed. Inline code
-    stays, because a target may be written as ``DEC-001``; ``_mask_inline_code``
-    hides a verb written inside code."""
-    return _decision_blocks(text)
-
-
 def _mask_inline_code(text: str) -> str:
     """A same-length copy of ``text`` with inline code spans replaced by spaces
     (newlines kept). A verb inside code is not a claim; a DEC id inside code can
@@ -348,20 +344,14 @@ def _status_texts(blocks: "Dict[str, str]") -> "Dict[str, str]":
     return texts
 
 
-def _quote_flags(text: str) -> List[bool]:
-    """True at each position inside double quotation marks."""
-    flags = [False] * (len(text) + 1)
-    inside = False
-    for index, char in enumerate(text):
-        flags[index] = inside
-        if char == '"':
-            inside = not inside
-        elif char == "\u201c":
-            inside = True
-        elif char == "\u201d":
-            inside = False
-    flags[len(text)] = inside
-    return flags
+def _mask_options(text: str) -> str:
+    """Blank the ``Options considered`` field: it is not read at all."""
+    chars = list(text)
+    for match in _OPTIONS_FIELD.finditer(text):
+        for index in range(match.start(), match.end()):
+            if text[index] != "\n":
+                chars[index] = " "
+    return "".join(chars)
 
 
 def _content_start(block: str, start: int, end: int) -> int:
@@ -370,24 +360,32 @@ def _content_start(block: str, start: int, end: int) -> int:
     return match.end() if match is not None else start
 
 
+def _trail_ok(text: str, require_token: bool = False) -> bool:
+    tokens = text.translate(_MARKS).split()
+    if require_token and not tokens:
+        return False
+    return all(t.casefold() in _SUBJECT_TRAIL_WORDS
+               or (t.isalpha() and t.casefold().endswith("ly")) for t in tokens)
+
+
 def _subject_at(block: str, start: int, end: int) -> "Optional[Tuple[Optional[str], int, bool]]":
     """``(subject_id, subject_start, negated)`` for an allowed subject phrase
     ending at ``end``, or ``None``."""
     head = _SUBJECT_HEAD.match(block, start, end)
     if head is None:
         return None
-    rest = block[head.end():end]
-    cleaned = rest
-    for mark in "*_`'\" \t\r\n":
-        cleaned = cleaned.replace(mark, " ")
-    for token in cleaned.split():
-        low = token.casefold()
-        if low in _SUBJECT_TRAIL_WORDS:
-            continue
-        if low.isalpha() and low.endswith("ly"):
-            continue
+    if head.group("word") is not None and _REJECT_SUBJECT.search(head.group("word")):
         return None
-    return (head.group("id"), head.start(), _VERB_NEGATION.search(rest) is not None)
+    if not _trail_ok(block[head.end():end]):
+        return None
+    return (head.group("id"), head.start(), _VERB_NEGATION.search(block, start, end) is not None)
+
+
+def _adverb_subject(block: str, start: int, end: int) -> "Optional[Tuple[Optional[str], int, bool]]":
+    """A clause without a subject may begin with plain adverbs: "Partly supersedes"."""
+    if _VERB_NEGATION.search(block, start, end) is not None:
+        return None
+    return (None, start, False) if _trail_ok(block[start:end], require_token=True) else None
 
 
 def _skip_lead(block: str, position: int, end: int) -> int:
@@ -409,11 +407,13 @@ def _main_subject(block: str, content_start: int, verb_start: int) -> "Optional[
     last = content_start
     for separator in _SEPARATOR.finditer(block, content_start, verb_start):
         head = _SUBJECT_HEAD.match(block, _skip_lead(block, last, separator.start()), separator.start())
-        if head is not None:
+        if head is not None and not (head.group("word") and _REJECT_SUBJECT.search(head.group("word"))):
             return (head.group("id"), head.start())
         last = separator.end()
     head = _SUBJECT_HEAD.match(block, _skip_lead(block, last, verb_start), verb_start)
-    return (head.group("id"), head.start()) if head is not None else None
+    if head is None or (head.group("word") and _REJECT_SUBJECT.search(head.group("word"))):
+        return None
+    return (head.group("id"), head.start())
 
 
 def _coordinated_negation(block: str, content_start: int, separator_start: int) -> bool:
@@ -477,15 +477,10 @@ def _replaces_targets(block: str, start: int, end: int) -> List[Tuple[str, int]]
 
 
 def _limited_target(block: str, ident_end: int, end: int) -> bool:
-    """True when the words directly after a target limit the claim or name only
-    a part: possessive, ``only``, ``partly``/``partially``/``in part``, ``nowhere``."""
-    if _POSSESSIVE_AFTER.match(block, ident_end, end) is not None:
-        return True
+    """True only when the target is followed directly by ``nowhere``."""
     position = ident_end
     while position < end and block[position] in "*_`\" \t":
         position += 1
-    if _POSSESSIVE_AFTER.match(block, position, end) is not None:
-        return True
     return _LIMIT_AFTER.match(block, position, end) is not None
 
 
@@ -499,15 +494,15 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
     and a status :func:`lliki.core.search.is_replaced_status` accepts is never
     reported. The check is an allowlist over text: only an allowed subject in a
     main clause, with no negation or limiting word belonging to the verb, counts;
-    fenced code, HTML comments, a verb in inline code, quotations, conditions,
-    questions, options and a ``replaces`` without a direct decision object are
-    silent, as is a target outside the same paragraph or list item."""
-    blocks = _claim_blocks(text)
+    the ``Options considered`` field is not read, and fenced code, HTML comments,
+    a verb in inline code, conditions, questions, option labels and a
+    ``replaces`` without a direct decision object are silent, as is a target
+    outside the same paragraph or list item."""
+    blocks = _decision_blocks(text)
     statuses = _status_texts(blocks)
     problems: List[Tuple[str, str, str]] = []
     for new_id, raw_block in blocks.items():
-        block = _mask_inline_code(raw_block)
-        quotes = _quote_flags(block)
+        block = _mask_options(_mask_inline_code(raw_block))
         for segment_start, segment_end in _segments(block):
             for unit_start, unit_end in _units(block, segment_start, segment_end):
                 verbs = list(_REPLACE_VERB.finditer(block, unit_start, unit_end))
@@ -529,14 +524,14 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
                         sub_seen += 1
                     while option_seen < len(options) and options[option_seen] < verb.start():
                         option_seen += 1
-                    guarded.append(sub_seen > 0 or option_seen > 0 or quotes[verb.start()])
+                    guarded.append(sub_seen > 0 or option_seen > 0)
                     while sep_index < len(separators) and separators[sep_index].end() <= verb.start():
                         last_separator = separators[sep_index]
                         sep_index += 1
                     tail_start = last_separator.end() if last_separator is not None else content_start
                     tail = block[tail_start:verb.start()]
-                    if tail.strip(" \t\r\n*_`'\"") == "":
-                        if last_separator is None:
+                    if tail.strip(" \t\r\n*_`'") == "":
+                        if last_separator is None or last_separator.group(0) in ",:":
                             subject: Optional[Tuple[Optional[str], int, bool]] = (None, tail_start, False)
                             own_start = None
                         else:
@@ -549,6 +544,8 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
                             own_start = None
                     else:
                         subject = _subject_at(block, tail_start, verb.start())
+                        if subject is None:
+                            subject = _adverb_subject(block, tail_start, verb.start())
                         own_start = subject[1] if subject is not None else None
                     if subject is not None:
                         subjects.append((subject[0], subject[1], subject[2], own_start))

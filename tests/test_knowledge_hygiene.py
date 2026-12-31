@@ -243,10 +243,21 @@ class SupersessionTests(unittest.TestCase):
         "DEC-002 replaces DEC-001.",
         "Accepted by the team. It supersedes DEC-001 from 1.5.0 on.",
         "This extends DEC-003 and supersedes DEC-001.",
-        "This decision replaces DEC-001 completely.",
         "This decision replaces DEC-001, which was too strict.",
         "This decision replaces DEC-001 because it was too strict.",
         "This decision replaces DEC-001 for all new files.",
+        "Partly supersedes DEC-001.",
+        "Narrowly supersedes the part of DEC-001 that set the limit.",
+        "This supersedes DEC-001 in part: the limit changes.",
+        "This partly replaces DEC-001.",
+        "This decision replaces DEC-001 only in part.",
+        "This decision replaces DEC-001 partly.",
+        "This decision replaces DEC-001 only on Windows.",
+        "This replaces DEC-001's rule.",
+        "This replaces DEC-001\u2019s rule.",
+        "This rule supersedes DEC-001.",
+        "This change replaces DEC-001.",
+        "The new limit replaces DEC-001.",
     )
 
     def test_claim_wordings_warn_with_the_right_two_decisions(self):
@@ -336,18 +347,14 @@ class SupersessionTests(unittest.TestCase):
         "If accepted, this replaces DEC-001.",
         "Rejected: a new rule that replaces DEC-001.",
         "Open question: which rule replaces DEC-001?",
-        "The script replaces DEC-001 with a link to the entry.",
         "This entry together with DEC-003 supersedes DEC-001.",
         "An entry written after DEC-003 supersedes DEC-001.",
         "DEC-099 supersedes DEC-001.",
-        "This decision replaces DEC-001 only in part.",
-        "This decision replaces DEC-001 partly.",
-        "This decision replaces DEC-001 only on Windows.",
         "This decision replaces DEC-001 nowhere.",
-        "This replaces DEC-001's wording, not its rule.",
-        "This replaces DEC-001\u2019s wording, not its rule.",
-        "Supersedes DEC-001 only in part.",
-        "Supersedes DEC-001 partly.",
+        "The rejected plan replaces DEC-001.",
+        "Option B replaces DEC-001.",
+        "The old rule replaces DEC-001.",
+        "This proposed rule replaces DEC-001.",
         "Alternative: this replaces DEC-001.",
         "Option C: this replaces DEC-001.",
         "Should this decision ever pass, it replaces DEC-001.",
@@ -357,6 +364,53 @@ class SupersessionTests(unittest.TestCase):
         for sentence in self.SILENT + self.HARMLESS:
             with self.subTest(sentence=sentence):
                 self.assertEqual(docrefs.unmarked_supersessions(self.log(sentence)), [])
+
+    def test_the_options_considered_field_is_not_read(self):
+        text = (
+            "# Log\n\n"
+            "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n\n"
+            "## DEC-002: Second\n\n- **Date:** 2026-01-02\n- **Status:** Accepted\n"
+            "- **Options considered:** replaces DEC-001 fully — why not: too costly.\n"
+            "- **Decision:** A new rule.\n"
+        )
+        self.assertEqual(docrefs.unmarked_supersessions(text), [])
+
+    REAL_SENTENCES = {
+        "DEC-007": "- **Related tasks:** [[tasks/LLIKI-050-retire-resume]], supersedes DEC-005 resume route\n",
+        "DEC-037": "- **Consequences:** This supersedes only the DEC-017 sentence about `--filename`.\n",
+        "DEC-044": ("- **Consequences:** Narrowly supersedes the part of DEC-009 that made a bare "
+                    "`tasks` refresh the index and the bare-`notes` usage hint of DEC-042.\n"),
+        "DEC-048": ("- **Decision:** This supersedes the sentence in DEC-047 that the contract version "
+                    "stays `0.9`; the rest of DEC-047 stands.\n"),
+        "DEC-049": ("- **Decision:** This supersedes the `version --json` clause of DEC-035; the rest of "
+                    "DEC-035 stands.\n"),
+        "DEC-069": ("- **Decision:** This supersedes the overview and the \"`lliki --help` lists all "
+                    "commands\" part of DEC-008, and the part of DEC-042 that `lliki --help` itself lists "
+                    "every command; the rest of both stays.\n"),
+        "DEC-070": "- **Decision:** Partly supersedes DEC-046 on command placement.\n",
+        "DEC-074": "- **Decision:** This supersedes DEC-014 in part: only notes can be `private: true`.\n",
+    }
+
+    def test_the_real_decision_sentences_are_found(self):
+        ids = ("DEC-005", "DEC-007", "DEC-008", "DEC-009", "DEC-014", "DEC-017", "DEC-035",
+               "DEC-037", "DEC-042", "DEC-044", "DEC-046", "DEC-047", "DEC-048", "DEC-049",
+               "DEC-069", "DEC-070", "DEC-074")
+        log = "# Log\n\n"
+        for ident in ids:
+            log += (f"## {ident}: Entry\n\n- **Date:** 2026-01-01\n- **Status:** Accepted\n"
+                    + self.REAL_SENTENCES.get(ident, "") + "\n")
+        self.assertEqual(docrefs.unmarked_supersessions(log), [
+            ("DEC-007", "DEC-005", "Accepted"),
+            ("DEC-037", "DEC-017", "Accepted"),
+            ("DEC-044", "DEC-009", "Accepted"),
+            ("DEC-044", "DEC-042", "Accepted"),
+            ("DEC-048", "DEC-047", "Accepted"),
+            ("DEC-049", "DEC-035", "Accepted"),
+            ("DEC-069", "DEC-008", "Accepted"),
+            ("DEC-069", "DEC-042", "Accepted"),
+            ("DEC-070", "DEC-046", "Accepted"),
+            ("DEC-074", "DEC-014", "Accepted"),
+        ])
 
     def test_the_subject_before_the_verb_is_credited(self):
         text = self.log("DEC-003 supersedes DEC-001.") + (

@@ -507,28 +507,28 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   logs are valid. Unclosed comments or code fences make the scan incomplete.
   Warnings cause `doctor --strict` to exit 2. Doctor never edits the logs.
 - `decision-supersession-unmarked` warns when an entry says it `supersedes` or
-  `replaces` another decision whose Status does not say "superseded". It is a
-  heuristic over the text and stays silent when in doubt: only the statement
-  forms count (not `supersede`, `replacing` or `replace`), and a claim needs an
-  allowed subject in a main clause: the clause begins with the verb, or its
-  subject is `this`, `it`, `this decision`, `this entry`, `this record` or one
-  decision id (with a few plain adverbs), with no negation or limiting word
-  belonging to the verb. Conditions, questions, quotations, options, a
-  subordinate clause and an ambiguous subject are silent. `replaces` needs the
-  decision id as its direct object (`replaces DEC-001`, `replaces parts (...) of
-  DEC-001`). A target must be in the same paragraph or list item; fenced code
-  and HTML comments are not read, an id in inline code counts, and a verb inside
-  inline code does not. Words directly after the target that limit it or name
-  only a part (`only in part`, `partly`, `nowhere`, `DEC-001's wording`) also
-  stay quiet, and an option label (`Alternative:`) or an inverted condition
-  (`Should this decision pass, ...`) stays quiet. An id before the verb is
-  credited to that decision (`DEC-003 supersedes DEC-001` is credited to
-  DEC-003); otherwise to the entry that holds the sentence. A Status that
-  `lliki search` shows as replaced is never reported, and a partial mark such as
-  `Accepted; partly superseded by DEC-002` stays accepted. This is a hint from
-  the wording, made for statements such as `this decision replaces DEC-001` and
-  `supersedes DEC-001`; a sentence it misses or marks wrongly is possible: this
-  is not a language model.
+  `replaces` another decision whose Status does not say "superseded", including
+  a partial replacement such as `Partly supersedes DEC-001`. It is a heuristic
+  over the text and stays silent when in doubt: only the statement forms count
+  (not `supersede`, `replacing` or `replace`), and a claim needs an allowed
+  subject in a main clause: the clause begins with the verb (with optional
+  adverbs), or its subject is `it`, `this`/`the` plus at most two words, a
+  rejected/proposed/old subject being silent, or one decision id, with no
+  negation or limiting word belonging to the verb. Conditions, questions, option
+  labels, a subordinate clause and an ambiguous subject are silent; the
+  `Options considered` field is not read. `replaces` needs the decision id as
+  its direct object (`replaces DEC-001`, `replaces parts (...) of DEC-001`). A
+  target must be in the same paragraph or list item; fenced code and HTML
+  comments are not read, an id in inline code counts, and a verb inside inline
+  code does not. `nowhere` directly after the target is silent, as are an option
+  label (`Alternative:`) and an inverted condition (`Should this decision pass,
+  ...`). An id before the verb is credited to that decision (`DEC-003 supersedes
+  DEC-001` is credited to DEC-003); otherwise to the entry that holds the
+  sentence. A Status that `lliki search` shows as replaced is never reported,
+  and a partial mark such as `Accepted; partly superseded by DEC-002` stays
+  accepted. This is a hint from the wording, made for statements such as `this
+  decision replaces DEC-001` and `supersedes DEC-001`; a sentence it misses or
+  marks wrongly is possible: this is not a language model.
 - Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
   which still works (see below).
 
