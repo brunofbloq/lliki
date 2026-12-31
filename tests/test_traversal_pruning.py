@@ -201,7 +201,7 @@ class DoctorTraversalTests(unittest.TestCase):
         keep = [
             put(self.wiki / "notes" / "note.md"),
             put(self.wiki / "notes" / "examples" / "keep.md"),
-            put(self.wiki / "docs" / "guide.md"),
+            put(self.wiki / "docs" / "docs-rules.md"),
         ]
         put(self.wiki / "docs" / "examples" / "minimal-repo" / "wiki" / "wiki-index.md")
         put(self.wiki / "docs" / "examples" / "extension-integration" / "README.md")

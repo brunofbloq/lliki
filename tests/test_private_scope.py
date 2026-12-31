@@ -184,11 +184,11 @@ class ExistingPrivateTask(IsolatedHome):
         self.assertEqual(sorted(backups), ["wiki/docs", "wiki/docs", "wiki/notes/zebra.md.bak.old"])
 
     def test_which_paths_in_a_message_can_mean_a_private_file(self):
-        private = "wiki/docs/guide.md"
-        for text in (private, "guide.md", "docs/guide.md", "../docs/guide.md", "'/tmp/r/wiki/docs/guide.md",
-                     "'C:\\\\r\\\\wiki\\\\docs\\\\guide.md"):
+        private = "wiki/docs/docs-rules.md"
+        for text in (private, "docs-rules.md", "docs/docs-rules.md", "../docs/docs-rules.md",
+                     "'/tmp/r/wiki/docs/docs-rules.md", "'C:\\\\r\\\\wiki\\\\docs\\\\docs-rules.md"):
             self.assertTrue(doctor._may_name(text, private), text)
-        for text in ("wiki/notes/guide.md", "notes/guide.md", "myguide.md", "docs/old/guide.md"):
+        for text in ("wiki/notes/docs-rules.md", "notes/docs-rules.md", "mydocs-rules.md", "docs/old/docs-rules.md"):
             self.assertFalse(doctor._may_name(text, private), text)
 
     def test_a_large_file_is_not_loaded_to_see_whether_it_is_private(self):

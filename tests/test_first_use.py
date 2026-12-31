@@ -100,18 +100,18 @@ class FirstUseTests(IsolatedHome):
         ])
 
     def test_public_targets_win_over_private_aliases(self):
-        for name in ("docs/readme", "docs/api", "notes/guide"):
+        for name in ("docs/readme", "docs/api", "notes/docs-rules"):
             path = self.root / f"wiki/{name}.md"
             path.parent.mkdir(exist_ok=True)
             path.write_text("---\nprivate: true\n---\n# Hidden\n", encoding="utf-8")
         (self.root / "README.md").touch()
         (self.root / "docs").mkdir(exist_ok=True)
         (self.root / "docs/api.md").touch()
-        (self.root / "wiki/docs/guide.md").write_text("# Public guide", encoding="utf-8")
-        self.create(body="[r](../../README.md) [a](../../docs/api.md) `docs/api.md` [[guide]]")
+        (self.root / "wiki/docs/docs-rules.md").write_text("# Public guide", encoding="utf-8")
+        self.create(body="[r](../../README.md) [a](../../docs/api.md) `docs/api.md` [[docs-rules]]")
         data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
         self.assertEqual(set(data["references"]["files"]), {"README.md", "docs/api.md"})
-        self.assertIn("wiki/docs/guide.md", [item["path"] for item in data["items"]])
+        self.assertIn("wiki/docs/docs-rules.md", [item["path"] for item in data["items"]])
         self.assertFalse(any(o["reason"] == "private" for o in data["omitted"]))
 
     def test_baseline_markdown_selections(self):
@@ -120,11 +120,11 @@ class FirstUseTests(IsolatedHome):
         (self.root / "i.png").touch()
         task = self.create()
         original = task.read_text(encoding="utf-8")
-        guide = "wiki/docs/guide.md"
+        guide = "wiki/docs/docs-rules.md"
         (self.root / guide).write_text("# Guide", encoding="utf-8")
         for label in labels:
             with self.subTest(label=label):
-                task.write_text(original + f"\n[{label}](../docs/guide.md)\n", encoding="utf-8")
+                task.write_text(original + f"\n[{label}](../docs/docs-rules.md)\n", encoding="utf-8")
                 data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
                 selected = [i["path"] for i in data["items"] if "linked" in i["selection"]]
                 self.assertEqual(selected, [guide])
@@ -144,12 +144,12 @@ class FirstUseTests(IsolatedHome):
 
     def test_public_page_through_symlink(self):
         docs = self.root / "wiki/docs"
-        (docs / "guide.md").write_text("# Public guide", encoding="utf-8")
+        (docs / "docs-rules.md").write_text("# Public guide", encoding="utf-8")
         self.link("documentation", docs)
         (self.root / "a.py").touch()
         self.link("link.py", self.root / "a.py")
-        data = self.linked_context("[guide](../../documentation/guide.md) [file](../../link.py)")
-        self.assertIn("wiki/docs/guide.md", [i["path"] for i in data["items"] if "linked" in i["selection"]])
+        data = self.linked_context("[guide](../../documentation/docs-rules.md) [file](../../link.py)")
+        self.assertIn("wiki/docs/docs-rules.md", [i["path"] for i in data["items"] if "linked" in i["selection"]])
         self.assertEqual(data["references"]["files"], ["a.py"])
 
     def test_private_page_through_symlink(self):
