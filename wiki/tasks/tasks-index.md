@@ -79,6 +79,7 @@
 - [[tasks/TASK-123-index-repair-and-consistent-document-commands|TASK-123]]
 - [[tasks/TASK-124-five-minute-demo-and-release-check|TASK-124]]
 - [[tasks/TASK-125-first-use-and-handover-trial-with-five-agents|TASK-125]]
+- [[tasks/TASK-127-use-the-repository-of-the-project-root-not-inherited-git|TASK-127]]
 
 ## Current Task
 
