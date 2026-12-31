@@ -68,12 +68,12 @@ Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 25 tests at `c4389a8ad722` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `c4389a8ad722` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `c4389a8ad722` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `c4389a8ad722` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `c4389a8ad722` (2026-12-31)
-- `python3 tests/bench_retrieval.py`: passed at `c4389a8ad722` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 25 tests at `968a01e06636` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `968a01e06636` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `968a01e06636` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `968a01e06636` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `968a01e06636` (2026-12-31)
+- `python3 tests/bench_retrieval.py`: passed at `968a01e06636` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -89,10 +89,10 @@ Tests updated where the old text was pinned: the budget-omission test uses `--in
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `afc1ebbce47f` to `c4389a8ad722`
-- Files changed: 12, fingerprint `e9b26f49f7ea`
-  - `CHANGELOG.md` @ `bb0f1ba422c2`
-  - `EXTENSIONS.md` @ `5fcfcf06e34b`
+- Commits: `afc1ebbce47f` to `968a01e06636`
+- Files changed: 12, fingerprint `14bd0eecdf18`
+  - `CHANGELOG.md` @ `845bf3128bc0`
+  - `EXTENSIONS.md` @ `9ee833d37628`
   - `src/lliki/cli.py` @ `70cb692fbe0c`
   - `src/lliki/core/contextexport.py` @ `bc6edbf82117`
   - `src/lliki/core/takeover.py` @ `adaebe5a4e1a`
