@@ -232,6 +232,11 @@ class SupersessionTests(unittest.TestCase):
         "With no migration, this supersedes DEC-001.",
         "It does not touch files and supersedes DEC-001.",
         "Supersedes DEC-001.",
+        "Supersedes `DEC-001`.",
+        "Replaces `DEC-001`.",
+        "Replaces parts (e.g. the limit) of DEC-001.",
+        "Supersedes [DEC-001](#dec-001).",
+        "Supersedes: DEC-001",
     )
 
     def test_claim_wordings_warn_with_the_right_two_decisions(self):
@@ -239,6 +244,12 @@ class SupersessionTests(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertEqual(docrefs.unmarked_supersessions(self.log(sentence)),
                                  [("DEC-002", "DEC-001", "Accepted")])
+
+    def test_a_claim_with_two_targets_warns_for_both(self):
+        text = self.log("Supersedes DEC-001 and DEC-003.") + (
+            "\n## DEC-003: Third\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n")
+        self.assertEqual(docrefs.unmarked_supersessions(text),
+                         [("DEC-002", "DEC-001", "Accepted"), ("DEC-002", "DEC-003", "Accepted")])
 
     SILENT = (
         "Supersedes nothing from DEC-001.",
@@ -252,8 +263,52 @@ class SupersessionTests(unittest.TestCase):
         "DEC-001 was replaced by DEC-002.",
     )
 
+    # Ordinary sentences that claim nothing. A false warning fails check --strict.
+    HARMLESS = (
+        "Rather than supersede DEC-001, this adds a case.",
+        "A later decision may replace DEC-001.",
+        "It could supersede DEC-001 one day.",
+        "This does not fully replace DEC-001.",
+        "This does not in any way supersede DEC-001.",
+        "Nobody should replace DEC-001.",
+        "If this replaces DEC-001 later, update the docs.",
+        "Replaces the cache described in DEC-001.",
+        "The command replaces text as DEC-001 describes.",
+        "Atomic replace of the file, as in DEC-001.",
+        "`update` replaces managed sections (DEC-001).",
+        "No decision replaces DEC-001.",
+        "Option B: replace DEC-001. Rejected.",
+        "This replaces the old wording, see DEC-001 for the reason.",
+        "To supersede DEC-001 we would need data.",
+        "We considered replacing DEC-001 but kept it.",
+        "Extends the rule without replacing DEC-001.",
+        "It neither changes nor replaces DEC-001.",
+        "Replaces nothing; see DEC-001.",
+        "Is DEC-001 replaced? No.",
+        "If a later decision replaces DEC-001, follow that one.",
+        "A later decision may supersede DEC-001, but not today.",
+        "The owner could supersede DEC-001 after review.",
+        "No decision supersedes DEC-001 without a record.",
+        "Nobody replaces DEC-001 without discussion.",
+        "Neither option replaces DEC-001.",
+        "It neither adds nor supersedes DEC-001.",
+        "This option extends DEC-001; it does not replace it.",
+        "We considered superseding DEC-001 and chose not to.",
+        "Replacing DEC-001 would need a new proposal.",
+        "The script replaces placeholders in DEC-001.",
+        "Our tool replaces the text of DEC-001 in reports.",
+        "It replaces a copy of DEC-001, not the original.",
+        "The note mentions DEC-001 and replaces nothing.",
+        "Update the index when DEC-001 is replaced.",
+        "DEC-001 is not changed by this decision.",
+        "This adds a section beside DEC-001.",
+        "The example quotes DEC-001 for context.",
+        "A comment in DEC-001 explains the limit.",
+        "This decision depends on DEC-001.",
+    )
+
     def test_silent_wordings_stay_silent(self):
-        for sentence in self.SILENT:
+        for sentence in self.SILENT + self.HARMLESS:
             with self.subTest(sentence=sentence):
                 self.assertEqual(docrefs.unmarked_supersessions(self.log(sentence)), [])
 
@@ -261,6 +316,11 @@ class SupersessionTests(unittest.TestCase):
         text = self.log("DEC-003 supersedes DEC-001.") + (
             "\n## DEC-003: Third\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n")
         self.assertEqual(docrefs.unmarked_supersessions(text), [("DEC-003", "DEC-001", "Accepted")])
+
+    def test_an_unclear_subject_is_silent_rather_than_credited_to_the_wrong_entry(self):
+        text = self.log("DEC-003, which is newer, supersedes DEC-001.") + (
+            "\n## DEC-003: Third\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n")
+        self.assertEqual(docrefs.unmarked_supersessions(text), [])
 
     def test_two_claims_do_not_share_their_objects(self):
         text = self.log("DEC-003 supersedes DEC-001 and DEC-004 replaces DEC-002.")
