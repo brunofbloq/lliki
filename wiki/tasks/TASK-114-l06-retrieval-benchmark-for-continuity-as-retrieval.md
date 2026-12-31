@@ -45,11 +45,17 @@ temporary base; identity is passed per call with `-c`. `--twice` proves two
 independent builds give the same normalized record digest. Fixed dates and
 identity; no network, no model.
 
-`tests/test_retrieval_benchmark.py` pins the same fixture as 24 unittest cases
+`tests/test_retrieval_benchmark.py` pins the same fixture as 27 unittest cases
 through the verdict functions the recorder itself uses (so a recorded result
-and a test can never disagree), plus the layer-B grader tests. Six failing
+and a test can never disagree), plus the layer-B grader tests. All verdicts
+route every command argument through one shared crash guard: crashed,
+timed-out or structurally empty output is `error` — including a check verdict
+that has no contract for the case — and the script's exit code is non-zero
+when any probe errors. Six failing
 retrievals are `expectedFailure` pins, each asserting exactly one behaviour of
-one command, matching its comment, per DEC-068. A dedicated test builds the
+one command, matching its comment, per DEC-068. The renamed-file context pin
+also accepts the exported page in `items`, and a test proves it by correcting
+the task link by hand and checking the verdict turns "pass". A dedicated test builds the
 whole fixture with `GIT_DIR` pointing at a throwaway repository and proves that
 repository ends unchanged.
 
@@ -69,8 +75,9 @@ and a VALUE that names no cache location.
 An answer without the three lines fails as `format` and nothing else is read:
 free text is never graded, and no text search happens, so hedges like
 "5 or 3" cannot pass. The graders are
-table-tested with every wrong and right
-example from the three reviews plus the twelve run-2 answers; `extract_answer`
+table-tested with the rows described in Validation (the brief and review
+wrong examples, six right examples, and the twelve run-2 answers, two of
+them with SOURCE shortened); `extract_answer`
 unpacks Claude's JSON envelope before grading, in runs and in `--regrade`.
 Raw transcripts stay outside the repository. Claude runs in
 `--output-format json` so its model is recorded. The agent keeps the caller's
@@ -80,11 +87,14 @@ Raw transcripts stay outside the repository. Claude runs in
 # Validation
 
 - `python3 tests/bench_retrieval.py --twice --json ...`:
-  `repeatable: yes` at all three baselines — digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`
-  at `9eada62`, and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a`
-  on the rebased code (`75e3846`, re-recorded identical on `0b5a339`).
+  `repeatable: yes` at all three baselines — the final script gives digest
+  `139ae918158bb97a81a3b9e9917cddf6ac5cbaff1416bb547549a0470586aca0`
+  at `9eada62` and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a`
+  on the rebased code (`75e3846`, re-recorded identical on `0b5a339`). The
+  `3a214c7d…` value published earlier for `9eada62` came from an intermediate
+  version of the script and was replaced by this re-measurement.
 - `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 24 tests, OK (expected failures=6); same on python3.9.
-- Agent graders (round 4): table-tested with every wrong and right example from the three reviews and briefs, including the no-wiki VALUE case and the whole-word entry id cases that passed at `ca8c6fa`, plus the twelve run-2 answers; since round 4 all wrong examples are rejected and all right examples accepted. At `ca8c6fa` that sentence was not yet true for one review case (see Layer B).
+- Agent graders (rounds 4-5): table-tested with the seven wrong answers of the third brief, the round-4 no-wiki VALUE and whole-word id cases, the still-relevant review examples (the round-1 free-text ones as rows that must fail as `format`), six extra right examples, and the twelve run-2 answers as graded rows (two of their SOURCE lines shortened); since round 4 (with the two round-4 additions) all wrong rows are rejected and all right rows accepted. At `ca8c6fa` the earlier stronger-sounding sentence on this page was not true (see Layer B).
 - Transcript record: run 1 is free text and is NOT re-graded by script (the graders grade the three-line format only); its result "11/12" comes from reading, confirmed by the reviewer. Run 2 re-graded with the round-4 graders: 12/12, unchanged.
 - Full unittest suite, compileall, `templates validate` and `check --strict` (clean clone): see Recorded checks.
 
@@ -128,7 +138,9 @@ passes on this branch.
 
 1. Conflicting decisions are invisible. Proposal: a `lliki decisions new --supersedes DEC-nnn` flag that
    writes both sides of the link mechanically (the new entry's line and the old
-   entry's `Superseded by` status); `doctor` already checks the link exists. Semantic conflicts without any
+   entry's `Superseded by` status); `doctor` already checks the link exists. For this benchmark's fixture the flag
+   alone would NOT flip the conflict pins: the two entries were written by hand without any link, and the flag acts on
+   new entries — the pins flip only if the fixture's pair also gets marked. Semantic conflicts without any
    link stay human/agent territory — a lexical contradiction test would produce false positives; keep the Date-line ordering as the fallback.
 2. Search snippets can land on a superseded entry while the same file also holds the current one.
    Proposal: when a decisions/lessons file matches, prefer a snippet heading whose entry is not `Superseded...`
@@ -137,7 +149,10 @@ passes on this branch.
    selection walks the `docs` scope only, so a current note answering the task is
    absent and nothing in `omitted` or `warnings` says notes exist. Proposals:
    extend ranked selection to the `notes` scope, or at minimum record the
-   excluded scope in the export so the gap is visible. (The explicit
+   excluded scope in the export so the gap is visible. A notice alone (saying
+   matching notes exist) would keep this pin an expected failure: it flips
+   only when the current note itself is named in `items` or its omission in
+   `omitted`. (The explicit
    `--include` path works and marks stale content.)
 4. A labelled stale document ranks above the current one for the same query. The label satisfies the contract, so this is recorded as a finding, not asserted wrong.
    Proposal (optional): mild rank demotion for `revision_status: stale` in search.
@@ -196,8 +211,10 @@ This also corrects the round-3 sentence on this page claiming that every
 wrong example from all three reviews fails: at `ca8c6fa` the first of these
 two cases was in fact passing. Grader table tests now hold the seven wrong
 answers of the third brief, the two round-4 cases, the earlier review
-examples (all rows, all failing), six extra right examples, and the twelve
-run-2 answers (three-line content only, all passing).
+examples (all rows, all failing — the round-1 free-text examples appear as
+rows that must fail as `format`), six extra right examples, and the twelve
+run-2 answers (three-line content only, two SOURCE lines shortened, all
+passing).
 
 Recorded result, stated with its actual method:
 

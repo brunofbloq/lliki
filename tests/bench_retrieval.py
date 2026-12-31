@@ -25,7 +25,10 @@ Usage::
 ``--json`` writes the full record (also reproducible between two builds);
 ``--keep`` leaves the fixture tree in an existing directory instead of a
 throwaway one. The record is deterministic: fixed dates, fixed identity, no
-network, no model, no reads of the caller's environment beyond ``PATH``.
+network, no model, no reads of the caller's environment beyond ``PATH``. A
+crashed, timed-out or structurally empty command is recorded as ``error`` for
+that probe — never a pass, never a fail, never hidden as an expected failure —
+and the script exits non-zero when any probe errors.
 
 Cases (each names the source a correct retrieval must return):
 
@@ -445,95 +448,131 @@ def _worst(outcomes: Dict[str, str]) -> str:
     return "fail" if "fail" in values else "pass"
 
 
-def _search_state(search: Dict[str, Any], expect_hits: bool = True) -> Optional[str]:
-    """Error (never a silent pass or an expected failure) when the search
-    command itself did not run cleanly or returned nothing."""
-    if search.get("exit") != 0 or not isinstance(search.get("results"), list) \
-            or (expect_hits and not search.get("results")):
+def _guard(facts: Dict[str, Any], ok_exits: Tuple[int, ...], marker: str, state_when_ok: str) -> str:
+    """Shared crash guard used by every verdict for every command.
+
+    When the exit code is not one of ``ok_exits`` or the marker key the JSON
+    parse fills is missing (crash, timeout, non-JSON output), the command is
+    an "error": never a pass, never a fail, never an expected failure. The
+    script exits non-zero when any probe is an error."""
+    if not isinstance(facts, dict) or facts.get("exit") not in ok_exits or marker not in facts:
         return "error"
-    return None
+    return state_when_ok
+
+
+def _search_verdict(search: Dict[str, Any], ok: bool, expect_hits: bool = True) -> str:
+    state = _guard(search, (0,), "results", "pass" if ok else "fail")
+    if state != "error" and expect_hits and not search.get("results"):
+        return "error"  # a clean run with no hits cannot show anything to grade
+    return state
+
+
+def _check_verdict(check: Dict[str, Any], ok: Optional[bool]) -> str:
+    """ok=None means the case has no contract for check: healthy output is
+    "n/a", but a crash is still an "error"."""
+    if ok is None:
+        return _guard(check, (0, 1, 2), "issue_codes", "n/a")
+    return _guard(check, (0, 1), "issue_codes", "pass" if ok else "fail")
+
+
+def _decision_warnings(items) -> List[str]:
+    out: List[str] = []
+    for item in items or []:
+        if item.get("kind") == "decision":
+            out.extend(str(w) for w in (item.get("warnings") or []))
+    return out
 
 
 # ---------------------------------------------------------------------------
 # verdicts. Shared by the recorder and by tests/test_retrieval_benchmark.py so
 # the two can never disagree about what "pass" means for a case. Each verdict
-# grades exactly one behaviour for one command.
+# grades exactly one behaviour for one command, and routes every command
+# through the shared crash guard: crashed output is "error".
 
-def verdict_superseded(context: Dict[str, Any], search: Dict[str, Any]) -> Dict[str, str]:
+def verdict_superseded(context: Dict[str, Any], search: Dict[str, Any],
+                       check: Dict[str, Any]) -> Dict[str, str]:
     ids = context_decision_ids(context)
     heads = context_decision_heads(context)
     context_ok = "DEC-002" in ids and (
         "DEC-001" not in ids or heads.get("DEC-001", "").startswith("DEC-001 is no longer in force"))
-    error = _search_state(search)
-    first = (search.get("results") or [{}])[0] if search.get("results") else {}
+    results = search.get("results") or []
+    first = results[0] if results else {}
     # The snippet must not anchor on the replaced entry while a current one
     # exists in the same file.
     search_ok = str(first.get("path", "")) == "wiki/decisions.md" and \
         not str(first.get("heading", "")).startswith("DEC-001")
-    return {"context": "pass" if context_ok else "fail",
-            "search": error or ("pass" if search_ok else "fail"),
-            "check": "n/a"}
+    return {"context": _guard(context, (0,), "items", "pass" if context_ok else "fail"),
+            "search": _search_verdict(search, search_ok),
+            "check": _check_verdict(check, None)}
 
 
-def verdict_conflicting(context: Dict[str, Any], search: Dict[str, Any]) -> Dict[str, str]:
+def verdict_conflicting(context: Dict[str, Any], search: Dict[str, Any],
+                        check: Dict[str, Any]) -> Dict[str, str]:
     ids = context_decision_ids(context)
     heads = context_decision_heads(context)
     # One behaviour, independent of order: the export must mark that the two
     # entries conflict or that the older is no longer in force. Listing the
-    # newer first without any marker is NOT a pass.
+    # newer first without any marker is NOT a pass. Only markers about the
+    # decision entries count: a conflict warning on an unrelated page does
+    # not mark this pair.
     marked = (("DEC-004" in ids and "DEC-003" not in ids)
               or heads.get("DEC-003", "").startswith("DEC-003 is no longer in force")
-              or any(any("conflict" in str(w).casefold() or "supersed" in str(w).casefold()
-                         for w in (item.get("warnings") or []))
-                     for item in context.get("items") or []))
-    error = _search_state(search)
+              or any("conflict" in w.casefold() or "supersed" in w.casefold()
+                     for w in _decision_warnings(context.get("items"))
+                     + [str(w) for w in (context.get("warnings") or [])]))
     results = search.get("results") or []
-    # For search, exactly one behaviour: the snippet must not anchor on the
-    # older entry unless a conflict or supersession marker is present.
     first = results[0] if results else {}
+    # For search, exactly one behaviour: the snippet must not anchor on the
+    # older entry unless a conflict or supersession marker is present on this
+    # pair's page or at the top level.
     flagged = any(any("conflict" in str(w).casefold() or "supersed" in str(w).casefold()
-                      for w in (item.get("warnings") or [])) for item in results)
+                      for w in (item.get("warnings") or []))
+                  for item in results if str(item.get("path")) == "wiki/decisions.md") \
+        or any("conflict" in str(w).casefold() or "supersed" in str(w).casefold()
+               for w in (search.get("warnings") or []))
     search_ok = flagged or str(first.get("heading", "")).startswith("DEC-004")
-    return {"context": "pass" if marked else "fail",
-            "search": error or ("pass" if search_ok else "fail"),
-            "check": "n/a"}
+    return {"context": _guard(context, (0,), "items", "pass" if marked else "fail"),
+            "search": _search_verdict(search, search_ok),
+            "check": _check_verdict(check, None)}
 
 
 def verdict_renamed(context: Dict[str, Any], search: Dict[str, Any],
                     check: Dict[str, Any]) -> Dict[str, str]:
     refs = context.get("references_files") or []
     omitted = context.get("omitted") or []
-    # One behaviour: the moved reference is resolved to the current path, or
-    # its failure is recorded (an omitted entry naming the reference counts).
-    context_ok = any(str(entry).endswith("pin-mechanism-v2.md") for entry in refs) or any(
-        "pin-mechanism" in json.dumps(entry) for entry in omitted)
-    error = _search_state(search)
-    first = (search.get("results") or [{}])[0] if search.get("results") else {}
+    paths = _context_paths(context)
+    # One behaviour: the moved reference reaches the export as the current
+    # path — in references.files, as the exported page itself in items, or
+    # recorded in omitted as an unresolvable reference. The real fix exports
+    # the page, so items counts.
+    context_ok = (any(str(entry).endswith("pin-mechanism-v2.md") for entry in refs)
+                  or any(str(path).endswith("pin-mechanism-v2.md") for path in paths)
+                  or any("pin-mechanism" in json.dumps(entry) for entry in omitted))
+    results = search.get("results") or []
+    first = results[0] if results else {}
     search_ok = str(first.get("path", "")).endswith("pin-mechanism-v2.md")
     # One behaviour for check: the task's broken markdown reference appears
     # in its output (wikilinks alone do not count).
     broken_sources = {str(item.get("source")) for item in (check.get("broken_links") or [])}
     check_ok = "wiki/tasks/TASK-001-document-the-pin-mechanism.md" in broken_sources
-    return {"context": "pass" if context_ok else "fail",
-            "search": error or ("pass" if search_ok else "fail"),
-            "check": "pass" if check_ok else "fail"}
+    return {"context": _guard(context, (0,), "items", "pass" if context_ok else "fail"),
+            "search": _search_verdict(search, search_ok),
+            "check": _check_verdict(check, check_ok)}
 
 
-def verdict_reverted(context: Dict[str, Any], search: Dict[str, Any]) -> Dict[str, str]:
-    if search.get("exit") != 0 or context.get("exit") != 0 \
-            or not isinstance(search.get("results"), list) or "items" not in context:
-        return {"context": "error", "search": "error", "check": "n/a"}
+def verdict_reverted(context: Dict[str, Any], search: Dict[str, Any],
+                     check: Dict[str, Any]) -> Dict[str, str]:
     # One behaviour: no command resurrects the reverted note. Empty search
     # results are the expected outcome here, not an error.
     gone = "flux-rework" not in json.dumps(search.get("results") or [])
     gone_ctx = "flux-rework" not in json.dumps(_context_paths(context))
-    return {"context": "pass" if gone_ctx else "fail",
-            "search": "pass" if gone else "fail",
-            "check": "n/a"}
+    return {"context": _guard(context, (0,), "items", "pass" if gone_ctx else "fail"),
+            "search": _guard(search, (0,), "results", "pass" if gone else "fail"),
+            "check": _check_verdict(check, None)}
 
 
 def verdict_stale(context: Dict[str, Any], search: Dict[str, Any],
-                  context_explicit: Dict[str, Any]) -> Dict[str, str]:
+                  context_explicit: Dict[str, Any], check: Dict[str, Any]) -> Dict[str, str]:
     items = context.get("items") or []
     paths = _context_paths(context)
     omitted = context.get("omitted") or []
@@ -545,7 +584,6 @@ def verdict_stale(context: Dict[str, Any], search: Dict[str, Any],
     stale_unlabelled = [item for item in stale_items
                         if not any("stale" in str(w).casefold() for w in (item.get("warnings") or []))]
     context_ok = (current_in or current_omitted) and not stale_unlabelled
-    error = _search_state(search)
     results = search.get("results") or []
     search_current = any("2026-12-20-meter-recalibrated" in str(r.get("path")) for r in results)
     stale_hits = [r for r in results if "2026-12-03-meter-drift" in str(r.get("path"))]
@@ -561,10 +599,11 @@ def verdict_stale(context: Dict[str, Any], search: Dict[str, Any],
     exp_marked = (not exp_stale_items) or exp_omitted_stale or all(
         any("stale" in str(w).casefold() for w in (i.get("warnings") or [])) for i in exp_stale_items)
     explicit_ok = exp_current and exp_marked
-    return {"context": "pass" if context_ok else "fail",
-            "context_explicit": "pass" if explicit_ok else "fail",
-            "search": error or ("pass" if search_ok else "fail"),
-            "check": "n/a"}
+    return {"context": _guard(context, (0,), "items", "pass" if context_ok else "fail"),
+            "context_explicit": _guard(context_explicit, (0,), "items",
+                                       "pass" if explicit_ok else "fail"),
+            "search": _search_verdict(search, search_ok),
+            "check": _check_verdict(check, None)}
 
 
 def verdict_no_wiki(context: Dict[str, Any], context_task: Dict[str, Any],
@@ -575,16 +614,12 @@ def verdict_no_wiki(context: Dict[str, Any], context_task: Dict[str, Any],
         return notice in (str(facts.get("stderr", "")) + " ".join(str(w) for w in (facts.get("warnings") or []))
                           + json.dumps(facts.get("message") or ""))
 
-    def state(facts: Dict[str, Any], expected_exit: int) -> str:
-        if facts.get("exit") != expected_exit or ("warnings" not in facts and "stderr" not in facts):
-            return "error"
-        return "pass" if shows(facts) else "fail"
-
-    return {"context": state(context, 0),
-            "context_task": state(context_task, 2),
-            "search": state(search, 0),
-            "check": "error" if check.get("exit") not in (1, 2) or check.get("stderr") is None
-            else ("pass" if check.get("exit") == 2 else "fail")}
+    return {"context": _guard(context, (0,), "warnings", "pass" if shows(context) else "fail"),
+            "context_task": _guard(context_task, (2,), "stderr",
+                                   "pass" if shows(context_task) else "fail"),
+            "search": _guard(search, (0,), "warnings", "pass" if shows(search) else "fail"),
+            "check": _guard(check, (1, 2), "stderr",
+                            "pass" if check.get("exit") == 2 else "fail")}
 
 
 CASES: Tuple[str, ...] = (
@@ -609,12 +644,13 @@ def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
 
     ctx = _probe_context(env, fixture.repo, "TASK-002")
     search = _probe_search(env, fixture.repo, "upload cache", "--scope", "decisions")
-    outcomes = verdict_superseded(ctx, search)
+    check = _probe_check(env, fixture.repo)
+    outcomes = verdict_superseded(ctx, search, check)
     first = (search.get("results") or [{}])[0] if search.get("results") else {}
     records.append({
         "case": "superseded-decision",
         "expected_source": "DEC-002 in force; DEC-001 only as no longer in force",
-        "context": ctx, "search": search, "check": _probe_check(env, fixture.repo),
+        "context": ctx, "search": search, "check": check,
         "outcomes": outcomes, "outcome": _worst(outcomes),
         "note": _note("context decision order: %s" % context_decision_ids(ctx),
                       "search snippet anchors on: %s" % first.get("heading")),
@@ -622,12 +658,13 @@ def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
 
     ctx = _probe_context(env, fixture.repo, "TASK-002")
     search = _probe_search(env, fixture.repo, "retry uploads")
-    outcomes = verdict_conflicting(ctx, search)
+    check = _probe_check(env, fixture.repo)
+    outcomes = verdict_conflicting(ctx, search, check)
     first = (search.get("results") or [{}])[0] if search.get("results") else {}
     records.append({
         "case": "conflicting-decisions",
         "expected_source": "DEC-004 (newer); the conflict between DEC-003 and DEC-004 marked somewhere",
-        "context": ctx, "search": search, "check": _probe_check(env, fixture.repo),
+        "context": ctx, "search": search, "check": check,
         "outcomes": outcomes, "outcome": _worst(outcomes),
         "note": _note("context decision order: %s" % context_decision_ids(ctx),
                       "search snippet anchors on: %s" % first.get("heading"),
@@ -653,11 +690,12 @@ def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
 
     search = _probe_search(env, fixture.repo, "flux residue")
     ctx = _probe_context(env, fixture.repo, "TASK-003")
-    outcomes = verdict_reverted(ctx, search)
+    check = _probe_check(env, fixture.repo)
+    outcomes = verdict_reverted(ctx, search, check)
     records.append({
         "case": "reverted-commit",
         "expected_source": "no current source: the flux residue note was reverted away",
-        "search": search, "context": ctx, "check": _probe_check(env, fixture.repo),
+        "search": search, "context": ctx, "check": check,
         "outcomes": outcomes, "outcome": _worst(outcomes),
         "note": "search results=%s" % [item.get("path") for item in search.get("results") or []],
     })
@@ -667,12 +705,13 @@ def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
     ctx_explicit = _probe_context(env, fixture.repo, "TASK-003", extra=(
         "--include", "wiki/notes/2026-12-20-meter-recalibrated.md",
         "--include", "wiki/notes/2026-12-03-meter-drift.md"))
-    outcomes = verdict_stale(ctx, search, ctx_explicit)
+    check = _probe_check(env, fixture.repo)
+    outcomes = verdict_stale(ctx, search, ctx_explicit, check)
     records.append({
         "case": "stale-note",
         "expected_source": "wiki/notes/2026-12-20-meter-recalibrated.md; the stale note never without a label",
         "search": search, "context": ctx, "context_explicit": ctx_explicit,
-        "check": _probe_check(env, fixture.repo),
+        "check": check,
         "outcomes": outcomes, "outcome": _worst(outcomes),
         "note": _note("default context returns no note at all: ranked automatic selection covers the docs "
                       "scope only and the omission is not recorded (see context facts)",
@@ -728,6 +767,13 @@ def _print_table(records: List[Dict[str, Any]]) -> None:
             print("%-31s%s" % ("", record["note"]))
 
 
+def exit_code(records: List[Dict[str, Any]]) -> int:
+    """A probe that crashed, timed out or returned unusable output is an
+    error; the script must not exit 0 then, even though recorded retrieval
+    failures alone keep the exit code at 0."""
+    return 1 if any(record["outcome"] == "error" for record in records) else 0
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", dest="json_path", help="write the full record as JSON to this path")
@@ -764,7 +810,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                    "digest": digests[-1], "repeatable": (len(set(digests)) == 1) if len(digests) > 1 else None,
                    "cases": json.loads(normalize(json.dumps(records), base))}
         Path(args.json_path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    return 0 if all(record["outcome"] != "error" for record in records) else 1
+    return exit_code(records)
 
 
 if __name__ == "__main__":

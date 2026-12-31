@@ -8,8 +8,11 @@ recorder uses, so a result can never disagree with the recorded outcomes.
 
 Honesty rule (DEC-068): a case that fails today is kept as
 ``expectedFailure`` asserting exactly one behaviour, never hidden and never
-rewritten to match the bug. An empty or crashed command is an error, which a
-guard test surfaces; it is never a pass and never an expected failure.
+rewritten to match the bug. A shared crash guard inside the verdicts makes
+any crashed or structurally empty command an ``error`` for every command
+argument (context, search, check, explicit) — never a pass, never an expected
+failure — and a guard test plus a crashed-probes test pin that; the script
+exits non-zero when any probe errors.
 """
 from __future__ import annotations
 
@@ -121,6 +124,62 @@ class RetrievalBenchmarkTests(unittest.TestCase):
                 self.assertNotEqual(state, "error",
                                     "%s/%s errored: %s" % (record["case"], probe, record.get(probe)))
 
+    def test_crashed_commands_are_errors_in_every_verdict(self):
+        # One shared guard: every command argument of every verdict reports
+        # "error" for crashed output (bad exit code or missing structure),
+        # including check verdicts that have no contract for the case.
+        crash = {"exit": 134, "stderr": "boom"}
+        empty_ctx = {"exit": 0, "stderr": ""}  # parsed nothing: no items
+        empty_search = {"exit": 0, "stderr": ""}
+        empty_check = {"exit": 0, "stderr": ""}
+        outs = B.verdict_superseded(crash, crash, crash)
+        self.assertEqual(sorted(outs.values()), ["error", "error", "error"])
+        outs = B.verdict_conflicting(crash, crash, crash)
+        self.assertEqual(sorted(outs.values()), ["error", "error", "error"])
+        outs = B.verdict_renamed(crash, crash, crash)
+        self.assertEqual(sorted(outs.values()), ["error", "error", "error"])
+        outs = B.verdict_reverted(crash, crash, crash)
+        self.assertEqual(sorted(outs.values()), ["error", "error", "error"])
+        outs = B.verdict_stale(crash, crash, crash, crash)
+        self.assertEqual(sorted(outs.values()), ["error", "error", "error", "error"])
+        outs = B.verdict_no_wiki(crash, crash, crash, crash)
+        self.assertEqual(sorted(outs.values()), ["error", "error", "error", "error"])
+        # A healthy check with no contract for the case stays "n/a", a
+        # context without its structure is an error even at exit 0.
+        healthy_check = {"exit": 1, "stderr": "", "issue_codes": [], "broken_links": [],
+                         "stale_indexes": [], "ok": False}
+        outs = B.verdict_superseded(empty_ctx, empty_search, healthy_check)
+        self.assertEqual(outs["context"], "error")
+        self.assertEqual(outs["search"], "error")  # no "results" key: unusable output
+        outs = B.verdict_renamed(empty_ctx, {"exit": 0, "stderr": "", "results": []}, healthy_check)
+        self.assertEqual(outs["context"], "error")
+        self.assertEqual(outs["search"], "error")  # clean run, zero hits cannot prove the case
+        self.assertEqual(outs["check"], "fail")    # healthy but names no markdown source
+        outs = B.verdict_superseded({"exit": 0, "stderr": "", "items": []},
+                                    {"exit": 0, "stderr": "", "results": []},
+                                    {"exit": 2, "stderr": "boom"})
+        self.assertEqual(outs["check"], "error")   # a crashed check is never "n/a"
+
+    def test_script_exit_code_is_nonzero_on_error(self):
+        self.assertEqual(B.exit_code([{"outcome": "pass"}, {"outcome": "fail"}]), 0)
+        self.assertEqual(B.exit_code([{"outcome": "pass"}, {"outcome": "error"}]), 1)
+
+    def test_renamed_verdict_passes_when_the_link_is_corrected(self):
+        # Proof for blocker 2: correcting the task link by hand exports the
+        # renamed page itself, and the verdict must notice. Without this, the
+        # pin would never flip when the real fix lands.
+        task = self.fixture.repo / "wiki/tasks/TASK-001-document-the-pin-mechanism.md"
+        original = task.read_text(encoding="utf-8")
+        self.addCleanup(task.write_text, original, "utf-8")
+        task.write_text(original.replace("../docs/pin-mechanism.md", "../docs/pin-mechanism-v2.md"),
+                        encoding="utf-8")
+        env = B.env_for(self.base)
+        ctx = B._probe_context(env, self.fixture.repo, "TASK-001")
+        search = B._probe_search(env, self.fixture.repo, "pin mechanism")
+        check = B._probe_check(env, self.fixture.repo)
+        outcomes = B.verdict_renamed(ctx, search, check)
+        self.assertEqual(outcomes["context"], "pass", json.dumps(ctx)[:400])
+
     # -- case 1: superseded decision ----------------------------------------
 
     def test_superseded_decision_context_returns_the_current_entry(self):
@@ -177,14 +236,15 @@ class RetrievalBenchmarkTests(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_renamed_file_reference_is_resolved_or_reported_in_context(self):
-        # One command (context), one behaviour: the moved link either resolves
-        # to wiki/docs/pin-mechanism-v2.md in references.files, or its failure
-        # is recorded as an omitted entry naming it (the verdict accepts both;
-        # this comment and verdict_conflicting stay in agreement). Recorded
-        # failing at 9eada62 (silence: empty references, empty omitted, no
-        # warning) and re-recorded failing at 75e3846 (L02 added the warning
-        # "missing linked file: wiki/docs/pin-mechanism.md" but neither the
-        # current path nor an omitted entry).
+        # One command (context), one behaviour: the moved link reaches the
+        # export as the current path — in references.files, as the exported
+        # page in items, or recorded in omitted (verdict_renamed accepts
+        # exactly these, and this comment names it). Recorded failing at
+        # 9eada62 (silence: empty references, empty omitted, no warning) and
+        # re-recorded failing at 75e3846/0b5a339 (L02 added the warning
+        # "missing linked file: wiki/docs/pin-mechanism.md" but no current
+        # path anywhere). A hand-corrected link proves the pin notices the
+        # real fix (test_renamed_verdict_passes_when_the_link_is_corrected).
         record = _case(self.records, "renamed-file")
         self.assertEqual(record["outcomes"]["context"], "pass")
 
