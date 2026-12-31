@@ -2,12 +2,13 @@
 id: "TASK-111"
 type: task
 title: "Warn when a command finds no wiki"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "03c0b754d189"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -39,3 +40,28 @@ A warning was chosen over exit code 2, because scripts may depend on exit 0 (EXT
 - Full test suite on Linux, Python 3.13 and 3.9.
 
 # Result
+
+The four commands warn in text and JSON, and "No such task" names the missing wiki. Bare `lliki` is unchanged. All 1185 tests pass on Linux with Python 3.13 and 3.9.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_missing_wiki_warning.py`: passed, 7 tests at `97a1f21021c8` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `03c0b754d189` to `97a1f21021c8`
+- Files changed: 8, fingerprint `145478a510dd`
+  - `CHANGELOG.md` @ `481aec4fa84a`
+  - `src/lliki/cli.py` @ `9e61ac04e748`
+  - `src/lliki/core/contextexport.py` @ `87194f618f0c`
+  - `src/lliki/core/paths.py` @ `f50a7b770dc4`
+  - `src/lliki/core/search.py` @ `65bc181370ca`
+  - `src/lliki/core/tasks.py` @ `fee6f5dc6683`
+  - `tests/test_missing_wiki_warning.py` @ `c7974aa51d2a`
+  - `wiki/docs/COMMANDS.md` @ `21c412e63152`
+- Checks: 1 valid (see Recorded checks)
+- Not verified: Windows and macOS: left to CI.
+<!-- lliki:managed:end id=task-completion -->

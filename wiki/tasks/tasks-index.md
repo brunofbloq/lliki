@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-111-warn-when-a-command-finds-no-wiki|TASK-111 - Warn when a command finds no wiki]]
 
 ## Blocked
 
@@ -66,9 +65,10 @@
 - [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code|TASK-108]]
 - [[tasks/TASK-109-capture-commands-that-failed|TASK-109]]
 - [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110]]
+- [[tasks/TASK-111-warn-when-a-command-finds-no-wiki|TASK-111]]
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-111-warn-when-a-command-finds-no-wiki|TASK-111 - Warn when a command finds no wiki]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->
