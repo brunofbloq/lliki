@@ -129,6 +129,23 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 
 **Let one command create and start a task**, for example `lliki task -n "Title" --start`, and use it in step 3 of the guide. Today `task start` needs the ID, and the guide gets it with `sed` from JSON. This was the only step of the guide whose failure left wrong data behind, and a repeated attempt creates a duplicate without a warning. Not implemented here: this task changes no product code.
 
+## Recheck after the guide changed
+
+**Not confirmed by the maintainer.** The confirmation above covers the first trial only. These two runs are not part of its five results, its median or its tables.
+
+The next fix named above was made in TASK-126, so step 3 of the guide is now one command, `lliki task -n "Add a farewell function" --start`. GitHub Copilot 1.0.129 and OpenCode 2.6.7 followed the changed guide on 2026-12-31, one attempt each, one after another. The prompt, success rule, scorer and sandbox were byte-identical to the first trial. New were the guide of commit `489f336` and a local wheel built from it (SHA-256 `9fe657d71a5967ab879c2fe2a321b775edfc7282cbd572eedcc3eb9fbeed5a61`, not a PyPI release). All were frozen with hashes before the first run and unchanged after the last.
+
+| Agent | Success | Agent time | Process time | Shell calls | Non-zero exits | Hidden failures | Refused by its own guard | Duplicate task |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| GitHub Copilot | yes | 23.5 s | 82.6 s | 18, of which 15 ran | 0 | 0 | 3 | no |
+| OpenCode | yes | 54.0 s | 128.4 s | 12 | 0 | 0 | 0 | no |
+
+- **Step 3 worked at the first attempt in both runs**, exactly as the guide writes it, and each project has one task.
+- Copilot's guard again refused three combined commands with `mkdir` and `cd`; it split them and went on. This is not caused by the guide. The first refused install attempt came before the measured start.
+- OpenCode had the right context about 23 s before it saved `context.md`. In between it repeated step 5 and ran checks of its own, which its agent time includes.
+- OpenCode again remarked that the note about 1.3.0 does not fit this wheel, which still prints `1.3.0`. Check the note after the version change.
+- Two runs show that the new step can work, not that the error cannot happen again. The times are single values; do not read a gain or a loss from them.
+
 # Validation
 
 - The scorer read the files of all five runs; the frozen hashes were checked again after the last run.
