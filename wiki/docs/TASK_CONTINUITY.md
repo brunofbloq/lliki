@@ -231,6 +231,13 @@ that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
+A saved handover is never overwritten by different text (DEC-066). When a save
+meets one, the text whose scratchpad was edited last stays in `<task>.json`, which
+`resume` restores, and the other is written to `kept-<task>-<hash>.json` in the same
+folder. The command names that file, and so does a later `resume`. The same text is
+kept once, and the number of kept files has no limit: delete them by hand when you no
+longer need them. An unreadable snapshot stops the command before anything is written.
+
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
 entry is deleted only when it is resolved, and the fix is recorded in the task or
@@ -260,10 +267,11 @@ active task into this worktree. It is never automatic and only for a task that i
 on standby or blocked here. The copied text carries a banner: taken over from that
 path, unsaved, possibly outdated and not verified. The source's uncommitted files
 are listed by name (the command output and the JSON `takeover` object) and are not
-copied. This worktree's own saved handover is kept, not restored, and any unsaved
-scratchpad content here is preserved as a local snapshot first. The source is never
-changed and still says the task is active, so run `lliki task standby` there to hand
-it over fully. A PATH that is not a linked worktree of this repository, this
+copied. The saved handover is not restored; the next save keeps it in its own file.
+Any unsaved scratchpad content here is preserved as a local snapshot first. The source
+is never changed and still says the task is active, so run `lliki task standby` there
+to hand it over fully. This is safe before or after a standby here: `resume` restores
+the text edited last, and the other one is kept. A PATH that is not a linked worktree of this repository, this
 worktree itself, a symlinked or non-regular source scratchpad, or one that does not
 name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
 a usage error.
@@ -324,12 +332,15 @@ Exit codes: `0` success (also an idempotent repeat), `1` transition refused
  "task": {"id": "", "title": "", "path": ""}, "from": "active", "to": "standby",
  "changed": true, "idempotent": false, "reason": null,
  "scratchpad": {"action": "unchanged|claimed|restored|cleared", "active_task": null},
- "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null},
+ "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null,
+              "kept": null, "others": []},
  "switched": {"standby": "TASK-001"}, "index": "refreshed", "dry_run": false,
  "warnings": [], "advisories": [], "validation_checked": false}
 ```
 
-(`switched` only with `--standby-current`.) With a summary option, `complete`
+(`switched` only with `--standby-current`. `handover.kept` is the file that this call
+wrote the other text to, `handover.others` lists such files when a handover is
+restored.) With a summary option, `complete`
 adds `"summary": {"result": {"action": "updated|appended|unchanged|conflict", "section": "Result"}}`
 (and/or `"validation"` for the Validation field) only for the supplied field(s);
 without summary options the `summary` key is absent. A refusal prints the same

@@ -22,6 +22,7 @@ except ImportError:
     from tests.wp03_support import IsolatedHome, git, run
 
 MARKER = "HANDOVER-MARKER step 2 of 5 done"
+EDIT_BASE = 1_700_000_000
 
 
 class LinkedWorktreeTests(IsolatedHome):
@@ -247,6 +248,151 @@ class TakeoverTests(IsolatedHome):
         text_b = self.scratch(self.wt_b).read_text(encoding="utf-8")
         self.assertNotIn(MARKER, text_b)
         self.assertNotIn("Taken over", text_b)
+
+    # -- a saved handover is never overwritten by different text (DEC-031) --------------
+
+    def edit(self, wt: Path, marker: str, second: int):
+        """Write ``marker`` in the scratchpad and give it a fixed edit time: file systems
+        with coarse timestamps would otherwise make the order of two edits a tie."""
+        path = self.scratch(wt)
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "## Next Action\n", f"## Next Action\n\n{marker}\n", 1), encoding="utf-8")
+        os.utime(path, (EDIT_BASE + second, EDIT_BASE + second))
+
+    def saved_texts(self) -> str:
+        return "\n".join(path.read_text(encoding="utf-8")
+                         for path in sorted((self.root / ".git" / "lliki" / "handover").glob("*.json")))
+
+    def ok(self, wt: Path, *argv):
+        code, out, err = self.task(wt, *argv, "--json")
+        self.assertEqual(code, 0, err or out)
+        return json.loads(out)
+
+    def taken_over_and_edited_in_a(self):
+        """b holds unsaved work; a, on standby here, takes it over and goes on."""
+        self.ok(self.wt_b, "start", self.task_id)
+        self.edit(self.wt_b, "OLD-TEXT-FROM-B", 0)
+        self.ok(self.wt_a, "start", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_a, "resume", self.task_id, "--from-worktree", str(self.wt_b))
+        self.edit(self.wt_a, "NEWER-TEXT-FROM-A", 100)
+
+    def test_the_advised_standby_in_the_source_does_not_lose_the_newer_text(self):
+        self.taken_over_and_edited_in_a()
+        self.ok(self.wt_a, "standby", self.task_id)
+        data = self.ok(self.wt_b, "standby", self.task_id)
+        self.assertIn("NEWER-TEXT-FROM-A", self.saved_texts())
+        kept = Path(data["handover"]["kept"])
+        self.assertIn("OLD-TEXT-FROM-B", kept.read_text(encoding="utf-8"))
+        self.assertNotIn("NEWER-TEXT-FROM-A", kept.read_text(encoding="utf-8"))
+        self.assertTrue(any(str(kept) in w for w in data["warnings"]), data["warnings"])
+
+        code, out, err = self.task(self.wt_a, "resume", self.task_id)
+        self.assertEqual(code, 0, err)
+        self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+        self.assertIn(str(kept), out)
+
+    def test_the_text_edited_last_is_restored_when_the_source_went_on_working(self):
+        self.taken_over_and_edited_in_a()
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.edit(self.wt_b, "LATEST-TEXT-FROM-B", 200)
+        data = self.ok(self.wt_b, "standby", self.task_id)
+        self.assertIn("NEWER-TEXT-FROM-A", Path(data["handover"]["kept"]).read_text(encoding="utf-8"))
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.assertIn("LATEST-TEXT-FROM-B", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+
+    def test_the_order_of_the_two_standbys_does_not_matter(self):
+        self.taken_over_and_edited_in_a()
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.assertIn("OLD-TEXT-FROM-B", self.saved_texts())
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+
+    def test_every_command_that_saves_a_handover_keeps_the_other_text(self):
+        for command in ("block", "complete", "cancel"):
+            with self.subTest(command=command):
+                self.taken_over_and_edited_in_a()
+                self.ok(self.wt_a, "standby", self.task_id)
+                extra = ("--reason", "r") if command in ("block", "cancel") else ()
+                self.ok(self.wt_b, command, self.task_id, *extra)
+                self.assertIn("NEWER-TEXT-FROM-A", self.saved_texts())
+                self.assertIn("OLD-TEXT-FROM-B", self.saved_texts())
+                shutil.rmtree(self.root / ".git" / "lliki" / "handover")
+                for wt in (self.wt_a, self.wt_b):
+                    self.assertEqual(git(wt, "checkout", "-q", "--", "wiki").returncode, 0)
+                    self.scratch(wt).unlink()
+
+    def test_the_same_text_is_kept_once_and_a_dry_run_keeps_nothing(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        self.edit(self.wt_a, "ONE", 0)
+        self.assertIsNone(self.ok(self.wt_a, "standby", self.task_id)["handover"]["kept"])
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.edit(self.wt_a, "TWO", 100)
+        folder = self.root / ".git" / "lliki" / "handover"
+        before = {path.name: path.read_bytes() for path in folder.glob("*.json")}
+        dry = self.ok(self.wt_a, "standby", self.task_id, "--dry-run")
+        self.assertEqual({path.name: path.read_bytes() for path in folder.glob("*.json")}, before)
+        data = self.ok(self.wt_a, "standby", self.task_id)
+        self.assertEqual(data["handover"]["kept"], dry["handover"]["kept"])
+        self.assertEqual(len(list(folder.glob("*.json"))), 2)
+        self.assertFalse(any("handover" in w for w in data["warnings"]), "a normal standby must stay quiet")
+
+    def test_a_snapshot_of_an_older_version_without_an_edit_time_is_kept(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        self.edit(self.wt_a, "SAVED-BY-1.3.0", 0)
+        self.ok(self.wt_a, "standby", self.task_id)
+        saved = self.root / ".git" / "lliki" / "handover" / "TASK-001.json"
+        data = json.loads(saved.read_text(encoding="utf-8"))
+        data.pop("edited_ns", None)
+        saved.write_text(json.dumps(data), encoding="utf-8")
+        os.utime(saved, (EDIT_BASE + 50, EDIT_BASE + 50))
+        self.ok(self.wt_b, "start", self.task_id)
+        self.scratch(self.wt_b).write_text(
+            self.scratch(self.wt_b).read_text(encoding="utf-8").replace("SAVED-BY-1.3.0", "REWRITTEN"), encoding="utf-8")
+        os.utime(self.scratch(self.wt_b), (EDIT_BASE + 100, EDIT_BASE + 100))
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.assertIn("SAVED-BY-1.3.0", self.saved_texts())
+        self.assertIn("REWRITTEN", saved.read_text(encoding="utf-8"))
+
+    def test_an_unreadable_saved_handover_is_reported_and_not_overwritten(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        saved = self.root / ".git" / "lliki" / "handover" / "TASK-001.json"
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text("{ not json", encoding="utf-8")
+        before = self.digest(self.scratch(self.wt_a))
+        code, _, err = self.task(self.wt_a, "standby", self.task_id)
+        self.assertEqual(code, 2)
+        self.assertIn("TASK-001.json", err)
+        self.assertEqual(saved.read_text(encoding="utf-8"), "{ not json")
+        self.assertEqual(self.digest(self.scratch(self.wt_a)), before)
+
+    def test_a_scratchpad_nobody_edited_never_outranks_real_work(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        self.edit(self.wt_a, "REAL-WORK", 0)
+        self.ok(self.wt_b, "start", self.task_id)  # later, and only the generated text
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_b, "resume", self.task_id)
+        self.assertIn("REAL-WORK", self.scratch(self.wt_b).read_text(encoding="utf-8"))
+
+    def test_switching_tasks_reports_the_kept_text(self):
+        self.taken_over_and_edited_in_a()
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.assertEqual(run("tasks", "-n", "# Second\n\nBody.", "--title", "Second", "--root", str(self.wt_b))[0], 0)
+        second = next((self.wt_b / "wiki" / "tasks").glob("TASK-002-*.md")).stem
+        data = self.ok(self.wt_b, "start", second, "--standby-current")
+        self.assertIn("OLD-TEXT-FROM-B", Path(data["handover"]["kept"]).read_text(encoding="utf-8"))
+        self.assertTrue(any("edited later" in w for w in data["warnings"]), data["warnings"])
+
+    def test_the_takeover_advice_says_what_happens_to_both_texts(self):
+        self.ok(self.wt_b, "start", self.task_id)
+        self.ok(self.wt_a, "start", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        code, out, err = self.task(self.wt_a, "resume", self.task_id, "--from-worktree", str(self.wt_b))
+        self.assertEqual(code, 0, err)
+        self.assertIn("neither text is lost", out)
+        self.assertIn("own saved handover was not restored", out)
 
     def test_the_flag_is_refused_for_other_commands(self):
         from lliki.core import lifecycle

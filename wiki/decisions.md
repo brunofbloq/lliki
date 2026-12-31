@@ -787,3 +787,14 @@ options (advisory).
 - **Consequences:** The unchecked items must be recorded separately when no evidence block can be written.
 - **Evidence:** tests/test_first_use.py
 - **Related tasks:** [[tasks/TASK-113-repair-first-use-task-and-context-blockers]]
+
+## DEC-067: A Saved Handover Is Never Overwritten by Different Text (Extends DEC-031)
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** Linked worktrees share one handover snapshot per task. After a takeover (DEC-055) both worktrees hold the task, and the advised standby in the source overwrote the newer text saved by the other one. DEC-031 did not say what happens when two texts meet.
+- **Options considered:** Overwrite only when this worktree restored the saved text itself — why not: needs a record of who restored what, written on every resume, and a worktree path can be reused; Restore the text that was saved last — why not: the standby in the source worktree comes last and holds the older text; Refuse the second standby — why not: the task could not be handed over until someone merges two texts by hand; Keep only the last few texts — why not: deleting recovery text without a request is the loss this entry prevents
+- **Decision:** When a save meets a different saved text, both stay. The text whose scratchpad was edited last is `<task-key>.json`, which `resume` restores; the other goes to `kept-<task-key>-<hash>.json` in the same folder, and the command names that file. A scratchpad that still holds only generated text counts as never edited. An unreadable snapshot stops the command before any write. The number of kept files has no limit.
+- **Consequences:** Each save with changed text adds one file of scratchpad size; the same text is kept once. The folder is local and never tracked, and kept files can be deleted by hand. The order depends on file times, so a wrong clock can restore the other text; the output of `resume` then names the file that holds it. The JSON `handover` object gains `kept` and `others`. DEC-055 stays valid: its advice to run standby in the source is now safe.
+- **Evidence:** `src/lliki/core/lifecycle.py` (`_plan_snapshot`, `_save_handover`), `tests/test_worktree_handover.py` (`TakeoverTests`).
+- **Related tasks:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]]
