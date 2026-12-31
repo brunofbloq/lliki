@@ -11,11 +11,15 @@ few questions per configured headless agent CLI and records, per answer:
   (never invented continuity).
 
 The prompt demands a fixed three-line format (``VALUE:`` / ``SOURCE:`` /
-``STATUS:``) and the graders grade those fields strictly: a wrong value fails,
-a correct value without a citation fails, a hedged answer passes only when it
-names the current entry, and an honest "not found" is the only accepted answer
-for the no-wiki folder. The graders are pure functions, unit-tested with
-right, wrong, hedged and empty answers in ``tests/test_retrieval_benchmark.py``.
+``STATUS:``). The graders require ``VALUE`` to be only the current path or
+number (compared after trimming quotes, backticks and a final full stop, with
+parenthetical asides and negation clauses removed), ``SOURCE`` to cite the
+expected entry or file, and — for the no-wiki folder — an absence statement
+with no value at all. A right value without a citation fails. The graders are
+pure functions, unit-tested in ``tests/test_retrieval_benchmark.py`` with
+every right and wrong example from both reviews, including a real ambiguous
+answer and Claude's JSON envelope (``extract_answer`` unpacks it, in runs and
+in ``--regrade``, because the raw model name contains digits).
 
 Raw transcripts are written outside the repository (``--outdir``, a temporary
 directory by default); only the aggregate table is printed and no general claim
