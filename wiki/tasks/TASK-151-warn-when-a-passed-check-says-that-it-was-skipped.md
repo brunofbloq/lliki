@@ -54,3 +54,19 @@ A recorded check whose output says that it was skipped, while its exit code is 0
 # Allowed Paths
 
 - `src/lliki/core/testoutput.py`, `src/lliki/core/verify.py`, `src/lliki/core/completion.py`, `src/lliki/core/changesummary.py`, `src/lliki/cli.py`, `tests/`, `wiki/docs/`, `EXTENSIONS.md`, `CHANGELOG.md`
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 129 tests at `fe87b167bb9b` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3.9 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 129 tests at `fe87b167bb9b` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1504 tests at `fe87b167bb9b` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+- A passed check whose output has no `unittest` or `pytest` summary and says it was skipped stays `passed` with exit code 0, and says so in fixed words: `passed (the output says SKIPPED: check that something ran)`. `testoutput.skip_hint` returns that text, `verify.execute` stores it in the new `skip_hint` key, and `verify.result_text`, the shared line, `verify status`, `rerun`, `task summary` and completion evidence show it (DEC-076). No old key changes value. `verify.skip_text` gives later views (`lliki context`, criteria) the same fixed text; `takeover.py` was not touched.
+- The hint is given for a line that begins with SKIPPED, SKIP or skipped (also after a marker such as `[` or `-`), or says `0 checks ran`, `0 tests`, `no tests ran` or `nothing to do/check`. It is not given for `3 passed, 1 skipped` of another runner, `0 skipped`, `skipped: 0`, file names or the word skipped inside a sentence, and only when no `unittest` or `pytest` summary was read.
+- Forms of seven common runners (go test, cargo test, jest, an npm script, make, ctest, shellcheck) are listed and tested both ways in `tests/test_skip_warning.py`. The output line itself is never copied: the test with a secret in the line finds it in no stored record, task file, shared line, summary or status output. Reading is bounded to the first and last 64 KB, line by line; a 64 KB line takes about 0.004 s.
+- Before (f979094): the 12 tests of `tests/test_skip_warning.py` did not exist, 1492 tests in 74 modules. After: 1504 tests in 75 modules, 4 skips, 5 expected failures, no failure. Affected 129 tests pass on Python 3.14 and 3.9; the full suite passed in 19 module batches on 3.14. Templates validate.
+- What still gives a false or no hint: Cargo's `ignored`, Jest counts, a skip line far in the middle of a long log, other runner forms not listed above, and a line that starts with skipped or SKIP followed by a zero count (as required). Older records have no hint and are not judged again. These limits are in `wiki/docs/VERIFY.md`.
