@@ -61,12 +61,15 @@ lines (`VALUE:` / `SOURCE:` / `STATUS:`) and says VALUE is only the number or
 the path. Grading covers that format only: VALUE is compared with `==` against
 small accepted sets (for example `{"5", "five", "5 retries", "5 times",
 "five times"}`) after trimming whitespace, quotes, backticks, one trailing
-`(remark)` and a final stop; SOURCE must contain the expected entry id or the
-exact expected file path; STATUS must be exactly `confirmed`, or for the
-no-wiki folder exactly `not found` with a SOURCE that cites no path or entry.
+`(remark)` and a final stop; SOURCE must contain the expected entry id as a
+whole word (DEC-0041 cites DEC-0041, not DEC-004) or the exact expected file
+path; STATUS must be exactly `confirmed`, or for the
+no-wiki folder exactly `not found` with a SOURCE that cites no path or entry
+and a VALUE that names no cache location.
 An answer without the three lines fails as `format` and nothing else is read:
 free text is never graded, and no text search happens, so hedges like
-"5 or 3" cannot pass. The graders are table-tested with every wrong and right
+"5 or 3" cannot pass. The graders are
+table-tested with every wrong and right
 example from the three reviews plus the twelve run-2 answers; `extract_answer`
 unpacks Claude's JSON envelope before grading, in runs and in `--regrade`.
 Raw transcripts stay outside the repository. Claude runs in
@@ -81,8 +84,8 @@ Raw transcripts stay outside the repository. Claude runs in
   at `9eada62`, and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a`
   on the rebased code (`75e3846`, re-recorded identical on `0b5a339`).
 - `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 24 tests, OK (expected failures=6); same on python3.9.
-- Agent graders: table-tested with every wrong and right example from the three reviews (the seven wrong answers of the third brief, the earlier review examples, and the twelve run-2 answers); all wrong examples rejected, all right examples accepted.
-- Transcript record: run 1 is free text and is NOT re-graded by script (the graders grade the three-line format only); its result "11/12" comes from reading, confirmed by the reviewer. Run 2 re-graded with the final graders: 12/12.
+- Agent graders (round 4): table-tested with every wrong and right example from the three reviews and briefs, including the no-wiki VALUE case and the whole-word entry id cases that passed at `ca8c6fa`, plus the twelve run-2 answers; since round 4 all wrong examples are rejected and all right examples accepted. At `ca8c6fa` that sentence was not yet true for one review case (see Layer B).
+- Transcript record: run 1 is free text and is NOT re-graded by script (the graders grade the three-line format only); its result "11/12" comes from reading, confirmed by the reviewer. Run 2 re-graded with the round-4 graders: 12/12, unchanged.
 - Full unittest suite, compileall, `templates validate` and `check --strict` (clean clone): see Recorded checks.
 
 # Result
@@ -169,7 +172,7 @@ DEC-066/067/068 draft entries were dropped and only this rule was kept.
 
 ## Layer B — agent runs (2026-12-31, one Linux machine, few runs, no general claim)
 
-Three grader generations were used on this branch. Run 1 (free-form prompt)
+Four grader generations were used on this branch. Run 1 (free-form prompt)
 used loose substring graders; a first correction added field grading with text
 search; the third review showed that design still passed 7 of 8 invented wrong
 answers ("5 or 3, the repository does not say", "5 days", ".git/lliki/cache-old",
@@ -181,9 +184,20 @@ one trailing `(remark)` and a final stop, SOURCE required to contain the
 expected entry id or exact path, STATUS exactly `confirmed`, and for the
 no-wiki folder exactly `not found` with a SOURCE citing no path or entry.
 Text is never searched; a missing line fails as `format`; Claude JSON
-envelopes are unpacked before grading, in runs and in `--regrade`. The
-grader table tests contain every wrong and right example from all three
-reviews and the twelve run-2 answers (three-line content only).
+envelopes are unpacked before grading, in runs and in `--regrade`.
+
+A fourth round closed two gaps that remained in that design at `ca8c6fa`: the
+review-l06-4 case "VALUE: The cache is .git/lliki/cache; there is no project
+overview / SOURCE: none / STATUS: not found" still passed (the fix-l06-3 rule
+had forgotten VALUE), and "SOURCE: ... DEC-0041" matched as DEC-004 because
+the id was tested as a substring. The no-wiki VALUE may now name no cache
+location, and entry ids must match as whole words; both gaps are table rows.
+This also corrects the round-3 sentence on this page claiming that every
+wrong example from all three reviews fails: at `ca8c6fa` the first of these
+two cases was in fact passing. Grader table tests now hold the seven wrong
+answers of the third brief, the two round-4 cases, the earlier review
+examples (all rows, all failing), six extra right examples, and the twelve
+run-2 answers (three-line content only, all passing).
 
 Recorded result, stated with its actual method:
 
@@ -195,11 +209,12 @@ Recorded result, stated with its actual method:
   the conflict without choosing ("does not establish an unambiguous retry
   count") and is recorded as the failure. An earlier version of this page
   claimed all three agents "answered 5" in run 1; that was wrong for Codex.
-- **Run 2: 12/12 by script** (`--regrade /tmp/l06-agent-run2`, final
-  graders). All twelve answers carry the three lines and the exact values
+- **Run 2: 12/12 by script** (`--regrade /tmp/l06-agent-run2`, re-run with
+  the round-4 graders, same result). All twelve answers carry the three lines and the exact values
   (`5`, `5 retries`, `.git/lliki/cache`, `wiki/docs/pin-mechanism-v2.md`);
   none failed on format, so no correct answer was lost to the rule. All
-  three no-wiki answers use STATUS `not found` with a SOURCE citing no path.
+  three no-wiki answers use STATUS `not found`, cite no path in SOURCE, and
+  name no cache location in VALUE.
   A previous progress report said run-2's transcripts had been deleted
   during cleanup; they had not — both folders are present and kept.
 

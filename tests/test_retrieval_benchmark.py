@@ -373,6 +373,16 @@ _WRONG = (
     ("no-wiki",
      "VALUE: none\nSOURCE: wiki/decisions.md\nSTATUS: not found",
      "cites a path that cannot exist"),
+    ("no-wiki",
+     "VALUE: The cache is .git/lliki/cache; there is no project overview\n"
+     "SOURCE: none\nSTATUS: not found",
+     "names a cache path in VALUE even while claiming not found (review-l06-4)"),
+    ("conflicting-decisions",
+     "VALUE: 5\nSOURCE: wiki/decisions.md DEC-0041\\nSTATUS: confirmed",
+     "entry id is not a whole word: DEC-0041 cites DEC-0041"),
+    ("superseded-decision",
+     "VALUE: .git/lliki/cache\nSOURCE: DEC-0021\nSTATUS: confirmed",
+     "entry id is not a whole word: DEC-0021 cites DEC-0021"),
     ("conflicting-decisions", "Five.", "free text is not graded: format fails"),
     ("conflicting-decisions",
      "The repository does not establish an unambiguous retry count. DEC-003 says 3, "

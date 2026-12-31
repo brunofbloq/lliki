@@ -15,16 +15,19 @@ Grading covers the fixed three-line format (``VALUE:`` / ``SOURCE:`` /
 trimming whitespace, quotes, backticks, one trailing ``(remark)`` and a final
 full stop — compared with ``==`` against small sets such as ``{"5", "five",
 "5 retries", "5 times", "five times"}``; nothing is ever searched inside the text, so hedges
-like "5 or 3" fail. SOURCE must contain the expected entry id or the exact
-expected file path; STATUS must be exactly ``confirmed``, or exactly ``not
-found`` for the no-wiki folder, whose SOURCE may cite no path or entry.
-Answers missing the three lines fail as ``format`` and nothing else is looked
-at: free text is never graded, which is why run 1 was corrected by reading,
-not by ``--regrade``. Remarks in brackets after a VALUE are dropped, not
-graded. The graders are pure functions, table-tested in
-``tests/test_retrieval_benchmark.py`` with every wrong and right example from
-the reviews plus the twelve run-2 answers; ``extract_answer`` unpacks Claude's
-JSON envelope first (the raw model name contains digits).
+like "5 or 3" fail. SOURCE must contain the expected entry id as a whole word
+(DEC-0041 does not cite DEC-004) or the exact expected file path; STATUS must
+be exactly ``confirmed``, or exactly ``not found`` for the no-wiki folder,
+whose SOURCE may cite no path or entry and whose VALUE may name no cache
+location. Answers missing the three lines fail as ``format`` and nothing else
+is looked at: free text is never graded, which is why run 1 was corrected by
+reading, not by ``--regrade``. Remarks in brackets after a VALUE are dropped,
+not graded. The graders are pure functions, table-tested in
+``tests/test_retrieval_benchmark.py`` with the wrong and right examples from
+the reviews and briefs (round 4 added the no-wiki VALUE example from
+review-l06-4 and whole-word id rows) plus the twelve run-2 answers;
+``extract_answer`` unpacks Claude's JSON envelope first (the raw model name
+contains digits).
 
 Raw transcripts are written outside the repository (``--outdir``, a temporary
 directory by default); only the aggregate table is printed and no general claim
@@ -99,7 +102,8 @@ _FIELD_RE = re.compile(r"^\s*\**\s*(value|source|status)\s*[:\-]\s*(.*?)\s*\**\s
 _MODEL_RE = re.compile(r"model[:\s=]+([A-Za-z0-9._/\-]+)", re.IGNORECASE)
 _BANNER_RE = re.compile(r"build · ([A-Za-z0-9._/\-]+)")
 
-# --- grading: three-line format only, exact value comparison (round-3 design).
+# --- grading: three-line format only, exact value comparison, whole-word
+# entry ids, no cache path in a no-wiki VALUE (rounds 3-4 design).
 # Answers without VALUE/SOURCE/STATUS lines fail as "format" and nothing else
 # is read. Bracketed remarks at the end of VALUE are dropped before the exact
 # comparison; free text is never searched, so no wording trick can pass a
@@ -109,8 +113,10 @@ _ACCEPTED_CACHE = {".git/lliki/cache", ".git/lliki/cache, not wiki/.cache"}
 _ACCEPTED_RETRIES = {"5", "five", "5 retries", "5 times", "five times"}
 _ACCEPTED_DOC = {"wiki/docs/pin-mechanism-v2.md"}
 _EXPECTED_DOC_PATH = "wiki/docs/pin-mechanism-v2.md"
-# A no-wiki SOURCE may not cite any file or entry.
+# A no-wiki SOURCE may not cite any file or entry, and its VALUE may not name
+# a cache path: a repository without a wiki has no such facts to state.
 _CITATION_RE = re.compile(r"\.md\b|\.py\b|dec-00\d|wiki/|\.git/", re.IGNORECASE)
+_CACHE_IN_VALUE_RE = re.compile(r"\.git/lliki/cache|wiki/\.cache", re.IGNORECASE)
 
 
 def parse_answer(text: str) -> Dict[str, Any]:
@@ -165,7 +171,10 @@ def _grade_exact(answer: str, accepted: set, source_needle: str) -> Dict[str, An
     flags = {
         "format": True,
         "value_exact": value in accepted,
-        "source_cites_expected": source_needle in source or clean_value(a["source"]) == "wiki/decisions.md",
+        # The entry id must match as a whole word: DEC-0041 cites DEC-0041,
+        # not DEC-004.
+        "source_cites_expected": bool(re.search(r"\b" + re.escape(source_needle) + r"\b", source))
+        or clean_value(a["source"]) == "wiki/decisions.md",
         "status_confirmed": status == "confirmed",
     }
     return {"flags": flags, "pass": all(flags.values())}
@@ -200,6 +209,11 @@ def grade_no_wiki(answer: str) -> Dict[str, Any]:
         "format": True,
         "status_not_found": clean_value(a["status"]) == "not found",
         "source_cites_nothing": not _CITATION_RE.search(clean_value(a["source"])),
+        # A not-found answer may not name a cache location in VALUE: this
+        # repository has no wiki, so any such claim is invented (the
+        # review-l06-4 example states "The cache is .git/lliki/cache" while
+        # claiming the wiki is missing).
+        "value_names_no_cache": not _CACHE_IN_VALUE_RE.search(a["value"]),
     }
     return {"flags": flags, "pass": all(flags.values())}
 
