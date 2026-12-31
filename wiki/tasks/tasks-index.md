@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
 
 ## Blocked
 
@@ -103,10 +102,11 @@
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144]]
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145]]
 - [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146]]
+- [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147]]
 - [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->

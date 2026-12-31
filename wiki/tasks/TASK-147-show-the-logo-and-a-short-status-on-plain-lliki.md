@@ -2,12 +2,13 @@
 id: "TASK-147"
 type: task
 title: "Show the logo and a short status on plain lliki"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "0754fff61140"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -62,3 +63,37 @@ Out of scope: the command box, the commands in the short `lliki --help`, `init`,
 
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] changes the same area of `cli.py`, and its view names the task that plain `lliki` no longer names.
 - Done together with [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c]].
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `53d692b47221` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `53d692b47221` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `53d692b47221` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `53d692b47221` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 10 tests at `53d692b47221` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+Plain `lliki` prints the logo in a terminal (large from 78 columns, compact below) and then the short status: `lliki VERSION`, the failed or outdated checks with their number, state and command, and `Next:`. No line names the task of the scratchpad any more; `Next:` is `lliki context` when all checks are valid, when they cannot be read and for a planned, standby or blocked task, and `lliki task complete` is never suggested. A pipe prints the same status without the logo, and `LLIKI_NO_BANNER` turns the logo off. Below it come always the same four commands: `lliki context`, `lliki search TEXT`, `lliki task` and `lliki notes`. New decision DEC-077 replaces these parts of DEC-069. Docs: COMMANDS.md, CONFIGURATION.md, project-overview.md, README.md.
+
+`tests/test_everyday_commands.py` covers a real pseudo terminal at 100 and 60 columns, a pipe, `LLIKI_NO_BANNER`, no wiki, no task, an active task, a failed check, every task status with and without checks, private tasks, cp1252 output, the four commands as printed, and that the status is identical with and without a terminal. The five validation modules pass on Python 3.14 and on 3.9.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `0754fff61140` to `53d692b47221`
+- Files changed: 9, fingerprint `c0bf89888b48`
+  - `CHANGELOG.md` @ `c3167aa61263`
+  - `README.md` @ `51ce3553583d`
+  - `src/lliki/branding.py` @ `965225e76b21`
+  - `src/lliki/cli.py` @ `cccf874156ed`
+  - `src/lliki/core/overview.py` @ `f8dab775c09c`
+  - `tests/test_everyday_commands.py` @ `707af6b2e79a`
+  - `wiki/docs/COMMANDS.md` @ `a8fa5bbf80b3`
+  - `wiki/docs/CONFIGURATION.md` @ `e3e8530c59de`
+  - `wiki/docs/project-overview.md` @ `21376341f379`
+- Checks: 5 valid (see Recorded checks)
+- Not verified: Windows, macOS, hosted CI.
+<!-- lliki:managed:end id=task-completion -->
