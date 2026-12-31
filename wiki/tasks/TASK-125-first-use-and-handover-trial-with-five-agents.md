@@ -30,7 +30,7 @@ A local candidate wheel, five first-use runs and one handover pair with a compar
 
 # Result
 
-Status of all outcomes: **pending confirmation by the maintainer.**
+Status of all outcomes: **confirmed by the maintainer on 2026-12-31.**
 
 - First use: **5 of 5 runs succeeded**, each in under 5 minutes and without help. Median agent time of the successful runs: **19.0 s** (9.5 to 35.2 s). No failed run, so there is no failure duration to report. No timeout, no question, no second attempt.
 - Handover: one real handover, Claude Code to Codex, succeeded. The same work without a prepared handover succeeded too.
@@ -86,7 +86,7 @@ Agent time runs from the creation of the install folder to the saved context. Pr
 | GitHub Copilot | yes | 35.2 s | 79.5 s | 23 | 3 | 0 | 3 |
 | Kilo Code | yes | 23.5 s | 59.7 s | 12 | 2 | 0 | 0 |
 
-Both tables count in the same way. A shell call is one command line that the agent sent, often with several commands in it. "Non-zero exits" are calls whose shell returned an error. "Hidden failures" are single commands that failed inside a call whose shell returned 0. They are counted from the visible output, so a silent one could be missing. A search without a match is not a failure. Refused calls never ran and are counted only in their own column.
+Both tables count in the same way. A shell call is one command line that the agent sent, often with several commands in it. "Non-zero exits" are calls whose shell returned an error. "Hidden failures" are single commands that failed inside a call whose shell returned 0. They are counted from the visible output, so a silent one could be missing. A search without a match is not a failure. Refused calls never ran; they are part of the shell calls, but not of the exits or failures. So 20 of the 23 calls of Copilot ran.
 
 Download time was zero: the wheel is a local file without dependencies and installs in about 0.6 s, also without a network. An installation from PyPI was not measured. For Copilot, its first install attempt, which its own guard refused, came about 8 s before the measured start.
 
