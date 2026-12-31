@@ -273,8 +273,11 @@ class TakeoverTests(IsolatedHome):
         """What ``git worktree add --relative-paths`` writes (Git 2.48), made by hand so
         that the test does not need that version."""
         record = Path(git(self.wt_a, "rev-parse", "--absolute-git-dir").stdout.strip()).resolve()
-        (record / "gitdir").write_text(os.path.relpath(self.wt_a / ".git", record) + "\n", encoding="utf-8")
-        (self.wt_a / ".git").write_text("gitdir: " + os.path.relpath(record, self.wt_a) + "\n", encoding="utf-8")
+        link = self.wt_a / ".git"
+        to_link, to_record = (os.path.relpath(*pair).replace(os.sep, "/") for pair in ((link, record), (record, self.wt_a)))
+        (record / "gitdir").write_bytes(f"{to_link}\n".encode("utf-8"))
+        link.unlink()  # Git for Windows hides this file, and a hidden file cannot be overwritten there
+        link.write_bytes(f"gitdir: {to_record}\n".encode("utf-8"))
         self.ok(self.wt_a, "start", self.task_id)
         self.standby_in_b()
         self.assertEqual(self.ok(self.wt_b, "show", self.task_id)["active_in_other_worktrees"], [str(self.wt_a)])

@@ -149,7 +149,7 @@ class WatchedFilesTests(VerifyCase):
 
     def test_tracked_file_rewritten_with_the_same_content_still_counts(self):
         self.write("src/other.py", "x = 5\n")  # an uncommitted edit is the starting point, not a change
-        code = "text = open('src/other.py').read(); open('src/other.py', 'w').write(text)"
+        code = "data = open('src/other.py', 'rb').read(); open('src/other.py', 'wb').write(data)"
         self.assertEqual(self.record(PY, "-c", code)["check"]["state"], "valid")
         self.write("src/other.py", "x = 6\n")
         self.assertEqual(self.states(), ["outdated"])
