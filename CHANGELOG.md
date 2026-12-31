@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Before the first commit or outside Git, `task complete --not-verified` completes
+  with a warning that no evidence was written. An explicit `--base` still requires a commit.
 
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no
   wiki instead of looking like an empty one. Exit codes stay the same. With `--json`

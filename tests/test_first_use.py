@@ -1,0 +1,42 @@
+"""First-use regressions for task completion, indexing and linked context."""
+import json
+
+from wp03_support import IsolatedHome, git, git_available
+
+
+class FirstUseTests(IsolatedHome):
+    def create(self, title="First task", body="Do it"):
+        code, out, err = self.make("task", "new", body, "--title", title, "--json")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.make("task", "start", "TASK-001")[0], 0)
+        return self.root / json.loads(out)["path"]
+
+    def check_no_head(self):
+        path = self.create()
+        args = ("task", "complete", "TASK-001", "--not-verified", "offsite run")
+        before = path.read_bytes()
+        code, out, err = self.make(*args, "--base", "HEAD")
+        self.assertEqual(code, 2)
+        base_error = out + err
+        self.assertEqual(path.read_bytes(), before)
+        code, out, err = self.make(*args, "--json")
+        self.assertEqual(code, 0, out + err)
+        warnings = " ".join(json.loads(out)["warnings"])
+        self.assertIn("no completion evidence", warnings)
+        self.assertIn("--not-verified", warnings)
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("completed", text)
+        self.assertNotIn("Completion Evidence", text)
+        self.assertNotIn("offsite run", text)
+        self.assertEqual(self.make(*args)[0], 2)
+        self.assertIn("--base", base_error)
+
+    def test_outside_git(self):
+        self.check_no_head()
+
+    def test_unborn(self):
+        if not git_available():
+            self.skipTest("Git unavailable")
+        git(self.root, "init", "-q")
+        self.check_no_head()
+

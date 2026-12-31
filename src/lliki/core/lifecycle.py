@@ -767,6 +767,12 @@ def transition(
                     if base is not None:
                         raise
                     result["warnings"].append(f"no completion evidence was written: {exc}")
+            elif command == "complete" and not already:
+                if base is not None:
+                    raise LifecycleError("--base requires a Git repository with a commit")
+                if not_verified is not None:
+                    result["warnings"].append(
+                        "no completion evidence was written, including the --not-verified text: no Git HEAD")
             elif command == "complete" and (base is not None or not_verified is not None):
                 raise LifecycleError("the completion evidence was not changed: use `lliki task evidence capture "
                                      f"{record.task_id}` for a completed task, inside a Git repository")

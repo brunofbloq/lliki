@@ -776,3 +776,14 @@ options (advisory).
 - **Consequences:** Two copies of the file must change together. lliki update does not change the description of an installed copy, because it is outside the managed section. Copies installed by other tools are not updated by lliki.
 - **Evidence:** `skills/lliki/SKILL.md`, `tests/test_maintenance_loop.py`; https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals
 - **Related tasks:** [[tasks/TASK-110-one-importable-skill-for-every-agent]]
+
+## DEC-066: Require a commit for an explicit completion base
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** Without Git HEAD there is no evidence range.
+- **Options considered:** Reject --not-verified alone — why not: blocks ordinary completion without Git; Ignore --base — why not: silently discards a requested range
+- **Decision:** Complete with a warning for --not-verified without HEAD. Refuse an explicit --base before writing.
+- **Consequences:** The unchecked items must be recorded separately when no evidence block can be written.
+- **Evidence:** tests/test_first_use.py
+- **Related tasks:** [[tasks/TASK-113-repair-first-use-task-and-context-blockers]]
