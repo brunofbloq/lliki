@@ -69,27 +69,29 @@ In this repository before the false-positive rules, the naive check found 5 link
 
 Linear time: one 64 KB line of `[`, `](`, spaces, backticks or `<!--` with a link stays under 0.01 s (64 KB of `](` repeated 0.006 s). With 1,000 tasks, `lliki check --json` median: before 0.680 s, after 0.684 s in-process (subprocess wall 0.803 s to 0.813 s).
 
-Validation after the rebase onto `feat/improve-token-handover-loop` (`f979094`): 74 test modules in separate processes on Python 3.14.10, 1505 tests, 4 skipped, no failure; 189 tests in the affected modules on Python 3.14.10 and 3.9.25, no failure; `lliki templates validate` passes; `lliki check --strict` in a clean clone: 0 errors and 0 warnings.
+Review correction (`19b527c`): lines indented by four spaces or a tab are not checked, so an indented code block and a fence inside a list step are silent (a link in a deeply indented list line is missed, as documented). A missing target that Git ignores is silent, asked in one `git check-ignore` call for all missing targets and with no call when nothing is missing; targets in `wiki/raw` and under `wiki/notes/` are silent too, and without Git nothing changes. Any relative target with a filename and a dot is checked (`.pdf`, `.jpg` ...), a query is cut off before looking, and a filename with no folder and no dot is treated as a placeholder. Names compare in NFC, so NFC and NFD spellings count as the same. Folder listings are cached once per run. A private note keeps its name in a message about itself and is hidden, also in another case, in a message about another file. Speed with 1,000 tasks: 0 links 0.691 s before and 0.703 s after (1.02 times); 10 links each (10,000 links) 0.714 s before and 0.859 s after (1.20 times), median in-process. The wider extension rule adds no finding on this repository, the examples or the templates.
+
+Validation after the rebase onto `feat/improve-token-handover-loop` (`f979094`): 74 test modules in separate processes on Python 3.14.10, 1518 tests, 4 skipped, no failure; 202 tests in the affected modules on Python 3.14.10 and 3.9.25, no failure; `lliki templates validate` passes; `lliki check --strict` in a clean clone: 0 errors and 0 warnings.
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m lliki templates validate`: passed at `103829f06fba` (2026-12-31)
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_knowledge_hygiene tests.test_index_consistency tests.test_private_routes tests.test_private_scope tests.test_combined_check tests.test_traversal_pruning tests.test_onboarding_examples tests.test_validation_hints tests.test_regular_files`: passed, 189 tests at `103829f06fba` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m lliki templates validate`: passed at `19b527cd4b2d` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_knowledge_hygiene tests.test_index_consistency tests.test_private_routes tests.test_private_scope tests.test_combined_check tests.test_traversal_pruning tests.test_onboarding_examples tests.test_validation_hints tests.test_regular_files`: passed, 202 tests at `19b527cd4b2d` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `f979094b5264` to `103829f06fba`
-- Files changed: 7, fingerprint `13ad64966c62`
-  - `CHANGELOG.md` @ `a095675df8df`
-  - `src/lliki/core/docrefs.py` @ `a5e24f135091`
-  - `src/lliki/core/doctor.py` @ `4491a8388c43`
-  - `src/lliki/templates/wiki/wiki-rules.md` @ `728d8ed2d201`
-  - `tests/test_knowledge_hygiene.py` @ `af71bda5a7ca`
-  - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `728d8ed2d201`
-  - `wiki/wiki-rules.md` @ `728d8ed2d201`
+- Commits: `f979094b5264` to `19b527cd4b2d`
+- Files changed: 7, fingerprint `60b4ff12410f`
+  - `CHANGELOG.md` @ `4dc0f8695dbb`
+  - `src/lliki/core/docrefs.py` @ `ce71a231f0a1`
+  - `src/lliki/core/doctor.py` @ `bdf1c989dd37`
+  - `src/lliki/templates/wiki/wiki-rules.md` @ `aa9fd066f0c1`
+  - `tests/test_knowledge_hygiene.py` @ `0ac4dfe4a38b`
+  - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `aa9fd066f0c1`
+  - `wiki/wiki-rules.md` @ `aa9fd066f0c1`
 - Checks: 2 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI: nothing is pushed.
 <!-- lliki:managed:end id=task-completion -->
