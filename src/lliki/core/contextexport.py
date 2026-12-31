@@ -327,6 +327,7 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
     others: List[str] = []
     private: Set[str] = set()
     task_dir = record.path.parent
+    resolved_root = root.resolve()
     for kind, value in raw:
         value = re.sub(r":\d+$", "", value.replace("\\", "/"))
         if not value or value.startswith(("//", "~", "#", "-")) or ":" in value or any(
@@ -354,6 +355,12 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
         if kind.startswith("md"):
             candidates += [path + ".md" for path in candidates if not Path(path).suffix]
         for candidate in candidates:
+            # Classify the destination, never a folder alias that could mask
+            # a private document. Do not retry an escaping link as a file.
+            try:
+                candidate = (resolved_root / candidate).resolve().relative_to(resolved_root).as_posix()
+            except (OSError, RuntimeError, ValueError):
+                break
             private_path = hidden_paths.get(os.path.normcase(candidate))
             if private_path or candidate.startswith("wiki/raw/"):
                 private.add(private_path or candidate)

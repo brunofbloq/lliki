@@ -125,3 +125,43 @@ class FirstUseTests(IsolatedHome):
                 selected = [i["path"] for i in data["items"] if "linked" in i["selection"]]
                 self.assertEqual(selected, [guide])
                 self.assertEqual(data["references"]["files"], ["i.png"] if label.startswith("!") else [])
+
+    def link(self, name, target):
+        try:
+            (self.root / name).symlink_to(target, target_is_directory=target.is_dir())
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"Symlinks unavailable: {exc}")
+
+    def linked_context(self, body):
+        self.create(body=body)
+        code, out, err = self.make("context", "--task", "TASK-001", "--json")
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
+    def test_public_page_through_symlink(self):
+        docs = self.root / "wiki/docs"
+        (docs / "guide.md").write_text("# Public guide", encoding="utf-8")
+        self.link("documentation", docs)
+        (self.root / "a.py").touch()
+        self.link("link.py", self.root / "a.py")
+        data = self.linked_context("[guide](../../documentation/guide.md) [file](../../link.py)")
+        self.assertIn("wiki/docs/guide.md", [i["path"] for i in data["items"] if "linked" in i["selection"]])
+        self.assertEqual(data["references"]["files"], ["a.py"])
+
+    def test_private_page_through_symlink(self):
+        docs = self.root / "wiki/docs"
+        (docs / "private.md").write_text("---\nprivate: true\n---\n# Hidden", encoding="utf-8")
+        self.link("documentation", docs)
+        data = self.linked_context("[page](../../documentation/private.md)")
+        self.assertEqual(data["references"]["files"], [])
+        self.assertEqual(data["warnings"], [])
+        self.assertEqual([o["count"] for o in data["omitted"] if o["reason"] == "private"], [1])
+        self.assertNotIn("wiki/docs/private.md", [i["path"] for i in data["items"]])
+
+    def test_external_folder_symlink_is_not_a_reference(self):
+        outside = self.root.parent / "outside"
+        outside.mkdir()
+        (outside / "a.py").touch()
+        self.link("external", outside)
+        data = self.linked_context("[file](../../external/a.py)")
+        self.assertEqual(data["references"]["files"], [])
