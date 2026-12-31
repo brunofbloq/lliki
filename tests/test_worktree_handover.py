@@ -446,6 +446,16 @@ class TakeoverTests(IsolatedHome):
         self.assertIn("OLD-TEXT-FROM-B", Path(data["handover"]["kept"]).read_text(encoding="utf-8"))
         self.assertTrue(any("edited later" in w for w in data["warnings"]), data["warnings"])
 
+    def test_a_third_active_worktree_is_named_as_itself(self):
+        wt_c = self.wt_a.parent / "c"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", str(wt_c), "-b", "wt-c").returncode, 0)
+        self.standby_in_b()
+        self.ok(self.wt_a, "start", self.task_id)
+        self.ok(wt_c, "start", self.task_id)
+        warnings = self.ok(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a))["warnings"]
+        self.assertEqual(sum("was taken over from" in w for w in warnings), 1, warnings)
+        self.assertTrue(any(str(wt_c) in w and "not copied" in w for w in warnings), warnings)
+
     def test_the_takeover_advice_says_what_happens_to_both_texts(self):
         self.ok(self.wt_b, "start", self.task_id)
         self.ok(self.wt_a, "start", self.task_id)

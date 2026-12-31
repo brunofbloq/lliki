@@ -908,7 +908,10 @@ def transition(
 
         if activating:
             if not owns:
-                for shown in claims if takeover is None else []:
+                source = None if takeover is None else str(takeover.path)
+                for shown in claims:
+                    if source is not None and str(Path(shown).resolve()) == source:
+                        continue  # named below, with the advice for a takeover
                     warnings.append(
                         f"{record.task_id} is also the active task in another worktree ({shown}). Its unsaved "
                         "scratchpad content stays there and was not copied here; run "
@@ -932,7 +935,7 @@ def transition(
                         "local_snapshot_kept": snap is not None,
                         "unsaved": True,
                     }
-                    for shown in claims:
+                    if any(str(Path(shown).resolve()) == source for shown in claims):
                         warnings.append(
                             f"{record.task_id} was taken over from {takeover.path}, which still lists it as active and "
                             f"keeps its scratchpad; run `lliki task standby {record.task_id}` there to hand over fully. "
