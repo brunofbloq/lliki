@@ -301,7 +301,10 @@ def _rank_match(title: str, tags: Sequence[str], rel: str, headings: str, body: 
             if term in tag_terms:
                 tag_hit = True
     if len(matched) >= 2 or tag_hit:
-        ordered = [term for term in title_terms + tag_terms if term in matched]
+        ordered: List[str] = []
+        for term in title_terms + tag_terms:  # task order, no repeats
+            if term in matched and term not in ordered:
+                ordered.append(term)
         return score, ordered
     return 0, []
 

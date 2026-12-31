@@ -164,21 +164,14 @@ def _snippet(
             continue
         span = _span_at(number, spans) if spans else None
         if span is None:
-            slot, name = plain_best, "plain"
-            in_entry = False
-        else:
-            in_entry = True
-            if is_replaced_status(span[1]):
-                slot, name = replaced_best, "replaced"
-            else:
-                slot, name = entry_best, "entry"
-        if slot is None or hits > slot[0]:
-            if name == "entry":
-                entry_best = (hits, number, line)
-            elif name == "replaced":
-                replaced_best = (hits, number, line)
-            else:
+            if plain_best is None or hits > plain_best[0]:
                 plain_best = (hits, number, line)
+        elif is_replaced_status(span[1]):
+            if replaced_best is None or hits > replaced_best[0]:
+                replaced_best = (hits, number, line)
+        else:
+            if entry_best is None or hits > entry_best[0]:
+                entry_best = (hits, number, line)
     best = entry_best or replaced_best or plain_best
     if best is None:
         return None
