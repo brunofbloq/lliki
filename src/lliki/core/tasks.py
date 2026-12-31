@@ -48,7 +48,10 @@ class TaskRecord:
 
     @property
     def link(self) -> str:
-        return f"[[tasks/{self.path.stem}|{self.task_id} - {self.title}]]"
+        title = self.title
+        if "[" in title or "]" in title:
+            title = title.translate(str.maketrans("[]|#", "    ")).strip()
+        return f"[[tasks/{self.path.stem}|{self.task_id} - {title}]]"
 
 
 def parse_frontmatter(path: Path) -> Optional[TaskRecord]:

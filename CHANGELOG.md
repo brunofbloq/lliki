@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Brackets in task titles no longer break links in the tasks index.
 - `context --task TASK-001 --include-private` shows resume details in Markdown as well as JSON.
 - Before the first commit or outside Git, `task complete --not-verified` completes
   with a warning that no evidence was written. An explicit `--base` still requires a commit.

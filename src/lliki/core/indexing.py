@@ -221,9 +221,9 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
             grouped = [t for t in tasks if _group_of(t.status) == group and not t.private]
             if grouped:
                 for task in grouped:
-                    label = task.task_id if group == "Closed" else f"{task.task_id} - {task.title}"
+                    link = (f"[[tasks/{task.path.stem}|{task.task_id}]]" if group == "Closed" else task.link)
                     suffix = f" — priority: {task.priority}" if group != "Closed" and task.priority not in {"", "normal"} else ""
-                    lines.append(f"{link_line(f'tasks/{task.path.stem}', label)}{suffix}{revision_suffix(task.path)}")
+                    lines.append(f"- {link}{suffix}{revision_suffix(task.path)}")
             else:
                 lines.append("- None.")
             lines.append("")

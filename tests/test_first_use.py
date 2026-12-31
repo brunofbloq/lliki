@@ -40,3 +40,12 @@ class FirstUseTests(IsolatedHome):
         git(self.root, "init", "-q")
         self.check_no_head()
 
+    def test_labels(self):
+        self.create("Use [x] and [[target|alias]] in title")
+        index = self.read("wiki/tasks/tasks-index.md")
+        self.assertNotIn("[x]", index)
+        self.assertNotIn("[[target", index)
+        self.assertEqual(index.count("[[tasks/TASK-001"), 2)
+        self.assertEqual(self.make("task", "new", "Do it", "--title", "C# | parser")[0], 0)
+        self.assertIn("TASK-002 - C# | parser]]", self.read("wiki/tasks/tasks-index.md"))
+
