@@ -1,0 +1,56 @@
+---
+id: "TASK-146"
+type: task
+title: "Replace personal names in example paths"
+status: planned
+priority: normal
+created: "2026-12-31"
+updated: "2026-12-31"
+tags: []
+---
+
+# Goal
+
+The examples in documents and tests hold no real user name.
+
+# Context
+
+- `tests/test_wp06_session_import.py` (`test_observed_windows_names`) and `wiki/docs/SESSION_IMPORT.md` use example paths with a real user name. The name has a space, and the test needs one: `encode_claude_project` must turn it into `-`.
+- `wiki/docs/CONFIGURATION.md` has two `/home/<first name>/` examples.
+- One path in the test also holds a folder name that points to an organisation.
+- `tests/test_wp03_config_templates.py` already uses an invented name with a space. `tests/test_wp06_learning.py` and `tests/test_benchmark_guard.py` use neutral names.
+- The account name of the repository owner in URLs, package metadata, author fields and copyright notices is intended and stays.
+
+Do not write the real name in this task, a commit message or the changelog.
+
+# Scope
+
+- Replace the names in these three files by neutral ones, with a space in the Windows paths.
+- Search all tracked files for more, including Windows paths, encoded project names such as `C--Users-...`, `/home/` and `/Users/`.
+
+Out of scope: rewriting the Git history, a permanent scanner, and a new dependency.
+
+# Acceptance Criteria
+
+- `git grep -nIE "/home/|/Users/|Users[^A-Za-z]+[A-Z]"` finds only neutral names; the result lists the search commands and the kinds of matches that stay.
+- The Windows test still has a user name with a space, a hidden folder and a dot in a folder name, and its expected values differ from before only by the replaced names.
+- `encode_claude_project` is unchanged.
+- The difference of this task has no added line with the real name.
+
+# Validation
+
+`tests/test_wp06_session_import.py`, and `lliki check --strict` in a clean clone.
+
+# Constraints
+
+- Python 3.9 or later, no new dependency, linear text patterns, and the same result on Windows.
+- A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
+- "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
+
+# Allowed Paths
+
+- `wiki/docs/SESSION_IMPORT.md`, `wiki/docs/CONFIGURATION.md`, `tests/test_wp06_session_import.py`, `CHANGELOG.md`
+
+# Dependencies
+
+- None.

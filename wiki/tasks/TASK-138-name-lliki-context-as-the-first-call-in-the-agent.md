@@ -1,0 +1,54 @@
+---
+id: "TASK-138"
+type: task
+title: "Name lliki context as the first call in the agent instructions"
+status: planned
+priority: normal
+created: "2026-12-31"
+updated: "2026-12-31"
+tags: []
+---
+
+# Goal
+
+The agent instructions take over work with one call, and say how to leave work so that another agent can continue.
+
+# Context
+
+- The instructions tell an agent to read the scratchpad, then the task, then more files. After [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] and [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]], `lliki context` gives this in one call.
+- `CLAUDE.md` says "Load only the listed focus files"; the generic `AGENTS.md` and `HERMES.md` say "load only relevant focus files". The scratchpad has had no focus list since it was reduced.
+- `wiki-rules.md` has 11.7 KB. An agent that finishes a task needs only a small part of it.
+- The sources are in `src/lliki/templates/`. This repository has copies: `CLAUDE.md`, `skills/lliki/SKILL.md` and `wiki/wiki-rules.md`. Its own `AGENTS.md` is a short pointer.
+
+# Scope
+
+- `CLAUDE.md`, `AGENTS.md`, `HERMES.md`, the skill copies, the prompts and the example repository name plain `lliki context` as the first and only call to take over work, with a fallback when the CLI is missing.
+- They name what the take-over view lists instead of focus files. No large file is named without its size or a smaller command.
+- Update the next action and what failed at each milestone. Commit half-finished work with a clear message.
+- A short "Finish a task" section in `wiki-rules.md` that can be read alone.
+- Review in a new session. Without a second agent, give the user the block that `task complete` prints ([[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]]).
+
+Out of scope: new commands and changed output.
+
+# Acceptance Criteria
+
+- A test finds `lliki context` as the first step of taking over work in each contract, and no contract that names focus files.
+- `CLAUDE.md`, `AGENTS.md`, `HERMES.md` and `SKILL.md` each have at most the bytes they had at `8c7993e` (6688, 2613, 2576 and 4362 for the templates).
+- "Finish a task" is one section, and the contracts name it instead of the whole file.
+- The copies in this repository equal their templates, and `lliki update` in a repository made with 1.4.0 brings the new text and keeps text outside the managed sections.
+- The script of [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work]], with the calls of the new instructions, shows at most 3 reads and under 8,000 estimated tokens for a normal take-over.
+
+# Validation
+
+`lliki templates validate`, `lliki check --strict` in a clean clone, `tests/test_agent_matrix.py`, `tests/test_maintenance_loop.py`, `tests/test_onboarding_examples.py`, new tests.
+
+# Constraints
+
+- Python 3.9 or later, no new dependency, linear text patterns, and the same result on Windows.
+- A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
+- "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
+
+# Dependencies
+
+- [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] and [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]] give the view that the instructions name.
+- [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]] gives the block for a reviewer.

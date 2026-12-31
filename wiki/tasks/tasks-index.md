@@ -15,6 +15,18 @@
 ## Planned
 
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
+- [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work|TASK-135 - Measure what an agent needs to take over work]]
+- [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136 - Show what is needed to continue in plain lliki context]]
+- [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last|TASK-137 - Derive the state of a task from Git since its last checkpoint]]
+- [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
+- [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139 - Show a reviewer only the work of the task and what no check covers]]
+- [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140 - Shorten the task export and say what it leaves out]]
+- [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
+- [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
+- [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143 - Refuse files that are not regular instead of waiting for them]]
+- [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144 - Recognise supersession sentences and credit the right decision]]
+- [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145 - Report relative Markdown links whose target does not exist]]
+- [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146 - Replace personal names in example paths]]
 
 ## Closed
 
