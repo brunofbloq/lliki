@@ -238,6 +238,16 @@ folder. The command names that file, and so does a later `resume`. The same text
 kept once, and the number of kept files has no limit: delete them by hand when you no
 longer need them. An unreadable snapshot stops the command before anything is written.
 
+Only an edit makes a text newer. While the text outside the Task section is still the
+one that lliki restored or took over, the edit time of its source counts, not the time
+of the file. For a restore, lliki finds it in the saved handovers and restores the text
+byte for byte. A takeover notes it in a comment (`<!-- lliki:taken-over ... -->`), which
+is not saved in the snapshot. To bring back a kept text on purpose, copy it into the
+scratchpad and change something in it: unchanged, it still counts as old. A scratchpad that holds only
+the text of `start`, `resume` or `reopen` counts as never edited. When two texts have
+the same edit time, both are kept, the content decides which one `resume` restores (the
+order of the saves does not matter), and a warning says so.
+
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
 entry is deleted only when it is resolved, and the fix is recorded in the task or

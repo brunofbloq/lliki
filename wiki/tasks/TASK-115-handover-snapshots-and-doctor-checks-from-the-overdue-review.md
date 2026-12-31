@@ -36,12 +36,12 @@ An overdue review of `c9f7f4c` reported one data loss in the handover snapshots 
 
 # Result
 
-1. Handover: a different saved text is written to `kept-<task>-<hash>.json` instead of being overwritten; `resume` restores the text edited last and names the other file (DEC-067). An unreadable snapshot now stops the command, as DEC-031 already required.
+1. Handover: a different saved text is written to `kept-<task>-<hash>.json` instead of being overwritten; `resume` restores the text edited last and names the other file (DEC-067). A restored or taken-over text that nobody edited keeps the edit time of its source, and equal edit times are reported. An unreadable snapshot now stops the command, as DEC-031 already required.
 2. Takeover refuses, and `task show` skips, a source behind a linked `wiki/` or `wiki/tasks`.
 3. A worktree counts only when its `.git` file points back to this repository's record.
 4. A relative `gitdir` record is resolved from its own folder. Also seen with a real `git worktree add --relative-paths` (Git 2.56.1).
 5. `doc-backing-changed` compares the file on disk with the reviewed commit, with the path taken literally.
-6. Backed-by markers in inline code are skipped.
+6. Backed-by markers in inline code are skipped, also when the code span goes over several lines.
 7. Paths under `.claude/` are never reported as missing, also when a repository tracks that folder.
 
 - Resolved KI-002: An ignored `.claude/` folder makes `lliki check --strict` fail in this repository (paths under .claude/ are no longer checked, so a local folder cannot change the result)

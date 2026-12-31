@@ -456,6 +456,131 @@ class TakeoverTests(IsolatedHome):
         self.assertEqual(sum("was taken over from" in w for w in warnings), 1, warnings)
         self.assertTrue(any(str(wt_c) in w and "not copied" in w for w in warnings), warnings)
 
+    # -- text that lliki wrote and nobody edited keeps the edit time of its source ------
+
+    def old_saved_and_new_unsaved(self):
+        """a saved OLD-TEXT and has no active task; b holds NEW-TEXT, edited later."""
+        self.ok(self.wt_a, "start", self.task_id)
+        self.ok(self.wt_b, "start", self.task_id)
+        self.edit(self.wt_a, "OLD-TEXT", 0)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.edit(self.wt_b, "NEW-TEXT", 100)
+
+    def assert_new_is_restored(self, wt: Path):
+        self.ok(wt, "resume", self.task_id)
+        self.assertIn("NEW-TEXT", self.scratch(wt).read_text(encoding="utf-8"))
+        self.assertIn("OLD-TEXT", self.saved_texts())
+
+    def test_a_restored_text_nobody_edited_stays_older_than_newer_work(self):
+        self.old_saved_and_new_unsaved()
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.assert_new_is_restored(self.wt_a)
+
+    def test_a_restored_text_saved_after_the_newer_work_does_not_replace_it(self):
+        self.old_saved_and_new_unsaved()
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.ok(self.wt_b, "standby", self.task_id)
+        os.utime(self.scratch(self.wt_a))  # a checkout, copy or editor changes the file time, not the text
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.assert_new_is_restored(self.wt_a)
+
+    def test_every_command_that_restores_keeps_the_edit_time(self):
+        for command in ("start", "reopen", "switch"):
+            with self.subTest(command=command):
+                self.old_saved_and_new_unsaved()
+                if command == "start":  # the task is still planned in a third worktree
+                    wt = self.wt_a.parent / "c"
+                    self.assertEqual(git(self.root, "worktree", "add", "-q", str(wt), "-b", "wt-c").returncode, 0)
+                    self.ok(wt, "start", self.task_id)
+                elif command == "reopen":
+                    wt = self.wt_a
+                    self.ok(wt, "complete", self.task_id)
+                    self.ok(wt, "reopen", self.task_id)
+                else:
+                    wt = self.wt_a
+                    self.assertEqual(run("tasks", "-n", "# Second\n\nBody.", "--title", "Second", "--root", str(wt))[0], 0)
+                    second = next((wt / "wiki" / "tasks").glob("TASK-*-second.md"))
+                    self.ok(wt, "start", second.stem)
+                    self.ok(wt, "resume", self.task_id, "--standby-current")
+                self.assertIn("OLD-TEXT", self.scratch(wt).read_text(encoding="utf-8"))
+                self.ok(self.wt_b, "standby", self.task_id)
+                if command == "switch":
+                    self.ok(wt, "resume", second.stem, "--standby-current")
+                    self.ok(wt, "standby", second.stem)
+                    second.unlink()
+                else:
+                    self.ok(wt, "standby", self.task_id)
+                self.assert_new_is_restored(wt)
+                shutil.rmtree(self.root / ".git" / "lliki" / "handover")
+                for tree in (self.wt_a, self.wt_b):
+                    self.assertEqual(git(tree, "checkout", "-q", "--", "wiki").returncode, 0)
+                    self.scratch(tree).unlink()
+
+    def test_a_takeover_nobody_edited_has_the_edit_time_of_its_source(self):
+        self.ok(self.wt_b, "start", self.task_id)
+        self.edit(self.wt_b, "OLD-TEXT", 0)
+        self.ok(self.wt_a, "start", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_a, "resume", self.task_id, "--from-worktree", str(self.wt_b))
+        self.edit(self.wt_b, "NEW-TEXT", 100)
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.assert_new_is_restored(self.wt_a)
+
+    def test_an_edit_after_a_restore_counts(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        self.edit(self.wt_a, "OLD-TEXT", 0)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.edit(self.wt_a, "NEW-TEXT", 100)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.assert_new_is_restored(self.wt_a)
+
+    def test_an_edit_after_a_takeover_counts(self):
+        self.taken_over_and_edited_in_a()
+        self.assertIn("lliki:taken-over", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+        self.edit(self.wt_b, "SECOND-EDIT-IN-B", 50)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.ok(self.wt_a, "resume", self.task_id)
+        text = self.scratch(self.wt_a).read_text(encoding="utf-8")
+        self.assertIn("NEWER-TEXT-FROM-A", text)
+        self.assertNotIn("lliki:taken-over", self.saved_texts())
+
+    def test_restoring_and_saving_again_without_an_edit_adds_nothing(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        self.edit(self.wt_a, "ONLY-TEXT", 0)
+        self.ok(self.wt_a, "standby", self.task_id)
+        folder = self.root / ".git" / "lliki" / "handover"
+        saved = json.loads((folder / "TASK-001.json").read_text(encoding="utf-8"))
+        for _ in range(2):
+            self.ok(self.wt_a, "resume", self.task_id)
+            self.ok(self.wt_a, "standby", self.task_id)
+        self.assertEqual(json.loads((folder / "TASK-001.json").read_text(encoding="utf-8")), saved)
+        self.assertEqual(len(list(folder.glob("*.json"))), 1)
+
+    def test_equal_edit_times_keep_both_say_so_and_do_not_depend_on_the_order(self):
+        restored = []
+        for order in ((self.wt_a, self.wt_b), (self.wt_b, self.wt_a)):
+            self.ok(self.wt_a, "start", self.task_id)
+            self.ok(self.wt_b, "start", self.task_id)
+            self.edit(self.wt_a, "TEXT-A", 0)
+            self.edit(self.wt_b, "TEXT-B", 0)
+            self.ok(order[0], "standby", self.task_id)
+            data = self.ok(order[1], "standby", self.task_id)
+            self.assertTrue(any("same edit time" in w for w in data["warnings"]), data["warnings"])
+            self.assertIn("TEXT-A", self.saved_texts())
+            self.assertIn("TEXT-B", self.saved_texts())
+            self.ok(self.wt_a, "resume", self.task_id)
+            restored.append("TEXT-A" in self.scratch(self.wt_a).read_text(encoding="utf-8"))
+            shutil.rmtree(self.root / ".git" / "lliki" / "handover")
+            for tree in (self.wt_a, self.wt_b):
+                self.assertEqual(git(tree, "checkout", "-q", "--", "wiki").returncode, 0)
+                self.scratch(tree).unlink()
+        self.assertEqual(restored[0], restored[1])
+
     def test_the_takeover_advice_says_what_happens_to_both_texts(self):
         self.ok(self.wt_b, "start", self.task_id)
         self.ok(self.wt_a, "start", self.task_id)
@@ -463,7 +588,7 @@ class TakeoverTests(IsolatedHome):
         code, out, err = self.task(self.wt_a, "resume", self.task_id, "--from-worktree", str(self.wt_b))
         self.assertEqual(code, 0, err)
         self.assertIn("neither text is lost", out)
-        self.assertIn("own saved handover was not restored", out)
+        self.assertIn("the saved handover of TASK-001 was not restored", out)
 
     def test_the_flag_is_refused_for_other_commands(self):
         from lliki.core import lifecycle
