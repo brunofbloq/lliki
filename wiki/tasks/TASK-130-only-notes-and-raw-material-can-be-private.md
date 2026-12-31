@@ -53,7 +53,7 @@ as an older version did, with unchanged assertions. `test_wp01_creation` and `te
 behavior. `test_wp07_contract` expects contract 1.1.
 
 Known limit, not changed: a value with a comment (`private: true  # note`) in an existing file is not read as private
-by the index, search and export. New files with such a value are refused.
+by the tasks index and the context export; search does protect it. New files with such a value are refused.
 
 ## Validation
 
