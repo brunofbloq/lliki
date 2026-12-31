@@ -2,12 +2,13 @@
 id: "TASK-150"
 type: task
 title: "Rename check to status and show the short status in it"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "ec69602c26a5"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -61,3 +62,43 @@ Out of scope: the names `index` and `append` ([[tasks/TASK-149-fold-index-into-s
 # Dependencies
 
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki]] and [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c]] change the same file and come first.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 11 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `99187c962768` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+`lliki status` shows the short status of plain `lliki` (recorded checks that need attention with number, state and command, a passed check with the skipped mark `(1 says skipped)`, `Next:`) and then the doctor and index validation in one call. No logo, no list of commands, no task id or title; a private task's command is shown neither in text nor JSON. All options of `check` with the same exit codes; the exit code speaks about the wiki only and the text adds `The exit code covers only the wiki, not the recorded checks.` when a recorded check failed, is outdated, passed with a skipped mark or cannot be read. A sound wiki takes one line (`Wiki: 0 errors, 0 warnings; indexes are current; no broken knowledge links.`); cut lists give the number left out and the command that shows all (`lliki doctor`, `lliki index --check`, `lliki task verify status`). `--json` keeps every key of `check --json` and adds `short_status`. `lliki check` is the older name of the same command, silent, out of both help lists, named once in COMMANDS.md; short `--help` lists `status`. DEC-080; EXTENSIONS 6.2 lists `status` (additive, contract 1.2); docs COMMANDS.md and README.md; CHANGELOG.md.
+
+Measured (median of 25 in-process calls, Python 3.14): sound wiki status 154 chars, 46.5 ms; plain `lliki` 309 chars, 23.8 ms plus `check` 154 chars, 46.5 ms (463 chars, 70.3 ms). Failed recorded check, sound wiki: status 409 chars, 47.0 ms, exit 0; plain 502 chars, 23.8 ms plus check 409 chars, 46.8 ms (911 chars, 70.6 ms). Broken index with a failed check: status 1008 chars, 47.3 ms, exit 1; plain 502 chars, 24.5 ms plus check 1008 chars, 48.3 ms (1510 chars, 72.8 ms).
+
+Validated: `tests/test_status_command.py` and the validation modules on 3.14 and 3.9; the full suite by module; templates validate; `check --strict` in a clean clone.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `ec69602c26a5` to `99187c962768`
+- Files changed: 11, fingerprint `fe9655389c62`
+  - `CHANGELOG.md` @ `3765b05344f9`
+  - `EXTENSIONS.md` @ `81739736e1ca`
+  - `README.md` @ `5ccb71201ad3`
+  - `src/lliki/cli.py` @ `4a7b9667ff28`
+  - `src/lliki/core/overview.py` @ `935438122d57`
+  - `tests/test_combined_check.py` @ `f44d1bc80042`
+  - `tests/test_everyday_commands.py` @ `296f9122cf7e`
+  - `tests/test_status_command.py` @ `488e755aa46e`
+  - `tests/test_ux1_help.py` @ `2a0ae23bed47`
+  - `tests/test_wp07_contract.py` @ `45531937117f`
+  - `wiki/docs/COMMANDS.md` @ `623fe223456e`
+- Checks: 7 valid (see Recorded checks)
+- Not verified: Windows, macOS, hosted CI.
+<!-- lliki:managed:end id=task-completion -->

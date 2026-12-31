@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
 
 ## Blocked
 
@@ -103,10 +102,11 @@
 - [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146]]
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147]]
 - [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148]]
+- [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150]]
 - [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->
