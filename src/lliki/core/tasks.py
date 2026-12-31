@@ -188,9 +188,14 @@ def shows_as_private(record: TaskRecord) -> bool:
         block = legacy_block(record.path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return True
-    pairs = (line.partition(":") for line in (block or "").splitlines())
+    return record.private or marks_private(block or "")
+
+
+def marks_private(front: str) -> bool:
+    """Whether front matter has a ``private`` key that is not clearly false."""
+    pairs = (line.partition(":") for line in front.splitlines())
     values = [value.strip().lower() for key, _, value in pairs if key.strip().strip("\"'").lower() == "private"]
-    return record.private or any(not re.fullmatch(r"""(["']?)(false|no|off|0)\1""", value) for value in values)
+    return any(not re.fullmatch(r"""(["']?)(false|no|off|0)\1""", value) for value in values)
 
 
 def shown_id(record: TaskRecord) -> str:
@@ -199,6 +204,11 @@ def shown_id(record: TaskRecord) -> str:
         return record.task_id
     match = re.match(r"[A-Za-z]+-\d+(?![A-Za-z0-9])", record.task_id)
     return match.group(0) if match else "TASK"
+
+
+def shared_link(record: TaskRecord) -> str:
+    """How a shared file names the task: a link, or only the id of a private one (DEC-074)."""
+    return shown_id(record) if shows_as_private(record) else f"[[tasks/{record.path.stem}]]"
 
 
 def task_label(record: TaskRecord) -> str:

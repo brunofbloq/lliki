@@ -44,7 +44,7 @@ from .gitinfo import linked_worktrees, uncommitted_paths
 from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
-from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks
+from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks, shown_id
 
 SCHEMA_VERSION = 1
 # Largest task file read from another linked worktree (only its status is needed).
@@ -867,8 +867,6 @@ def transition(
         if command != "start" or not dry_run or standby_current:
             raise LifecycleError("A pending task only supports a start preview")
         record = find_task(root, pending[0].task_id, candidate=pending[0])
-        if record.private:
-            raise LifecycleError("--start cannot activate a private task")
     rel = record.path.relative_to(root).as_posix()
     before = canonical_status(record.status)
     if before not in CANONICAL_STATUSES:
@@ -938,7 +936,7 @@ def transition(
 
     switched: Optional[Dict[str, Any]] = None
     if other is not None:
-        switched = transition(root, "standby", other.task_id, reason=reason or f"Switched to {record.task_id}", dry_run=dry_run)
+        switched = transition(root, "standby", other.task_id, reason=reason or f"Switched to {shown_id(record)}", dry_run=dry_run)
         result["switched"] = {"standby": other.task_id}
         result["handover"]["saved"] = True
         result["handover"]["kept"] = switched["handover"]["kept"]

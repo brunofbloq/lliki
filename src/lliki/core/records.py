@@ -34,7 +34,7 @@ from . import search as knowledge_search
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 from .knowledge import KnowledgeDocument, KnowledgeError, Revision, UNSPECIFIED
 from .patching import append_block
-from .tasks import TaskLookupError, find_task
+from .tasks import TaskLookupError, find_task, shared_link
 
 TBD = "TBD"
 SHARE_FIELD = "Share learning"
@@ -414,7 +414,7 @@ def _check_text(label: str, text: str) -> None:
 
 
 def _task_links(root: Path, refs: Sequence[str]) -> str:
-    """``[[tasks/<file>]]`` for a task that exists, the given text otherwise."""
+    """``[[tasks/<file>]]`` for a task that exists (only the id of a private one), the given text otherwise."""
     parts: List[str] = []
     for ref in refs:
         ref = (ref or "").strip()
@@ -424,7 +424,7 @@ def _task_links(root: Path, refs: Sequence[str]) -> str:
             parts.append(ref)
             continue
         try:
-            parts.append(f"[[tasks/{find_task(root, ref).path.stem}]]")
+            parts.append(shared_link(find_task(root, ref)))
         except TaskLookupError as exc:
             if "ambiguous" in str(exc):
                 raise RecordError(str(exc)) from None

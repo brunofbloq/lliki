@@ -22,6 +22,7 @@ from . import taskids
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
 from .indexing import refresh_folder
+from .tasks import marks_private
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 
@@ -445,6 +446,13 @@ def create(
     folder = safe_join(root, f"wiki/{KIND_FOLDER[kind]}", label="wiki folder")
     if not folder.is_dir():
         raise FileNotFoundError(f"Missing wiki folder: wiki/{KIND_FOLDER[kind]} (run lliki init/update first)")
+    if kind != "note":
+        if options.private:
+            _refuse_private(kind, "--private was given")
+        if settings["private"] and options.private is None:
+            key = f"documents.{KIND_FOLDER[kind]}.private"
+            _refuse_private(kind, f"{key} is true in config.json (`lliki config set {key} false`, "
+                                  "or --public for one document)")
     if kind != "task" and (options.priority or options.prefix):
         raise ValueError("--priority and --prefix apply to tasks only")
     if options.start and kind != "task":
@@ -463,6 +471,9 @@ def create(
     problems, _ = dtpl.validate_template_text(kind, template.text)
     if problems:
         raise ValueError(f"Template {template.name!r} ({template.source}) is invalid: " + "; ".join(problems))
+
+    if kind != "note" and marks_private(dtpl.split_frontmatter(template.text)[0].replace("{private}", "false")):
+        _refuse_private(kind, f"template {template.name!r} ({template.source}) has a `private` key that is not false")
 
     warnings: List[str] = []
     answers: Optional[Dict[int, str]] = None
@@ -486,6 +497,9 @@ def create(
             options, stdin=stdin, interactive=interactive, non_interactive=non_interactive
         )
     front, body = split_body_frontmatter(content)
+    if kind != "note" and options.private is None and marks_private(content[:len(content) - len(body)]):
+        _refuse_private(kind, "the text has a `private` key that is not false in its front matter "
+                              "(remove it, or pass --public)")
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))
     forced_name = validate_filename(options.filename) if options.filename else None
@@ -537,6 +551,8 @@ def create(
             text = _set_frontmatter_key(text, "private", "true", replace=True)
         if priority:
             text = _set_frontmatter_key(text, "priority", priority, replace=True)
+        if kind != "note" and marks_private(dtpl.split_frontmatter(text)[0]):
+            _refuse_private(kind, "the new file would have a `private` key that is not false")
         return folder / name, ident or Path(name).stem, text
 
     result: Dict[str, Any] = {
@@ -641,6 +657,15 @@ def create(
             f"Retry with `lliki task start {ident}`."
         ) from exc
     return result
+
+
+def _refuse_private(kind: str, cause: str) -> None:
+    """Only notes can be private (DEC-074). Never fall back to a shared file silently."""
+    name = {"exploratory": "an exploratory document", "doc": "a maintained document"}.get(kind, f"a {kind}")
+    raise ValueError(
+        f"Nothing was created: {cause}, but {name} is always shared. Only notes can be private: "
+        "use `lliki note -n`, or put raw material in wiki/raw/"
+    )
 
 
 class _null_lock:

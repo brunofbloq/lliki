@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- **Changed:** only notes and `wiki/raw/` can be private. `--private` for a task, a maintained
+  document or an exploratory document now exits 2 and creates nothing. So does `private: true`
+  in the configuration, the text or the template; `--public` overrides the first two. Use
+  `lliki note -n`. Existing private files stay protected, and `lliki doctor` says how to share
+  them or move them to a note. The extension contract is now 1.1. See DEC-074.
+- Fixed: starting a private task wrote its ID and title into the shared `tasks-index.md`.
+  Its file name also reached `known-issues.md` (`issues new --found-in`), the decision and
+  lesson logs (`--task`), and, for a task without an ID, the task that it replaced. Run
+  `lliki index tasks` to clean the index. Text that is already committed stays in the Git history.
 - Create and start a task with `lliki task -n "Title" --start` or `lliki task new "Title" --start`.
 - New guide `wiki/docs/FIRST_USE.md`: install, task and handover in five minutes, for Bash and
   PowerShell. The README starts a task with the ID that lliki created and shows how the next

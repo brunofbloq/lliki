@@ -16,9 +16,9 @@ from lliki.core.creation import CreateOptions, create
 from lliki.core.tasks import load_tasks, parse_frontmatter
 
 try:
-    from wp03_support import IsolatedHome, run, snapshot
+    from wp03_support import IsolatedHome, mark_private, run, snapshot
 except ImportError:
-    from tests.wp03_support import IsolatedHome, run, snapshot
+    from tests.wp03_support import IsolatedHome, mark_private, run, snapshot
 
 NOW = datetime(2026, 12, 19, 9, 0, 0)
 
@@ -169,7 +169,8 @@ class TaskCreationTests(IsolatedHome):
 
     def test_private_task_never_appears_in_tracked_index(self):
         self.task("# Visible one")
-        result = self.task("# Hidden one", private=True)
+        result = self.task("# Hidden one", index=False)
+        mark_private(self.root, result["path"])
         run("index", "tasks", "--root", str(self.root))
         index = self.read("wiki/tasks/tasks-index.md")
         self.assertIn("visible-one", index)

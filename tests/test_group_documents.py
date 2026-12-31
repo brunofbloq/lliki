@@ -8,9 +8,9 @@ from pathlib import Path
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))
 
 try:
-    from wp03_support import IsolatedHome, git, run
+    from wp03_support import IsolatedHome, git, mark_private, run
 except ImportError:
-    from tests.wp03_support import IsolatedHome, git, run
+    from tests.wp03_support import IsolatedHome, git, mark_private, run
 
 
 class GroupDocuments(IsolatedHome):
@@ -18,8 +18,9 @@ class GroupDocuments(IsolatedHome):
 
     def test_scoped_private_documents(self):
         for group, folder in (("doc", "docs"), ("explore", "exploratory")):
-            code, out, err = self.make(group, "new", "Secret", "--filename", "secret.md", "--private")
+            code, out, err = self.make(group, "new", "Secret", "--filename", "secret.md")
             self.assertEqual(code, 0, err)
+            mark_private(self.root, f"wiki/{folder}/secret.md")
             self.assertIn("[private]", self.make(group, "list")[1])
             self.assertNotIn("Secret", self.make(group, "list", "--public", "--json")[1])
             data = json.loads(self.make(group, "list", "--private", "--json")[1])

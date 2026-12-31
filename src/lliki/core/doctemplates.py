@@ -218,7 +218,7 @@ def validate_template_text(kind: str, text: str) -> tuple:
         elif "{id}" not in front and not re.search(r"^id:\s*\S", front, re.M):
             errors.append("task template front matter must define id (use id: \"{id}\")")
     elif not front:
-        warnings.append("no YAML front matter; the engine adds one only for private documents")
+        warnings.append("no YAML front matter; the engine adds one only for private notes")
     if not text.strip():
         errors.append("template is empty")
     return errors, warnings

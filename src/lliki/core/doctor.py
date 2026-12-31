@@ -103,6 +103,11 @@ _STATIC_HINTS: Dict[str, tuple] = {
         "Set the task status to a supported value (planned, active, blocked, standby, completed, cancelled).",
         None,
     ),
+    "private-not-a-note": (
+        "To share such a file, remove `private` from its front matter and its line from .git/info/exclude. "
+        "To keep it private, move its text to a note (`lliki note -n --file FILE`) and delete the file.",
+        None,
+    ),
     "task-evidence-missing": (
         "Restore the referenced evidence file or remove the reference with `lliki task evidence remove`.",
         None,
@@ -655,6 +660,9 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
                 issues.append(_issue("warning", WIKI007, expected.relative_to(root).as_posix(), child_target))
 
 
+_PRIVATE_LISTS = {"tasks": "lliki task list", "docs": "lliki doc list", "exploratory": "lliki explore list"}
+
+
 def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
     """WIKI003: content documents reachable from no folder index."""
     index_texts = {}
@@ -671,6 +679,7 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
     top = index_path(wiki, wiki)
     if top.exists():
         all_index_links.update(_linked_targets(_read_safe(top)))
+    private = dict.fromkeys(_PRIVATE_LISTS, 0)
     for path in _iter_wiki_markdown(wiki, skip_templates=True):  # templates are not wiki pages
         if ".backup" in path.parts or ".bak." in path.name or is_raw_path(wiki, path):
             continue
@@ -679,6 +688,9 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
         if path.name in IGNORED_TASK_FILENAMES:
             continue
         if is_private_document(path):
+            folder = path.relative_to(wiki).parts[0]
+            if folder in private:
+                private[folder] += 1
             continue  # private documents are deliberately absent from tracked indexes
         if path == wiki / "wiki-rules.md" or path.name in {"decisions.md", "lessons_learned.md"}:
             continue
@@ -687,6 +699,13 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
             continue
         # also reachable when linked from any wiki document
         issues.append(_issue("warning", WIKI003, path.relative_to(root).as_posix()))
+    # Info, not a warning: older versions created these files on request and they stay protected, so
+    # `--strict` must not fail for them. Counted, not named: this output is often shared.
+    for folder, count in private.items():
+        if count:
+            issues.append(_issue("info", "private-not-a-note", f"wiki/{folder}",
+                                 f"{count} private file(s), but only notes can be private; "
+                                 f"`{_PRIVATE_LISTS[folder]}` marks them"))
 
 
 def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:

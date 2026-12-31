@@ -14,7 +14,7 @@ runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any othe
 from lliki.core import change, contrast, verify
 
 from test_verify import VerifyCase
-from wp03_support import git
+from wp03_support import git, mark_private
 
 PY = sys.executable
 OLD = "def value():\n    return 1\n"
@@ -117,7 +117,8 @@ class SummaryTests(ChangeCase):
     def test_private_task_and_unknown_base_are_refused(self):
         self.lliki("task", "summary", "TASK-001", "--base", "nope", code=2)
         self.lliki("task", "summary", "TASK-001", "--base=--output=x", code=2)
-        self.lliki("task", "new", "x", "--title", "Hidden", "--private")
+        self.lliki("task", "new", "x", "--title", "Hidden")
+        mark_private(self.root, "wiki/tasks/TASK-002-hidden.md")
         self.lliki("task", "summary", "TASK-002", code=2)
 
 

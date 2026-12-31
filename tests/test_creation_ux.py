@@ -283,13 +283,13 @@ class UnifiedCreationTests(IsolatedHome):
         code, out, _ = self.make(
             "task", "new", "Body under title", "--title", "Chosen", "--template", "feature",
             "--tag", "alpha", "--priority", "high", "--prefix", "FEAT", "--filename", "custom.md",
-            "--no-index", "--private", "--dry-run", "--json",
+            "--no-index", "--public", "--dry-run", "--json",
         )
         self.assertEqual(code, 0, out)
         preview = json.loads(out)
         self.assertEqual(
             (preview["id"], preview["title"], preview["path"], preview["template"], preview["private"], preview["indexed"]),
-            ("FEAT-002", "Chosen", "wiki/tasks/custom.md", "feature", True, False),
+            ("FEAT-002", "Chosen", "wiki/tasks/custom.md", "feature", False, False),
         )
         self.assertTrue(preview["dry_run"])
         self.assertFalse((self.root / "wiki/tasks/custom.md").exists())

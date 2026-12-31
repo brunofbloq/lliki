@@ -423,13 +423,19 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
 - Notes are private by default: front matter `private: true`, a local
   `.git/info/exclude` entry (no tracked file is touched), and they never appear
   in generated indexes. `--index` shares and lists the note (not private).
-  Tasks, exploratory documents and maintained docs are shared and indexed automatically
-  (`--no-index` skips the refresh, `--private` keeps one out of the indexes).
   `lliki doctor` warns about private documents Git already tracks; it never
   untracks them.
+- Only notes and `wiki/raw/` can be private. Tasks, exploratory documents and
+  maintained docs are shared and indexed automatically (`--no-index` skips the
+  refresh). For them, `--private`, `private: true` in the configuration, and a
+  `private` key that is not false in the text or template are refused before
+  anything is written; `--public` overrides the configuration and the text.
+  Files that an older version made private stay protected: lliki writes at most
+  the id of such a task in shared files. `lliki doctor` says how to share the
+  file or move its text to a note.
 - Maintained docs go in `wiki/docs/`. Configure `documents.docs` or add
   templates in `wiki/templates/docs/`. The default template leaves review
-  status unspecified. Explicit `--private --index` is refused for all kinds.
+  status unspecified. `--private --index` is refused for notes too.
 - Task ids are `PREFIX-NNN` (default `TASK-001`). One counter is shared by all
   prefixes, allocated under a lock from `.git/lliki/task-counter.json`; outside
   a Git repository root the next number is derived from existing tasks.

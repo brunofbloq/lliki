@@ -1,6 +1,6 @@
 # Lliki Extension Contract
 
-**Contract version: 1.0** (document revision 2026-12-20, describes lliki 1.0.0)
+**Contract version: 1.1** (document revision 2026-12-31, describes lliki 1.4.0)
 
 This is the public, versioned specification for building tools **around**
 Lliki without changing its source. An integration is an ordinary program (a
@@ -39,8 +39,8 @@ and are **linked, not repeated**, here:
   package version. Read it from the installed tool:
 
   ```text
-  lliki version --contract            # extension contract 1.0 (lliki 1.0.0)
-  lliki version --json                # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+  lliki version --contract            # extension contract 1.1 (lliki 1.4.0)
+  lliki version --json                # {"schema_version": 1, "version": "...", "extension_contract": "1.1"}
   lliki version --contract --json     # the same JSON document
   ```
 
@@ -177,7 +177,7 @@ understood.
 | `title` | string | Display title. |
 | `created`, `updated` | `YYYY-MM-DD` | `updated` changes with content edits only, never with revision management. |
 | `tags` | list of strings | `[]` when empty. Used by `search --tag` and context ranking. |
-| `private` | boolean | `true` marks a private document (section 9). Absent = shared. |
+| `private` | boolean | `true` marks a private document (section 9). Absent = shared. lliki sets it only for notes; read it in every document. |
 
 ### 4.2 Task documents (`wiki/tasks/ID-slug.md`)
 
@@ -189,7 +189,7 @@ understood.
 | `status_reason` | optional, written with a reason for standby, blocked, cancelled. |
 | `completed` | optional date, written by `task complete`. |
 | `base_commit` | optional, the current commit when `task start` ran; the default start of the completion evidence. |
-| `private` | optional boolean; a private task cannot have shared evidence. |
+| `private` | optional boolean, only in files from lliki before 1.4; a private task cannot have shared evidence. |
 
 Body headings used by templates: Goal, Context, Acceptance Criteria,
 Implementation, Validation, Result. Task bodies may also contain the managed
@@ -199,8 +199,8 @@ Implementation, Validation, Result. Task bodies may also contain the managed
 
 `type: note` / `type: exploratory`, plus the common fields. Notes are private
 by default for `-n` and `new` (`documents.notes.private`); the two forms share
-one creation engine and the same defaults. Exploratory documents and
-maintained docs are shared by default. File names follow
+one creation engine and the same defaults. Tasks, exploratory
+documents and maintained docs are always shared; creating a private one exits `2`. File names follow
 `documents.<kind>.filename_pattern`.
 
 ### 4.4 Document revision fields (any document under `wiki/`)
@@ -482,7 +482,7 @@ expect shape changes in a minor release. They are promoted to Stable (with
 
 ### 6.4 `doctor --json`
 
-`issues[].severity` is `error` or `warning`; `code` is a stable kebab-case
+`issues[].severity` is `error`, `warning` or `info` (never counted, also not with `--strict`); `code` is a stable kebab-case
 string (examples: `needs-context`, `document-stale`, `revision-status-invalid`,
 `task-evidence-missing`); new codes may be added, so branch on `severity` and
 treat unknown codes generically. `ok` is `false` when any error exists, or
@@ -529,7 +529,7 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 
 | Goal | Interface |
 | --- | --- |
-| Create a note, task, exploratory or maintained document | `lliki note -n ...` / `note new ...`, `lliki task -n ...` / `task new ...` (allocates the id from the shared counter), `lliki exploratory -n ...` / `exploratory new ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private/--public`, `--index/--no-index`, `--dry-run`, `--json` |
+| Create a note, task, exploratory or maintained document | `lliki note -n ...` / `note new ...`, `lliki task -n ...` / `task new ...` (allocates the id from the shared counter), `lliki exploratory -n ...` / `exploratory new ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private` (notes only), `--public`, `--index/--no-index`, `--dry-run`, `--json` |
 | Change a task's status or scratchpad ownership | `lliki task start|standby|block|resume|complete|reopen|cancel` |
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
@@ -721,4 +721,5 @@ search, a web dashboard, and competitor-specific migration adapters.
 
 | Contract version | Change |
 | --- | --- |
+| 1.1 | Ships with lliki 1.4.0. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all JSON keys are unchanged. |
 | 1.0 | First published version, shipped with lliki 1.0.0. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. The unpublished `0.9` release candidate had the same shapes and exit codes. |

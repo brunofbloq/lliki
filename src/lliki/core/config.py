@@ -243,6 +243,9 @@ def validate_config(data: Mapping[str, Any]) -> tuple:
             elif key in {"private", "auto_index"}:
                 if not isinstance(value, bool):
                     errors.append(f"{where} must be true or false")
+                elif key == "private" and value and section != "notes":
+                    warnings.append(f"{where}: only notes can be private, so this value stops the creation "
+                                    "of these documents; set it to false")
 
     tasks = data.get("tasks", {})
     if not isinstance(tasks, dict):

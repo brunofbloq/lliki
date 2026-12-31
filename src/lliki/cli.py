@@ -947,8 +947,6 @@ def _create_from_args(args: argparse.Namespace, kind: str) -> int:
     if getattr(args, "from_issue", None):
         if args.file or args.stdin or args.template:
             raise ValueError("--from-issue takes inline text only, not --file, --stdin or --template")
-        if args.private:
-            raise ValueError("--from-issue links the task from a shared file; it cannot be combined with --private")
         issue = issues.check_unowned(_root(args.root), args.from_issue)
         args.title = args.title or issue.title
         link = f"Fixes {issue.id} (see [[tasks/known-issues]])."
@@ -1032,9 +1030,10 @@ def _add_creation_args(parser: argparse.ArgumentParser, kind: str, *, suppress: 
     parser.add_argument("--no-index", dest="index", action="store_const", const=False, default=default,
                         help="Do not refresh the folder index")
     parser.add_argument("--private", dest="private", action="store_const", const=True, default=default,
-                        help="Keep the document out of tracked indexes and the Git index")
+                        help="Keep the note out of tracked indexes and the Git index" if kind == "note" else argparse.SUPPRESS)
     parser.add_argument("--public", dest="private", action="store_const", const=False, default=default,
-                        help="Share the document (not private)")
+                        help="Share the note (not private)" if kind == "note" else
+                        "Share the document, also when the text or configuration says private (only notes can be private)")
     if kind == "task":
         parser.add_argument("--start", action="store_true", default=argparse.SUPPRESS,
                             help="Start the new task and make it active in the scratchpad")

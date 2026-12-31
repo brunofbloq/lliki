@@ -208,7 +208,7 @@ options (advisory).
 ## DEC-014: Private Documents Use Front Matter plus the Local Git Exclude File
 
 - **Date:** 2026-12-19
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-074
 - **Context:** Notes created with `note -n` are private by default and must not leak into tracked indexes; a per-file entry in the tracked `.gitignore` would disclose the file name and cause merge churn.
 - **Options considered:** Per-file `.gitignore` entries; a hidden private subfolder; front matter flag plus `.git/info/exclude`.
 - **Decision:** A private document carries `private: true` in its front matter. Generated indexes (`lliki index`, creation refresh, task groups) skip such documents, and the file is added to `.git/info/exclude` (resolved via Git, local only). `--index` explicitly shares a note (it stops being private); `--private` together with `--index` is refused; private documents are never indexed. Private files already tracked by Git are reported by `lliki doctor` (`private-document-tracked`) and never untracked. Outside Git no ignore entry is written and a warning is shown.
@@ -841,3 +841,14 @@ options (advisory).
 - **Consequences:** A project that worked with GIT_DIR alone, from its top folder, now counts as outside Git until GIT_WORK_TREE or core.worktree is set. A repository above the root wins over a declared one. A custom GIT_INDEX_FILE elsewhere is ignored. Without these variables lliki starts the same Git processes as before; a root without Git costs one more when GIT_DIR is set. New code must use run_git or _git, and `clean_environment` for a user's command that runs in another checkout.
 - **Evidence:** `src/lliki/core/gitinfo.py`, `tests/test_git_environment.py`
 - **Related tasks:** [[tasks/TASK-127-use-the-repository-of-the-project-root-not-inherited-git]]
+
+## DEC-074: Only Notes and Raw Material Can Be Private
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** DEC-014 lets every kind of document be private. A task is shared state: starting a private one wrote its ID and title into the tracked tasks index, and records linked its file name. User decision: "There is no need for private tasks, the concept should ONLY apply to notes and raw."
+- **Options considered:** Keep private tasks and only close the leaks — why not: every new writer of a shared file can leak again, and nobody needs them; Create a shared file and warn — why not: the user asked for a private one, and a commit cannot be taken back; Convert existing private files to notes or shared files — why not: only the user knows which of the two is right; Refuse the configuration key when the file is loaded — why not: every command would stop, also the ones that create nothing; Let `--index` override the configuration as it does for notes — why not: one override, `--public`, says what it does; Report existing files as a warning — why not: older versions made them on request and they are safe, but `check --strict` would fail until they are gone; Name the files in doctor — why not: its output is often shared, and the list commands mark them; Require contract 2.0 — why not: that rule is for Stable interfaces and for the file and metadata rules, which do not change
+- **Decision:** This supersedes DEC-014 in part: only notes can be `private: true`, and `wiki/raw/` stays private as before. For a task, a maintained or an exploratory document, creation refuses `--private`, a configuration with `private: true`, and a `private` key that is not clearly false in the text or the template, before anything is written. `--public` overrides the configuration and the text, not the template. Existing private files of these kinds stay readable and protected. lliki writes no title or file name of a private task in a shared file: the index shows no current task, and records and the switch reason get the id only. Text that a user types is not changed. `lliki doctor` reports such files as `private-not-a-note`, an info line per folder with a count. The contract becomes 1.1: creation is Provisional, and `EXTENSIONS.md` section 1.2 says that tier "may be revised in a minor contract release (announced in `CHANGELOG.md`)".
+- **Consequences:** Scripts that create private tasks, docs or exploratory documents exit 2 and must use a note. A configuration with `private: true` for these kinds needs `false` or `--public`. A new writer of a shared file must use `tasks.shared_link` or `shown_id`. A leaked title in the Git history stays there.
+- **Evidence:** `src/lliki/core/creation.py`, `src/lliki/core/tasks.py`, `src/lliki/core/indexing.py`, `src/lliki/core/doctor.py`, `tests/test_private_scope.py`
+- **Related tasks:** [[tasks/TASK-130-only-notes-and-raw-material-can-be-private]]

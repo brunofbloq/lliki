@@ -230,7 +230,8 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         lines.append("## Current Task")
         lines.append("")
         task = active_task_record(root)
-        lines.append(f"- **Task:** {task.link}" if task else "- None.")
+        # The index is shared, so a private task is not named here either (DEC-074).
+        lines.append(f"- **Task:** {task.link}" if task and not task.private else "- None.")
         # No link to the gitignored scratchpad (DEC-038): its presence differs per
         # clone, so linking it would make the tracked index non-deterministic and
         # break links in clean clones. Routing still reads the local scratchpad.

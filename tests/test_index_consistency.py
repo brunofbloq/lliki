@@ -13,6 +13,7 @@ cannot mask or cause another.
 from __future__ import annotations
 
 import hashlib
+import json
 import runpy
 import unittest
 from pathlib import Path
@@ -22,7 +23,7 @@ runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any othe
 from lliki.core.indexing import GENERATED_ID, render_region
 from lliki.core.patching import extract_section
 
-from wp03_support import IsolatedHome
+from wp03_support import IsolatedHome, mark_private
 
 
 def tree_hash(root: Path) -> str:
@@ -43,6 +44,11 @@ class FolderIndexScenarios:
     folder = ""  # wiki sub-folder that owns the index
 
     def create(self, text: str, *, private: bool) -> None:
+        if private and self.folder != "notes":  # only an older version creates these (DEC-074)
+            code, out, err = self.make(self.command, "-n", text, "--no-index", "--json")
+            self.assertEqual(code, 0, err)
+            mark_private(self.root, json.loads(out)["path"])
+            return
         flags = ["--private"] if private else ["--public", "--index"]
         code, _, err = self.make(self.command, "-n", text, *flags)
         self.assertEqual(code, 0, err)

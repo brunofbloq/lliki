@@ -50,14 +50,14 @@ class SpecDocumentTests(unittest.TestCase):
         self.assertRegex(EXTENSION_CONTRACT_VERSION, r"^\d+\.\d+$")
         self.assertIsInstance(JSON_SCHEMA_VERSION, int)
 
-    def test_contract_1_0_ships_with_package_1_0_0(self):
-        """DEC-048: the shown contract version is 1.0 everywhere, not the 0.9 draft."""
-        self.assertEqual(EXTENSION_CONTRACT_VERSION, "1.0")
-        self.assertIn("extension contract 1.0 (lliki", self.text)
+    def test_contract_1_1_is_shown_everywhere(self):
+        """DEC-074: 1.1 everywhere, not 1.0 (DEC-048)."""
+        self.assertEqual(EXTENSION_CONTRACT_VERSION, "1.1")
+        self.assertIn("extension contract 1.1 (lliki", self.text)
         for path in (SPEC, REPO / "wiki" / "docs" / "INTEGRATIONS.md"):
             text = path.read_text(encoding="utf-8")
-            self.assertIn('"extension_contract": "1.0"', text, path.name)
-            self.assertNotIn('"extension_contract": "0.9"', text, path.name)
+            self.assertIn('"extension_contract": "1.1"', text, path.name)
+            self.assertNotIn('"extension_contract": "1.0"', text, path.name)
 
     def test_relative_links_resolve(self):
         for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", self.text):
