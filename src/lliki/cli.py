@@ -22,7 +22,7 @@ from .core.agents import (
     resolve_agents,
 )
 from .core.gitinfo import git_info, git_info_cache
-from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
+from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, missing_wiki_warnings
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
@@ -1021,6 +1021,7 @@ def _command_counter(args: argparse.Namespace) -> int:
         report = taskids.rebuild(root, dry_run=args.dry_run)
     else:
         report = taskids.status(root)
+    report = _with_missing_wiki(report, root, "wiki/tasks")
     if args.json:
         _print_json({**report, "ok": not report["duplicates"]}, args)
     else:
@@ -1037,6 +1038,8 @@ def _command_counter(args: argparse.Namespace) -> int:
             print(f"CONFLICT: id {key} is used by {', '.join(paths)}")
         for line in report["mismatches"]:
             print(f"WARNING: {line}")
+        for warning in report.get("warnings", ()):
+            print(f"WARNING: {warning}", file=sys.stderr)
     if report["duplicates"] and args.json:
         _emit_json_error(
             args, "task-id-conflict", f"{len(report['duplicates'])} duplicate task id(s)",
@@ -1046,6 +1049,12 @@ def _command_counter(args: argparse.Namespace) -> int:
 
 
 LIFECYCLE_COMMANDS = ("start", "standby", "block", "resume", "complete", "reopen", "cancel")
+
+
+def _with_missing_wiki(data: dict, root: Path, folder: str = "wiki") -> dict:
+    """Add ``warnings`` only when the folder is missing, so other output stays the same."""
+    warnings = missing_wiki_warnings(root, folder)
+    return {**data, "warnings": warnings} if warnings else data
 
 
 def _print_task_list(data: dict, brief: bool = False) -> None:
@@ -1059,6 +1068,8 @@ def _print_task_list(data: dict, brief: bool = False) -> None:
             reason = f" - {task['reason']}" if task["reason"] else ""
             print(f"{task['id']}  {task['status']}{raw}  {task['priority']}  {task['title']}{flags}{reason}")
     print(f"{data['count']} task(s){_showing_suffix(data)}")
+    for warning in data.get("warnings", ()):
+        print(f"WARNING: {warning}", file=sys.stderr)
 
 
 def _lifecycle(args: argparse.Namespace) -> int:
@@ -1070,7 +1081,8 @@ def _lifecycle(args: argparse.Namespace) -> int:
     root = _root(args.root)
     command = args.tasks_command
     if command == "list":
-        return _render_tasks_list(args, lifecycle.list_tasks(root, args.status))
+        data = lifecycle.list_tasks(root, args.status)
+        return _render_tasks_list(args, _with_missing_wiki(data, root, "wiki/tasks"))
     if command == "show":
         data = lifecycle.show_task(root, args.task)
         if args.json:
@@ -2019,11 +2031,15 @@ def command_context(args: argparse.Namespace) -> int:
         or args.include or args.include_stale or args.include_private or args.evidence_content
     )
     if not export:  # routing view, unchanged
-        data = context_routes(_root(args.root))
+        root = _root(args.root)
+        data = context_routes(root)
         if args.json:
             _print_json(data, args)
         else:
             print(_mapping_text(data))
+        # The routing document keeps its keys (DEC-029), so the notice goes to stderr.
+        for warning in missing_wiki_warnings(root):
+            print(f"WARNING: {warning}", file=sys.stderr)
         return 0
     fmt = args.format or ("json" if args.json else "markdown")
     options = context_export.ContextOptions(

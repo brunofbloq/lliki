@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `lliki search`, `context`, `task list` and `task counter` warn when there is no
+  wiki instead of looking like an empty one. Exit codes stay the same. With `--json`
+  the notice is in `warnings`; the plain `context` view keeps its document and prints
+  the notice on stderr. "No such task" also says when there is no wiki.
 - One lliki skill for every agent: `npx skills add brunofbloq/lliki`. It covers the
   whole task flow with the commands of 1.3.0 and `lliki capture`. `lliki integration
   install claude` installs the same text, and `lliki update` refreshes an older copy.
