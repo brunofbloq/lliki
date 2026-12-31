@@ -142,7 +142,7 @@ options (advisory).
 ## DEC-008: Bare `lliki` Is a Read-Only Command Overview
 
 - **Date:** 2026-09-29
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by DEC-069
 - **Context:** Bare `lliki` silently aliased to `init` and jumped into the setup TUI, hiding other commands and risking unintended writes.
 - **Options considered:** Keep init alias; landing screen with setup still prompting; landing screen that exits.
 - **Decision:** Bare `lliki` prints welcome plus a common-commands panel (init, update, doctor, index, tasks, context, prompt) and exits without writing; `lliki --help` lists all commands; setup runs only via `lliki init`. Panel help text is derived from the argparse subparsers (single source of truth).
@@ -516,7 +516,7 @@ options (advisory).
 ## DEC-042: `notes list` Follows `tasks list` and Reads the Folder; Top-Level Help Is Generated and Grouped
 
 - **Date:** 2026-12-20
-- **Status:** Accepted; partly superseded by DEC-044
+- **Status:** Accepted; partly superseded by DEC-044 and DEC-069
 - **Context:** `notes list` existed but printed `path  title` lines (or a bare JSON array), listed notes in reverse name order, was not discoverable (a bare `notes` was an error) and `lliki --help` was a flat, version-dependent argparse listing of 19 commands plus aliases.
 - **Options considered:** Keep the bare JSON array for compatibility; list from `notes-index.md`; hide private notes by default (the first brief) versus list them marked (the accepted review); hand-write the help text versus generate it.
 - **Decision (user decision):** `notes list` reads `wiki/notes/*.md` itself (indexed or not, private notes included and marked `[private]`; generated indexes, hidden/temporary files, `.bak`/`.BAK` backups, symlinks and subfolders skipped), is read-only, and prints one line per note (file name, creation date, title) with a `N note(s) in wiki/notes/` footer like `tasks list`. Order: creation date (undated first), then file name. Filters: `--tag` (repeatable, all must match), `--private`, `--public`. `--json` prints an object (`schema_version`, `filter`, `location`, `count`, `notes`, `warnings`) instead of the former bare array; each note has `path`, `name`, `filename`, `title`, `created`, `updated`, `tags`, `private`. Title: first H1, else front-matter title, else file name; date: front-matter `created`, else a date-prefixed file name. A bare `notes`/`note` shows the list plus a usage hint. The note list is not part of the extension contract (EXTENSIONS.md), so no contract field changed; `search` and `context` keep excluding private notes. The top-level `--help` is rendered by `_GroupedHelpParser` from the registered sub-commands (one-line summaries in `COMMAND_GROUPS`, aliases inline, always `options:`), a command missing from the table is listed under `Other`, and per-command help is untouched.
@@ -798,3 +798,14 @@ options (advisory).
 - **Consequences:** Each save with changed text adds one file of scratchpad size; the same text is kept once. The folder is local and never tracked, and kept files can be deleted by hand. Between two separate lines of work the order depends on file times, so a wrong clock can restore the other text; the output of `resume` then names the file that holds it. The JSON `handover` object gains `kept` and `others`. DEC-055 stays valid: its advice to run standby in the source is now safe.
 - **Evidence:** `src/lliki/core/lifecycle.py` (`_plan_snapshot`, `_save_handover`), `tests/test_worktree_handover.py` (`TakeoverTests`).
 - **Related tasks:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]]
+
+## DEC-069: Plain `lliki` Shows the Next Step; `--help` Lists Everyday Commands; the Active Task Is the Default
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** Plain `lliki` printed a logo and seven commands (DEC-008), and `lliki --help` printed all 25 commands (DEC-042). Neither answers "what now?". `task verify` and `task summary` needed an id that the scratchpad already holds.
+- **Options considered:** Choose the active task by status or priority — why not: several tasks can be active at once, one per worktree, so a check could be recorded for the wrong one; take the first of several tasks a scratchpad names — why not: that is a guess too; accept a bare check number for the active task (`verify rerun 1`) — why not: the same words would mean a task id or a number; make the id optional in `verify forget` — why not: it deletes a record; print JSON from plain `lliki` with `LLIKI_AGENT=1` — why not: it has no `--json`, and a new JSON document is a new contract while `verify status --json` already has the data; keep the logo in front of the status — why not: it hides the answer, and `lliki init` still shows it; show the scratchpad's Next Action text — why not: it is private handover text, and only the next command is needed; add `--all` as an option of its own — why not: `lliki --all` alone has no meaning.
+- **Decision:** Plain `lliki` prints the active task, at most five failed or outdated checks and one next command. It writes nothing, runs no stored command, makes no network request (also no update notice) and exits 0; without a wiki it names `lliki init`. The active task is the one task file that this worktree's scratchpad names, never a guess. `task verify run|status|rerun|contrast` and `task summary` use it when no id is given and print its name on stderr; with `--json` the `task` field has it. Without exactly one, they exit 2 (`no-active-task`) and list the tasks marked active. `lliki --help` lists eight everyday commands (`EVERYDAY_GROUPS`) and ends with a pointer to `lliki --help --all`, which prints the generated grouped list of DEC-042. This supersedes the overview and the "`lliki --help` lists all commands" part of DEC-008, and the part of DEC-042 that `lliki --help` itself lists every command; the rest of both stays.
+- **Consequences:** Scripts that read the command list from `lliki --help` need `--all`. `LLIKI_NO_BANNER` now only matters for `lliki init`. A new command goes in `COMMAND_GROUPS`; it reaches the short help only on purpose. Plain `lliki` hashes the files that recorded checks watch, so its time grows with them.
+- **Evidence:** `src/lliki/core/overview.py`, `src/lliki/core/tasks.py`, `src/lliki/cli.py`, `tests/test_everyday_commands.py`, `tests/test_ux1_help.py`.
+- **Related tasks:** [[tasks/TASK-122-l05-step-2-optional-task-id-plain-lliki-and-short-help]]

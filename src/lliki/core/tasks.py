@@ -91,6 +91,15 @@ class TaskLookupError(ValueError):
     """The task reference matches no task, or more than one."""
 
 
+class NoActiveTask(TaskLookupError):
+    """The scratchpad does not name exactly one task; ``reason`` says why."""
+
+    def __init__(self, reason: str, marked: str = "") -> None:
+        also = f" Marked active: {marked}." if marked else ""
+        super().__init__(f"No active task: {reason}. Give a task id.{also}")
+        self.reason = reason
+
+
 def _no_wiki_note(root: Path) -> str:
     return "" if (root / "wiki").is_dir() else " (no wiki folder found here; run `lliki init`, or use --root)"
 
@@ -157,6 +166,34 @@ def active_task_record(root: Path) -> Optional[TaskRecord]:
     if mode != "resume" or not active_target:
         return None
     return parse_frontmatter(root / active_target)
+
+
+def active_task_ids(root: Path, limit: int = 10) -> str:
+    """Ids of the tasks whose status is active, to choose from. Never used to pick one."""
+    try:
+        ids = [record.task_id for record in load_tasks(root) if canonical_status(record.status) == "active"]
+    except (OSError, ValueError):
+        return ""
+    more = f" and {len(ids) - limit} more" if len(ids) > limit else ""
+    return ", ".join(ids[:limit]) + more
+
+
+def require_active_task(root: Path) -> TaskRecord:
+    """The one task this worktree's scratchpad names, or :class:`NoActiveTask`."""
+    from .context import scratchpad_problem
+
+    if not (root / "wiki").is_dir():
+        raise NoActiveTask("no wiki folder found here; run `lliki init`, or use --root")
+    reason = scratchpad_problem(root)
+    if reason is None:
+        try:
+            record = active_task_record(root)
+        except (OSError, ValueError):
+            record = None
+        if record is not None and _is_task_candidate(record.path):
+            return record
+        reason = "the file that wiki/tasks/scratchpad.md names cannot be read as a task"
+    raise NoActiveTask(reason, active_task_ids(root))
 
 
 def migrate_task_backups(task_dir: Path, *, dry_run: bool = False) -> list[str]:

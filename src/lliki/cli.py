@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -46,10 +47,10 @@ from .core import config as cfg
 from .core import interaction
 from .core import profile as agent_profile
 from .core import taskids
-from .core.tasks import find_task
+from .core.tasks import NoActiveTask, TaskLookupError, TaskRecord, find_task, require_active_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import capture, changesummary, completion, contrast, issues, verify
+from .core import capture, changesummary, completion, contrast, issues, overview, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -119,6 +120,8 @@ def _error_details(exc: BaseException) -> Tuple[str, Optional[str]]:
     if isinstance(exc, CliError):
         return exc.code, exc.hint
     message = str(exc)
+    if isinstance(exc, NoActiveTask):
+        return "no-active-task", "Give a task id, or start a task with `lliki task start TASK`."
     if isinstance(exc, FileNotFoundError):
         return "not-found", None
     if isinstance(exc, PermissionError):
@@ -1224,10 +1227,30 @@ def _confirm_stored(args: argparse.Namespace, checks: Sequence[dict], heading: s
     return False
 
 
+def _task_or_active(args: argparse.Namespace, root: Path, *, numbered: bool = False) -> TaskRecord:
+    """The named task, or without a name the one in the scratchpad, which is then announced.
+
+    The line goes to stderr, so a redirected summary stays clean; JSON has it in ``task``."""
+    if args.task is None:
+        record = require_active_task(root)
+        if not args.json:
+            print(f"Active task: {record.task_id}  {record.title}", file=sys.stderr)
+        return record
+    try:
+        return find_task(root, args.task)
+    except TaskLookupError as exc:
+        if numbered and args.task.isdigit() and str(exc).startswith("No such task"):
+            raise CliError(
+                f"{args.task} is not a task id. To choose a check by its number, give the task id first: "
+                f"`lliki task verify {args.verify_command} TASK {args.task}`",
+                code="task-not-found", hint="Without a number, the task id may be left out.") from None
+        raise
+
+
 def _summary(args: argparse.Namespace) -> int:
     """``lliki task summary``. Exit codes: 0 success, 2 usage or environment error."""
     root = _root(args.root)
-    data = changesummary.summarize(root, find_task(root, args.task), base_ref=args.base)
+    data = changesummary.summarize(root, _task_or_active(args, root), base_ref=args.base)
     if args.json:
         _print_json(data, args)
     else:
@@ -1239,8 +1262,8 @@ def _verify(args: argparse.Namespace) -> int:
     """``lliki task verify run|status|rerun|contrast|forget``. Exit codes: 0 success, 1 a check
     failed (or ``status --check`` found one that is not valid), 2 usage or environment error."""
     root = _root(args.root)
-    record = find_task(root, args.task)
     action = args.verify_command
+    record = _task_or_active(args, root, numbered=action in {"rerun", "contrast"})
     if action == "status":
         result = verify.status(root, record)
         valid = bool(result["checks"]) and result["counts"]["valid"] == len(result["checks"])
@@ -1312,6 +1335,14 @@ def _verify(args: argparse.Namespace) -> int:
     if not result["ok"] and args.json:
         _emit_json_error(args, "check-failed", "A check did not pass", hint="Read output_tail in the JSON result.")
     return 0 if result["ok"] else 1
+
+
+def command_overview(args: argparse.Namespace) -> int:
+    """Plain ``lliki``: where the work stands and the next command. Always exits 0; writes nothing."""
+    print(f"lliki {_package_version()}")
+    print("\n".join(overview.overview(_root(args.root))))
+    print("\nRun `lliki --help` for the everyday commands.")
+    return 0
 
 
 def command_issues(args: argparse.Namespace) -> int:
@@ -2282,6 +2313,16 @@ COMMAND_GROUPS = (
         ("version", "Show installed version or check for updates"),
     )),
 )
+# The short ``lliki --help`` (DEC-069). ``lliki --help --all`` prints COMMAND_GROUPS.
+EVERYDAY_GROUPS = (
+    ("Setup", ("init", "update", "integration")),
+    ("Work", ("tasks", "context", "capture")),
+    ("Find and check", ("search", "check")),
+)
+EVERYDAY_POINTER = (
+    "Run `lliki` for the active task and the next command, `lliki COMMAND --help` for the\n"
+    "options of one command, and `lliki --help --all` for every command."
+)
 TOP_LEVEL_USAGE = "lliki [-h] [--version] COMMAND ..."
 
 
@@ -2332,13 +2373,16 @@ class _StrictParser(argparse.ArgumentParser):
 
 
 class _GroupedHelpParser(_StrictParser):
-    """Top-level parser whose ``--help`` lists the registered commands by group.
+    """Top-level parser whose help lists the registered commands by group: the everyday
+    ones, or with ``show_all`` every one.
 
     The text is generated from the registered sub-commands (their one-line help
     and aliases), not hand-written, and is identical on every Python version
     (argparse itself prints ``options:`` only from Python 3.10)."""
 
     command_groups: Optional[tuple] = None
+    everyday_groups: Optional[tuple] = None
+    show_all = False
 
     def format_help(self) -> str:
         if not self.command_groups:
@@ -2358,6 +2402,9 @@ class _GroupedHelpParser(_StrictParser):
         extra = [name for name in entries if name not in listed]
         if extra:
             grouped.append(("Other", extra))
+        short = bool(self.everyday_groups) and not self.show_all
+        if short:
+            grouped = list(self.everyday_groups)
         options = [(", ".join(a.option_strings), a.help or "") for a in self._actions if a.option_strings]
         width = max([len(name) for name in entries] + [len(flags) for flags, _ in options]) + 2
         lines = [f"usage: {self.usage}", "", self.description or "", ""]
@@ -2369,6 +2416,8 @@ class _GroupedHelpParser(_StrictParser):
             lines.append("")
         lines.append("options:")
         lines.extend(f"  {flags:<{width}}{text}" for flags, text in options)
+        if short:
+            lines.extend(["", EVERYDAY_POINTER])
         return "\n".join(lines) + "\n"
 
 
@@ -2526,6 +2575,9 @@ def _add_capture_parser(sub: argparse._SubParsersAction) -> None:
         item.set_defaults(func=command_capture)
 
 
+OPTIONAL_TASK_HELP = "Task id, e.g. TASK-042 (default: the task named in this worktree's scratchpad)"
+
+
 def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
     parser = task_sub.add_parser(
         "verify", help="Record a check for a task and see later whether its result still holds (run/status/rerun/contrast/forget)",
@@ -2533,17 +2585,20 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
         "tracked files; command output is never stored. " + verify.SCOPE_NOTE)
     commands = parser.add_subparsers(dest="verify_command", required=True)
 
-    def action(name: str, **options: str) -> argparse.ArgumentParser:
+    def action(name: str, *, needs_id: bool = False, **options: str) -> argparse.ArgumentParser:
         item = commands.add_parser(name, **options)
-        item.add_argument("task", help="Task id, e.g. TASK-042")
+        if needs_id:
+            item.add_argument("task", help="Task id, e.g. TASK-042")
+        else:
+            item.add_argument("task", nargs="?", metavar="TASK", help=OPTIONAL_TASK_HELP)
         item.add_argument("--root", default=argparse.SUPPRESS)
         item.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
         item.set_defaults(func=command_tasks)
         return item
 
     run = action(
-        "run", help="Run a command and record the result: verify run TASK -- COMMAND ...",
-        usage="lliki task verify run TASK [options] -- COMMAND [ARG ...]",
+        "run", help="Run a command and record the result: verify run [TASK] -- COMMAND ...",
+        usage="lliki task verify run [TASK] [options] -- COMMAND [ARG ...]",
         description="Run COMMAND without a shell and record the result. For a Python command the files it reads are "
         "detected; otherwise every tracked or new file is watched, unless --watch names the ones that matter. "
         "Exit codes: 0 passed, 1 did not pass, 2 error.")
@@ -2558,17 +2613,17 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
     rerun = action(
         "rerun", help="Run recorded commands again: those not valid, or the given numbers",
         description="Shows the stored commands and asks before running them. Without a terminal, --yes is required.")
-    rerun.add_argument("numbers", nargs="*", type=int, metavar="N", help="Check numbers from `verify status`")
+    rerun.add_argument("numbers", nargs="*", type=int, metavar="N", help="Check numbers from `verify status`; they need the task id")
     rerun.add_argument("--all", action="store_true", help="Also the checks that are still valid")
     rerun.add_argument("--yes", action="store_true", help="Run without asking; read the commands first")
     compare = action(
         "contrast", help="Run a recorded check on the code from before the change, to see whether the new tests notice it",
         description="Runs one valid recorded check on the old code with the change's test files copied in, in a temporary "
         "worktree. " + contrast.NOTE[0].upper() + contrast.NOTE[1:] + " Shows the stored command and asks first.")
-    compare.add_argument("number", nargs="?", type=int, metavar="N", help="Check number (optional when there is one)")
+    compare.add_argument("number", nargs="?", type=int, metavar="N", help="Check number (optional when there is one); it needs the task id")
     compare.add_argument("--base", metavar="REF", help="Branch or commit the change started from (default: main or master)")
     compare.add_argument("--yes", action="store_true", help="Run without asking; read the command first")
-    forget = action("forget", help="Remove one record")
+    forget = action("forget", needs_id=True, help="Remove one record")
     forget.add_argument("number", type=int, metavar="N", help="Check number from `verify status`")
 
 
@@ -2578,7 +2633,7 @@ def _add_summary_parser(task_sub: argparse._SubParsersAction) -> None:
         description="Markdown for a pull request, built from the task, its recorded checks and Git; runs no check. "
         "Files outside the task's `Allowed Paths` section are listed when it has one. It shows the recorded commands: "
         "read it before you share it.")
-    parser.add_argument("task", help="Task id, e.g. TASK-042")
+    parser.add_argument("task", nargs="?", metavar="TASK", help=OPTIONAL_TASK_HELP)
     parser.add_argument("--base", metavar="REF", help="Branch or commit the change started from (default: main or master)")
     parser.add_argument("--root", default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
@@ -2586,7 +2641,7 @@ def _add_summary_parser(task_sub: argparse._SubParsersAction) -> None:
 
 
 def _split_command(argv: Sequence[str]) -> Tuple[list, Optional[list]]:
-    """``task verify run TASK ... -- COMMAND`` and ``capture -- COMMAND``: everything after the first ``--`` is the
+    """``task verify run [TASK] ... -- COMMAND`` and ``capture -- COMMAND``: everything after the first ``--`` is the
     command, untouched, so argparse never reads its options."""
     argv = list(argv)
     at = argv.index("--") if "--" in argv else 0
@@ -2628,6 +2683,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Suppressed child defaults preserve --root supplied before a subcommand.
     parser.set_defaults(root=None)
     parser.command_groups = COMMAND_GROUPS
+    parser.everyday_groups = EVERYDAY_GROUPS
     sub = parser.add_subparsers(dest="command", metavar="COMMAND", prog="lliki", parser_class=_StrictParser)
 
     init = sub.add_parser("init", help="Create or repair the wiki using the default/custom TUI")
@@ -3216,16 +3272,6 @@ def _configure_stdio() -> None:
             pass
 
 
-def _command_helps(parser: argparse.ArgumentParser) -> dict:
-    for action in parser._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            return {a.dest: a.help or "" for a in action._choices_actions}
-    return {}
-
-
-_COMMON_COMMANDS = ("init", "update", "doctor", "index", "tasks", "context", "prompt")
-
-
 def _argv_flag(argv: Sequence[str], flag: str) -> bool:
     for token in argv:
         if token == "--":
@@ -3248,6 +3294,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     _USAGE_PRETTY = _argv_flag(raw, "--pretty")
     parser = build_parser()
+    # `--help` prints and exits as soon as argparse meets it, so its `--all` is looked up first.
+    leading = list(itertools.takewhile(lambda token: token.startswith("-") and token != "--", raw))
+    parser.show_all = "--all" in leading
     try:
         args = parser.parse_args(argv)
     except _CliUsageError as exc:
@@ -3274,7 +3323,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     non_interactive = bool(getattr(args, "non_interactive", False))
     if (
-        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue", "capture"}
+        args.command not in {None, "version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue", "capture"}
         and not bare_list
         and not _json_enabled(args)
         and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1, LLIKI_AGENT=1 or --non-interactive
@@ -3290,17 +3339,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print(f"NOTE: {notice}", file=sys.stderr)
         except Exception:
             pass
-    if not args.command:
-        from .branding import print_welcome, render_commands_panel
-
-        print_welcome()
-        helps = _command_helps(parser)
-        print(render_commands_panel([(name, helps.get(name, "")) for name in _COMMON_COMMANDS]))
-        print("\nRun `lliki --help` for all commands; setup runs via `lliki init`.")
-        return 0
     try:
         with git_info_cache():
-            code = int(args.func(args))
+            code = int((args.func if args.command else command_overview)(args))
         if (
             code != 0 and _json_enabled(args) and not getattr(args, "_json_error_emitted", False)
         ):

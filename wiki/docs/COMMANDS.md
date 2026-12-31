@@ -1,11 +1,12 @@
 # Command reference
 
-Every `lliki` command, grouped as in `lliki --help`, with the forms and flags used most. Back to the [README](../../README.md).
+Every `lliki` command, grouped as in `lliki --help --all`, with the forms and flags used most. Back to the [README](../../README.md).
 
 ## Command groups
 
-Run `lliki` for a read-only overview, `lliki --help` for the grouped command
-list, and `lliki <command> --help` for options. Many commands accept
+Run `lliki` for the active task and the next command, `lliki --help` for the
+everyday commands, `lliki --help --all` for every command, and
+`lliki <command> --help` for options. Many commands accept
 `--root ROOT` and support `--json` (compact single-line JSON; add `--pretty`
 to indent it). Output flags `--json`, `--no-json` and `--pretty` work either
 before or after a subcommand with the same precedence (for example
@@ -66,11 +67,25 @@ Use `init --root PATH` to choose another target. Global commands such as
 
 ## Default setup
 
-Running bare `lliki` shows a read-only overview: welcome plus the common
-commands (`init`, `update`, `doctor`, `index`, `tasks`, `context`, `prompt`).
-It writes nothing. `lliki --help` lists every command in groups (Setup,
-Knowledge, Maintain, Config) with its aliases inline; `lliki <command> --help`
-shows the details of one command.
+Running plain `lliki` answers "what now?". It prints the active task, the recorded
+checks that failed or are outdated, and the next command:
+
+```text
+Active task: TASK-042  Fix the parser
+Checks: 2 recorded, 1 failed or outdated
+  2  outdated  python -m unittest tests.test_parser
+Next: lliki task verify rerun
+```
+
+It writes nothing, runs no check, stays offline and always exits 0, also without a
+wiki, without Git or before the first commit. It has no JSON form, so
+`LLIKI_AGENT=1` prints the same text; scripts use `lliki task verify status --json`.
+See DEC-069.
+
+`lliki --help` lists the eight everyday commands: `init`, `update`, `integration`,
+`tasks`, `context`, `capture`, `search` and `check`. `lliki --help --all` lists every
+command in groups (Setup, Knowledge, Maintain, Config) with its aliases inline, and
+`lliki <command> --help` shows the details of one command.
 
 Setup runs via:
 
@@ -620,7 +635,20 @@ lliki task verify status TASK-042                                      # does th
 lliki task verify rerun TASK-042 --yes                                 # repeat the checks that are not valid
 ```
 
-Recorded checks are described in [VERIFY.md](VERIFY.md).
+Recorded checks are described in [VERIFY.md](VERIFY.md). `task verify run`, `status`,
+`rerun` and `contrast`, and `task summary`, take the id as optional:
+
+```bash
+lliki task verify run -- python -m unittest tests.test_auth   # the active task
+lliki task verify rerun                                       # its checks that are not valid
+lliki task summary --base main
+```
+
+Without an id they use the task that this worktree's scratchpad names, and print its
+name on stderr (with `--json` it is in `task`). When the scratchpad names no task, or
+more than one, they stop with exit 2 and list the tasks marked active; the status alone
+never selects one. A check number needs the id: `lliki task verify rerun TASK-042 1`.
+`task verify forget` always needs it.
 
 ```bash
 lliki task summary TASK-042 --base main             # Markdown for the reviewer; runs nothing

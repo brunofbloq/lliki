@@ -129,35 +129,40 @@ Optional, for humans. lliki never depends on them.
 
 ## Commands at a glance
 
-Run `lliki --help` for the grouped list. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
+Run `lliki` to see the active task, the checks that need attention and the next command. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
 
-**Setup**
+**Everyday**
 
 - `init` creates or repairs the wiki.
 - `update` brings an existing wiki up to date.
-- `doctor` runs structural health checks.
-- `cleanup` removes expired lliki backups.
+- `integration` connects a coding agent to the repository.
+- `tasks` manages the task lifecycle and indexes.
+- `context` shows routing state or exports task context.
+- `capture` keeps commands that failed until they pass or become a known issue.
+- `search` runs a deterministic lexical search.
+- `check` validates the wiki: health checks and indexes.
 
 **Knowledge**
 
-- `tasks` manages the task lifecycle and indexes.
 - `notes` captures and lists notes.
 - `explore` manages exploratory documents.
 - `sessions` imports local agent sessions as private evidence.
 - `decisions` records architecture decisions.
 - `lessons` records lessons learned.
+- `issues` records known issues.
+- `learning` syncs approved lessons to a local folder.
 
 **Maintain**
 
-- `search` runs a deterministic lexical search.
-- `doc` marks documents stale, revision-needed or reviewed.
+- `doctor` runs structural health checks.
 - `index` refreshes generated folder indexes.
-- `context` shows routing state or exports task context.
+- `doc` marks documents stale, revision-needed or reviewed.
 - `append` adds text to an existing wiki document.
+- `cleanup` removes expired lliki backups.
 
 **Config**
 
-- `config`, `templates`, `integration`, `readme`, `prompt`, `version`.
+- `config`, `templates`, `readme`, `prompt`, `version`.
 
 ## Advanced
 

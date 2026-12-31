@@ -1,4 +1,5 @@
-"""LLIKI-093 package 2: the grouped top-level help (BF07)."""
+"""LLIKI-093 package 2: the grouped top-level help (BF07), printed by ``lliki --help --all``
+since DEC-069. The short ``lliki --help`` is tested in ``test_everyday_commands.py``."""
 from __future__ import annotations
 
 import argparse
@@ -25,6 +26,12 @@ def cli(*argv: str) -> Tuple[int, str, str]:
         except SystemExit as exc:  # argparse --help / usage errors
             code = int(exc.code or 0)
     return code, out.getvalue(), err.getvalue()
+
+
+def full_help() -> str:
+    parser = build_parser()
+    parser.show_all = True
+    return parser.format_help()
 
 
 EXPECTED_HELP = """\
@@ -76,23 +83,23 @@ class GroupedHelpTests(unittest.TestCase):
         return next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
 
     def test_top_level_help_matches_the_target_layout_exactly(self):
-        code, out, _ = cli("--help")
+        code, out, _ = cli("--help", "--all")
         self.assertEqual(code, 0)
         self.assertEqual(out, EXPECTED_HELP)
-        self.assertEqual(build_parser().format_help(), EXPECTED_HELP)
-        self.assertEqual(cli("-h")[1], EXPECTED_HELP)
+        self.assertEqual(full_help(), EXPECTED_HELP)
+        self.assertEqual(cli("-h", "--all")[1], EXPECTED_HELP)
 
     def test_help_does_not_depend_on_the_terminal_width(self):
         for columns in ("20", "60", "200"):
             with mock.patch.dict(os.environ, {"COLUMNS": columns}):
-                self.assertEqual(build_parser().format_help(), EXPECTED_HELP)
+                self.assertEqual(full_help(), EXPECTED_HELP)
 
     def test_every_registered_command_appears_exactly_once(self):
         subparsers = self.subparsers(build_parser())
         primary = [action.dest for action in subparsers._choices_actions]
         self.assertGreaterEqual(len(primary), 19)
         listed = re.findall(r"^  (\S+)\s{2,}", EXPECTED_HELP.split("options:")[0], re.MULTILINE)
-        text = build_parser().format_help().split("options:")[0]
+        text = full_help().split("options:")[0]
         rows = re.findall(r"^  (\S+)\s{2,}", text, re.MULTILINE)
         self.assertEqual(sorted(rows), sorted(primary))
         self.assertEqual(len(rows), len(set(rows)))
@@ -105,7 +112,7 @@ class GroupedHelpTests(unittest.TestCase):
         self.assertIn("append", groups["Maintain"])
         self.assertNotIn("append", groups["Knowledge"])
         self.assertTrue({"decisions", "lessons"} <= set(groups["Knowledge"]))
-        text = build_parser().format_help()
+        text = full_help()
         knowledge, maintain = text.split("Knowledge:")[1].split("Maintain:")
         self.assertNotRegex(knowledge, r"(?m)^  append\s")
         self.assertRegex(maintain.split("Config:")[0], r"(?m)^  append\s+Append text to a wiki document$")
@@ -114,7 +121,7 @@ class GroupedHelpTests(unittest.TestCase):
         subparsers = self.subparsers(build_parser())
         aliases = {name for name in subparsers.choices if name not in {a.dest for a in subparsers._choices_actions}}
         self.assertEqual(aliases, {"task", "note", "exploratory", "decision", "lesson", "issue"})
-        text = build_parser().format_help()
+        text = full_help()
         for alias in aliases:
             self.assertEqual(len(re.findall(rf"^  {alias}\s", text, re.MULTILINE)), 0)
             self.assertIn(f"(alias: {alias})", text)
@@ -162,11 +169,9 @@ class GroupedHelpTests(unittest.TestCase):
         code, _, err = cli("bogus")
         self.assertEqual(code, 2)
         self.assertIn("usage: lliki [-h] [--version] COMMAND ...", err)
-        with mock.patch.dict(os.environ, {"LLIKI_NO_BANNER": "1"}):
-            code, out, _ = cli()
+        code, out, _ = cli()
         self.assertEqual(code, 0)
-        self.assertIn("Commands", out)
-        self.assertIn("Create or repair the wiki", out)
+        self.assertIn("Next: lliki ", out)
 
 
 if __name__ == "__main__":

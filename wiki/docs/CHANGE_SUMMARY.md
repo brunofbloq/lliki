@@ -14,6 +14,7 @@ language model and without running a check. See DEC-060 and DEC-061.
 
 ```bash
 lliki task summary TASK-042 --base main > summary.md
+lliki task summary --base main > summary.md            # the active task; its name goes to stderr
 ```
 
 | Part | Source |

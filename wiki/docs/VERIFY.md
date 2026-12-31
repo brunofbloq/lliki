@@ -12,12 +12,16 @@ next agent or colleague session can see whether a "tests pass" still holds witho
 running anything. See DEC-058.
 
 ```text
-lliki task verify run TASK [--watch PATH]... [--timeout SECONDS] [--cwd PATH] [--shared] [--json] -- COMMAND [ARG ...]
-lliki task verify status TASK [--check] [--json]
-lliki task verify rerun TASK [N ...] [--all] [--yes] [--json]
-lliki task verify contrast TASK [N] [--base REF] [--yes] [--json]
+lliki task verify run [TASK] [--watch PATH]... [--timeout SECONDS] [--cwd PATH] [--shared] [--json] -- COMMAND [ARG ...]
+lliki task verify status [TASK] [--check] [--json]
+lliki task verify rerun [TASK [N ...]] [--all] [--yes] [--json]
+lliki task verify contrast [TASK [N]] [--base REF] [--yes] [--json]
 lliki task verify forget TASK N [--json]
 ```
+
+Without `TASK`, the task that this worktree's scratchpad names is used and its name is
+printed. With no such task, or more than one, the command stops with exit 2
+(`no-active-task` with `--json`).
 
 | State | Meaning | Next step |
 | --- | --- | --- |

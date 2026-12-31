@@ -384,7 +384,7 @@ state is explicit metadata set by a person or by a tool acting for them.
   error JSON object: `{"code": "...", "message": "...", "hint": "..."?}` (the
   object is compact by default, or indented with `--pretty`). `code` is a
   stable kebab-case string (examples: `usage`, `invalid-input`,
-  `task-not-found`, `learning-not-configured`), `message` explains the
+  `task-not-found`, `no-active-task`, `learning-not-configured`), `message` explains the
   failure, and `hint` is included when a corrective action is known. If a
   failure occurs before a result is produced (bad usage, unknown task, unsafe
   path), **stdout stays empty** and no `ERROR:` text is printed in JSON mode.
@@ -437,8 +437,8 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `completion{start, end, uncommitted, files}` when it wrote the completion evidence, + `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
 | `lliki task evidence capture TASK --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `start`, `end`, `uncommitted`, `files`, `block`, `changed`, `dry_run`, `warnings` | same |
-| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget) | [VERIFY.md](wiki/docs/VERIFY.md) |
-| `lliki task summary TASK [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
+| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget). Without a task id (all but `forget`) the scratchpad's task is used; without exactly one, exit 2 and error code `no-active-task` | [VERIFY.md](wiki/docs/VERIFY.md) |
+| `lliki task summary [TASK] [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
 | `lliki issues [list] --json` | 0, 2 | the record list of `lliki decisions list`, with `task` per entry; `new` and `resolve` also carry `ok` and `warnings` | [COMMANDS.md](wiki/docs/COMMANDS.md) |
 | `lliki capture [list] --json` | 0, 2 | `schema_version`, `ok`, `command`, `warnings` + `counts{failing, passed_later}`, `captures` (list), `capture` or null (show, record), `dropped` (drop), `exit_code`, `capture` or null (`-- COMMAND`; exits with the code of COMMAND) | [CAPTURE.md](wiki/docs/CAPTURE.md) |
 | `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |

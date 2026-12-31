@@ -56,7 +56,7 @@ BOUNDS = {
     "search budget --json": (2000, 4000),
     "learning sync --json": (60, 300),
     "version": (5, 40),
-    "--help": (1000, 2500),
+    "--help": (500, 1000),
 }
 
 REQUIRED_KEYS = {

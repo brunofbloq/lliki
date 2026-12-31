@@ -38,6 +38,8 @@ differ, follow the instruction file.
   and the next action. It is the only handover file; do not keep a log in it.
 - Record a check: `lliki task verify run <id> --shared -- <command>`. Before you repeat
   one, `lliki task verify status <id>`: a `valid` result does not need another run.
+  These two and `lliki task summary` use the scratchpad's task when you leave `<id>` out.
+- `lliki` alone prints the active task, checks that failed or are outdated, and the next command.
 - A command fails and you do not fix it at once: `lliki capture -- <command>` keeps the
   error on this machine. `lliki capture` shows what still fails and what passed later.
 - A failure is a real problem that stays open:

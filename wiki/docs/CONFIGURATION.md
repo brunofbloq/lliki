@@ -206,9 +206,8 @@ Task files should keep stable intent, constraints, and final outcomes. Use
 
 ## Interactive welcome
 
-Running `lliki` or `lliki init` in an interactive terminal displays the lliki
-ASCII welcome; bare `lliki` additionally shows the common-command overview
-panel. The banner is intentionally omitted from non-interactive runs, JSON
+Running `lliki init` in an interactive terminal displays the lliki ASCII welcome.
+The banner is intentionally omitted from non-interactive runs, JSON
 output, hooks, and CI. Set `LLIKI_NO_BANNER=1` to suppress it locally.
 
 ## Non-interactive guard (agents and scripts)
@@ -246,6 +245,7 @@ machine output, and `--format markdown` or
 `--max-tokens` still override context defaults. Commands whose `--json`
 already implies non-interactive defaults (for example `init`) follow that
 documented behavior; pass `--no-json` to restore the guard's fail-fast path.
+Plain `lliki` has no `--json`, so it prints the same few lines with the profile on.
 
 The profile is a pure environment switch: it writes no state, starts no daemon
 and makes no network request. Truthy values are `1`, `true`, `yes` and `on`;
