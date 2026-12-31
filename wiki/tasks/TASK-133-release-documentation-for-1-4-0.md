@@ -2,12 +2,13 @@
 id: "TASK-133"
 type: task
 title: "Release documentation for 1.4.0"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "c0ebbbee6533"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -34,3 +35,24 @@ Make the user documentation right for the 1.4.0 release: minimum version, change
 # Validation
 
 - The commands named in the changelog for private documents, checks, capture, search, context, missing wiki and `check --fix` were run on this branch, in throwaway repositories. The entries on worktrees, handover, `doc-backing-changed` and hooks were kept as written and not run again.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 10 tests at `02557f13da51` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `02557f13da51` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `c0ebbbee6533` to `02557f13da51`
+- Files changed: 5, fingerprint `b0cf3a723f65`
+  - `CHANGELOG.md` @ `de5c53fd57ed`
+  - `README.md` @ `f27f2fd64efc`
+  - `wiki/docs/COMMANDS.md` @ `f29a3785f748`
+  - `wiki/docs/FIRST_USE.md` @ `561e53f20fcf`
+  - `wiki/docs/INTEGRATIONS.md` @ `2022b1e05ee3`
+- Checks: 2 valid (see Recorded checks)
+- Not verified: Windows, macOS, PowerShell and hosted CI: nothing is pushed.
+<!-- lliki:managed:end id=task-completion -->
