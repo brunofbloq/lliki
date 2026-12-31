@@ -21,7 +21,7 @@
   source worktree. It is now refused, like a linked scratchpad.
 - Fixed: a saved task handover could be lost. After `task resume --from-worktree`, the
   advised `task standby` in the source worktree overwrote the newer text saved by the
-  other one. Different texts are now both kept, `resume` restores the one edited last,
+  other one. Different texts are now both kept, `resume` restores the newer one,
   and the output names the file with the other. See DEC-067.
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no
   wiki instead of looking like an empty one. Exit codes stay the same. With `--json`

@@ -612,11 +612,6 @@ _GENERATED_STATE = re.compile(r"(?:Started|Resumed|Reopened) on \d{4}-\d{2}-\d{2
                               r"(?: No saved recovery context was found; verify the repository state\.)?")
 
 
-# Put in a scratchpad that a takeover fills: its text is in no snapshot yet. File times change
-# with every write, copy and checkout, so the content decides whether somebody edited it since.
-_ORIGIN = re.compile(r"<!-- lliki:taken-over edited=(\d+) sha256=([0-9a-f]{64}) -->\n\n?")
-
-
 def _work_hash(text: str) -> str:
     """Hash of the working state: without the Task section, which lliki writes (with the
     takeover banner), and without trailing spaces."""
@@ -630,98 +625,113 @@ def _work_hash(text: str) -> str:
     return hashlib.sha256(plain.encode("utf-8")).hexdigest()
 
 
-def _without_origin(text: str) -> str:
-    return _ORIGIN.sub("", text)
+class _Version:
+    """One state of a task's working text. ``stamp`` orders the versions: the time of the
+    last edit, but always later than the version it was made from, so file times (which a
+    checkout or copy changes) never put a text behind its own source. ``ancestors`` tells
+    whether two versions belong to one line; it is only used to warn, and bounded."""
+
+    def __init__(self, stamp: int, work: str, ancestors: List[str]):
+        self.stamp = stamp
+        self.work = work
+        self.ancestors = ancestors[-ANCESTORS_KEPT:]
+        self.key = f"{stamp}-{work[:12]}"
+
+    def fields(self) -> Dict[str, Any]:
+        return {"edited_ns": self.stamp, "ancestors": self.ancestors}
+
+    def continues(self, other: "_Version") -> bool:
+        """Made from ``other``. Every text was made from the generated one (stamp 0)."""
+        return other.key in self.ancestors or (other.stamp == 0 and self.stamp > 0)
 
 
-def _with_origin(text: str, edited_ns: int) -> str:
-    """``text`` with the edit time it had, for as long as nobody edits it."""
-    text = _without_origin(text)
-    note = f"<!-- lliki:taken-over edited={edited_ns} sha256={_work_hash(text)} -->\n\n"
-    first = _SECTION.search(text)
-    at = first.start() if first else 0
-    return text[:at] + note + text[at:]
+ANCESTORS_KEPT = 100
 
 
-def _edited_ns(root: Path, path: Path, record: TaskRecord, rel: str, text: str) -> int:
-    """When somebody last edited the scratchpad ``text`` in ``path``. While the content is
-    what lliki wrote there, this is the edit time of its source: 0 for generated text, the
-    noted time after a takeover, the saved one after a restore. Otherwise the file time."""
-    plain = _without_origin(text)
-    work = _work_hash(plain)
-    origin = _ORIGIN.search(text)
-    if origin and origin.group(2) == work:
-        return int(origin.group(1))
-    state = _section_body(plain, "Current State")
-    if _GENERATED_STATE.fullmatch(state) and work == _work_hash(_fresh_active(record, rel, state)):
-        return 0
-    known = _known_edits(root, record, work)
-    if known:
-        return min(known)
+def _stored_version(root: Path, key: str, data: Dict[str, Any], work: str) -> _Version:
+    stamp, ancestors = data.get("edited_ns"), data.get("ancestors")
+    if not isinstance(stamp, int):  # saved by 1.3.0 or older: the time of the save
+        stamp = localstate.state_path(root, localstate.HANDOVER, key).stat().st_mtime_ns
+    known = [item for item in ancestors if isinstance(item, str)] if isinstance(ancestors, list) else []
+    return _Version(stamp, work, known)
+
+
+def _base_key(record: TaskRecord, worktree: Path) -> str:
+    place = hashlib.sha256(str(worktree.resolve()).encode("utf-8", "surrogateescape")).hexdigest()[:12]
+    return f"base-{localstate.task_key(record.task_id)}-{place}"
+
+
+def _save_base(root: Path, record: TaskRecord, worktree: Path, version: _Version) -> None:
+    """Note which version ``worktree``'s scratchpad holds. The scratchpad itself has no
+    note: a restore is byte for byte, and an edit can replace the whole file."""
+    localstate.write(root, localstate.HANDOVER, _base_key(record, worktree),
+                     dict(version.fields(), kind="base", task_id=record.task_id, work=version.work))
+
+
+def _scratch_version(root: Path, worktree: Path, record: TaskRecord, rel: str, text: str) -> _Version:
+    """The version of the scratchpad ``text`` in ``worktree`` (``root`` or a takeover source)."""
+    work = _work_hash(text)
+    key = _base_key(record, worktree)
+    data = localstate.read(root, localstate.HANDOVER, key)
+    base: Optional[_Version] = None
+    if data is not None and data.get("task_id") == record.task_id and isinstance(data.get("work"), str):
+        base = _stored_version(root, key, data, data["work"])
+        if base.work == work:
+            return base  # nobody edited it, whatever the file time says
+    state = _section_body(text, "Current State")
+    if base is None and _GENERATED_STATE.fullmatch(state) and work == _work_hash(_fresh_active(record, rel, state)):
+        return _Version(0, work, [])
     try:
-        return path.stat().st_mtime_ns
+        edited = scratchpad_path(worktree).stat().st_mtime_ns
     except OSError:
-        return 0
-
-
-def _known_edits(root: Path, record: TaskRecord, work: str) -> List[int]:
-    """Edit times of this task's saved handovers with the content ``work``."""
-    key = localstate.task_key(record.task_id)
-    found: List[int] = []
-    for name in [key, *(Path(path).stem for path in _kept_handovers(root, record))]:
-        try:
-            saved = localstate.read(root, localstate.HANDOVER, name)
-        except ValueError:
-            continue  # the task's own snapshot is reported when the save is planned
-        if saved and saved.get("task_id") == record.task_id and isinstance(saved.get("scratchpad"), str) \
-                and _work_hash(saved["scratchpad"]) == work:
-            found.append(_saved_edited_ns(root, name, saved))
-    return found
-
-
-def _saved_edited_ns(root: Path, key: str, saved: Dict[str, Any]) -> int:
-    edited = saved.get("edited_ns")
-    if isinstance(edited, int):
-        return edited
-    # Written before the edit time was recorded: the time of the save.
-    return localstate.state_path(root, localstate.HANDOVER, key).stat().st_mtime_ns
+        edited = 0
+    if base is None:
+        return _Version(max(edited, 1), work, [])
+    return _Version(max(edited, base.stamp + 1), work, [*base.ancestors, base.key])
 
 
 class _HandoverPlan:
     """What saving a task handover will write: ``main`` is the snapshot that `resume`
     restores (``None``: leave the saved one), ``kept`` the other text, if it differs, and
-    ``tie`` says that the edit times do not tell which one is newer."""
+    ``relation`` how the two are related: "newer" (made from the saved one), "older" (the
+    saved one was made from it), "same" (only lliki's own text differs), or "diverged" and
+    "tie" for two lines of work, "tie" with the same edit time."""
 
-    def __init__(self, main: Optional[Dict[str, Any]], kept_key: Optional[str], kept: Optional[Dict[str, Any]],
-                 tie: bool = False):
+    def __init__(self, main: Optional[Dict[str, Any]], kept_key: Optional[str] = None,
+                 kept: Optional[Dict[str, Any]] = None, relation: str = "newer"):
         self.main = main
         self.kept_key = kept_key
         self.kept = kept
-        self.tie = tie
+        self.relation = relation
 
 
 def _plan_snapshot(root: Path, record: TaskRecord, payload: Dict[str, Any]) -> _HandoverPlan:
     """Compare ``payload`` with the saved handover. All linked worktrees share one snapshot
-    per task, so a different saved text is never dropped, and the text edited last stays
-    the one that is restored. Equal edit times are decided by content, so the order of the
-    saves does not matter. An unreadable snapshot raises ``ValueError``."""
+    per task, so a different saved text is never dropped, and the one with the highest
+    stamp is restored: an ancestor never replaces what was made from it. Equal stamps are
+    decided by content ("tie"), not by the order of the saves. An unreadable snapshot raises
+    ``ValueError``."""
     key = localstate.task_key(record.task_id)
     saved = localstate.read(root, localstate.HANDOVER, key)
     if saved is None:
-        return _HandoverPlan(payload, None, None)
-    saved_text, text = saved.get("scratchpad"), payload["scratchpad"]
-    saved_edited, edited = _saved_edited_ns(root, key, saved), payload["edited_ns"]
-    restorable = saved.get("task_id") == record.task_id and isinstance(saved_text, str)
-    if restorable and saved_text == text:
-        return _HandoverPlan(payload, None, None)
-    tie = restorable and saved_edited == edited
-    newer_saved = restorable and (saved_edited, _work_hash(saved_text), saved_text) > (edited, _work_hash(text), text)
-    kept = dict(payload, kind="kept") if newer_saved else dict(saved, kind="kept", edited_ns=saved_edited)
+        return _HandoverPlan(payload)
+    text, saved_text = payload["scratchpad"], saved.get("scratchpad")
+    relation, newer_saved = "newer", False
+    if saved.get("task_id") == record.task_id and isinstance(saved_text, str):
+        new = _stored_version(root, key, payload, _work_hash(text))
+        old = _stored_version(root, key, saved, _work_hash(saved_text))
+        saved = dict(saved, **old.fields())
+        newer_saved = (old.stamp, old.work, saved_text) > (new.stamp, new.work, text)
+        if saved_text == text:
+            return _HandoverPlan(dict(payload, **old.fields()) if newer_saved else payload)
+        relation = ("same" if new.key == old.key else "newer" if new.continues(old)
+                    else "older" if old.continues(new) else "tie" if new.stamp == old.stamp else "diverged")
+    kept = dict(payload if newer_saved else saved, kind="kept")
     kept_text = kept.get("scratchpad")
     if not isinstance(kept_text, str):
         kept_text = json.dumps(kept, sort_keys=True)
     kept_key = f"kept-{key}-{hashlib.sha256(kept_text.encode('utf-8')).hexdigest()[:12]}"
-    return _HandoverPlan(None if newer_saved else payload, kept_key, kept, tie)
+    return _HandoverPlan(None if newer_saved else payload, kept_key, kept, relation)
 
 
 def _handover_payload(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str) -> Dict[str, Any]:
@@ -732,8 +742,8 @@ def _handover_payload(root: Path, record: TaskRecord, rel: str, status: str, rea
         "saved_status": status,
         "reason": reason,
         "saved_on": date.today().isoformat(),
-        "scratchpad": _without_origin(text),
-        "edited_ns": _edited_ns(root, scratchpad_path(root), record, rel, text),
+        "scratchpad": text,
+        **_scratch_version(root, root, record, rel, text).fields(),
     }
 
 
@@ -886,6 +896,8 @@ def transition(
     if scratch_written:
         targets.append(scratchpad_path(root))
         targets.append(localstate.state_path(root, localstate.HANDOVER, localstate.task_key(record.task_id)))
+        targets += [localstate.state_path(root, localstate.HANDOVER, _base_key(record, tree))
+                    for tree in (root, takeover.path if takeover else root)]
     if not already or reason is not None:
         targets.append(index_path_for(record.path.parent))
     if other is not None:
@@ -970,6 +982,7 @@ def transition(
 
         scratch_text = _read_scratchpad(root)
         new_scratch: Optional[str] = None
+        base: Optional[_Version] = None
         action = "unchanged"
         warnings: List[str] = result["warnings"]
         snapshot_status = before
@@ -996,9 +1009,8 @@ def transition(
                 snap = _snapshot(root, record)
                 if takeover is not None:
                     banner = takeover_banner(takeover, today)
-                    edited = _edited_ns(root, takeover.path / SCRATCHPAD_RELATIVE_PATH, record, rel, takeover.text)
-                    taken = _with_task_section(_without_origin(takeover.text), record, rel)
-                    new_scratch = _with_origin(_with_banner_after_task(taken, banner), edited)
+                    new_scratch = _with_banner_after_task(_with_task_section(takeover.text, record, rel), banner)
+                    base = _scratch_version(root, takeover.path, record, rel, takeover.text)
                     result["takeover"] = {
                         "from": str(takeover.path),
                         "uncommitted": takeover.uncommitted,
@@ -1015,6 +1027,7 @@ def transition(
                     action = "taken-over"
                 elif snap is not None:
                     new_scratch = _with_task_section(snap["scratchpad"], record, rel)
+                    base = _stored_version(root, localstate.task_key(record.task_id), snap, _work_hash(snap["scratchpad"]))
                     result["handover"]["restored"] = True
                     result["handover"]["others"] = _kept_handovers(root, record)
                     action = "restored"
@@ -1032,17 +1045,17 @@ def transition(
                 if saved.kept_key is not None:
                     kept_path = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
                     result["handover"]["kept"] = kept_path
-                    if saved.tie:
-                        restored = "the text saved before" if saved.main is None else "this worktree's text"
+                    if saved.relation == "older" and payload["edited_ns"]:  # generated text needs no warning
                         warnings.append(
-                            f"a different handover of {record.task_id} with the same edit time is already saved, so which "
-                            f"one is newer is unknown. Both are kept: `lliki task resume` restores {restored}, the other "
-                            f"is in {kept_path}"
+                            f"the saved handover of {record.task_id} continues from this worktree's text, so "
+                            f"`lliki task resume` restores that one; this worktree's text is in {kept_path}"
                         )
-                    elif saved.main is None:
+                    elif saved.relation in ("diverged", "tie"):
+                        restored = "the text saved before" if saved.main is None else "this worktree's text"
+                        why = "by edit time" if saved.relation == "diverged" else "both have the same edit time"
                         warnings.append(
-                            f"a handover of {record.task_id} with text edited later is already saved, probably by another "
-                            f"worktree. `lliki task resume` restores that one; this worktree's text is in {kept_path}"
+                            f"a different handover of {record.task_id} is already saved, and neither continues the other. "
+                            f"Both are kept: `lliki task resume` restores {restored} ({why}), the other is in {kept_path}"
                         )
             result["handover"]["saved"] = True
             new_scratch = _pointer(record, final, reason) if final in {"standby", "blocked"} else INACTIVE_SCRATCHPAD
@@ -1064,12 +1077,22 @@ def transition(
         if not dry_run:
             if new_text != text:
                 safe_update(root, task_path, new_text, operation="task-lifecycle")
+            if activating and not owns:
+                # Before the scratchpad: a note without its text is harmless, the reverse is not.
+                if base is not None:
+                    _save_base(root, record, root, base)
+                    if takeover is not None:
+                        _save_base(root, record, takeover.path, base)
+                else:
+                    localstate.delete(root, localstate.HANDOVER, _base_key(record, root))
             if new_scratch is not None and new_scratch != scratch_text:
                 path = scratchpad_path(root)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with file_lock(path):
                     atomic_write(path, new_scratch)
                 result["changed"] = True
+                if not activating:
+                    localstate.delete(root, localstate.HANDOVER, _base_key(record, root))
             elif new_scratch is not None:
                 result["scratchpad"]["action"] = "unchanged"
             if result["changed"] or switched is not None:

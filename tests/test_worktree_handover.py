@@ -10,11 +10,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
+import re
 import shutil
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     from wp03_support import IsolatedHome, git, run
@@ -444,7 +447,7 @@ class TakeoverTests(IsolatedHome):
         second = next((self.wt_b / "wiki" / "tasks").glob("TASK-002-*.md")).stem
         data = self.ok(self.wt_b, "start", second, "--standby-current")
         self.assertIn("OLD-TEXT-FROM-B", Path(data["handover"]["kept"]).read_text(encoding="utf-8"))
-        self.assertTrue(any("edited later" in w for w in data["warnings"]), data["warnings"])
+        self.assertTrue(any("continues from" in w for w in data["warnings"]), data["warnings"])
 
     def test_a_third_active_worktree_is_named_as_itself(self):
         wt_c = self.wt_a.parent / "c"
@@ -540,14 +543,12 @@ class TakeoverTests(IsolatedHome):
 
     def test_an_edit_after_a_takeover_counts(self):
         self.taken_over_and_edited_in_a()
-        self.assertIn("lliki:taken-over", self.scratch(self.wt_a).read_text(encoding="utf-8"))
         self.edit(self.wt_b, "SECOND-EDIT-IN-B", 50)
         self.ok(self.wt_a, "standby", self.task_id)
         self.ok(self.wt_b, "standby", self.task_id)
         self.ok(self.wt_a, "resume", self.task_id)
         text = self.scratch(self.wt_a).read_text(encoding="utf-8")
         self.assertIn("NEWER-TEXT-FROM-A", text)
-        self.assertNotIn("lliki:taken-over", self.saved_texts())
 
     def test_restoring_and_saving_again_without_an_edit_adds_nothing(self):
         self.ok(self.wt_a, "start", self.task_id)
@@ -580,6 +581,135 @@ class TakeoverTests(IsolatedHome):
                 self.assertEqual(git(tree, "checkout", "-q", "--", "wiki").returncode, 0)
                 self.scratch(tree).unlink()
         self.assertEqual(restored[0], restored[1])
+
+    # -- a text never outranks one that was made from it, whatever the file times say ----
+
+    def test_a_touched_takeover_source_does_not_replace_the_continued_text(self):
+        self.taken_over_and_edited_in_a()
+        path = self.scratch(self.wt_b)
+        path.write_bytes(path.read_bytes())  # as a checkout or copy of the same text does
+        os.utime(path, (EDIT_BASE + 900, EDIT_BASE + 900))
+        self.ok(self.wt_a, "standby", self.task_id)
+        data = self.ok(self.wt_b, "standby", self.task_id)
+        self.assertTrue(any("continues from" in w for w in data["warnings"]), data["warnings"])
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+
+    def test_a_text_typed_back_to_an_earlier_version_is_the_newest(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        path = self.scratch(self.wt_a)
+        template = path.read_text(encoding="utf-8").replace("## Next Action\n", "## Next Action\n\nMARK\n", 1)
+        for text in ("ALPHA", "BETA", "ALPHA", "BETA"):
+            path.write_text(template.replace("MARK", text), encoding="utf-8")
+            data = self.ok(self.wt_a, "standby", self.task_id)
+            self.assertFalse(any("handover" in w for w in data["warnings"]), data["warnings"])
+            self.ok(self.wt_a, "resume", self.task_id)
+            self.assertIn(text, path.read_text(encoding="utf-8"))
+
+    def test_an_edit_with_an_older_file_time_than_its_source_is_newer(self):
+        self.ok(self.wt_a, "start", self.task_id)
+        self.edit(self.wt_a, "OLD-TEXT", 500)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.edit(self.wt_a, "NEW-TEXT", 0)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.assert_new_is_restored(self.wt_a)
+
+    def test_two_edits_of_one_source_are_kept_with_a_warning(self):
+        self.taken_over_and_edited_in_a()
+        self.edit(self.wt_b, "OTHER-EDIT-IN-B", 50)
+        self.ok(self.wt_b, "standby", self.task_id)
+        data = self.ok(self.wt_a, "standby", self.task_id)
+        self.assertTrue(any("neither continues" in w for w in data["warnings"]), data["warnings"])
+        self.assertIn("OTHER-EDIT-IN-B", Path(data["handover"]["kept"]).read_text(encoding="utf-8"))
+
+    def test_the_source_of_a_scratchpad_is_forgotten_when_it_is_cleared(self):
+        self.taken_over_and_edited_in_a()
+        folder = self.root / ".git" / "lliki" / "handover"
+        self.assertEqual(len(list(folder.glob("base-*.json"))), 2)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(self.wt_b, "standby", self.task_id)
+        self.assertEqual(list(folder.glob("base-*.json")), [])
+
+    def test_random_orders_lose_no_text_and_never_prefer_an_ancestor(self):
+        """The model knows, for each text, which texts it was made from; file times are random."""
+        from lliki.core import lifecycle
+        from lliki.core.gitinfo import git_info_cache
+
+        wt_c = self.wt_a.parent / "c"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", str(wt_c), "-b", "wt-c").returncode, 0)
+        folder = self.root / ".git" / "lliki" / "handover"
+        body = re.compile(r"WORK-\d+")
+        rng = random.Random(20261231)
+
+        def state(wt):
+            return body.search(self.scratch(wt).read_text(encoding="utf-8"))
+
+        with mock.patch.object(lifecycle, "refresh_folder", return_value=None), git_info_cache():
+            for case in range(30):
+                trees = [self.wt_a, self.wt_b, wt_c][:2 + case % 2]
+                made_from = {}     # version -> the versions it was made from
+                text_of = {}       # version -> its WORK marker; a marker can come back
+                holds = {}         # worktree -> version in its active scratchpad
+                saved = set()
+                trace = []
+                for wt in trees:
+                    lifecycle.transition(wt, "start", self.task_id)
+                    version = len(made_from)
+                    made_from[version], text_of[version], holds[wt] = set(), f"WORK-{version}", version
+                    path = self.scratch(wt)
+                    path.write_text(path.read_text(encoding="utf-8").replace(
+                        "## Next Action\n", f"## Next Action\n\n{text_of[version]}\n", 1), encoding="utf-8")
+                for _ in range(16):
+                    wt = rng.choice(trees)
+                    path = self.scratch(wt)
+                    moment = EDIT_BASE + rng.randrange(1000)
+                    if wt in holds:
+                        action = rng.choice(("edit", "revert", "touch", "standby", "standby"))
+                    else:
+                        action = rng.choice(("resume", "takeover"))
+                    trace.append((action, wt.name, holds.get(wt)))
+                    if action in ("edit", "revert"):
+                        version = len(made_from)
+                        old = holds[wt]
+                        earlier = [text_of[v] for v in sorted(made_from[old]) if text_of[v] != text_of[old]]
+                        text = rng.choice(earlier) if action == "revert" and earlier else f"WORK-{version}"
+                        made_from[version], text_of[version], holds[wt] = made_from[old] | {old}, text, version
+                        path.write_text(body.sub(text, path.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+                        os.utime(path, (moment, moment))
+                    elif action == "touch":
+                        os.utime(path, (moment, moment))
+                    elif action == "standby":
+                        lifecycle.transition(wt, "standby", self.task_id)
+                        saved.add(holds.pop(wt))
+                    elif action == "takeover":
+                        sources = [other for other in trees if other in holds]
+                        if sources:
+                            source = rng.choice(sources)
+                            lifecycle.transition(wt, "resume", self.task_id, from_worktree=str(source))
+                            holds[wt] = holds[source]
+                            self.assertEqual(state(wt).group(), text_of[holds[wt]], trace)
+                    else:
+                        lifecycle.transition(wt, "resume", self.task_id)
+                        found = state(wt).group()
+                        best = [v for v in saved if not any(v in made_from[u] for u in saved)]
+                        matching = [v for v in best if text_of[v] == found]
+                        self.assertTrue(matching, (case, found, best, trace))
+                        # Equal texts of two lines: either can be meant, so follow what both share.
+                        holds[wt] = matching[0]
+                        if len(matching) > 1:
+                            shared = set.intersection(*(made_from[v] for v in matching))
+                            version = len(made_from)
+                            made_from[version], text_of[version], holds[wt] = shared, found, version
+                    texts = self.saved_texts()
+                    for version in saved:
+                        self.assertRegex(texts, text_of[version] + r"\b", trace)
+                for wt in trees:
+                    if wt in holds:
+                        lifecycle.transition(wt, "standby", self.task_id)
+                    self.scratch(wt).unlink()
+                    git(wt, "checkout", "-q", "--", "wiki")
+                shutil.rmtree(folder)
 
     def test_the_takeover_advice_says_what_happens_to_both_texts(self):
         self.ok(self.wt_b, "start", self.task_id)

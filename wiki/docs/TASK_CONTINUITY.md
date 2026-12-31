@@ -232,21 +232,24 @@ replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
 A saved handover is never overwritten by different text (DEC-067). When a save
-meets one, the text whose scratchpad was edited last stays in `<task>.json`, which
+meets one, the newer text stays in `<task>.json`, which
 `resume` restores, and the other is written to `kept-<task>-<hash>.json` in the same
 folder. The command names that file, and so does a later `resume`. The same text is
 kept once, and the number of kept files has no limit: delete them by hand when you no
 longer need them. An unreadable snapshot stops the command before anything is written.
 
-Only an edit makes a text newer. While the text outside the Task section is still the
-one that lliki restored or took over, the edit time of its source counts, not the time
-of the file. For a restore, lliki finds it in the saved handovers and restores the text
-byte for byte. A takeover notes it in a comment (`<!-- lliki:taken-over ... -->`), which
-is not saved in the snapshot. To bring back a kept text on purpose, copy it into the
-scratchpad and change something in it: unchanged, it still counts as old. A scratchpad that holds only
-the text of `start`, `resume` or `reopen` counts as never edited. When two texts have
-the same edit time, both are kept, the content decides which one `resume` restores (the
-order of the saves does not matter), and a warning says so.
+A text is always newer than the text it was made from, whatever the file times say.
+Each saved text has a stamp: an edit gets the file time, but at least one more than the
+stamp of its source, and a text that nobody edited keeps the stamp of its source. The
+highest stamp is restored. So a touched, copied or checked out old text stays old, and a
+text typed back to an earlier version is new. A scratchpad that holds only the text of
+`start`, `resume` or `reopen` is older than any other. When neither text was made from
+the other, the edit time decides and a warning says so; with equal times the content
+decides, not the order of the saves. To know the source, `resume` and a takeover write
+`base-<task>-<worktree>.json` in the same folder: a content hash, the stamp and up to 100
+ancestors, without scratchpad text. It is removed when the scratchpad is cleared.
+Handovers saved by 1.3.0 have no stamp: the time of the save is used, and both texts are
+kept.
 
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
