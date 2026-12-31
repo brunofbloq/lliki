@@ -48,40 +48,51 @@ _COMMON_ROOTS = frozenset({
 _CHECKBOX = re.compile(r"^\s*[-*][ \t]+\[ \]")
 _DECISION_HEADING = re.compile(r"^##[ \t]+(DEC-\d+)\b", re.MULTILINE)
 # Only the statement forms are claims. The infinitive, -ing form, past and
-# imperative "replace"/"supersede" are ordinary prose: "Rather than supersede
-# DEC-001...", "We considered replacing DEC-001", "Atomic replace of the file".
+# imperative "replace"/"supersede" are ordinary prose.
 _REPLACE_VERB = re.compile(r"\b(?:supersedes|replaces)\b", re.IGNORECASE)
-# A condition, possibility or negated subject before the verb makes the sentence
-# a hypothesis, not a claim. The lookback stops at a clause break or an
-# "and"/"but"/"or", so "With no migration, this supersedes DEC-001" and "It does
-# not touch files and supersedes DEC-001" stay positive claims.
-_GUARD_BEFORE = re.compile(
-    r"\b(?:if|unless|when|whenever|whether|may|could|might|should|would|can|will|"
-    r"no|none|nobody|nothing|neither|nor|never|not|cannot|can't|don't|doesn't|"
-    r"didn't|isn't|aren't|wasn't|weren't|won't|wouldn't|shouldn't)\b",
+# A claim is an allowlist: the subject of the verb must be "this", "it", "this
+# decision/entry/record", one decision id, or absent (the clause begins with the
+# verb), with a few plain adverbs between. Anything else is silent.
+_SUBJECT_HEAD = re.compile(
+    r"\s*[`*_'\"]*(?:(?P<word>this\s+decision|this\s+entry|this\s+record|this|it)\b"
+    r"|(?:\[)?(?P<id>DEC-\d+)(?:\])?(?:\([^)\n]*\))?)",
     re.IGNORECASE,
 )
-_CLAUSE_CUT = re.compile(r"[,;:.]|\b(?:and|but|or|so|yet)\b", re.IGNORECASE)
+# Words allowed between the subject and the verb: plain adverbs, plus the
+# negating or limiting ones that rule 3 rejects.
+_SUBJECT_TRAIL_WORDS = frozenset({
+    "also", "therefore", "now", "then", "still", "just", "not", "never", "hardly",
+    "rarely", "no", "longer", "only",
+})
+_VERB_NEGATION = re.compile(r"\b(?:not|never|hardly|rarely|no\s+longer|only)\b", re.IGNORECASE)
+_COORD_NEGATION = re.compile(
+    r"\b(?:not|never|hardly|rarely|no\s+longer|only|neither|nobody|nothing|none|no)\b"
+    r"(?:\s+[^\s,;:.]+){0,1}\s*\Z",
+    re.IGNORECASE,
+)
+# A main clause, not a condition, question, relative clause, quotation or option.
+_SUBORDINATE = re.compile(
+    r"\b(?:if|unless|until|when|whenever|once|after|before|as\s+soon\s+as|in\s+case|"
+    r"whether|whoever|whatever|whichever|wherever|what|that|which|who|whom|whose|"
+    r"because|since|while|though|although|as\s+if|so\s+that)\b",
+    re.IGNORECASE,
+)
+_OPTION = re.compile(r"\b(?:rejected|open\s+question|open\s+option|proposed\s+option)\b", re.IGNORECASE)
 _NEGATED_CLAUSE = re.compile(r"\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
-# A decision id directly before the verb is the subject that does the replacing:
-# "DEC-003 supersedes DEC-001" inside DEC-002 is credited to DEC-003.
-_SUBJECT_BEFORE = re.compile(
-    r"\b(DEC-\d+)\b[\s*_`'\"]*(?:(?:also|narrowly|partly|fully|still|then|explicitly|only|hereby)\s+)?\Z",
-    re.IGNORECASE,
-)
+_NEGATED_TARGET = re.compile(r"\b(?:not|no|never|neither|nor)\b[\s*_`'\"]*\Z", re.IGNORECASE)
+_FIELD_PREFIX = re.compile(
+    r"[ \t]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]+)?(?:\*\*[^*\n]+:\*\*[ \t]*)?")
+_SEPARATOR = re.compile(r"[,;:]|\b(?:and|or|nor|but)\b", re.IGNORECASE)
 # "replaces" is a claim only with the decision id as its direct object: either
-# "replaces DEC-001" (a run of ids) or "replaces parts (...) of DEC-001". An id
-# after another object ("replaces the cache described in DEC-001") is silent.
-_REPLACES_LEAD = re.compile(r"\s*:?\s*")
-_REPLACES_ID = re.compile(
-    r"\s*[`*_'\"]*(?:\[)?(DEC-\d+)(?:\])?(?:\([^)\n]*\))?[`*_'\"]*", re.IGNORECASE)
-_REPLACES_JOIN = re.compile(r"\s*(?:,|&|/|\band\b)\s*", re.IGNORECASE)
-_REPLACES_PARTS = re.compile(r"\s*:?\s*[`*_'\"]*(?:only\s+)?(?:the\s+)?parts?\b", re.IGNORECASE)
-_PARTS_OF_ID = re.compile(r"\bof\s*[`*_'\"]*(?:\[)?(DEC-\d+)\b", re.IGNORECASE)
+# "replaces DEC-001" (a run of ids) or "replaces parts (...) of DEC-001".
+_PARTS_WORD = re.compile(r"(?:only\s+)?(?:the\s+)?parts?\b", re.IGNORECASE)
+_PARTS_OF_ID = re.compile(r"\bof\s+[`*_'\"]*(?:\[)?(DEC-\d+)\b", re.IGNORECASE)
+_DEC_ID = re.compile(r"\bDEC-\d+\b")
+_ID_AT = re.compile(r"DEC-\d+\b")
+_JOIN_AT = re.compile(r",|\band\b|&|/", re.IGNORECASE)
 # A dot in one of these does not end the sentence that names the target.
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.", "al.", "fig.", "no.", "resp.", "approx.")
-_LOOKBACK = 160
-_DEC_ID = re.compile(r"\bDEC-\d+\b")
+_LOOKBACK = 200
 _STATUS_LINE = re.compile(r"^-[ \t]+\*\*Status:\*\*[ \t]*(.*)$", re.MULTILINE)
 
 
@@ -330,36 +341,127 @@ def _status_texts(blocks: "Dict[str, str]") -> "Dict[str, str]":
     return texts
 
 
-def _guarded_before(block: str, start: int, verb_start: int) -> bool:
-    """True when the clause before the verb is a condition, possibility or
-    negated subject. A short bounded lookback keeps the scan linear."""
-    window_start = max(start, verb_start - _LOOKBACK)
-    window = block[window_start:verb_start]
-    cut = 0
-    for match in _CLAUSE_CUT.finditer(window):
-        cut = match.end()
-    return _GUARD_BEFORE.search(window[cut:]) is not None
+def _quote_flags(text: str) -> List[bool]:
+    """True at each position inside double quotation marks."""
+    flags = [False] * (len(text) + 1)
+    inside = False
+    for index, char in enumerate(text):
+        flags[index] = inside
+        if char == '"':
+            inside = not inside
+        elif char == "\u201c":
+            inside = True
+        elif char == "\u201d":
+            inside = False
+    flags[len(text)] = inside
+    return flags
+
+
+def _content_start(block: str, start: int, end: int) -> int:
+    """Skip a leading bullet, heading marker or ``**Field:**`` label."""
+    match = _FIELD_PREFIX.match(block, start, end)
+    return match.end() if match is not None else start
+
+
+def _subject_at(block: str, start: int, end: int) -> "Optional[Tuple[Optional[str], int, bool]]":
+    """``(subject_id, subject_start, negated)`` for an allowed subject phrase
+    ending at ``end``, or ``None``."""
+    head = _SUBJECT_HEAD.match(block, start, end)
+    if head is None:
+        return None
+    rest = block[head.end():end]
+    cleaned = rest
+    for mark in "*_`'\" \t\r\n":
+        cleaned = cleaned.replace(mark, " ")
+    for token in cleaned.split():
+        low = token.casefold()
+        if low in _SUBJECT_TRAIL_WORDS:
+            continue
+        if low.isalpha() and low.endswith("ly"):
+            continue
+        return None
+    return (head.group("id"), head.start(), _VERB_NEGATION.search(rest) is not None)
+
+
+def _skip_lead(block: str, position: int, end: int) -> int:
+    while position < end and block[position] in " \t\r\n":
+        position += 1
+    for word in ("and", "or", "nor", "but"):
+        if block[position:position + len(word)].casefold() == word:
+            after = position + len(word)
+            if after >= end or not (block[after].isalnum() or block[after] == "_"):
+                position = after
+                while position < end and block[position] in " \t":
+                    position += 1
+                break
+    return position
+
+
+def _main_subject(block: str, content_start: int, verb_start: int) -> "Optional[Tuple[Optional[str], int]]":
+    """The main clause's subject for a coordinated verb without its own."""
+    last = content_start
+    for separator in _SEPARATOR.finditer(block, content_start, verb_start):
+        head = _SUBJECT_HEAD.match(block, _skip_lead(block, last, separator.start()), separator.start())
+        if head is not None:
+            return (head.group("id"), head.start())
+        last = separator.end()
+    head = _SUBJECT_HEAD.match(block, _skip_lead(block, last, verb_start), verb_start)
+    return (head.group("id"), head.start()) if head is not None else None
+
+
+def _coordinated_negation(block: str, content_start: int, separator_start: int) -> bool:
+    """A negation just before an ``and``/``or``/comma that governs both verbs,
+    as in "never changes or supersedes DEC-001"."""
+    start = max(content_start, separator_start - _LOOKBACK)
+    return _COORD_NEGATION.search(block, start, separator_start) is not None
+
+
+def _skip_replace_format(block: str, position: int, end: int) -> int:
+    while position < end and block[position] in " \t\r\n`*_'\"":
+        position += 1
+    return position
+
+
+def _parse_replace_id(block: str, position: int, end: int) -> "Optional[Tuple[str, int]]":
+    position = _skip_replace_format(block, position, end)
+    if position < end and block[position] == "[":
+        position = _skip_replace_format(block, position + 1, end)
+    found = _ID_AT.match(block, position, end)
+    if found is None:
+        return None
+    ident = found.group(0)
+    position = _skip_replace_format(block, found.end(), end)
+    if position < end and block[position] == "]":
+        position += 1
+        if position < end and block[position] == "(":
+            line_end = block.find("\n", position + 1, end)
+            stop = end if line_end == -1 else line_end
+            close = block.find(")", position + 1, stop)
+            position = stop if close == -1 else close + 1
+    return ident, position
 
 
 def _replaces_targets(block: str, start: int, end: int) -> List[str]:
     """Target ids of ``replaces`` only when a decision id is its direct object:
-    ``replaces DEC-001``, a joined run, or ``replaces parts (...) of DEC-001``."""
-    parts = _REPLACES_PARTS.match(block, start, end)
+    ``replaces DEC-001``, a joined run, or ``replaces parts (...) of DEC-001``.
+    Scanning is linear: no regex quantifier can backtrack over long space."""
+    position = _skip_replace_format(block, start, end)
+    if position < end and block[position] == ":":
+        position = _skip_replace_format(block, position + 1, end)
+    parts = _PARTS_WORD.match(block, position, end)
     if parts is not None:
         found = _PARTS_OF_ID.search(block, parts.end(), end)
         return [found.group(1)] if found is not None else []
-    position = start
-    lead = _REPLACES_LEAD.match(block, position, end)
-    if lead is not None:
-        position = lead.end()
     targets: List[str] = []
     while True:
-        item = _REPLACES_ID.match(block, position, end)
+        item = _parse_replace_id(block, position, end)
         if item is None:
             break
-        targets.append(item.group(1))
-        position = item.end()
-        join = _REPLACES_JOIN.match(block, position, end)
+        ident, position = item
+        targets.append(ident)
+        while position < end and block[position] in " \t\r\n":
+            position += 1
+        join = _JOIN_AT.match(block, position, end)
         if join is None:
             break
         position = join.end()
@@ -374,42 +476,85 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
 
     A status such as ``Accepted; partly superseded by DEC-049`` counts as marked,
     and a status :func:`lliki.core.search.is_replaced_status` accepts is never
-    reported. Fenced code, HTML comments and inline code that holds a verb are not
-    read, as are negated mentions, conditions, possibilities, a ``replaces`` with
-    another direct object, and a target outside the same paragraph or list item."""
+    reported. The check is an allowlist over text: only an allowed subject in a
+    main clause, with no negation or limiting word belonging to the verb, counts;
+    fenced code, HTML comments, a verb in inline code, quotations, conditions,
+    questions, options and a ``replaces`` without a direct decision object are
+    silent, as is a target outside the same paragraph or list item."""
     blocks = _claim_blocks(text)
     statuses = _status_texts(blocks)
     problems: List[Tuple[str, str, str]] = []
     for new_id, raw_block in blocks.items():
         block = _mask_inline_code(raw_block)
+        quotes = _quote_flags(block)
         for segment_start, segment_end in _segments(block):
             for unit_start, unit_end in _units(block, segment_start, segment_end):
                 verbs = list(_REPLACE_VERB.finditer(block, unit_start, unit_end))
                 if not verbs:
                     continue
-                subjects: List[Optional[Tuple[str, int]]] = []
+                content_start = _content_start(block, unit_start, unit_end)
+                subordinate = [m.start() for m in _SUBORDINATE.finditer(block, content_start, unit_end)]
+                options = [m.start() for m in _OPTION.finditer(block, content_start, unit_end)]
+                separators = list(_SEPARATOR.finditer(block, content_start, unit_end))
+                sub_seen = option_seen = 0
+                sep_index = 0
+                last_separator = None
+                main_subject: Optional[Tuple[Optional[str], int]] = None
+                main_subject_done = False
+                subjects: List[Optional[Tuple[Optional[str], int, bool, Optional[int]]]] = []
+                guarded: List[bool] = []
                 for verb in verbs:
-                    matched = _SUBJECT_BEFORE.search(
-                        raw_block, max(unit_start, verb.start() - _LOOKBACK), verb.start())
-                    subjects.append((matched.group(1), matched.start()) if matched else None)
+                    while sub_seen < len(subordinate) and subordinate[sub_seen] < verb.start():
+                        sub_seen += 1
+                    while option_seen < len(options) and options[option_seen] < verb.start():
+                        option_seen += 1
+                    guarded.append(sub_seen > 0 or option_seen > 0 or quotes[verb.start()])
+                    while sep_index < len(separators) and separators[sep_index].end() <= verb.start():
+                        last_separator = separators[sep_index]
+                        sep_index += 1
+                    tail_start = last_separator.end() if last_separator is not None else content_start
+                    tail = block[tail_start:verb.start()]
+                    if tail.strip(" \t\r\n*_`'\"") == "":
+                        if last_separator is None:
+                            subject: Optional[Tuple[Optional[str], int, bool]] = (None, tail_start, False)
+                            own_start = None
+                        else:
+                            if not main_subject_done:
+                                main_subject = _main_subject(block, content_start, verb.start())
+                                main_subject_done = True
+                            subject = None if main_subject is None else (
+                                main_subject[0], main_subject[1],
+                                _coordinated_negation(block, content_start, last_separator.start()))
+                            own_start = None
+                    else:
+                        subject = _subject_at(block, tail_start, verb.start())
+                        own_start = subject[1] if subject is not None else None
+                    if subject is not None:
+                        subjects.append((subject[0], subject[1], subject[2], own_start))
+                    else:
+                        subjects.append(None)
                 for index, verb in enumerate(verbs):
-                    if _guarded_before(block, unit_start, verb.start()):
-                        continue
-                    if _NEGATED_CLAUSE.match(block, verb.end(), unit_end):
-                        continue
-                    direct = subjects[index]
-                    if direct is None and _DEC_ID.search(
-                            raw_block, max(unit_start, verb.start() - _LOOKBACK), verb.start()):
-                        continue  # another decision id before the verb: silent, never a wrong credit
                     limit = verbs[index + 1].start() if index + 1 < len(verbs) else unit_end
-                    following = subjects[index + 1] if index + 1 < len(verbs) else None
-                    if following is not None and verb.end() <= following[1] < limit:
-                        limit = following[1]  # another claim's subject is not this object
-                    superseding = direct[0] if direct is not None else new_id
+                    if index + 1 < len(verbs):
+                        following = subjects[index + 1]
+                        if following is not None and following[3] is not None and verb.end() <= following[3] < limit:
+                            limit = following[3]
+                    current_subject = subjects[index]
+                    if (current_subject is None or current_subject[2] or guarded[index]
+                            or _NEGATED_CLAUSE.match(block, verb.end(), unit_end)):
+                        continue
+                    subject_id = current_subject[0]
+                    if subject_id is not None and subject_id not in blocks:
+                        continue
+                    superseding = subject_id if subject_id is not None else new_id
                     if verb.group(0).casefold() == "replaces":
                         targets = _replaces_targets(raw_block, verb.end(), limit)
                     else:
-                        targets = [match.group(0) for match in _DEC_ID.finditer(raw_block, verb.end(), limit)]
+                        targets = []
+                        for match in _DEC_ID.finditer(raw_block, verb.end(), limit):
+                            if _NEGATED_TARGET.search(raw_block, max(verb.end(), match.start() - 24), match.start()):
+                                continue
+                            targets.append(match.group(0))
                     for target_id in targets:
                         if target_id == superseding or target_id not in blocks:
                             continue

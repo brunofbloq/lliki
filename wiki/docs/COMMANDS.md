@@ -509,19 +509,21 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
 - `decision-supersession-unmarked` warns when an entry says it `supersedes` or
   `replaces` another decision whose Status does not say "superseded". It is a
   heuristic over the text and stays silent when in doubt: only the statement
-  forms count (not `supersede`, `replacing` or `replace`), `replaces` needs the
+  forms count (not `supersede`, `replacing` or `replace`), and a claim needs an
+  allowed subject in a main clause: the clause begins with the verb, or its
+  subject is `this`, `it`, `this decision`, `this entry`, `this record` or one
+  decision id (with a few plain adverbs), with no negation or limiting word
+  belonging to the verb. Conditions, questions, quotations, options, a
+  subordinate clause and an ambiguous subject are silent. `replaces` needs the
   decision id as its direct object (`replaces DEC-001`, `replaces parts (...) of
-  DEC-001`), and a condition, possibility or negated subject before the verb
-  (`if`, `may`, `could`, `should`, `no`, `nobody`, `neither`) makes it silent. A
-  target must be in the same paragraph or list item; fenced code and HTML
-  comments are not read, an id in inline code counts, and a verb inside inline
-  code does not. An id directly before the verb is the entry that does the
-  replacing (`DEC-003 supersedes DEC-001` is credited to DEC-003); otherwise it
-  is the entry that holds the sentence, and an ambiguous subject stays silent. A
-  Status that `lliki search` shows as replaced is never reported, and a partial
-  mark such as `Accepted; partly superseded by DEC-002` stays accepted. Wording
-  outside these patterns is not found and a wrong statement is not detected:
-  this is not a language model.
+  DEC-001`). A target must be in the same paragraph or list item; fenced code
+  and HTML comments are not read, an id in inline code counts, and a verb inside
+  inline code does not. An id before the verb is credited to that decision
+  (`DEC-003 supersedes DEC-001` is credited to DEC-003); otherwise to the entry
+  that holds the sentence. A Status that `lliki search` shows as replaced is
+  never reported, and a partial mark such as `Accepted; partly superseded by
+  DEC-002` stays accepted. Wording outside these patterns is not found and a
+  wrong statement is not detected: this is not a language model.
 - Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
   which still works (see below).
 

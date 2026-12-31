@@ -237,6 +237,12 @@ class SupersessionTests(unittest.TestCase):
         "Replaces parts (e.g. the limit) of DEC-001.",
         "Supersedes [DEC-001](#dec-001).",
         "Supersedes: DEC-001",
+        "This decision replaces DEC-001 completely.",
+        "Supersedes the size limit in DEC-001.",
+        "It replaces **DEC-001**.",
+        "DEC-002 replaces DEC-001.",
+        "Accepted by the team. It supersedes DEC-001 from 1.5.0 on.",
+        "This extends DEC-003 and supersedes DEC-001.",
     )
 
     def test_claim_wordings_warn_with_the_right_two_decisions(self):
@@ -305,6 +311,31 @@ class SupersessionTests(unittest.TestCase):
         "The example quotes DEC-001 for context.",
         "A comment in DEC-001 explains the limit.",
         "This decision depends on DEC-001.",
+        "This hardly replaces DEC-001.",
+        "Whoever supersedes DEC-001 must say so.",
+        'An example: "supersedes DEC-001" in a sentence.',
+        "Only a major version supersedes DEC-001.",
+        "Until something replaces DEC-001, it applies.",
+        "What replaces DEC-001 is open.",
+        "This rarely supersedes DEC-001 in practice.",
+        "The draft that supersedes DEC-001 was rejected.",
+        "This extends DEC-001; it is wrong that it supersedes DEC-001.",
+        "This entry never changes or supersedes DEC-001.",
+        "Nothing in this entry extends or replaces DEC-001.",
+        "We do not claim that this, as written, supersedes DEC-001.",
+        "Until a new decision replaces DEC-001, keep the limit.",
+        "Once a new decision replaces DEC-001, the old limit goes.",
+        "After a new decision replaces DEC-001, the limit changes.",
+        "Before a new decision replaces DEC-001, keep the limit.",
+        "As soon as a new decision replaces DEC-001, update the docs.",
+        "In case a new decision replaces DEC-001, keep a copy.",
+        "If accepted, this replaces DEC-001.",
+        "Rejected: a new rule that replaces DEC-001.",
+        "Open question: which rule replaces DEC-001?",
+        "The script replaces DEC-001 with a link to the entry.",
+        "This entry together with DEC-003 supersedes DEC-001.",
+        "An entry written after DEC-003 supersedes DEC-001.",
+        "DEC-099 supersedes DEC-001.",
     )
 
     def test_silent_wordings_stay_silent(self):
@@ -323,7 +354,9 @@ class SupersessionTests(unittest.TestCase):
         self.assertEqual(docrefs.unmarked_supersessions(text), [])
 
     def test_two_claims_do_not_share_their_objects(self):
-        text = self.log("DEC-003 supersedes DEC-001 and DEC-004 replaces DEC-002.")
+        text = self.log("DEC-003 supersedes DEC-001 and DEC-004 replaces DEC-002.") + (
+            "\n## DEC-003: Third\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n"
+            "\n## DEC-004: Fourth\n\n- **Date:** 2026-01-04\n- **Status:** Accepted\n")
         self.assertEqual(docrefs.unmarked_supersessions(text),
                          [("DEC-003", "DEC-001", "Accepted"), ("DEC-004", "DEC-002", "Accepted")])
 
@@ -339,6 +372,7 @@ class SupersessionTests(unittest.TestCase):
 
         marked = (
             "Superseded by DEC-002", "**Superseded** by DEC-002", "_Superseded_ by DEC-002",
+            "Superseded_by DEC-002", "SupersededBy",
             "Accepted; partly superseded by DEC-002", "Superseded in part by DEC-002",
         )
         for status in marked:
@@ -394,6 +428,16 @@ class SupersessionLinearTimeTests(unittest.TestCase):
         large = best(text(4000))
         self.assertLessEqual(large, small * 3 + 0.01,
                              f"doubling the text took {large / small:.1f} times as long")
+
+    def test_long_spaces_tabs_and_brackets_after_replaces_are_linear(self):
+        import time
+
+        for label, pad in (("spaces", " " * 16000), ("tabs", "\t" * 16000), ("brackets", "[" * 16000)):
+            sample = SupersessionTests.log("Replaces" + pad + "DEC-001.")
+            with self.subTest(label=label):
+                started = time.perf_counter()
+                docrefs.unmarked_supersessions(sample)
+                self.assertLess(time.perf_counter() - started, 1.0)
 
 
 class CompletionAdvisoryTests(IsolatedHome):

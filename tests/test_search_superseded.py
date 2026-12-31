@@ -154,7 +154,8 @@ class SearchSupersededTests(IsolatedHome):
         from lliki.core import search as knowledge_search
 
         for status in ("Superseded by DEC-003", "**Superseded** by DEC-003",
-                       "_Superseded_ by DEC-003", "Accepted; partly superseded by DEC-002",
+                       "_Superseded_ by DEC-003", "Superseded_by DEC-002", "SupersededBy",
+                       "Accepted; partly superseded by DEC-002",
                        "Superseded in part by DEC-003", "Superseded partly by DEC-003",
                        "Superseded by DEC-003 (partly kept)"):
             with self.subTest(status=status):
@@ -163,7 +164,8 @@ class SearchSupersededTests(IsolatedHome):
             with self.subTest(status=status):
                 self.assertFalse(knowledge_search.says_superseded(status))
         # Every Status that search shows as replaced is marked for the doctor too.
-        for status in ("Superseded by DEC-003", "**Superseded** by DEC-003", "_Superseded_ by DEC-003"):
+        for status in ("Superseded by DEC-003", "**Superseded** by DEC-003",
+                       "_Superseded_ by DEC-003", "Superseded_by DEC-002", "SupersededBy"):
             self.assertTrue(knowledge_search.is_replaced_status(status))
             self.assertTrue(knowledge_search.says_superseded(status))
 
