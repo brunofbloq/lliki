@@ -309,6 +309,7 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
         if "/" in value and " " not in value and not value.startswith(("-", "http")):
             raw.append(("code", value))
     stems = {Path(rel).stem.lower(): rel for rel in known}
+    hidden_paths = {os.path.normcase(rel): rel for rel in hidden}
     hidden_aliases = {}
     for rel in sorted(hidden):
         for alias in (rel, rel.removeprefix("wiki/"), Path(rel).name):
@@ -344,15 +345,10 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
             continue
         if kind == "md":
             candidates += [path + ".md" for path in candidates if not Path(path).suffix]
-        aliases = [*candidates, value]
-        private_match = next((hidden_aliases[a.casefold()] for a in aliases
-                              if a.casefold() in hidden_aliases), None)
-        if private_match:
-            private.add(private_match)
-            continue
         for candidate in candidates:
-            if candidate in hidden or candidate.startswith("wiki/raw/"):
-                private.add(candidate)
+            private_path = hidden_paths.get(os.path.normcase(candidate))
+            if private_path or candidate.startswith("wiki/raw/"):
+                private.add(private_path or candidate)
                 break
             if candidate in known:
                 if candidate not in docs:
@@ -370,6 +366,12 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
                     others.append(candidate)
                 break
         else:
+            aliases = [*candidates, value]
+            private_match = next((hidden_aliases[a.casefold()] for a in aliases
+                                  if a.casefold() in hidden_aliases), None)
+            if private_match:
+                private.add(private_match)
+                continue
             # Warn only for explicit links, never guesses from inline code.
             if kind == "code" or re.fullmatch(r"[A-Za-z]+-\d+", value):
                 continue

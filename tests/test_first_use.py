@@ -94,3 +94,18 @@ class FirstUseTests(IsolatedHome):
             "missing linked file: src/gone.py", "missing linked file: src/gone b.py",
             "missing linked file: gone.py",
         ])
+
+    def test_public_targets_win_over_private_aliases(self):
+        for name in ("docs/readme", "docs/api", "notes/guide"):
+            path = self.root / f"wiki/{name}.md"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("---\nprivate: true\n---\n# Hidden\n", encoding="utf-8")
+        (self.root / "README.md").touch()
+        (self.root / "docs").mkdir(exist_ok=True)
+        (self.root / "docs/api.md").touch()
+        (self.root / "wiki/docs/guide.md").write_text("# Public guide", encoding="utf-8")
+        self.create(body="[r](../../README.md) [a](../../docs/api.md) `docs/api.md` [[guide]]")
+        data = json.loads(self.make("context", "--task", "TASK-001", "--json")[1])
+        self.assertEqual(set(data["references"]["files"]), {"README.md", "docs/api.md"})
+        self.assertIn("wiki/docs/guide.md", [item["path"] for item in data["items"]])
+        self.assertFalse(any(o["reason"] == "private" for o in data["omitted"]))
