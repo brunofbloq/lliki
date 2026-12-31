@@ -45,19 +45,31 @@ Five runs are a usability check, not proof: five out of five also fits a true su
 - Frozen with hashes before the first run and unchanged after the last: the guide (`wiki/docs/FIRST_USE.md` of that commit), the prompt, the success rule, the scorer and the harness. The scorer was tested first: a correct walkthrough passed, a wrong scratchpad and a changed install failed.
 - Success needed all of: the installed files match the wheel; an active task with the title of the guide; the scratchpad names that task and the next action of the guide; the saved context has both; the harness gets both again from a copy of the project; the time limit is met.
 - The prompt added three things to the guide: the path of the wheel, "save the output of step 5 as `context.md`", and "do not delete the folder".
-- Each agent ran in a new folder outside every repository with a new `LLIKI_HOME`. A `bubblewrap` sandbox made all other files read-only, except the state folder of that agent, and hid lliki checkouts and earlier agent sessions and memory. Codex also kept its own `workspace-write` sandbox. The other four ran with their auto-approve option, inside the sandbox.
+- Each agent ran in a new folder outside every repository with a new `LLIKI_HOME`. Codex also kept its own `workspace-write` sandbox. The other four ran with their auto-approve option.
+- What the `bubblewrap` sandbox enforced:
+  - Writes: files outside the run folder were read-only, except the state folder of that agent and temporary folders. For Kilo Code the home folder was a layer whose changes were discarded.
+  - Hidden: the lliki checkouts, and the session and memory folders of Claude Code and Codex and the session folder of Copilot, which were replaced by empty ones.
+  - **Not enforced:** OpenCode kept its existing state, and Kilo Code could read the existing home folder, including its own state, through the layer. So earlier sessions or memory were not provably out of reach for these two. Their transcripts show no sign of use.
+  - **Not blocked:** reading other files, and network access. Copilot could also reach the keyring service, which it needs for its sign-in.
 
 ## Agents
 
-| Agent | Version | Model reported by the CLI | Effort | User-level skills |
+| Agent | Version | Model | Effort | User-level skills |
 | --- | --- | --- | --- | --- |
-| Claude Code | 2.1.358 | `claude-opus-5-6` | medium | about 50 with the bundled ones; MCP servers off |
-| Codex | 0.180.0 | `gpt-6.3-astra` | not recorded | desktop, design and document skills |
-| OpenCode | 2.6.7 | Qwen3.8 Flash (its own answer in the sign-in check) | `low` is its saved setting | not shown by the CLI |
+| Claude Code | 2.1.358 | `claude-opus-5-6` | medium [1] | about 50 with the bundled ones; MCP servers off |
+| Codex | 0.180.0 [1] | `gpt-6.3-astra` [1] | not set in its session log [1], so unknown | desktop, design and document skills [1] |
+| OpenCode | 2.6.7 [2] | Qwen3.8 Flash [3] | `low` [4], not confirmed for the run | unknown |
 | GitHub Copilot | 1.0.129 | `mai-code-2-flash`, chosen by its `auto` setting | medium | 12 |
-| Kilo Code | 7.11.3 | `nvidia/nemotron-3.5-super-vl:free` | not recorded | not shown by the CLI |
+| Kilo Code | 7.11.3 [2] | `nvidia/nemotron-3.5-super-vl:free` | unknown | unknown |
 
-- No agent had a skill or a global instruction on how to use lliki. One Claude Code skill, for logo animations, names lliki as an example; it was listed, not used.
+Values without a mark are in the transcript of the run. The transcript does not show the others:
+
+- [1] from the session log that the agent wrote during the run;
+- [2] from the `--version` command, before the runs;
+- [3] the agent's own answer in the sign-in check, before the runs;
+- [4] from the agent's saved settings for this model, read after the runs.
+
+- A search of the user-level skill and instruction folders found nothing on how to use lliki. One Claude Code skill, for logo animations, names lliki as an example; it was listed, not used.
 - **Hermes was planned and replaced**: it starts, but no provider is configured. Kilo Code took its place with its default free model, without an account. It is related to OpenCode, so the five are less diverse than planned.
 - Agy, Pi, Kimi and Crush were not signed in. Qwen Code and Amp failed to start in the sandbox and were not examined further.
 - In the sign-in check, Copilot failed at first because the sandbox hid the keyring, and Kilo Code because the home folder was read-only. Both were faults of the harness, corrected before the freeze.
@@ -66,13 +78,15 @@ Five runs are a usability check, not proof: five out of five also fits a true su
 
 Agent time runs from the creation of the install folder to the saved context. Process time includes reading the guide and writing the report.
 
-| Agent | Success | Agent time | Process time | Shell commands | Non-zero exits | Refused by its own guard |
-| --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | yes | 14.5 s | 33.0 s | 7 | 0 | 0 |
-| Codex | yes | 9.5 s | 32.2 s | 4 | 0 | 0 |
-| OpenCode | yes | 19.0 s | 110.0 s | 10 | 1 | 0 |
-| GitHub Copilot | yes | 35.2 s | 79.5 s | 23 | 3 | 3 |
-| Kilo Code | yes | 23.5 s | 59.7 s | 12 | 2 | 0 |
+| Agent | Success | Agent time | Process time | Shell calls | Non-zero exits | Hidden failures | Refused by its own guard |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | yes | 14.5 s | 33.0 s | 7 | 0 | 1 | 0 |
+| Codex | yes | 9.5 s | 32.2 s | 4 | 0 | 0 | 0 |
+| OpenCode | yes | 19.0 s | 110.0 s | 10 | 0 | 1 | 0 |
+| GitHub Copilot | yes | 35.2 s | 79.5 s | 23 | 3 | 0 | 3 |
+| Kilo Code | yes | 23.5 s | 59.7 s | 12 | 2 | 0 | 0 |
+
+Both tables count in the same way. A shell call is one command line that the agent sent, often with several commands in it. "Non-zero exits" are calls whose shell returned an error. "Hidden failures" are single commands that failed inside a call whose shell returned 0. They are counted from the visible output, so a silent one could be missing. A search without a match is not a failure. Refused calls never ran and are counted only in their own column.
 
 Download time was zero: the wheel is a local file without dependencies and installs in about 0.6 s, also without a network. An installation from PyPI was not measured. For Copilot, its first install attempt, which its own guard refused, came about 8 s before the measured start.
 
@@ -80,13 +94,14 @@ What went wrong inside the successful runs:
 
 - **Copilot, step 3:** it copied the `sed` expression without the backslashes. The task was created, the ID was lost, and the second try created TASK-002. The run left an orphan TASK-001 with the same title.
 - **Copilot, not the guide:** its guard refused three long combined commands, and it twice typed the variable `LLIKI_NO_UPDATE_CHECK` with a wrong letter.
-- **Kilo Code, step 2:** it left out the activation line that the guide's table gives for a new shell, got `lliki: command not found`, then created a nested `project/project` folder and repaired it.
-- **OpenCode:** the non-zero exit was an extra test of its own, `--format text`, after step 5.
+- **Kilo Code, step 2:** it left out the activation line that the guide's table gives for a new shell, got `lliki: command not found`, then created a nested `project/project` folder. Its first repair failed because `project` already existed; the second worked.
+- **OpenCode, not the guide:** its hidden failure was an extra test of its own after step 5, `lliki context --format text`, which exits with 2.
+- **Claude Code, not the guide:** its hidden failure was its own time calculation with `bc`, which is not installed.
 - **Version note:** Claude Code, Codex, OpenCode and Kilo Code all remarked that the guide says 1.3.0 leaves out the next action, while this wheel says 1.3.0 and shows it. The version number of the candidate causes this. It goes away when the release gets its own number; check the note then.
 
 ## Handover
 
-A synthetic repository with 7 tests and a task of three steps, one commit each. Agent A, Claude Code, finished step 1, left step 2 half done and uncommitted, and wrote the scratchpad. Agent B, Codex with `gpt-6.3-astra`, had only the folder. For the comparison, a second new B with the same prompt got a copy in which only the scratchpad was put back to its text from before A.
+A synthetic repository with 7 tests and a task of three steps, one commit each. Agent A, Claude Code, finished step 1, left step 2 half done and uncommitted, and wrote the scratchpad. Agent B, Codex with `gpt-6.3-astra`, got the folder but not A's conversation. For the comparison, a second new B with the same prompt got a copy in which only the scratchpad was put back to its text from before A.
 
 | | With A's scratchpad | Without |
 | --- | --- | --- |
@@ -97,14 +112,17 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 | Human corrections | 0 | 0 |
 | Process time | 29.0 s | 39.2 s |
 | Next-action line, counted from the first output | 10.9 s | 14.8 s |
-| Shell commands (non-zero exits) | 6 (0) | 9 (1) |
+| Shell calls | 6 | 9 |
+| Non-zero exits | 0 | 1 |
+| Hidden failures | 2 | 2 |
 | Reported tokens: input, of which cached / output | 111,429, 102,423 / 802 | 161,304, 151,982 / 1,023 |
 | Scratchpad read | 1,408 bytes | 438 bytes |
 | Output of `lliki context` read | 0 bytes | 0 bytes |
 
 - Agent A ran for 28.3 s and followed the frozen rule for a valid handover.
 - **Neither B ran `lliki context`.** Both read `AGENTS.md`, the scratchpad and the task file directly. So this shows the scratchpad and the wiki files at work, not the context command.
-- Fault of the fixture, found by A and left in place because everything was frozen: `tests/` had no `__init__.py`, so the acceptance command found 0 tests. A's scratchpad said so. The B without it found out by running the tests. Both added the file.
+- Fault of the fixture, found by A and left in place because everything was frozen: `tests/` had no `__init__.py`, so the acceptance command found 0 tests. A's scratchpad said so. Both B runs also ran it and got 0 tests, which exits with 5: with the scratchpad inside a combined call that returned 0, without it as the last command of a call, so that call returned 5. Both added the file.
+- The other hidden failures: in both runs `lliki check --strict` reported the three expected `needs-context` warnings, which exits with 2, but a pipe hid that. Without the scratchpad, one `git add` was also refused, because its pattern matched the ignored scratchpad; the next call made the commit.
 - This is one pair on a small task that Git alone explains well. It is an example, not evidence of savings.
 
 ## One next fix
@@ -114,6 +132,7 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 # Validation
 
 - The scorer read the files of all five runs; the frozen hashes were checked again after the last run.
+- The calls and failures were recounted from the transcripts after the review, with one definition for both tables. No agent was run again.
 - Both handover results were judged by the harness with the unchanged tests, the Git log and `git status`.
 - Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1328 tests, 4 skipped, no failure on Python 3.14.10 and on 3.9. `compileall` and `templates validate` pass.
 - No product file changed: the diff is this task and the generated tasks index.
