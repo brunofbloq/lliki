@@ -16,13 +16,14 @@ tags: []
 # Context
 
 - KI-010: the summary compares with `main`. For TASK-128, at commit `7819343`, that gives 164 files; 72 since its `base_commit`; 17 of its own after the rebase. The start commit alone is therefore not enough, see [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]].
+- The notes of `task complete` have the same fault in other code: `gitinfo.changed_paths` compares with `main` by itself. A second task on a branch that changed only `src/two.py` got the note that a document "names src/one.py, which this task changed". The evidence of the same run counted 1 file.
 - A new broken test file leaves an earlier `unittest discover` check "valid", because the check watches only the files it read. `task verify status` says that new files are not covered; the summary does not.
 - `lliki task verify rerun ID --all` runs all recorded checks again. Without a terminal it also needs `--yes`.
 - DEC-075: exit code 0 with a failed test summary is a failed check.
 
 # Scope
 
-- The start of the comparison follows the rule of [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]]. `--base` works as before.
+- The start of the comparison follows the rule of [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]]. `--base` works as before. The notes of `task complete` use the same start, not a comparison of their own.
 - `--since COMMIT` shows what changed since the last review.
 - A list of changed files that no valid check watched, the checks to repeat, and the command that repeats all of them.
 - "valid" is explained as "can be skipped", never as reviewed.
@@ -33,6 +34,7 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 # Acceptance Criteria
 
 - In a repository where other work was merged, and in one where the task was rebased onto other work, the summary lists only the files of the task, or says that it cannot separate them.
+- In the same repositories, `task complete` prints no note for a document that names only files of other work, and still prints one for a file of the task.
 - `--since` lists only later changes. An unknown commit exits 2 with a message.
 - A new broken test file after a passed check is listed as not watched by a valid check.
 - The word "reviewed" never describes a check. Failed and outdated checks stay in the output, also when a list is cut.
@@ -52,7 +54,7 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 
 # Allowed Paths
 
-- `src/lliki/core/changesummary.py`, `src/lliki/core/change.py`, `src/lliki/core/checkpoint.py`, `src/lliki/core/completion.py`, `src/lliki/core/lifecycle.py`, `src/lliki/core/verify.py`, `src/lliki/cli.py`, `EXTENSIONS.md`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
+- `src/lliki/core/changesummary.py`, `src/lliki/core/change.py`, `src/lliki/core/gitinfo.py`, `src/lliki/core/checkpoint.py`, `src/lliki/core/completion.py`, `src/lliki/core/lifecycle.py`, `src/lliki/core/verify.py`, `src/lliki/cli.py`, `EXTENSIONS.md`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
 
 # Dependencies
 

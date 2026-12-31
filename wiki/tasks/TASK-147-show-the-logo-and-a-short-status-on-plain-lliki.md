@@ -28,6 +28,7 @@ Plain `lliki` shows the logo in a terminal and below it a short status that cann
 - `Next:` suggests `lliki context` when all checks are valid, when the checks cannot be read, and for a planned, standby or blocked task. It never holds a task ID and never names `lliki task complete`.
 - No task ID or title appears at all. Of the task, only its checks are shown: their count, and the number, state and command of those that failed or are outdated.
 - The last part always lists exactly four commands, one line each: `lliki context` (pick up the work), `lliki search TEXT` (find something in the wiki), `lliki task` (list, start and finish tasks) and `lliki notes` (capture and list notes). Then "Run `lliki --help` for the everyday commands."
+- One function returns the lines for checks and `Next:`, without logo, version and commands, so that [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it]] can use it.
 - A new decision that replaces this part of DEC-069.
 
 Out of scope: the command box, the commands in the short `lliki --help`, `init`, and the task named by `lliki context` and the task commands.

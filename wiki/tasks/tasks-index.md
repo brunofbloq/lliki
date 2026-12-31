@@ -28,7 +28,8 @@
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145 - Report relative Markdown links whose target does not exist]]
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
 - [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148 - Treat Ctrl+D at a question like Ctrl+C]]
-- [[tasks/TASK-149-fold-index-into-check-and-append-into-doc|TASK-149 - Fold index into check and append into doc]]
+- [[tasks/TASK-149-fold-index-into-status-and-append-into-doc|TASK-149 - Fold index into status and append into doc]]
+- [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
 
 ## Closed
 

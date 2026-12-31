@@ -40,12 +40,12 @@ matter because it is not a task.
 - **Workaround:** Write "Supersedes DEC-nnn" as its own sentence in the superseding entry.
 - **Task:** [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right]]
 
-## KI-010: `lliki task summary` lists files of other work
+## KI-010: `lliki task summary` and the notes of `task complete` name files of other work
 
 - **Found in:** [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]] (2026-12-31)
-- **Impact:** The summary compares with `main`, so on a branch that holds several tasks a reviewer sees the files of all of them. For TASK-128 at commit `7819343` that is 164 files; 72 since its `base_commit`, and 17 of its own, because it was rebased onto other work.
-- **Reproduce:** On a branch, commit a file for one task, then start a second task, change another file and run `lliki task summary` for the second task: it counts both files. In this repository: `git diff --name-only $(git merge-base 7819343 main) 7819343 | wc -l`.
-- **Workaround:** `lliki task summary ID --base COMMIT` with the commit where the work of the task begins.
+- **Impact:** The summary compares with `main`, so on a branch that holds several tasks a reviewer sees the files of all of them. For TASK-128 at commit `7819343` that is 164 files; 72 since its `base_commit`, and 17 of its own, because it was rebased onto other work. `task complete` makes the same comparison for its notes, so it says that "this task changed" a file that an earlier task on the branch changed.
+- **Reproduce:** On a branch, commit a file for one task, then start a second task, change another file and run `lliki task summary` for the second task: it counts both files. When a document in `wiki/docs/` names the first file, `lliki task complete` for the second task prints a note about it. In this repository: `git diff --name-only $(git merge-base 7819343 main) 7819343 | wc -l`.
+- **Workaround:** `lliki task summary ID --base COMMIT` with the commit where the work of the task begins. For the notes: ignore a file that is not in the Completion Evidence of the task.
 - **Task:** [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]]
 
 ## KI-011: A failure kept by `lliki capture` is not visible in another worktree
