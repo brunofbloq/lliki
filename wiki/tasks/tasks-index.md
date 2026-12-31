@@ -68,6 +68,7 @@
 - [[tasks/TASK-111-warn-when-a-command-finds-no-wiki|TASK-111]]
 - [[tasks/TASK-112-baseline-of-the-first-use-experience|TASK-112]]
 - [[tasks/TASK-113-repair-first-use-task-and-context-blockers|TASK-113]]
+- [[tasks/TASK-114-l06-retrieval-benchmark-for-continuity-as-retrieval|TASK-114]]
 - [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review|TASK-115]]
 - [[tasks/TASK-116-correct-context-link-warnings-and-private-resume-size|TASK-116]]
 - [[tasks/TASK-117-preserve-public-context-targets-and-complex-link-labels|TASK-117]]
