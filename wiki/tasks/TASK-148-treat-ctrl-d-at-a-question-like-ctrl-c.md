@@ -61,11 +61,11 @@ New tests, `tests/test_ux1_setup.py`, `tests/test_verify.py`, `tests/test_non_in
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 28 tests at `8ae6889645b2` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `8ae6889645b2` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `8ae6889645b2` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `8ae6889645b2` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `8ae6889645b2` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 34 tests at `ade152773c17` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `ade152773c17` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `ade152773c17` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `ade152773c17` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `ade152773c17` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -77,19 +77,19 @@ The review of `c2134f5` asked for the further questions of `bootstrap.py` and th
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `afc1ebbce47f` to `8ae6889645b2`
-- Files changed: 17, fingerprint `ff81c2281909`
+- Commits: `afc1ebbce47f` to `ade152773c17`
+- Files changed: 17, fingerprint `00f7fcbb1cd8`
   - `CHANGELOG.md` @ `9b242ba019ee`
   - `README.md` @ `51ce3553583d`
   - `src/lliki/branding.py` @ `965225e76b21`
-  - `src/lliki/cli.py` @ `19a89997905d`
-  - `src/lliki/core/bootstrap.py` @ `fcc85fe9884d`
+  - `src/lliki/cli.py` @ `7f763e82839b`
+  - `src/lliki/core/bootstrap.py` @ `625c9c44840c`
   - `src/lliki/core/creation.py` @ `68bf2735141c`
   - `src/lliki/core/interaction.py` @ `85bfb9885e7c`
   - `src/lliki/core/overview.py` @ `a0fbd0ae3945`
   - `tests/test_agent_independence.py` @ `26cf4f7f02ed`
   - `tests/test_agent_matrix.py` @ `3ad700260c56`
-  - `tests/test_cancel_on_eof.py` @ `b149897c9071`
+  - `tests/test_cancel_on_eof.py` @ `981a612846db`
   - `tests/test_everyday_commands.py` @ `1cfd98bca613`
   - `tests/test_regular_files.py` @ `d5f342c9cf80`
   - `tests/test_verify.py` @ `8120ee803b5a`
