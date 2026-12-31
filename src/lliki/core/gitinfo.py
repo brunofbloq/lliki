@@ -188,12 +188,15 @@ class GitInfo:
     toplevel: Path
     common_dir: Path
     exclude_file: Path
+    # The Git directory of this worktree alone: ``worktrees/<name>`` in the common directory
+    # for a linked one. It survives a move of the worktree, and Git deletes it with it.
+    git_dir: Path
 
 
 def git_info(root: Path) -> Optional[GitInfo]:
     """Repository facts for ``root`` or ``None`` when it is not inside Git.
 
-    One ``git rev-parse`` call resolves all three paths; inside
+    One ``git rev-parse`` call resolves all four paths; inside
     :func:`git_info_cache` the result is reused for the same directory and for
     its repository top level.
     """
@@ -201,20 +204,22 @@ def git_info(root: Path) -> Optional[GitInfo]:
     key = os.path.realpath(str(root)) if cache is not None else None
     if cache is not None and key in cache:
         return cache[key]
-    output = _git(root, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-path", "info/exclude")
+    output = _git(root, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-path", "info/exclude",
+                  "--absolute-git-dir")
     info: Optional[GitInfo] = None
     if output:
         lines = [line.rstrip("\r") for line in output.split("\n")]
-        if len(lines) == 3 and all(lines):
-            toplevel, common, exclude = lines
+        if len(lines) == 4 and all(lines):
+            toplevel, common, exclude, own = lines
         else:
             # A path containing a newline makes the combined output ambiguous;
             # fall back to the per-path calls.
             toplevel = _git(root, "rev-parse", "--show-toplevel")
             common = _git(root, "rev-parse", "--git-common-dir")
             exclude = _git(root, "rev-parse", "--git-path", "info/exclude")
-        if toplevel and common and exclude:
-            info = GitInfo(_resolve(root, toplevel), _resolve(root, common), _resolve(root, exclude))
+            own = _git(root, "rev-parse", "--absolute-git-dir")
+        if toplevel and common and exclude and own:
+            info = GitInfo(_resolve(root, toplevel), _resolve(root, common), _resolve(root, exclude), _resolve(root, own))
     if cache is not None and key is not None:
         cache[key] = info
         if info is not None:

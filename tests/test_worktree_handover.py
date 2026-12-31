@@ -625,11 +625,76 @@ class TakeoverTests(IsolatedHome):
 
     def test_the_source_of_a_scratchpad_is_forgotten_when_it_is_cleared(self):
         self.taken_over_and_edited_in_a()
-        folder = self.root / ".git" / "lliki" / "handover"
-        self.assertEqual(len(list(folder.glob("base-*.json"))), 2)
+        self.assertEqual([self.note(wt).is_file() for wt in (self.wt_a, self.wt_b)], [True, True])
         self.ok(self.wt_a, "standby", self.task_id)
         self.ok(self.wt_b, "standby", self.task_id)
-        self.assertEqual(list(folder.glob("base-*.json")), [])
+        self.assertEqual([self.note(wt).exists() for wt in (self.wt_a, self.wt_b)], [False, False])
+
+    # -- the note on a scratchpad's source belongs to the worktree's Git record ----------
+
+    def note(self, wt: Path) -> Path:
+        return Path(git(wt, "rev-parse", "--absolute-git-dir").stdout.strip()) / "lliki" / "handover" / "base-TASK-001.json"
+
+    def touch(self, wt: Path, second: int = 900):
+        os.utime(self.scratch(wt), (EDIT_BASE + second, EDIT_BASE + second))
+
+    def test_a_moved_worktree_keeps_the_source_of_its_scratchpad(self):
+        self.taken_over_and_edited_in_a()
+        moved = self.outside / "moved"
+        self.assertEqual(git(self.root, "worktree", "move", str(self.wt_b), str(moved)).returncode, 0)
+        # The vacated path gets a new worktree, which must not get the note.
+        self.assertEqual(git(self.root, "worktree", "add", "-q", str(self.wt_b), "-b", "again").returncode, 0)
+        self.assertTrue(self.note(moved).is_file())
+        self.assertFalse(self.note(self.wt_b).exists())
+        self.edit(moved, "LINE-B", 10)  # an edit after the move still has its source
+        self.ok(self.wt_a, "standby", self.task_id)
+        data = self.ok(moved, "standby", self.task_id)
+        self.assertTrue(any("neither continues" in w for w in data["warnings"]), data["warnings"])
+
+    def test_a_moved_and_touched_takeover_source_stays_older(self):
+        self.taken_over_and_edited_in_a()
+        moved = self.outside / "moved"
+        self.assertEqual(git(self.root, "worktree", "move", str(self.wt_b), str(moved)).returncode, 0)
+        self.touch(moved)
+        self.ok(self.wt_a, "standby", self.task_id)
+        self.ok(moved, "standby", self.task_id)
+        self.ok(self.wt_a, "resume", self.task_id)
+        self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+
+    def test_a_new_worktree_with_the_same_path_and_record_name_inherits_nothing(self):
+        self.taken_over_and_edited_in_a()
+        note = self.note(self.wt_b)
+        self.assertTrue(note.is_file())
+        shutil.rmtree(self.wt_b)
+        self.assertEqual(git(self.root, "worktree", "prune").returncode, 0)
+        self.assertEqual(git(self.root, "worktree", "add", "-q", str(self.wt_b), "-b", "again").returncode, 0)
+        self.assertEqual(self.note(self.wt_b), note)
+        self.assertFalse(note.exists())
+
+    def test_without_a_note_a_known_ancestor_is_older_in_both_orders(self):
+        for order in ("ab", "ba"):
+            with self.subTest(order=order):
+                self.taken_over_and_edited_in_a()
+                self.note(self.wt_b).unlink()
+                self.touch(self.wt_b)
+                for name in order:
+                    self.ok(self.wt_a if name == "a" else self.wt_b, "standby", self.task_id)
+                self.ok(self.wt_a, "resume", self.task_id)
+                self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
+                shutil.rmtree(self.root / ".git" / "lliki" / "handover")
+                for tree in (self.wt_a, self.wt_b):
+                    self.assertEqual(git(tree, "checkout", "-q", "--", "wiki").returncode, 0)
+                    self.scratch(tree).unlink()
+
+    def test_without_a_note_an_unknown_order_is_reported_and_both_are_kept(self):
+        self.taken_over_and_edited_in_a()
+        self.edit(self.wt_b, "OTHER-EDIT-IN-B", 50)
+        self.note(self.wt_b).unlink()
+        self.ok(self.wt_a, "standby", self.task_id)
+        data = self.ok(self.wt_b, "standby", self.task_id)
+        self.assertTrue(any("order is unknown" in w for w in data["warnings"]), data["warnings"])
+        self.assertIn("NEWER-TEXT-FROM-A", self.saved_texts())
+        self.assertIn("OTHER-EDIT-IN-B", self.saved_texts())
 
     def test_random_orders_lose_no_text_and_never_prefer_an_ancestor(self):
         """The model knows, for each text, which texts it was made from; file times are random."""

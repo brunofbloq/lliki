@@ -27,6 +27,8 @@ from .gitinfo import git_info
 SCHEMA_VERSION = 1
 HANDOVER = "handover"
 EVIDENCE = "evidence"
+# State of one worktree, not of the clone: kept in the worktree's own Git directory (DEC-067).
+WORKTREE_HANDOVER = "worktree-handover"
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -52,6 +54,9 @@ def task_key(task_id: str) -> str:
 
 
 def _path(root: Path, kind: str, key: str) -> Path:
+    if kind == WORKTREE_HANDOVER:
+        info = git_info(root)
+        return (info.git_dir / "lliki" if info is not None else state_base(root)) / HANDOVER / f"{key}.json"
     return state_base(root) / kind / f"{key}.json"
 
 

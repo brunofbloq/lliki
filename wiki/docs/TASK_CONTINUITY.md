@@ -245,11 +245,15 @@ highest stamp is restored. So a touched, copied or checked out old text stays ol
 text typed back to an earlier version is new. A scratchpad that holds only the text of
 `start`, `resume` or `reopen` is older than any other. When neither text was made from
 the other, the edit time decides and a warning says so; with equal times the content
-decides, not the order of the saves. To know the source, `resume` and a takeover write
-`base-<task>-<worktree>.json` in the same folder: a content hash, the stamp and up to 100
-ancestors, without scratchpad text. It is removed when the scratchpad is cleared.
-Handovers saved by 1.3.0 have no stamp: the time of the save is used, and both texts are
-kept.
+decides, not the order of the saves.
+
+To know the source, `resume` and a takeover write a note, `lliki/handover/base-<task>.json`
+in the Git directory of the worktree itself (`<git-common-dir>/worktrees/<name>/` for a
+linked one): a content hash, the stamp and up to 100 ancestors, without scratchpad text.
+It survives `git worktree move`, is removed when the scratchpad is cleared, and goes away
+with the worktree, so a new worktree never inherits it. Without the note (deleted, or work
+begun with 1.3.0) a text that equals a known ancestor of the other is older. Otherwise
+the order is unknown: both texts are kept, the edit time decides and a warning says so.
 
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
