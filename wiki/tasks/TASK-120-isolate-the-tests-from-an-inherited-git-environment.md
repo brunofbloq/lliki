@@ -32,16 +32,18 @@ The tests start `git` and `lliki` with the caller's environment. Inside a Git ho
 
 # Implementation
 
-- `tests/isolation.py` cleans the environment of the test process when it is imported: it drops every `GIT_*` variable except `GIT_EXEC_PATH` and `GIT_CEILING_DIRECTORIES`, sets `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` to `os.devnull`, and uses a temporary home folder. Dropping all of them, instead of a list of harmful names, also covers names that Git adds later.
-- `tests/wp03_support.py`, the three benchmark scripts and the 22 test files that do not load one of these import it. One import per file is needed because `unittest` has no shared start-up that also covers one file run alone.
-- `tests/test_isolation.py` runs six samples with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` at a throwaway repository, and fails when a new test file does not load the module.
+- `tests/isolation.py` cleans the environment of the test process: it drops every `GIT_*` variable except `GIT_EXEC_PATH` and `GIT_CEILING_DIRECTORIES`, sets `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` to `os.devnull`, and uses a temporary home folder. Dropping all of them, instead of a list of harmful names, also covers names that Git adds later.
+- Every Python file below `tests/` runs it by path, as `runpy.run_path(str(Path(__file__).with_name("isolation.py")))`, before it loads another file of the tests. One line per file is needed because `unittest` has no shared start-up that also covers one file run alone.
+- By path and not with `import`: with an unrelated `isolation.py` on `PYTHONPATH`, the first version isolated nothing and a test still committed into the caller's repository. A relative import works only in the package form, and a rare module name makes a collision unlikely but not impossible. A path has no name to look up and is the same line in every form.
+- `isolation.py` then puts `tests/` first on the import path, so `wp03_support` and the other shared files are the ones of this repository, and raises `ImportError` when a module with such a name is already loaded from elsewhere.
+- `tests/test_isolation.py` runs nine samples (discovery, package, module, single file and benchmark) with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` at a throwaway repository and with foreign `isolation.py` and `wp03_support.py` first on `PYTHONPATH`. It also fails when a file in any folder below `tests/` does not run the module first.
 - `wiki/docs/development-workflow.md` states the rule.
 
 # Validation
 
 - Before: with `GIT_DIR` at a throwaway repository and each test file run alone, 58 of 61 files changed that repository and 24 failed. The changes included commits, the index, `HEAD`, `user.email` in its configuration, `info/exclude` and the task counter.
 - After: 0 of 62 files change it and all pass, on Python 3.14.
-- `test_isolation.py` fails on the old test files.
+- `test_isolation.py` fails on the old test files and on the first version, which used `import isolation`.
 
 # Result
 
@@ -52,43 +54,45 @@ Found and not fixed here, because it is in `src/`: lliki itself follows an inher
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 3 tests at `254cb59e1f7f` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 5 tests at `5a72d829bee6` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `75e38462a2d3` to `254cb59e1f7f`
-- Files changed: 29, fingerprint `c160532680ca`
-  - `tests/bench_cli.py` @ `0983ae9ef8fe`
-  - `tests/bench_traversal.py` @ `0d635cb0cdff`
-  - `tests/bench_wp04.py` @ `7af1088a3757`
-  - `tests/isolation.py` @ `cf8d62fd32b6`
-  - `tests/test_agent_compatibility_evidence.py` @ `f4d7087bbab3`
-  - `tests/test_agent_detection.py` @ `1e2f6eadebb7`
-  - `tests/test_agent_independence.py` @ `ce26183e55cb`
-  - `tests/test_agent_matrix.py` @ `ee4b290f6660`
-  - `tests/test_append.py` @ `b47b09b804b4`
-  - `tests/test_bare_lists.py` @ `00f1ca133804`
-  - `tests/test_capture.py` @ `8ba251bd9891`
-  - `tests/test_clean_clone_scratchpad.py` @ `c4284e9d1438`
-  - `tests/test_cleanup_legacy_backups.py` @ `d57a3ec5fb09`
-  - `tests/test_cli_subprocess.py` @ `b52b48fa76de`
-  - `tests/test_filesystem_reliability.py` @ `35cdd3648c98`
-  - `tests/test_frontmatter_compat.py` @ `3a74d38ea8d4`
-  - `tests/test_isolation.py` @ `0c91f5625e26`
-  - `tests/test_lliki.py` @ `f34cfdada422`
-  - `tests/test_maintenance_loop.py` @ `0d3e64ad2ccf`
-  - `tests/test_missing_wiki_warning.py` @ `f8616465b937`
-  - `tests/test_onboarding_examples.py` @ `f5020a655715`
-  - `tests/test_records.py` @ `ba21e14b557c`
-  - `tests/test_ux1_help.py` @ `ea0d24495f07`
-  - `tests/test_ux1_notes.py` @ `a7b7e20c4f1b`
-  - `tests/test_ux1_setup.py` @ `605b10ddde30`
-  - `tests/test_ux1_version.py` @ `0606f0ec13ac`
-  - `tests/test_wp02_safety.py` @ `b896c1a4bbc8`
-  - `tests/wp03_support.py` @ `720954fa6ad0`
-  - `wiki/docs/development-workflow.md` @ `366a65118ffe`
+- Commits: `93879c5a26e5` to `5a72d829bee6`
+- Files changed: 68, fingerprint `de660fad83e6`
+  - `tests/bench_cli.py` @ `9ea9f1c9f8a0`
+  - `tests/bench_traversal.py` @ `4e84fe3e7e68`
+  - `tests/bench_wp04.py` @ `762731ef8c2d`
+  - `tests/isolation.py` @ `16496113aa5c`
+  - `tests/test_agent_compatibility_evidence.py` @ `e2d8023135d6`
+  - `tests/test_agent_detection.py` @ `c1da58294c75`
+  - `tests/test_agent_independence.py` @ `e602e1df6159`
+  - `tests/test_agent_matrix.py` @ `94cc079b4c69`
+  - `tests/test_agent_profile.py` @ `72706bf26a45`
+  - `tests/test_append.py` @ `e000e29af0ae`
+  - `tests/test_bare_lists.py` @ `945198d559b4`
+  - `tests/test_benchmark_guard.py` @ `03e3a9bb5b67`
+  - `tests/test_capture.py` @ `995cdc8d4076`
+  - `tests/test_change_summary.py` @ `b6181551451e`
+  - `tests/test_clean_clone_scratchpad.py` @ `25aea0894d1b`
+  - `tests/test_cleanup_legacy_backups.py` @ `d48d2a017e3c`
+  - `tests/test_cli_subprocess.py` @ `82af746115b5`
+  - `tests/test_combined_check.py` @ `11db6b9c8aab`
+  - `tests/test_completion_evidence.py` @ `54b1904a4c57`
+  - `tests/test_context_budget_config.py` @ `e4ba68a457a2`
+  - `tests/test_context_entries.py` @ `9dbe6ec5e566`
+  - `tests/test_context_resume.py` @ `950e390a684a`
+  - `tests/test_creation_ux.py` @ `843c235ff4e9`
+  - `tests/test_filesystem_reliability.py` @ `936014dbefc1`
+  - `tests/test_first_use.py` @ `64ff70c23848`
+  - `tests/test_frontmatter_compat.py` @ `5270a166b9d5`
+  - `tests/test_gitinfo_overhead.py` @ `10e8adcd968e`
+  - `tests/test_index_consistency.py` @ `f93c460fe52d`
+  - `tests/test_isolation.py` @ `3006851a1f01`
+  - `tests/test_issues.py` @ `f89be7a66e2a`
+  - and 38 more (`git diff --stat 93879c5a26e5 5a72d829bee6`)
 - Checks: 1 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI: nothing is pushed.
 <!-- lliki:managed:end id=task-completion -->
