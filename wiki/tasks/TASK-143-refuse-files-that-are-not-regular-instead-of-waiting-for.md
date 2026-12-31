@@ -50,6 +50,10 @@ New tests under a time limit, `tests/test_worktree_handover.py`, `tests/test_fil
 - A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
 - "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
 
+# Allowed Paths
+
+- `src/lliki/core/fsutil.py`, `src/lliki/core/context.py`, `src/lliki/core/tasks.py`, `src/lliki/core/taskids.py`, `src/lliki/core/lifecycle.py`, `src/lliki/core/knowledge.py`, `src/lliki/core/indexing.py`, `src/lliki/core/indexcheck.py`, `src/lliki/core/doctor.py`, `src/lliki/core/contextexport.py`, `src/lliki/core/evidence.py`, `src/lliki/core/verify.py`, `src/lliki/core/changesummary.py`, `src/lliki/core/completion.py`, `src/lliki/core/append.py`, `src/lliki/core/notes.py`, `src/lliki/core/revision.py`, `src/lliki/core/issues.py`, `src/lliki/core/records.py`, `src/lliki/core/capture.py`, `src/lliki/core/search.py`, `src/lliki/core/update.py`, `src/lliki/core/bootstrap.py`, `src/lliki/core/migration.py`, `src/lliki/core/backups.py`, `src/lliki/hooks.py`, `src/lliki/cli.py`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
+
 # Dependencies
 
 - None. Fixes KI-004.

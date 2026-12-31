@@ -48,6 +48,10 @@ Out of scope: new commands and changed output.
 - A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
 - "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
 
+# Allowed Paths
+
+- `src/lliki/templates/`, `src/lliki/integrations/install.py`, `skills/lliki/SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `README.md`, `wiki/wiki-rules.md`, `wiki/wiki-index.md`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
+
 # Dependencies
 
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] and [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]] give the view that the instructions name.

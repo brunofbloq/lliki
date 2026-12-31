@@ -45,6 +45,10 @@ Out of scope: ticking criteria in the task file, and any judgement of the conten
 - A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
 - "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
 
+# Allowed Paths
+
+- `src/lliki/core/verify.py`, `src/lliki/core/criteria.py`, `src/lliki/core/changesummary.py`, `src/lliki/core/context.py`, `src/lliki/core/takeover.py`, `src/lliki/cli.py`, `EXTENSIONS.md`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
+
 # Dependencies
 
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]] has the summary that shows the links.

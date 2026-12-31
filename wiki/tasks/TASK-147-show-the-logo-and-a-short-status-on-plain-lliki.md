@@ -17,7 +17,7 @@ Plain `lliki` shows the logo in a terminal and below it a short status that cann
 
 - 1.4.0 replaced the logo and a command box with a status (DEC-069). `init` still shows the logo through `branding.render_welcome`, with purpose, privacy, version and a rule. The large logo is used from 78 columns.
 - The large logo has 287 characters, the compact one 161. Both are plain ASCII; the rule is not, and cp1252 cannot encode it.
-- The status names the task of the scratchpad, which can be out of date at that moment. With all checks valid it suggests `lliki task complete`.
+- The status names the task of the scratchpad, which can be out of date at that moment. With all checks valid it suggests `lliki task complete`; for a planned, standby or blocked task, and when the checks cannot be read, a command with the task ID.
 - `LLIKI_NO_BANNER` works for `init` only.
 
 # Scope
@@ -25,7 +25,8 @@ Plain `lliki` shows the logo in a terminal and below it a short status that cann
 - In a terminal: only the logo, large or compact by width, then version, checks, `Next:` and the last line. With or without a wiki or a task. `LLIKI_NO_BANNER` turns the logo off.
 - When the output is not a terminal: the same status without the logo.
 - Remove the lines "Active task:", "No active task:" and "Marked active:", and the marks `[standby]` and `[blocked]`. Checks and `Next:` stay.
-- With all checks valid, `Next:` suggests `lliki context`, never `lliki task complete`.
+- `Next:` suggests `lliki context` when all checks are valid, when the checks cannot be read, and for a planned, standby or blocked task. It never holds a task ID and never names `lliki task complete`.
+- No task ID or title appears at all. Of the task, only its checks are shown: their count, and the number, state and command of those that failed or are outdated.
 - The last line names `lliki task -n "Title" --start` (start a task) and `lliki context` (pick up the work), then "Run `lliki --help` for the everyday commands." A command that `Next:` already names is not repeated.
 - A new decision that replaces this part of DEC-069.
 
@@ -34,8 +35,8 @@ Out of scope: the command box, `init`, and the task named by `lliki context` and
 # Acceptance Criteria
 
 - Tests cover a terminal at two widths, a pipe, `LLIKI_NO_BANNER`, no wiki, no task, an active task and a failed check. The status is the same with and without a terminal.
-- No output of plain `lliki` holds the removed lines or marks, a task title, or `lliki task complete`.
-- `Next:` for a planned, standby or blocked task stays as it is today, and runs as printed.
+- For each task status, with and without checks, a test finds no ID or title of the task, no removed line or mark, and no `lliki task complete` in the output.
+- `Next:` is `lliki context` for a planned, a standby and a blocked task, and the last line then does not repeat it. Every `Next:` runs as printed, apart from words in capitals.
 - Failed and outdated checks are listed as before; those of a private task without their command.
 - Output encoded as cp1252 does not fail.
 - Plain `lliki` still writes nothing, runs no stored command, uses no network and exits 0.

@@ -50,6 +50,10 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 - A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
 - "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
 
+# Allowed Paths
+
+- `src/lliki/core/changesummary.py`, `src/lliki/core/change.py`, `src/lliki/core/checkpoint.py`, `src/lliki/core/completion.py`, `src/lliki/core/lifecycle.py`, `src/lliki/core/verify.py`, `src/lliki/cli.py`, `EXTENSIONS.md`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
+
 # Dependencies
 
 - [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]] defines the checkpoint.

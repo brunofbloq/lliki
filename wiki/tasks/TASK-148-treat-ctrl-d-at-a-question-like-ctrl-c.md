@@ -24,14 +24,15 @@ Reproduced at `8c7993e` in a pseudo terminal: Ctrl+D at the first question of `l
 
 # Scope
 
-- One place that handles the end of input for all four questions, with the result of Ctrl+C.
+- One place that handles the end of input for all four questions, with the result of Ctrl+C: in `lliki init`, `task verify rerun` and `task verify contrast`.
 
 Out of scope: `notes new` and other commands that read text to its end, and new questions.
 
 # Acceptance Criteria
 
 - Ctrl+D at each of the four questions prints "Cancelled." on standard error and exits 130, without a traceback.
-- After it, `init` has written no file and no stored command has run. A test compares the folder before and after.
+- "Run them?" is tested for both `task verify rerun` and `task verify contrast`.
+- After it, `init` has written no file, and neither `rerun` nor `contrast` has run a stored command, changed a record or left a temporary worktree. A test compares the state before and after.
 - Ctrl+C, an empty answer (the default) and a wrong answer behave as before.
 - `notes new` with Ctrl+D after a text creates the note; without a text it exits 2.
 - The handling is in one place: a test or a search command in the result shows that no `input()` call is outside it.

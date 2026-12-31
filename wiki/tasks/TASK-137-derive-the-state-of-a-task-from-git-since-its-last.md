@@ -46,6 +46,10 @@ Say what happened since the last note, from Git and local records, so that a for
 - A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
 - "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
 
+# Allowed Paths
+
+- `src/lliki/core/checkpoint.py`, `src/lliki/core/lifecycle.py`, `src/lliki/core/capture.py`, `src/lliki/core/completion.py`, `src/lliki/core/change.py`, `src/lliki/core/context.py`, `src/lliki/core/takeover.py`, `src/lliki/core/gitinfo.py`, `src/lliki/core/localstate.py`, `src/lliki/hooks.py`, `src/lliki/cli.py`, `EXTENSIONS.md`, `tests/`, `wiki/docs/`, `CHANGELOG.md`
+
 # Dependencies
 
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] has the view that shows this state.

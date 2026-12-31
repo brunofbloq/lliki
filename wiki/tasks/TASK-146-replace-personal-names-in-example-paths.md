@@ -11,7 +11,7 @@ tags: []
 
 # Goal
 
-The examples in documents and tests hold no real user name.
+The examples in documents and tests hold no real user name and no folder name that points to an organisation.
 
 # Context
 
@@ -21,11 +21,12 @@ The examples in documents and tests hold no real user name.
 - `tests/test_wp03_config_templates.py` already uses an invented name with a space. `tests/test_wp06_learning.py` and `tests/test_benchmark_guard.py` use neutral names.
 - The account name of the repository owner in URLs, package metadata, author fields and copyright notices is intended and stays.
 
-Do not write the real name in this task, a commit message or the changelog.
+Do not write the real name or the organisation in this task, a commit message or the changelog.
 
 # Scope
 
 - Replace the names in these three files by neutral ones, with a space in the Windows paths.
+- Replace the folder name that points to an organisation by a neutral one as well, in the path and in the expected value.
 - Search all tracked files for more, including Windows paths, encoded project names such as `C--Users-...`, `/home/` and `/Users/`.
 
 Out of scope: rewriting the Git history, a permanent scanner, and a new dependency.
@@ -35,7 +36,8 @@ Out of scope: rewriting the Git history, a permanent scanner, and a new dependen
 - `git grep -nIE "/home/|/Users/|Users[^A-Za-z]+[A-Z]"` finds only neutral names; the result lists the search commands and the kinds of matches that stay.
 - The Windows test still has a user name with a space, a hidden folder and a dot in a folder name, and its expected values differ from before only by the replaced names.
 - `encode_claude_project` is unchanged.
-- The difference of this task has no added line with the real name.
+- No example path in the three files holds a folder name that points to an organisation. The result says that this was checked, without the name.
+- The difference of this task has no added line with the real name or the organisation.
 
 # Validation
 
