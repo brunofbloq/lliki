@@ -150,6 +150,23 @@ class SearchSupersededTests(IsolatedHome):
         self.assertEqual(knowledge_search.named_replacements(
             "Superseded by [[DEC-003]] and DEC-004"), ["DEC-003", "DEC-004"])
 
+    def test_says_superseded_covers_the_replaced_and_partial_marks(self):
+        from lliki.core import search as knowledge_search
+
+        for status in ("Superseded by DEC-003", "**Superseded** by DEC-003",
+                       "_Superseded_ by DEC-003", "Accepted; partly superseded by DEC-002",
+                       "Superseded in part by DEC-003", "Superseded partly by DEC-003",
+                       "Superseded by DEC-003 (partly kept)"):
+            with self.subTest(status=status):
+                self.assertTrue(knowledge_search.says_superseded(status))
+        for status in ("Accepted", "Rejected", "Proposed"):
+            with self.subTest(status=status):
+                self.assertFalse(knowledge_search.says_superseded(status))
+        # Every Status that search shows as replaced is marked for the doctor too.
+        for status in ("Superseded by DEC-003", "**Superseded** by DEC-003", "_Superseded_ by DEC-003"):
+            self.assertTrue(knowledge_search.is_replaced_status(status))
+            self.assertTrue(knowledge_search.says_superseded(status))
+
     def test_replacement_list_ends_at_a_break(self):
         # Review B3: after "by" only ids joined by a comma, "and", "&" or "/"
         # count; the first other word or sign ends the list.

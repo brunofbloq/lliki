@@ -110,6 +110,10 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   a revert, squash or amend that leaves the same content, reads brackets in a path literally, and sees a
   difference when that commit is on another branch. A `backed-by` marker inside inline code is ignored.
 - Brackets in task titles no longer break links in the tasks index.
+- `decision-supersession-unmarked` misses fewer sentences that replace a decision. It now knows
+  `replaces`, a target on the next line of the same paragraph or list item, and sentences with an
+  unrelated `no` or `not`, and it credits `DEC-003 supersedes DEC-001` to DEC-003. Negated wording,
+  code and comments stay quiet. It is still a text heuristic.
 - `lliki init --agent claude` creates `CLAUDE.md` but not the Claude skill, and did not say so. It now names
   the command that adds it, `lliki integration install claude`. `--integrate claude` installs both.
 - Example paths in `wiki/docs/SESSION_IMPORT.md` and `wiki/docs/CONFIGURATION.md` use neutral names.

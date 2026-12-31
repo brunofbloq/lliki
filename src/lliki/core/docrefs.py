@@ -9,7 +9,9 @@ Behaviour mismatches between a document and the code are not detectable here.
 from __future__ import annotations
 
 import re
-from typing import Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
+
+from .search import says_superseded
 
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SPAN = re.compile(r"`([^`\n]+)`")
@@ -45,12 +47,29 @@ _COMMON_ROOTS = frozenset({
 })
 _CHECKBOX = re.compile(r"^\s*[-*][ \t]+\[ \]")
 _DECISION_HEADING = re.compile(r"^##[ \t]+(DEC-\d+)\b", re.MULTILINE)
-# The clause after "supersedes" ends at a sentence or clause break (. ; or a line end),
-# so "supersedes nothing from DEC-001; DEC-001 stays" does not name DEC-001.
-_SUPERSEDES = re.compile(r"\bsupersedes\b([^.;\n]*)", re.IGNORECASE)
-_CLAUSE_BREAK = re.compile(r"[.;\n]")
-_NEGATION = re.compile(r"\b(?:not|no|never|nothing|none|neither|nor)\b", re.IGNORECASE)
-_NEGATED_CLAUSE = re.compile(r"^\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
+# An active claim that one decision replaces another. Past participles are not
+# active claims: "Superseded by DEC-003" in a Status names the replacement, not
+# the entry that is superseded.
+_REPLACE_VERB = re.compile(r"\b(?:supersede(?:s|ing)?|replace(?:s|ing)?)\b", re.IGNORECASE)
+# A negating word that stands immediately before the verb: "does not replace",
+# "never supersedes". Only a short lookback is read, so "with no migration, this
+# supersedes DEC-001" and "it does not touch files and supersedes DEC-001" stay
+# positive claims.
+_NEGATES_VERB = re.compile(
+    r"\b(?:no\s+longer|not|never|none|nothing|neither|nor|cannot|can't|don't|doesn't|"
+    r"didn't|isn't|aren't|wasn't|weren't|won't|wouldn't|shouldn't)[\s*_`'\"]*\Z",
+    re.IGNORECASE,
+)
+_NEGATED_CLAUSE = re.compile(r"\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
+# A decision id directly before the verb is the subject that does the replacing:
+# "DEC-003 supersedes DEC-001" inside DEC-002 is credited to DEC-003.
+_SUBJECT_BEFORE = re.compile(
+    r"\b(DEC-\d+)\b[\s*_`'\"]*(?:(?:also|narrowly|partly|fully|still|then|explicitly|only|hereby)\s+)?\Z",
+    re.IGNORECASE,
+)
+# A dot in one of these does not end the sentence that names the target.
+_ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.", "al.", "fig.", "no.", "resp.", "approx.")
+_LOOKBACK = 64
 _DEC_ID = re.compile(r"\bDEC-\d+\b")
 _STATUS_LINE = re.compile(r"^-[ \t]+\*\*Status:\*\*[ \t]*(.*)$", re.MULTILINE)
 
@@ -190,7 +209,7 @@ def options_without_reasons(text: str) -> List[Tuple[str, str]]:
     return problems
 
 
-def _decision_blocks(text: str) -> "dict[str, str]":
+def _decision_blocks(text: str) -> "Dict[str, str]":
     """Decision id -> its text. HTML comments (template examples) and fenced code are
     removed first, so neither opens a block or supplies a clause."""
     text = "\n".join(_outside_fences(_HTML_COMMENT.sub("", text)))
@@ -202,33 +221,109 @@ def _decision_blocks(text: str) -> "dict[str, str]":
     return blocks
 
 
-def _claims_supersession(block: str, clause: "re.Match[str]") -> bool:
-    """False for a negated mention: "supersedes nothing from DEC-n", or a "supersedes"
-    inside a sentence that already says not/no/never ("we do not write `supersedes`")."""
-    if _NEGATED_CLAUSE.match(clause.group(1)):
+def _claim_blocks(text: str) -> "Dict[str, str]":
+    """Decision blocks with HTML comments, fenced code and inline code removed:
+    none of them is a supersession claim."""
+    return _decision_blocks("\n".join(_outside_code(_HTML_COMMENT.sub("", text))))
+
+
+def _segments(block: str) -> Iterator[Tuple[int, int]]:
+    """Character spans of the paragraphs and list items of one decision block.
+    A newline inside a paragraph or list item stays in the same span; a blank
+    line, heading, new list item or table row starts another."""
+    start: Optional[int] = None
+    offset = 0
+    for line in block.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        if not body.strip():
+            if start is not None:
+                yield start, offset
+                start = None
+        elif _BLOCK_START.match(body):
+            if start is not None:
+                yield start, offset
+                start = None
+            start = offset
+        elif start is None:
+            start = offset
+        offset += len(line)
+    if start is not None:
+        yield start, len(block)
+
+
+def _ends_sentence(block: str, index: int, end: int) -> bool:
+    """True when the dot at ``index`` ends a sentence, not an abbreviation or a
+    number. The lookback is fixed, so the scan stays linear."""
+    nxt = block[index + 1] if index + 1 < end else ""
+    if nxt and not (nxt.isspace() or nxt in "\"'”’)]}"):
         return False
-    sentence_start = 0
-    for brk in _CLAUSE_BREAK.finditer(block, 0, clause.start()):
-        sentence_start = brk.end()
-    return _NEGATION.search(block, sentence_start, clause.start()) is None
+    tail = block[max(0, index - 12):index + 1].casefold()
+    return not any(tail.endswith(abbreviation) for abbreviation in _ABBREVIATIONS)
+
+
+def _units(block: str, start: int, end: int) -> Iterator[Tuple[int, int]]:
+    """Sentence and clause spans of one paragraph or list item: ``;`` always
+    ends a clause, ``.`` ``!`` ``?`` end a sentence (except an abbreviation's
+    dot, so "parts (e.g. the limit) of DEC-001" stays together)."""
+    unit_start = start
+    index = start
+    while index < end:
+        char = block[index]
+        if char == ";" or (char in "!?" or char == "." and _ends_sentence(block, index, end)):
+            yield unit_start, index + 1
+            unit_start = index + 1
+        index += 1
+    if unit_start < end:
+        yield unit_start, end
+
+
+def _status_texts(blocks: "Dict[str, str]") -> "Dict[str, str]":
+    """Status line of every block, read once each."""
+    texts: Dict[str, str] = {}
+    for decision_id, block in blocks.items():
+        status = _STATUS_LINE.search(block)
+        texts[decision_id] = status.group(1).strip() if status else ""
+    return texts
 
 
 def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
     """``(superseding, superseded, status_text)`` for every decision that says it
-    ``supersedes DEC-n`` while DEC-n's Status line does not say "superseded".
+    ``supersedes`` or ``replaces`` DEC-n while DEC-n's Status line does not say
+    "superseded". A sentence whose subject is another decision names that one
+    (``DEC-003 supersedes DEC-001`` inside DEC-002 is credited to DEC-003).
 
-    A status such as ``Accepted; partly superseded by DEC-049`` counts as marked."""
-    blocks = _decision_blocks(text)
+    A status such as ``Accepted; partly superseded by DEC-049`` counts as marked,
+    and a status :func:`lliki.core.search.is_replaced_status` accepts is never
+    reported. Fenced code, HTML comments, inline code, negated mentions and a
+    target outside the same paragraph or list item are not reported."""
+    blocks = _claim_blocks(text)
+    statuses = _status_texts(blocks)
     problems: List[Tuple[str, str, str]] = []
     for new_id, block in blocks.items():
-        for clause in _SUPERSEDES.finditer(block):
-            if not _claims_supersession(block, clause):
-                continue
-            for target in _DEC_ID.findall(clause.group(1)):
-                if target == new_id or target not in blocks:
+        for segment_start, segment_end in _segments(block):
+            for unit_start, unit_end in _units(block, segment_start, segment_end):
+                verbs = list(_REPLACE_VERB.finditer(block, unit_start, unit_end))
+                if not verbs:
                     continue
-                status = _STATUS_LINE.search(blocks[target])
-                status_text = status.group(1).strip() if status else ""
-                if "superseded" not in status_text.lower():
-                    problems.append((new_id, target, status_text))
+                subjects: List[Optional[Tuple[str, int]]] = []
+                for verb in verbs:
+                    matched = _SUBJECT_BEFORE.search(block, max(unit_start, verb.start() - _LOOKBACK), verb.start())
+                    subjects.append((matched.group(1), matched.start()) if matched else None)
+                for index, verb in enumerate(verbs):
+                    if _NEGATES_VERB.search(block, max(unit_start, verb.start() - _LOOKBACK), verb.start()):
+                        continue
+                    if _NEGATED_CLAUSE.match(block, verb.end(), unit_end):
+                        continue
+                    limit = verbs[index + 1].start() if index + 1 < len(verbs) else unit_end
+                    following = subjects[index + 1] if index + 1 < len(verbs) else None
+                    if following is not None and verb.end() <= following[1] < limit:
+                        limit = following[1]  # another claim's subject is not this object
+                    superseding = subjects[index][0] if subjects[index] is not None else new_id
+                    for target in _DEC_ID.finditer(block, verb.end(), limit):
+                        target_id = target.group(0)
+                        if target_id == superseding or target_id not in blocks:
+                            continue
+                        status_text = statuses[target_id]
+                        if not says_superseded(status_text):
+                            problems.append((superseding, target_id, status_text))
     return sorted(set(problems))

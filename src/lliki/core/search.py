@@ -50,6 +50,7 @@ _TOKEN = re.compile(r"\w+", re.UNICODE)
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
 _BY_WORD = re.compile(r"\bby\b\s*:?\s*", re.IGNORECASE)
+_SUPERSEDED = re.compile(r"\bsuperseded\b", re.IGNORECASE)
 # A Status naming one of these, as whole words, leaves the entry in force
 # (DEC-057): "Superseded by DEC-003, in particular the cache rule" stays replaced.
 _PARTIAL = re.compile(r"\b(?:in part|partly|partially)\b", re.IGNORECASE)
@@ -122,6 +123,14 @@ def is_replaced_status(status: str) -> bool:
     if not plain.startswith("superseded"):
         return False
     return _PARTIAL.search(plain) is None
+
+
+def says_superseded(status: str) -> bool:
+    """True when a Status marks the entry as superseded, fully or partly.
+    Only :func:`is_replaced_status` decides whether an entry is out of force
+    (DEC-057); the doctor's unmarked-supersession check also accepts a partial
+    mark, and never warns for a Status :func:`is_replaced_status` accepts."""
+    return _SUPERSEDED.search(_plain_status(status)) is not None
 
 
 def named_replacements(status: str, self_id: str = "") -> List[str]:

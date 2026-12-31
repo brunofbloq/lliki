@@ -506,6 +506,17 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   the file and heading lines. It ignores commented and fenced examples. Empty
   logs are valid. Unclosed comments or code fences make the scan incomplete.
   Warnings cause `doctor --strict` to exit 2. Doctor never edits the logs.
+- `decision-supersession-unmarked` warns when an entry says it `supersedes` or
+  `replaces` another decision whose Status does not say "superseded". It is a
+  heuristic over the text: only an active verb in the same paragraph or list
+  item counts; a word such as `not`, `never` or `nothing` that negates the verb
+  or its object is ignored, and fenced code, HTML comments and inline code are
+  not read. An id directly before the verb is the entry that does the replacing
+  (`DEC-003 supersedes DEC-001` is credited to DEC-003); otherwise it is the
+  entry that holds the sentence. A Status that `lliki search` shows as replaced
+  is never reported, and a partial mark such as `Accepted; partly superseded by
+  DEC-002` stays accepted. Wording outside these patterns is not found and a
+  wrong statement is not detected: this is not a language model.
 - Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
   which still works (see below).
 

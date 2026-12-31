@@ -214,6 +214,79 @@ class SupersessionTests(unittest.TestCase):
                                     "supersedes DEC-001; the old rule is replaced.")
         self.assertEqual(docrefs.unmarked_supersessions(text), [("DEC-002", "DEC-001", "Accepted")])
 
+    @staticmethod
+    def log(*sentences: str, target_status: str = "Accepted") -> str:
+        body = "".join(f"- **Consequences:** {sentence}\n" for sentence in sentences)
+        return (
+            "# Log\n\n"
+            "## DEC-001: First\n\n- **Date:** 2026-01-01\n"
+            f"- **Status:** {target_status}\n\n"
+            "## DEC-002: Replacement\n\n- **Date:** 2026-01-02\n- **Status:** Accepted\n"
+            + body
+        )
+
+    CLAIMS = (
+        "Replaces DEC-001.",
+        "Supersedes parts (e.g. the limit) of DEC-001.",
+        "This supersedes\n  DEC-001 entirely.",
+        "With no migration, this supersedes DEC-001.",
+        "It does not touch files and supersedes DEC-001.",
+        "Supersedes DEC-001.",
+    )
+
+    def test_claim_wordings_warn_with_the_right_two_decisions(self):
+        for sentence in self.CLAIMS:
+            with self.subTest(sentence=sentence):
+                self.assertEqual(docrefs.unmarked_supersessions(self.log(sentence)),
+                                 [("DEC-002", "DEC-001", "Accepted")])
+
+    SILENT = (
+        "Supersedes nothing from DEC-001.",
+        "This does not replace DEC-001.",
+        "This never supersedes DEC-001.",
+        "DEC-001 stays; it is not superseded.",
+        "`supersedes DEC-001`",
+        "<!-- This supersedes DEC-001. -->",
+        "Replaces the old rule.",
+        "It was superseded by DEC-001.",
+        "DEC-001 was replaced by DEC-002.",
+    )
+
+    def test_silent_wordings_stay_silent(self):
+        for sentence in self.SILENT:
+            with self.subTest(sentence=sentence):
+                self.assertEqual(docrefs.unmarked_supersessions(self.log(sentence)), [])
+
+    def test_the_subject_before_the_verb_is_credited(self):
+        text = self.log("DEC-003 supersedes DEC-001.") + (
+            "\n## DEC-003: Third\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n")
+        self.assertEqual(docrefs.unmarked_supersessions(text), [("DEC-003", "DEC-001", "Accepted")])
+
+    def test_two_claims_do_not_share_their_objects(self):
+        text = self.log("DEC-003 supersedes DEC-001 and DEC-004 replaces DEC-002.")
+        self.assertEqual(docrefs.unmarked_supersessions(text),
+                         [("DEC-003", "DEC-001", "Accepted"), ("DEC-004", "DEC-002", "Accepted")])
+
+    def test_a_target_on_the_next_line_stays_in_its_paragraph_or_list_item(self):
+        self.assertEqual(docrefs.unmarked_supersessions(self.log("This supersedes\n  DEC-001 entirely.")),
+                         [("DEC-002", "DEC-001", "Accepted")])
+        for outside in ("This supersedes\n\nDEC-001 entirely.", "This supersedes\n- DEC-001 entirely."):
+            with self.subTest(outside=outside):
+                self.assertEqual(docrefs.unmarked_supersessions(self.log(outside)), [])
+
+    def test_status_shown_as_replaced_or_partly_superseded_is_accepted(self):
+        from lliki.core import search as knowledge_search
+
+        marked = (
+            "Superseded by DEC-002", "**Superseded** by DEC-002", "_Superseded_ by DEC-002",
+            "Accepted; partly superseded by DEC-002", "Superseded in part by DEC-002",
+        )
+        for status in marked:
+            with self.subTest(status=status):
+                self.assertEqual(docrefs.unmarked_supersessions(self.log("Supersedes DEC-001.", target_status=status)), [])
+        self.assertTrue(knowledge_search.is_replaced_status("Superseded by DEC-002"))
+        self.assertFalse(knowledge_search.is_replaced_status("Accepted; partly superseded by DEC-002"))
+
 
 class SupersessionDoctorTests(IsolatedHome):
     def test_doctor_does_not_warn_about_a_negated_mention(self):
@@ -232,6 +305,35 @@ class SupersessionDoctorTests(IsolatedHome):
             "## DEC-001: First\n\n- **Date:** 2026-01-01\n- **Status:** Superseded by DEC-002"), encoding="utf-8")
         data = json.loads(self.make("doctor", "--json")[1])
         self.assertFalse([c for c in codes(data) if c[0] == "decision-supersession-unmarked"])
+
+    def test_doctor_warning_names_the_decision_credited_by_the_sentence(self):
+        text = SupersessionTests.log("DEC-003 supersedes DEC-001.") + (
+            "\n## DEC-003: Third\n\n- **Date:** 2026-01-03\n- **Status:** Accepted\n")
+        (self.root / "wiki" / "decisions.md").write_bytes(text.encode("utf-8"))
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertIn(("decision-supersession-unmarked", "wiki/decisions.md",
+                       "DEC-003 supersedes DEC-001, whose Status does not say superseded"), codes(data))
+
+
+class SupersessionLinearTimeTests(unittest.TestCase):
+    def test_doubling_a_long_hostile_text_at_most_doubles_the_time(self):
+        import time
+
+        def text(repeats: int) -> str:
+            return SupersessionTests.log("This supersedes DEC-001. " * repeats)
+
+        def best(sample: str) -> float:
+            times = []
+            for _ in range(3):
+                started = time.perf_counter()
+                docrefs.unmarked_supersessions(sample)
+                times.append(time.perf_counter() - started)
+            return min(times)
+
+        small = best(text(2000))
+        large = best(text(4000))
+        self.assertLessEqual(large, small * 3 + 0.01,
+                             f"doubling the text took {large / small:.1f} times as long")
 
 
 class CompletionAdvisoryTests(IsolatedHome):
