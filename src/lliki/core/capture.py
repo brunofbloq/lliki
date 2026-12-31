@@ -19,7 +19,7 @@ from pathlib import Path, PurePath
 from typing import Any, BinaryIO, Dict, List, NamedTuple, Optional, Sequence
 
 from .. import JSON_SCHEMA_VERSION
-from . import localstate, verify
+from . import localstate, testoutput, verify
 from .context import scratchpad_route
 from .tasks import load_tasks
 
@@ -180,8 +180,9 @@ def record(root: Path, command: str, exit_code: int, output: str = "", *,
         data = _load(root)
         entry = next((item for item in data["captures"] if item["command"] == command and item["cwd"] == folder), None)
         if exit_code == 0:
-            if entry is None or entry["state"] == PASSED:
-                return None
+            summary = testoutput.read_summary(output)
+            if entry is None or entry["state"] == PASSED or (summary and summary.problem):
+                return None  # the last: exit code 0, but the tests did not pass (DEC-075)
             entry.update(state=PASSED, passed=now)
         else:
             if entry is None:

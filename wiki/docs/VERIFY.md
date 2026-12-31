@@ -1,7 +1,7 @@
 ---
 title: "Recorded Checks"
 created: "2026-12-27"
-updated: "2026-12-27"
+updated: "2026-12-31"
 tags: []
 ---
 
@@ -29,10 +29,55 @@ the command stops with exit 2 (`no-active-task` with `--json`) and runs nothing.
 | `outdated` | It passed, but a file it watches changed | Repeat this one |
 | `failed` | The last run failed or timed out | Start here |
 
+A check passed when its exit code is 0 and the test summary it printed, if any, agrees; see
+[Exit code 0 is not always a pass](#exit-code-0-is-not-always-a-pass).
+
 `status` also reports `unrecorded` when a task describes a validation and this
 machine has no record of one, and which files of a finished task's
 [completion evidence](TASK_CONTINUITY.md) changed since. `task complete` warns when
 a task describes a validation and no check is recorded.
+
+## Exit code 0 is not always a pass
+
+`bash -c "python -m unittest | tail -3"` exits with the code of `tail`. So lliki also reads
+the last `unittest` or `pytest` summary in the output. With exit code 0 the check is still
+`failed`, and `verify run` exits 1, when that summary
+
+- reports failures, errors or unexpected successes, also when only the line
+  `FAILED (failures=1)` is left; or
+- says that no test ran: `Ran 0 tests`, `NO TESTS RAN`, `no tests ran`, or only deselected tests.
+
+The reason is in the command output, in `reason` with `--json`, and in the shared line:
+`failed, 1 test (exit code 0, but the test summary reports 1 failure)`. Completion evidence,
+`status`, `rerun`, `contrast` and the change summary use the same stored result (DEC-075).
+
+A run whose tests were all skipped passes, because a skip is written in the tests on purpose,
+but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
+
+`verify run` also warns when the command is a call of `sh`, `bash`, `dash`, `zsh`, `ksh`, `cmd /c` or
+PowerShell `-Command` whose text can hide a failure: a pipe without `pipefail`, `;` or a
+line break without `set -e`, `|| true` and the like. It is a hint from the text, not a
+shell parser, and does not change the result. Give the test command itself:
+
+```bash
+lliki task verify run --shared -- python -m unittest tests.test_auth
+```
+
+What lliki does not notice:
+
+- a command that hides its error and prints no summary, such as `make test || true`,
+  `pytest -qq | tail -1` or `python -m unittest 2>/dev/null; true`;
+- the summaries of other test tools, such as Jest, `go test` or Cargo. The exit code decides;
+- a failed run followed by another run that passed: only the last summary counts, because a
+  test can print the summary of a run that it started itself;
+- a warning-only summary of `pytest -q`, and a script file that hides a failure;
+- commands that run outside `verify run`, and results recorded by an older version. Those
+  are not judged again, because their output was never stored: run them again.
+
+The other way round, a wrapper such as a shell script or `make` can print the summary of an
+inner run after the real one, because Python holds back standard output that goes to a file. Such
+a check fails, with the reason. For a Python command lliki makes standard output
+line-buffered, so the order is right; use the direct command there.
 
 ## Which files are watched
 
@@ -110,5 +155,5 @@ Exit codes: `0` passed, or a successful query; `1` a check did not pass, or
 
 ## Tests
 
-`tests/test_verify.py`. A test process that rebuilds `PYTHONPATH` for its children
+`tests/test_verify.py` and `tests/test_hidden_failures.py`. A test process that rebuilds `PYTHONPATH` for its children
 falls back to watching every file.

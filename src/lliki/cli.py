@@ -2746,6 +2746,7 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
         usage="lliki task verify run [TASK] [options] -- COMMAND [ARG ...]",
         description="Run COMMAND without a shell and record the result. For a Python command the files it reads are "
         "detected; otherwise every tracked or new file is watched, unless --watch names the ones that matter. "
+        "A unittest or pytest summary that reports failures or no tests is not a pass, whatever the exit code. "
         "Exit codes: 0 passed, 1 did not pass, 2 error.")
     run.add_argument("--watch", action="append", metavar="PATH",
                      help="File or directory the result depends on (repeatable); replaces watching every file")

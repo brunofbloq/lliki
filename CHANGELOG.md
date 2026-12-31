@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Fixed: `lliki task verify run` recorded "passed" when the exit code was 0 but the tests had failed,
+  for example with `bash -c "python -m unittest | tail -3"`. A check now fails when its last `unittest` or
+  `pytest` summary reports failures or says that no test ran, and `reason` says why. The task file, completion
+  evidence, `status`, `rerun` and `contrast` follow. A run with only skipped tests passes and says so.
+  lliki also warns when a shell command can hide a failure. It does not notice a failure that
+  prints no summary, or other test tools; see `wiki/docs/VERIFY.md`. Older records are not judged again. See DEC-075.
+- The agent instructions say to record the test command itself. Run `lliki update` to get them.
 - **Changed:** only notes and `wiki/raw/` can be private. `--private` for a task, a maintained
   document or an exploratory document now exits 2 and creates nothing. So does `private: true`
   in the configuration, the text or the template; `--public` overrides the first two. Use

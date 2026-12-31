@@ -58,7 +58,8 @@ def _capture_command(root: Path, data: Dict[str, Any], failed: bool) -> None:
     response = data.get("tool_response")
     response = response if isinstance(response, dict) else {}
     if not (tool.get("run_in_background") or response.get("backgroundTaskId") or response.get("interrupted")):
-        capture.record(root, command, 0, cwd=folder)
+        output = "\n".join(str(response.get(name) or "") for name in ("stdout", "stderr"))
+        capture.record(root, command, 0, output, cwd=folder)
 
 
 def run_hook(event: str, root: Optional[Path] = None) -> int:

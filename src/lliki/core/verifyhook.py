@@ -7,7 +7,8 @@ inherits the environment. It installs an audit hook (``sys.addaudithook``) that
 appends the path of each repository file the process opens to a report file, the
 name of each child process it cannot see into, and the name of each compiled
 module that can open files without Python's ``open`` (DEC-063). It never reads,
-changes or blocks anything, then loads the project's own ``sitecustomize``, if any.
+changes or blocks anything, except that standard output is written line by line when it
+goes to the same file as standard error. Then it loads the project's own ``sitecustomize``, if any.
 
 The text must run on Python 3.8 and later without importing lliki. Without
 ``addaudithook`` it does nothing, and the caller watches every file instead.
@@ -172,10 +173,21 @@ def _install():
         compiled(name, getattr(getattr(module, "__spec__", None), "origin", None))
 
 
-try:
-    _install()
-except Exception:
-    pass
+def _keep_order():
+    """Python holds back what it prints to a file, so text that a test prints would land after
+    the final test summary. Only where both streams are lliki's own output file."""
+    import stat
+
+    out, err = os.fstat(sys.stdout.fileno()), os.fstat(sys.stderr.fileno())
+    if stat.S_ISREG(out.st_mode) and os.path.samestat(out, err):
+        sys.stdout.reconfigure(line_buffering=True)
+
+
+for _step in (_install, _keep_order):
+    try:
+        _step()
+    except Exception:
+        pass
 
 # Hand over to the project's own sitecustomize, as if this file were not here.
 sys.path[:] = [p for p in sys.path if p != _DIR]

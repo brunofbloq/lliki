@@ -690,7 +690,8 @@ lliki task verify status TASK-042                                      # does th
 lliki task verify rerun TASK-042 --yes                                 # repeat the checks that are not valid
 ```
 
-Recorded checks are described in [VERIFY.md](VERIFY.md). `task verify run`, `status`,
+Recorded checks are described in [VERIFY.md](VERIFY.md). Give `verify run` the test command
+itself: a pipe or `|| true` can hide a failure. `task verify run`, `status`,
 `rerun` and `contrast`, and `task summary`, take the id as optional:
 
 ```bash

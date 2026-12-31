@@ -23,6 +23,10 @@ Safety rules (tested in ``tests/test_verify.py``):
 * records are private (Git common directory, DEC-031). Command output is shown
   but never stored. ``--shared`` adds one line, with the command, to the task file.
 
+A result is ``passed`` when the exit code is 0 and the last ``unittest`` or ``pytest``
+summary in the output, if any, reports no failure and at least one test
+(:mod:`testoutput`, DEC-075). :func:`execute` decides it once; the rest reads the result.
+
 ``valid`` means "this command passed and the files it watches are the same". It says
 nothing about new files, installed packages, environment variables or services.
 """
@@ -42,7 +46,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from . import change, localstate, verifyhook
+from . import change, localstate, testoutput, verifyhook
 from .evidence import normalize
 from .fsutil import atomic_write, file_lock, read_text_exact
 from .gitinfo import _git, git_info, run_git
@@ -80,14 +84,8 @@ def breaks_markdown(text: str) -> bool:
 
 def count_tests(output: str) -> Optional[int]:
     """Tests that ran, from the last summary line of unittest or pytest; ``None`` for other output."""
-    found = re.findall(r"^Ran (\d+) tests? in ", output, re.MULTILINE)
-    if found:
-        return int(found[-1])
-    lines = re.findall(r"^=*\s*((?:\d+ [a-z]+(?:, )?)+) in [\d.]+s", output, re.MULTILINE)
-    if not lines:
-        return None
-    return sum(int(number) for number, word in re.findall(r"(\d+) ([a-z]+)", lines[-1])
-               if word in {"passed", "failed", "xfailed", "xpassed"})
+    summary = testoutput.read_summary(output)
+    return summary.tests if summary else None
 
 
 class Outcome(NamedTuple):
@@ -95,6 +93,8 @@ class Outcome(NamedTuple):
     exit_code: Optional[int]
     seconds: float
     output: str
+    tests: Optional[int] = None
+    reason: str = ""  # what the test summary adds: why exit code 0 is no pass, or that the tests were skipped
 
 
 # ------------------------------------------------------------------- running
@@ -140,7 +140,13 @@ def execute(argv: Sequence[str], cwd: Path, *, timeout: float, env: Dict[str, st
             raise
         output.seek(0)
         text = output.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
-    return Outcome(result, code, round(time.monotonic() - started, 2), text), process.pid
+    summary = testoutput.read_summary(text)
+    reason = ""
+    if summary and result == "passed":  # the only place where the output changes a result (DEC-075)
+        result = "failed" if summary.problem else result
+        reason = f"exit code 0, but {summary.problem}" if summary.problem else summary.note
+    seconds = round(time.monotonic() - started, 2)
+    return Outcome(result, code, seconds, text, summary.tests if summary else None, reason), process.pid
 
 
 def tail(text: str) -> str:
@@ -408,6 +414,7 @@ def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, 
         "watched": "every file" if check.get("everything") else len(check.get("files") or {}),
         "changed": changed,
         "tests": check.get("tests"),
+        "reason": check.get("reason"),
         "shared": bool(check.get("shared")),
     }
     if check.get("contrast"):
@@ -508,7 +515,8 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "files": hashes,
         "watch": watch,
         "everything": everything,
-        "tests": count_tests(outcome.output),
+        "tests": outcome.tests,
+        "reason": outcome.reason or None,
         "shared": shared,
     })
     warnings: List[str] = []
@@ -519,6 +527,10 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         warnings.append(f"only the files named with --watch and the ones seen are watched: {seen.reason}")
     if unstable:
         warnings.append(f"changed while the check ran, so the result does not count: {', '.join(unstable[:5])}")
+    hidden = testoutput.hides_failure(command)
+    if hidden:
+        warnings.append(f"this shell command can hide a failure: {hidden}. Better give the test command itself after --, "
+                        "without a shell")
     state, changed = _judge(after, check)
     if shared:
         _share(record, check)
@@ -534,7 +546,7 @@ def _share(record: TaskRecord, check: Dict[str, Any]) -> None:
     """One line per command in the task file: command, result, commit and date. No output."""
     command = command_text(check["command"])
     start = f"- `{command}`: "
-    line = (f"{start}{check['result']}{_tests(check)} at `{check['commit'] or 'no commit'}`"
+    line = (f"{start}{result_text(check)} at `{check['commit'] or 'no commit'}`"
             f"{' with uncommitted changes' if check['uncommitted'] else ''} ({check['recorded'][:10]})")
     from .completion import section_level
 
@@ -592,15 +604,17 @@ def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
         f"{count} {state}" for state, count in counts.items() if count)
 
 
-def _tests(check: Dict[str, Any]) -> str:
-    count = check.get("tests")
-    return "" if count is None else f", {count} test{'' if count == 1 else 's'}"
+def result_text(check: Dict[str, Any]) -> str:
+    """``"passed, 3 tests"``, with the reason in brackets when the test summary adds one."""
+    count, reason = check.get("tests"), check.get("reason")
+    return (check["result"] + ("" if count is None else f", {count} test{'' if count == 1 else 's'}")
+            + (f" ({reason})" if reason else ""))
 
 
 def format_check(check: Dict[str, Any]) -> str:
     where = f" (in {check['cwd']})" if check["cwd"] != "." else ""
     commit = f"{check['commit'] or 'no commit'}{' + uncommitted changes' if check['uncommitted'] else ''}"
-    detail = f"{check['result']}{_tests(check)}, {check['seconds']} s at {commit}"
+    detail = f"{result_text(check)}, {check['seconds']} s at {commit}"
     if check["changed"]:
         more = len(check["changed"]) - 3
         detail += "; changed since: " + ", ".join(check["changed"][:3]) + (f" and {more} more" if more > 0 else "")
