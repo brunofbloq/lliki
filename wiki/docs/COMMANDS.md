@@ -495,6 +495,13 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   entries are never rewritten and no index is refreshed. `--dry-run` shows the
   exact entry and the id that would be assigned.
 - `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
+- In `search`, an entry whose Status begins with `Superseded` without `in part`,
+  `partly` or `partially` (as whole words) is marked: the text adds
+  `[superseded by DEC-nnn]` to its heading, and the JSON keeps `status` and
+  adds `superseded_by` with the run of ids after `by` — plain, `[[wiki link]]`
+  or `[text](target)`, joined by a comma, `and`, `&` or `/`, self-references
+  dropped; empty when none survive, e.g. a Status that names no id after `by`.
+  The same rule decides ranking in `context`.
 - `lliki doctor` warns about repeated numeric IDs within each log and lists
   the file and heading lines. It ignores commented and fenced examples. Empty
   logs are valid. Unclosed comments or code fences make the scan incomplete.
@@ -616,7 +623,10 @@ lliki doctor --stale
 
 Search is deterministic and lexical (no AI, no index files): title, id and tag
 matches outrank body matches, and every result shows its snippet and revision
-state. Private documents are hidden unless `--include-private`. `lliki doc`
+state. A snippet in the decisions or lessons log anchors on an entry still in
+force; a quote that can only come from a replaced entry is marked `SUPERSEDED`
+and names its replacement (also in `--json`). Private documents are hidden
+unless `--include-private`. `lliki doc`
 records `revision_status`, `revision_reason` and `last_reviewed` in front
 matter without touching content or other metadata; documents without those
 fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
@@ -754,6 +764,23 @@ any coding agent gets the same selection from the same repository.
 
 Task context reports missing local file links in Markdown and JSON `warnings`.
 It skips ambiguous targets, code examples and external links.
+
+When notes in `wiki/notes` match the task but the ranked selection (which walks
+the `docs` scope) never considered them, one `warnings` notice says so: it names
+up to three matching notes (a `stale` one carries that label), counts the rest,
+and ends with the commands that
+reach them. A note
+matches only on its own title, tags and headings — never its body, path or
+folder, so nothing about the folder name can match every note — and task tags
+go through the same common-word list as the title, so everyday words alone
+never trigger it. Notes already linked or included do not count. The commands
+work when copied exactly as printed: one `lliki search` with `--limit 0` that
+finds every named note and
+the export with their real `--include` paths; when no single search can find
+them all, only the export command is printed, and with `--include-private` both
+commands carry the flag. No note is exported by the notice and no ranking
+changes. Without `--include-private` a private note is never revealed: not by
+title, path or a count that includes it.
 
 For resuming a task, `--include-private` adds a JSON `resume` object for the
 selected task: `source` is `scratchpad` when the active scratchpad names that

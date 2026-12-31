@@ -43,6 +43,24 @@
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
 - `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
   `lliki learning sync` and `lliki task evidence capture TASK-001`.
+- `lliki search` no longer shows a replaced decision as if it were current: a snippet
+  from `wiki/decisions.md` or `wiki/lessons_learned.md` anchors on an entry still in
+  force unless the replaced entry matches more of the search words, and a quoted
+  replaced entry is marked `SUPERSEDED` in text and gains `entry`, `entry_status`,
+  `superseded_by` and `superseded_target_replaced` in `--json`. Replacement ids are
+  the run after `by` of plain, `[[wiki link]]` or `[text](target)` ids joined only
+  by a comma, `and`, `&` or `/`; the first other word or sign ends the list and
+  self-references are dropped; a whole-word `in part`, `partly` or
+  `partially` leave an entry in force. `decisions search` marks replaced entries too.
+  Scores and order are unchanged. Fixes KI-007.
+- `lliki context` now says when notes in `wiki/notes` match the task but the ranked selection left
+  them out: one warning names the matching notes and ends with commands that reach them — copied
+  exactly, they work: a search with `--limit 0` that finds every named note (or none printed when no single search
+  can), and the export with the real `--include` paths, both carrying `--include-private` when used.
+  A note matches on its title, tags and headings only — never body, path or folder — and task tags
+  pass the common-word list, so everyday words alone never trigger it; a stale note says so. Notes
+  are still not exported automatically and ranking does not change; a private note is not revealed
+  without `--include-private`. Fixes KI-008.
 
 - Plain `lliki` shows the active task, the recorded checks that failed or are outdated,
   and the next command, instead of a logo and a command list. It writes nothing, stays

@@ -1844,7 +1844,11 @@ def _print_records(kind: records.RecordKind, data: dict, brief: bool = False) ->
 
 def _print_record_search(kind: records.RecordKind, data: dict) -> None:
     for hit in data["results"]:
-        print(f"{hit['id']}  score {hit['score']}  {hit['title']}")
+        marker = ""
+        if "superseded_by" in hit:  # KI-007: the entry is no longer in force
+            by = str(hit["superseded_by"])
+            marker = f"  [superseded by {by}]" if by else "  [superseded; no replacement named]"
+        print(f"{hit['id']}  score {hit['score']}  {hit['title']}{marker}")
         print(f"  matched: {', '.join(hit['matched'])}")
         snippet = hit["snippet"]
         if snippet:

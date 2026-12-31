@@ -162,6 +162,57 @@ passes on this branch.
 5. Deletion path: a reverted note vanishes with no trace in `context`, `search` or `check`. That is correct for tree-based retrieval (history stays in Git), but an agent cannot see that anything was removed.
    Proposal: none needed now; if handover notes ever need it, `lliki capture` already records removed-command evidence.
 
+## Follow-up: the KI-007 and KI-008 fixes (TASK-128, 2026-12-31)
+
+Two of the proposals above landed on branch `v140/add-search-context`
+(`85dd937`, `8fddef7`), and the record was re-run on that code. Two review
+rounds then corrected points on the same branch - four in the first (search
+word-count preference, one shared Status rule, notice matching, self-consistent
+printed commands, `da46846`), three small ones in the second (whole-word
+`in part`, replacement-list end, `--limit 0`); the record was re-run on each, and again unchanged after the rebase onto the
+privacy merge (`97aa97f`); a third round made the id-list rule positive (only
+ids joined by comma/and/&// count after `by`) without changing the record.
+This is a follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
+`0b5a339` or `dc7f316` changes.
+
+- Proposal 2 (search snippets): a snippet in the decisions or lessons log
+  anchors on an entry still in force only when its best line matches at least
+  as many search words; a replaced entry matching strictly more is quoted with
+  its marker (`SUPERSEDED` line in text; added `snippet.entry`,
+  `snippet.entry_status`, `snippet.superseded_by` and
+  `snippet.superseded_target_replaced` in JSON; `decisions search` adds
+  `superseded_by`). Replaced means a Status beginning with `Superseded` without
+  `in part`/`partly`/`partially` - one rule shared by search, decisions search
+  and the context export; replacements are the ids after `by`, self-references
+  dropped. Scores and ordering are unchanged. The superseded-decision search
+  case now passes: its `expectedFailure` pin was turned into a passing test per
+  DEC-068 (the record names the fix commit). The conflicting-decisions search
+  pin stays a recorded failure - neither entry there is marked superseded, so
+  no preference or marker applies.
+- Proposal 3 (notes in context): the default export now says when notes match
+  the task but were not considered: one `warnings` notice names up to three
+  matching notes (stale labelled), counts the rest, and ends with commands that
+  reach them exactly as printed (DEC-072, corrected after the review: match on
+  note title, tags and headings only - never body, path or folder - task tags
+  through the common-word list, and no search printed when one query cannot
+  find all named notes). A notice only: no note is exported and no ranking
+  changes, so the stale-note default-context pin stays an expectedFailure - the
+  current note is still neither in `items` nor in `omitted`. The recorder's
+  stale-note note text says what the export really does now, and the context
+  facts of that probe carry the notice.
+- Re-recorded on the corrected rebased branch (Linux, Python 3.14): after the
+  first repair round digest `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`
+  (the earlier `ada510bf...` was superseded by its Status-rule wording in two
+  records), two independent builds identical, 27 unittest cases OK with five
+  expected failures: conflict-in-context, conflict-in-search, renamed-file
+  context, renamed-file markdown link in check, and stale-note default
+  context. The superseded-decision case is now pass on all three graded
+  commands. A second review round (whole-word `in part`, replacement lists
+  ending at `( ;` or a non-id comma, `--limit 0` in the printed search) changed
+  the notice text in two records and nothing else: re-recorded digest
+  `73159a0add010f4bf73ce3a3326199b07659a3d736b06e4bab7f838d5b960b4c`,
+  repeatable, same five expected failures.
+
 ## Relationship to L02 (re-recorded after the rebase)
 
 At `9eada62` the renamed-file context case failed with no signal at all:

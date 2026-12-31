@@ -379,6 +379,10 @@ def search_records(root: Path, kind: RecordKind, query: str, *, limit: int = DEF
         score, matched, snippet = scored
         item = _summary(entry)
         item.update(score=score, matched=matched, snippet=snippet)
+        if knowledge_search.is_replaced_status(entry.status):
+            # KI-007: say so in text and name the ids the Status records after
+            # "by" ("" if it names none); _summary carries the status itself.
+            item["superseded_by"] = knowledge_search.named_replacement(entry.status, entry.id)
         hits.append(item)
     hits.sort(key=lambda hit: (-int(hit["score"]), int(hit["number"]), int(hit["line"])))
     shown = hits if limit == 0 else hits[:limit]

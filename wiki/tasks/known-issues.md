@@ -43,19 +43,6 @@ matter because it is not a task.
 - **Reproduce:** Give DEC-002 the decision text "Supersedes parts (e.g. the limit) of DEC-001." while DEC-001 is Accepted: `lliki doctor` does not warn. With "Supersedes parts of DEC-001." it does.
 - **Workaround:** Write "Supersedes DEC-nnn" as its own sentence in the superseding entry.
 
-## KI-007: `lliki search` can show the text of a replaced decision without saying so
-
-- **Found in:** [[tasks/TASK-114-l06-retrieval-benchmark-for-continuity-as-retrieval]] (2026-12-31)
-- **Impact:** The result for `wiki/decisions.md` quotes the best matching line, also when it belongs to an entry whose Status is `Superseded by DEC-nnn`. A reader can take the old decision for the current one. `lliki context` does leave replaced entries out.
-- **Reproduce:** Record DEC-001 "Keep the upload cache in memory" and DEC-002 "Store uploads on disk", set the Status of DEC-001 to `Superseded by DEC-002`, then `lliki search "upload cache" --scope decisions` quotes DEC-001 and does not name DEC-002.
-- **Workaround:** Read the Status with `lliki decisions show DEC-nnn` before using a decision found by search.
-
-## KI-008: `lliki context` leaves out matching notes without saying so
-
-- **Found in:** [[tasks/TASK-114-l06-retrieval-benchmark-for-continuity-as-retrieval]] (2026-12-31)
-- **Impact:** Only maintained documents, decisions and lessons are selected by relevance. A shared note about the task is not exported, and `omitted` and `warnings` stay empty, so an agent cannot tell that it exists.
-- **Reproduce:** `lliki note -n "Meter drift is 3 percent" --index`; `lliki task -n "Meter drift"`; `lliki context --task <id> --json` has no note in `items` and an empty `omitted`, while `lliki search "meter drift"` finds the note.
-- **Workaround:** Run `lliki search` as well, link the note in the task, or pass `--include wiki/notes/<file>.md`.
 
 ## KI-009: One recorded-check test waits forever when standard input stays open
 

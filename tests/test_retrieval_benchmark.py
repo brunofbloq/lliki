@@ -196,11 +196,13 @@ class RetrievalBenchmarkTests(unittest.TestCase):
             if item.get("id") == "DEC-001":
                 self.assertTrue(item["content_head"].startswith("DEC-001 is no longer in force"))
 
-    @unittest.expectedFailure
     def test_superseded_search_snippet_anchors_on_a_current_entry(self):
         # One command (search), one behaviour: the snippet heading must not be
         # the superseded entry. Recorded failing at 9eada62 and 75e3846
-        # (TASK-114): "upload cache" anchors on DEC-001.
+        # (TASK-114): "upload cache" anchored on DEC-001. Resolved by the
+        # KI-007 snippet fix in TASK-128 (search prefers an in-force entry's
+        # matching line and marks a quote that still comes from a replaced
+        # entry), so the pin became a passing test here per DEC-068.
         record = _case(self.records, "superseded-decision")
         self.assertEqual(record["outcomes"]["search"], "pass")
 
