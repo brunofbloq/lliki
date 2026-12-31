@@ -127,9 +127,10 @@ def uncommitted_paths(worktree: Path) -> Optional[List[str]]:
 
 
 def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
-    """Whether ``path`` changed after commit ``ref``: ``"changed"`` (committed on this
-    branch after ``ref``, or uncommitted), ``"unchanged"``, ``"unknown-ref"`` when
-    ``ref`` is not a commit here, or ``None`` outside a Git worktree. ``ref`` must be
+    """Whether the file ``path`` differs from its content in commit ``ref``: ``"changed"``
+    (also when ``ref`` does not hold it), ``"unchanged"``, ``"unknown-ref"`` when ``ref``
+    is not a commit here, or ``None`` outside a Git worktree or when Git fails. The file on
+    disk is compared, so uncommitted changes count and the history between does not. ``ref`` must be
     a plain name (no leading dash). Read-only."""
     info = git_info(root)
     if info is None:
@@ -140,9 +141,17 @@ def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
         return None
     if not ref or ref.startswith("-") or _git(info.toplevel, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") is None:
         return "unknown-ref"
-    committed = _git(info.toplevel, "log", "--format=%H", f"{ref}..HEAD", "--", relative) or ""
-    uncommitted = _git(info.toplevel, "status", "--porcelain", "--", relative) or ""
-    return "changed" if committed.strip() or uncommitted.strip() else "unchanged"
+    if _git(info.toplevel, "cat-file", "-e", f"{ref}:{relative}") is None:
+        return "changed"  # `git diff` says nothing about an untracked file
+    try:
+        code = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(info.toplevel), "diff", "--quiet", "--no-ext-diff",
+             "--no-textconv", ref, "--", f":(literal){relative}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15.0, check=False,
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: "unchanged", 1: "changed"}.get(code)
 
 
 def changed_paths(root: Path) -> Optional[Set[Path]]:

@@ -443,6 +443,64 @@ class BackingMarkerDoctorTests(IsolatedHome):
         (self.root / "tests" / "test_retry.py").write_text("# edited\n", encoding="utf-8")
         self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
 
+    def change_and_commit(self, text, message="change"):
+        (self.root / "src" / "retry.py").write_text(text, encoding="utf-8")
+        self.commit_all(message)
+
+    def test_the_content_decides_not_the_history(self):
+        """A revert restores the reviewed content; a squash or amend replaces the commits."""
+        reviewed = self.head()
+        self.write_doc(reviewed)
+        self.commit_all("doc")
+        self.change_and_commit("ATTEMPTS = 5\n")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+        self.assertEqual(git(self.root, "revert", "--no-edit", "HEAD").returncode, 0)
+        self.assertEqual(self.backing(), [])
+
+    def test_a_squashed_or_amended_review_commit_with_the_same_content_is_quiet(self):
+        base = self.head()
+        self.change_and_commit("ATTEMPTS = 4\n")
+        reviewed = self.head()
+        self.assertEqual(git(self.root, "commit", "-q", "--amend", "-m", "amended").returncode, 0)
+        self.assertEqual(git(self.root, "reset", "-q", "--soft", base).returncode, 0)
+        self.write_doc(reviewed)
+        self.commit_all("squashed")
+        self.assertEqual(self.backing(), [])
+
+    def test_different_content_on_the_reviewed_branch_warns(self):
+        self.assertEqual(git(self.root, "checkout", "-q", "-b", "review").returncode, 0)
+        self.change_and_commit("ATTEMPTS = 7\n")
+        reviewed = self.head()
+        self.assertEqual(git(self.root, "checkout", "-q", "-").returncode, 0)
+        self.write_doc(reviewed)
+        self.commit_all("doc")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
+    def test_a_path_with_brackets_is_a_name_not_a_pattern(self):
+        for name in ("[id].py", "i.py"):
+            (self.root / "src" / name).write_text("one\n", encoding="utf-8")
+        self.commit_all("pages")
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            f"Claim. <!-- backed-by: src/[id].py; reviewed: {self.head()} -->\n", encoding="utf-8")
+        self.commit_all("doc")
+        (self.root / "src" / "i.py").write_text("two\n", encoding="utf-8")
+        self.assertEqual(self.backing(), [])
+        self.commit_all("the other file")
+        self.assertEqual(self.backing(), [])
+        (self.root / "src" / "[id].py").write_text("two\n", encoding="utf-8")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
+    def test_staged_and_untracked_changes_count(self):
+        self.write_doc(self.head())
+        self.commit_all("doc")
+        (self.root / "src" / "retry.py").write_text("ATTEMPTS = 9\n", encoding="utf-8")
+        self.assertEqual(git(self.root, "add", "src/retry.py").returncode, 0)
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+        (self.root / "src" / "new.py").write_text("new\n", encoding="utf-8")  # not in the reviewed commit
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            f"Claim. <!-- backed-by: src/new.py; reviewed: {self.head()} -->\n", encoding="utf-8")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
     def test_an_unknown_reviewed_commit_is_information_not_a_warning(self):
         self.write_doc("deadbeef0")
         self.commit_all("doc")

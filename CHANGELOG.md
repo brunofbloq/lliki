@@ -8,6 +8,9 @@
 - Before the first commit or outside Git, `task complete --not-verified` completes
   with a warning that no evidence was written. An explicit `--base` still requires a commit.
 
+- Fixed: `doc-backing-changed` compares the file with its content in the reviewed commit.
+  It no longer warns after a revert, squash or amend that leaves the same content, reads
+  brackets in a path literally, and sees a difference when that commit is on another branch.
 - Fixed: worktrees made with `git worktree add --relative-paths` were not recognised.
 - Fixed: `task resume --from-worktree` and `task show` accepted an unrelated repository
   that sits where a deleted worktree was.
