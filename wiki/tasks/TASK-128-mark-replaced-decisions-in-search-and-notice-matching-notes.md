@@ -57,7 +57,7 @@ extra `lliki search`, `--include`).
 
 # Implementation
 
-Search (`src/lliki/core/search.py`, commit `c6b0477`):
+Search (`src/lliki/core/search.py`, commit `85dd937`):
 
 - `_entry_spans()` scans the decisions/lessons body with the existing
   `core.records` scanner (late import: `records` imports this module) into
@@ -80,7 +80,7 @@ Search (`src/lliki/core/search.py`, commit `c6b0477`):
   replaced entry (its `status` was already exported) and `cli._print_record_search()`
   marks the hit; JSON keeps every existing key and `schema_version` 1.
 
-Context (`src/lliki/core/contextexport.py`, commit `6f7b1ed`):
+Context (`src/lliki/core/contextexport.py`, commit `8fddef7`):
 
 - `_rank()` now delegates to `_rank_match()`, which also returns the matched task
   terms in task order; scores and thresholds are identical.
@@ -100,25 +100,25 @@ with the re-recorded digest; its earlier records are untouched.
 # Validation
 
 - `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`:
-  17 new tests pass on the branch; on a clean checkout of `42df3af` the same files give 5 failures
-  and 4 errors (`tests/test_search_superseded.py`, `tests/test_context_notes_notice.py`).
-- Full suite, module by module (68 modules, at most 6 in parallel, Python 3.14,
+  17 new tests pass on the branch; on a clean checkout of `42df3af` the same files give
+  1 failure and 8 errors (`tests/test_search_superseded.py`, `tests/test_context_notes_notice.py`).
+- Full suite, module by module (69 modules, at most 6 in parallel, Python 3.14,
   stdin closed, isolated `TMPDIR`): all modules pass.
-- `python3.9 -m unittest` on the eight affected modules (`test_search_superseded`,
+- `python3.9 -m unittest` on the nine affected modules (`test_search_superseded`,
   `test_context_notes_notice`, `test_retrieval_benchmark`, `test_wp04_search_revision`,
-  `test_records`, `test_wp05_context`, `test_context_entries`, `test_benchmark_guard`):
-  OK.
+  `test_records`, `test_wp05_context`, `test_context_entries`, `test_benchmark_guard`,
+  `test_git_environment`): OK.
 - `python3 tests/bench_retrieval.py --twice`: repeatable, the superseded-decision
   search case passes and the five other pins stay recorded failures.
 - `lliki templates validate`: valid. `lliki check --strict`: in a clean clone
-  (KI-002 makes the worktree's ignored `.claude/` folder fail it).
+  (the worktree's ignored `.claude/` folder would make it fail here).
 - Cost of the notice, `lliki context --task TASK-001 --format json` median of 7 runs:
   0 notes 0.135 s to 0.129 s, 100 notes 0.153 s to 0.139 s, 1,000 notes 0.227 s to
   0.239 s (about 5 % at 1,000 notes; before/after).
 
 # Result
 
-Behaviour before and after, on `42df3af` versus commits `c6b0477` and `6f7b1ed`:
+Behaviour before and after, on `42df3af` versus commits `85dd937` and `8fddef7`:
 
 - `lliki search "upload cache" --scope decisions` quoted DEC-001 (`Superseded by
   DEC-002`) with no note; it now anchors inside DEC-002 and scores, order, keys and
@@ -141,5 +141,5 @@ Behaviour before and after, on `42df3af` versus commits `c6b0477` and `6f7b1ed`:
 
 Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card).
 
-- Resolved KI-007: `lliki search` can show the text of a replaced decision without saying so (Search prefers an in-force entry and marks a quote from a Superseded entry with its replacement (c6b0477, DEC-068 pin updated))
-- Resolved KI-008: `lliki context` leaves out matching notes without saying so (Context now warns when notes match but were not considered, naming them and the search command (6f7b1ed, DEC-072))
+- Resolved KI-007: `lliki search` can show the text of a replaced decision without saying so (Search prefers an in-force entry and marks a quote from a Superseded entry with its replacement (85dd937, DEC-068 pin updated))
+- Resolved KI-008: `lliki context` leaves out matching notes without saying so (Context now warns when notes match but were not considered, naming them and the search command (8fddef7, DEC-072))

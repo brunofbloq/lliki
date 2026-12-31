@@ -165,7 +165,7 @@ passes on this branch.
 ## Follow-up: the KI-007 and KI-008 fixes (TASK-128, 2026-12-31)
 
 Two of the proposals above landed on branch `v140/add-search-context`
-(`c6b0477`, `6f7b1ed`), and the record was re-run on that code. This is a
+(`85dd937`, `8fddef7`), and the record was re-run on that code. This is a
 follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
 `0b5a339` or `dc7f316` changes.
 
@@ -187,7 +187,7 @@ follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
   stays an expectedFailure - the current note is still neither in `items` nor
   in `omitted`. The recorder's stale-note note text says what the export
   really does now, and the context facts of that probe carry the notice.
-- Re-recorded on `6f7b1ed` (Linux, Python 3.14): digest
+- Re-recorded on the rebased branch (Linux, Python 3.14): digest
   `ada510bf237115315964121be04a7fa02bc1e796bbef5f25a2062f50a4eecf7c`, two
   independent builds identical, 27 unittest cases OK with five expected
   failures: conflict-in-context, conflict-in-search, renamed-file context,
