@@ -489,6 +489,51 @@ class QuestionOrderTests(FolderCase):
         self.assertIn("id=generic-agent-contract", text)
         self.assertIn("id=extra-contract", text)
 
+    SECTIONS = ("generic-agent-contract", "extra-contract")
+
+    def sections_in(self, root: Path) -> List[str]:
+        text = (root / "AGENTS.md").read_text(encoding="utf-8")
+        return [section for section in self.SECTIONS if f"id={section}" in text]
+
+    def root_with_own_agents(self, name: str) -> Path:
+        root = self.base / name
+        root.mkdir()
+        (root / "AGENTS.md").write_text("# My own rules\n\nKeep me.\n", encoding="utf-8")
+        return root
+
+    ANSWERS = (("n", "y", ["extra-contract"]), ("y", "n", ["generic-agent-contract"]))
+
+    def test_two_answers_for_one_existing_file_are_kept_per_section_on_stdin(self):
+        pack = self.custom_pack_with_two_agents_entries()
+        for first, second, expected in self.ANSWERS:
+            with self.subTest(answers=f"{first}/{second}"):
+                root = self.root_with_own_agents(f"stdin_{first}{second}")
+                code, out, err = run_in_process(
+                    ["init", "--root", str(root)], root, home=self.home,
+                    stdin_text=f"\n\n{first}\n{second}\n", extra_env={"LLIKI_TEMPLATE_DIR": str(pack)})
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("Append the managed section generic-agent-contract?", out)
+                self.assertIn("Append the managed section extra-contract?", out)
+                self.assertEqual(self.sections_in(root), expected)
+                self.assertIn("Keep me.", (root / "AGENTS.md").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_two_answers_for_one_existing_file_are_kept_per_section_in_a_terminal(self):
+        pack = self.custom_pack_with_two_agents_entries()
+        for first, second, expected in self.ANSWERS:
+            with self.subTest(answers=f"{first}/{second}"):
+                root = self.root_with_own_agents(f"pty_{first}{second}")
+                term = Terminal([sys.executable, "-m", "lliki", "init", "--root", str(root)], root,
+                                env=self.env(LLIKI_TEMPLATE_DIR=str(pack)))
+                term.expect("Select [1]:").send(b"\n")
+                term.expect("Proceed with this setup?").send(b"\n")
+                term.expect("Append the managed section generic-agent-contract?").send(first.encode() + b"\n")
+                term.expect("Append the managed section extra-contract?").send(second.encode() + b"\n")
+                code, out, err = term.finish()
+                self.assertEqual(code, 0, out + err)
+                self.assertNotIn("Traceback", out + err)
+                self.assertEqual(self.sections_in(root), expected)
+
 
 class TemplateQuestionTests(FolderCase):
     """``task new --template`` asks a line per section: Ctrl+D there cancels and writes nothing."""

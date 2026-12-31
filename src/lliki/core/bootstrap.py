@@ -40,22 +40,27 @@ def _ask_yes_no(prompt: str, default: bool, input_fn: InputFn, output_fn: Output
         output_fn("Please answer y or n.")
 
 
-def _managed_question(item: TemplateFile, existing: str, template: str) -> "tuple[Optional[str], str]":
+def _managed_question(item: TemplateFile, existing: str, template: str, *, by_section: bool = False) -> "tuple[Optional[str], str]":
     """The action for an existing managed file and the yes/no question asked about it.
 
     Read-only: ``("update", question)`` when its managed section differs, ``("append",
     question)`` when a selected agent contract has no lliki section yet, ``("unmarked", "")``
-    for another unmarked managed file, and ``(None, "")`` when nothing is asked."""
+    for another unmarked managed file, and ``(None, "")`` when nothing is asked. With
+    ``by_section`` the question names the section, for a file with more than one entry."""
     assert item.section_id
     _, changed = replace_section(existing, template, item.section_id)
     if changed:
-        return "update", f"Update managed section in {item.target}?"
+        section = f" {item.section_id}" if by_section else ""
+        return "update", f"Update managed section{section} in {item.target}?"
     if locate_section(existing, item.section_id) is not None:
         return None, ""
     # A selected agent contract (AGENTS.md, CLAUDE.md, .hermes.md) adopts an
     # existing file by appending the managed section. Other unmarked managed
     # files are preserved to avoid duplicating an existing document.
     if item.agent:
+        if by_section:
+            return "append", (f"Existing {item.target} has no lliki section. "
+                              f"Append the managed section {item.section_id}?")
         return "append", f"Existing {item.target} has no lliki section. Append the stable managed contract?"
     return "unmarked", ""
 
@@ -66,7 +71,7 @@ def _handle_existing_managed(
     template: str,
     interactive: bool,
     yes: bool,
-    approved: "dict[str, bool]",
+    approved: "dict[tuple[str, str], bool]",
     created: "set[str]",
     again: str,
     result: OperationResult,
@@ -86,7 +91,7 @@ def _handle_existing_managed(
     if yes or not interactive or item.target in created:
         proceed = True
     else:
-        answer = approved.get(item.target)
+        answer = approved.get((item.target, item.section_id))
         if answer is None:
             # The file changed after the questions were asked: never write without its answer.
             result.preserved.append(item.target)
@@ -160,9 +165,11 @@ def apply_template_pack(
                 "run `lliki templates validate` for the entry to add."
             )
     # Every question about an existing managed file comes before the first write, so an
-    # interrupted sync (Ctrl+C or Ctrl+D) leaves the tree as it was.
-    approved: "dict[str, bool]" = {}
+    # interrupted sync (Ctrl+C or Ctrl+D) leaves the tree as it was. An answer belongs to
+    # one managed section of one file, never to the whole file.
+    approved: "dict[tuple[str, str], bool]" = {}
     if interactive and not yes:
+        pending: "list[tuple[TemplateFile, str]]" = []
         for item in pack.files:
             if item.agent and item.agent not in selected_agents:
                 continue
@@ -170,9 +177,17 @@ def apply_template_pack(
             if not target.exists() or item.strategy != "managed-section":
                 continue
             template = managed_template(root, item.template, item.section_id)
-            action, question = _managed_question(item, read_text_exact(target), template)
+            action, _ = _managed_question(item, read_text_exact(target), template)
             if action in {"update", "append"}:
-                approved[item.target] = _ask_yes_no(question, True, input_fn, output_fn)
+                pending.append((item, template))
+        per_file: "dict[str, int]" = {}
+        for item, _ in pending:
+            per_file[item.target] = per_file.get(item.target, 0) + 1
+        for item, template in pending:
+            target = safe_join(root, item.target, label="template target")
+            _, question = _managed_question(item, read_text_exact(target), template,
+                                            by_section=per_file[item.target] > 1)
+            approved[(item.target, item.section_id)] = _ask_yes_no(question, True, input_fn, output_fn)
     for directory in pack.directories:
         path = safe_join(root, directory, label="template directory")
         if not path.exists():
