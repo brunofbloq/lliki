@@ -61,11 +61,11 @@ New tests, `tests/test_ux1_setup.py`, `tests/test_verify.py`, `tests/test_non_in
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 16 tests at `3e8e73230f61` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `3e8e73230f61` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `3e8e73230f61` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `3e8e73230f61` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `3e8e73230f61` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 16 tests at `c386d5474cf5` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `c386d5474cf5` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `c386d5474cf5` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `c386d5474cf5` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `c386d5474cf5` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
