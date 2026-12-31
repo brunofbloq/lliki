@@ -68,12 +68,12 @@ Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 21 tests at `430c231cccde` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `430c231cccde` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `430c231cccde` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `430c231cccde` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `430c231cccde` (2026-12-31)
-- `python3 tests/bench_retrieval.py`: passed at `430c231cccde` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_short_export.py`: passed, 25 tests at `83613b7bc699` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `83613b7bc699` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_context_entries.py`: passed, 14 tests at `83613b7bc699` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `83613b7bc699` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: passed, 27 tests at `83613b7bc699` (2026-12-31)
+- `python3 tests/bench_retrieval.py`: passed at `83613b7bc699` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -89,20 +89,20 @@ Tests updated where the old text was pinned: the budget-omission test uses `--in
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `afc1ebbce47f` to `430c231cccde`
-- Files changed: 12, fingerprint `8923588c77dd`
+- Commits: `afc1ebbce47f` to `83613b7bc699`
+- Files changed: 12, fingerprint `f02ccdf2e79e`
   - `CHANGELOG.md` @ `bb0f1ba422c2`
   - `EXTENSIONS.md` @ `5fcfcf06e34b`
   - `src/lliki/cli.py` @ `70cb692fbe0c`
-  - `src/lliki/core/contextexport.py` @ `e5956711f8ae`
+  - `src/lliki/core/contextexport.py` @ `bc6edbf82117`
   - `src/lliki/core/takeover.py` @ `adaebe5a4e1a`
   - `tests/test_benchmark_guard.py` @ `86c569f9c6ed`
   - `tests/test_context_entries.py` @ `fce3b9208850`
-  - `tests/test_retrieval_benchmark.py` @ `5f9036313121`
-  - `tests/test_short_export.py` @ `9f08e27deb5c`
-  - `wiki/docs/BENCHMARKS.md` @ `7c5a336652d1`
-  - `wiki/docs/COMMANDS.md` @ `de5cad7470d6`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `b74e60e72cd4`
-- Checks: 6 valid (see Recorded checks)
+  - `tests/test_retrieval_benchmark.py` @ `43e516f599f6`
+  - `tests/test_short_export.py` @ `557e3cab5675`
+  - `wiki/docs/BENCHMARKS.md` @ `d35633630a07`
+  - `wiki/docs/COMMANDS.md` @ `8e42a60d6be6`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `13467335bd13`
+- Checks: 5 valid, 1 outdated (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI. No agent ran, tokens are characters / 4.
 <!-- lliki:managed:end id=task-completion -->
