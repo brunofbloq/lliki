@@ -355,7 +355,7 @@ real tasks of this repository, same clones and default budget:
 | `TASK-132` | 24165 | 23341 | 6038 | 5834 | 8 | 3 | 1 |
 
 What is no longer in the export, all named there: the text of `AGENTS.md` and `CLAUDE.md`
-(`--include-instructions`); for a decision, its Date, Context, Options considered,
+(`--include-instructions`); for a decision, its Context, Options considered,
 Consequences, Evidence and Related tasks fields and the part of the Decision field after
 200 characters (`--include-decision-text`, or `lliki decisions show DEC-nnn`); the body of
 a history-only task section (`--include-history`).

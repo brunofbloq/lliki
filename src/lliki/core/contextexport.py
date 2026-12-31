@@ -177,10 +177,23 @@ _HISTORY_STARTS = ("repair round", "review round", "review follow up", "correcti
 # at any of them, whatever its level, and such a section is never skipped.
 _TASK_SECTION_HEADINGS = frozenset({
     "goal", "context", "scope", "out of scope", "acceptance criteria", "criteria", "implementation",
-    "validation", "result", "constraints", "allowed paths", "dependencies", "blocker", "blockers",
+    "validation", "result", "constraints", "allowed paths", "dependencies", "blocker",
     "recorded checks", "completion evidence", "evidence",
 })
 _OPEN_CHECKBOX = re.compile(r"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[ \]")
+MAX_NESTED_NAMES = 3
+
+
+def _section_heading(words: Sequence[str]) -> bool:
+    """True when ``words`` starts with a task section heading as whole words.
+
+    So ``Result (second run)`` and ``Blocker: missing key`` count, while
+    ``Results of others`` and ``Blockers removed in 2024`` do not."""
+    for safe in _TASK_SECTION_HEADINGS:
+        wanted = safe.split(" ")
+        if len(words) >= len(wanted) and list(words[:len(wanted)]) == wanted:
+            return True
+    return False
 
 
 class ContextError(ValueError):
@@ -325,11 +338,12 @@ def _heading_name(title: str) -> str:
 def _history_heading(title: str) -> bool:
     """True when ``title`` names a finished history section (documented in TASK_CONTINUITY.md)."""
     name = _heading_name(title)
-    if not name or any(name == safe or name.startswith(safe + " ")
-                       for safe in _TASK_SECTION_HEADINGS):
+    if not name:
         return False
     words = name.split(" ")
-    if words and (words[0] in _HISTORY_ORDINALS or words[0].isdigit()):
+    if _section_heading(words):
+        return False
+    if words[0] in _HISTORY_ORDINALS or words[0].isdigit():
         words = words[1:]
     if len(words) > 1 and words[0] == "review" and words[1].isdigit():
         return True
@@ -341,8 +355,9 @@ def _skip_history(text: str, command: str) -> Tuple[str, List[str]]:
     """Remove history-only sections from a task body and name them in one line at the top.
 
     A skipped part ends at the next heading of the same or a lower level, or at any task
-    section heading whatever its level; a part with an open checkbox stays. Returns
-    ``(text, [])`` unchanged when the task has no such section. ``command`` is the
+    section heading whatever its level, compared by the start of the heading; a part with
+    an open checkbox stays. Headings nested in a skipped part are named on the same line.
+    Returns ``(text, [])`` unchanged when the task has no such section. ``command`` is the
     copyable command that prints the skipped sections again."""
     scanned = records.scan(text)
     lines = scanned.raw
@@ -354,29 +369,38 @@ def _skip_history(text: str, command: str) -> Tuple[str, List[str]]:
         if match:
             title = _TRAILING_HASHES.sub("", line[match.end():].strip())
             headings.append((number, len(match.group(1)), title, _heading_name(title)))
-    skipped: List[Tuple[int, int, str]] = []
+    skipped: List[Tuple[int, int, str, str]] = []
     covered = -1
     for index, (number, level, title, _) in enumerate(headings):
         if number < covered or not _history_heading(title):
             continue
         end = len(lines)
         for later, later_level, _, later_name in headings[index + 1:]:
-            if later_level <= level or later_name in _TASK_SECTION_HEADINGS:
+            if later_level <= level or _section_heading(later_name.split(" ")):
                 end = later
                 break
         if any(_OPEN_CHECKBOX.match(line) for line in lines[number + 1:end]):
             continue
-        skipped.append((number, end, one_line(title, 100)))
+        name = one_line(title, 100)
+        nested = [one_line(h_title, 60) for h_number, _, h_title, _ in headings
+                  if number < h_number < end]
+        label = name
+        if nested:
+            shown = nested[:MAX_NESTED_NAMES]
+            more = f" and {len(nested) - MAX_NESTED_NAMES} more" if len(nested) > MAX_NESTED_NAMES else ""
+            label = f"{name} (inside: {', '.join(shown)}{more})"
+        skipped.append((number, end, name, label))
         covered = end
     if not skipped:
         return text, []
     dropped: Set[int] = set()
-    for start, end, _ in skipped:
+    for start, end, _, _ in skipped:
         dropped.update(range(start, end))
     kept = [line for number, line in enumerate(lines) if number not in dropped]
-    names = [name for _, _, name in skipped]
+    names = [name for _, _, name, _ in skipped]
+    labels = [label for _, _, _, label in skipped]
     what = "skipped history section" if len(names) == 1 else f"skipped {len(names)} history sections"
-    marker = f"[{what}: {'; '.join(names)}. Full text: {command}]"
+    marker = f"[{what}: {'; '.join(labels)}. Full text: {command}]"
     return marker + "\n\n" + "\n".join(kept), names
 
 

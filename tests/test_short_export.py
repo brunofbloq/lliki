@@ -322,7 +322,8 @@ class HistorySectionTests(ShortExportBase):
         self.assertNotIn("HISTORY-ONLY-MARKER", json.dumps(data))
         self.assertNotIn("HISTORY-SUB-MARKER", json.dumps(data))
         self.assertEqual(task["skipped_sections"], ["Repair round (review `r1.md`, on top of `abc1234`)"])
-        self.assertIn("[skipped history section: Repair round (review `r1.md`, on top of `abc1234`). "
+        self.assertIn("[skipped history section: Repair round (review `r1.md`, on top of `abc1234`) "
+                      "(inside: Sub detail). "
                       "Full text: lliki context --task TASK-001 --include-history --max-tokens 0]",
                       task["content"])
         self.assertIn("VALIDATION-MARKER", task["content"])
@@ -379,7 +380,8 @@ class HistorySectionTests(ShortExportBase):
                       "Acceptance Criteria", "Criteria", "Blocker", "Validation", "Result",
                       "Context", "Implementation", "Scope", "Layer A — deterministic record on the rebased code",
                       "Relationship to L02 (re-recorded after the rebase)", "Review criteria",
-                      "Repair notes", "Changelog", "Next rebase onto main"):
+                      "Repair notes", "Changelog", "Next rebase onto main", "Result (second run)",
+                      "Blocker: missing key", "Results of others", "Blockers removed in 2024"):
             self.assertFalse(contextexport._history_heading(title), title)
 
     def test_a_skipped_part_ends_at_a_template_heading_whatever_its_level(self):
@@ -392,6 +394,40 @@ class HistorySectionTests(ShortExportBase):
         self.assertIn("RESULT-AFTER-HISTORY", task["content"])
         self.assertIn("VALIDATION-MARK", task["content"])
         self.assertEqual(task["skipped_sections"], ["Correction after review 1"])
+
+    def test_the_end_of_a_skip_compares_the_start_of_a_section_heading(self):
+        # TASK-140 review: the whole heading was compared, so text below a
+        # 'Result (second run)' or 'Blocker: ...' heading was dropped unnamed.
+        body = ("# Goal\n\nGOAL-MARK.\n\n# History\n\nHISTORY-MARK.\n\n"
+                "## Result (second run)\n\nRESULT2-MARK.\n\n"
+                "# Correction after review 2\n\nCORR-MARK.\n\n## Blocker: missing key\n\nBLOCKER-MARK.\n\n"
+                "# Earlier work\n\nEARLIER-MARK.\n\n## Results of others\n\nRESULTS-OTHERS-MARK.\n\n"
+                "# Review 3\n\nREVIEW-MARK.\n\n## Blockers removed in 2024\n\nBLOCKERS-REMOVED-MARK.\n\n"
+                "# Validation\n\nVALIDATION-MARK.\n")
+        self.write_task(body)
+        task = [i for i in self.export()["items"] if i["kind"] == "task"][0]
+        self.assertIn("RESULT2-MARK", task["content"])
+        self.assertIn("BLOCKER-MARK", task["content"])
+        self.assertIn("VALIDATION-MARK", task["content"])
+        for dropped in ("HISTORY-MARK", "CORR-MARK", "EARLIER-MARK", "REVIEW-MARK",
+                        "RESULTS-OTHERS-MARK", "BLOCKERS-REMOVED-MARK"):
+            self.assertNotIn(dropped, task["content"])
+        self.assertEqual(task["skipped_sections"],
+                         ["History", "Correction after review 2", "Earlier work", "Review 3"])
+        line = task["content"].splitlines()[0]
+        self.assertIn("Earlier work (inside: Results of others)", line)
+        self.assertIn("Review 3 (inside: Blockers removed in 2024)", line)
+
+    def test_nested_heading_names_are_bounded_in_the_skip_line(self):
+        body = ("# Goal\n\nGOAL.\n\n# History\n\nHISTORY-MARK.\n\n## One detail\n\nA.\n\n"
+                "## Two detail\n\nB.\n\n## Three detail\n\nC.\n\n## Four detail\n\nD.\n\n"
+                "## Five detail\n\nE.\n\n# Validation\n\nVALIDATION-MARK.\n")
+        self.write_task(body)
+        task = [i for i in self.export()["items"] if i["kind"] == "task"][0]
+        line = task["content"].splitlines()[0]
+        self.assertIn("History (inside: One detail, Two detail, Three detail and 2 more)", line)
+        self.assertNotIn("Four detail", line)
+        self.assertEqual(task["skipped_sections"], ["History"])
 
     def test_a_history_section_with_an_open_checkbox_stays(self):
         body = ("# Goal\n\nGOAL-MARK.\n\n# Correction after review 1\n\n- [ ] OPEN-WORK-MARKER\n\n"

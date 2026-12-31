@@ -124,8 +124,12 @@ was made:
   it, but the skipped part ends at the next heading of the same or a lower level
   and at any task section heading whatever its level (Goal, Context, Scope,
   Acceptance Criteria, Implementation, Validation, Result, Constraints, Allowed
-  Paths, Dependencies, Blocker, Blockers, Recorded checks, Completion Evidence,
-  Evidence); a part with an open checkbox (`- [ ]`) stays. `Next correction`,
+  Paths, Dependencies, Blocker, Recorded checks, Completion Evidence, Evidence),
+  compared by the start of the heading as whole words: `Result (second run)` and
+  `Blocker: missing key` end the skip, while `Results of others` and `Blockers
+  removed in 2024` do not. Headings nested in a skipped part are named on the
+  same line after `inside:` (the first three, then `and N more`); a part with an
+  open checkbox (`- [ ]`) stays. `Next correction`,
   `Rebase strategy` and headings like them are in doubt and stay in the export; so
   do goal, acceptance criteria, criteria, blocker, validation and result. Headings
   in fenced code or HTML comments do not count, and a task with no such heading is
