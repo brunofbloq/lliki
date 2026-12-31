@@ -134,17 +134,21 @@ def _label_from_text(text: str) -> Optional[str]:
 label_from_text = _label_from_text  # public: the label a document gets in its folder index
 
 
+_PRIVACY_BYTES = 2 * 1024 * 1024  # a larger file is judged by its start, so it is never loaded whole
+
+
 def is_private_document(path: Path) -> bool:
     """:func:`frontmatter.is_private` of a file, also of one that is not valid UTF-8.
     A file that exists and cannot be read counts as private."""
     try:
-        data = path.read_bytes()
+        with path.open("rb") as handle:
+            data = handle.read(_PRIVACY_BYTES + 1)
     except FileNotFoundError:
         return False
     except OSError:
         return True
     encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
-    return is_private(data.decode(encoding, errors="replace"))
+    return is_private(data.decode(encoding, errors="replace"), complete=len(data) <= _PRIVACY_BYTES)
 
 
 def revision_suffix(path: Path) -> str:

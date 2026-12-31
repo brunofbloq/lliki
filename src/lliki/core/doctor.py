@@ -669,17 +669,33 @@ def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) ->
     A file that Git already tracks keeps its name in ``private-document-tracked``: the advice needs it."""
     if not issues:
         return
-    hidden = {path.name: f"wiki/{folder}" for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
+    hidden = {path.relative_to(root).as_posix(): f"wiki/{folder}"
+              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
               if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
+    backups = display_path(root, state_dir(root) / "backups")
     for issue in issues if hidden else ():
         if issue["code"] == "private-document-tracked":
             continue
-        base = issue["path"].rsplit("/", 1)[-1]  # also a backup or temporary file of the document
-        for name, folder in hidden.items():
-            if base == name or base.startswith((f"{name}.", f".{name}.")):
+        parent, _, base = issue["path"].rpartition("/")
+        # A backup folder does not show which folder the original is in, so there the name decides.
+        in_backups = parent == backups or ".backup" in parent.split("/")
+        for private, folder in hidden.items():
+            home, _, name = private.rpartition("/")
+            # also a backup or temporary file of the document
+            if (parent == home or in_backups) and (base == name or base.startswith((f"{name}.", f".{name}."))):
                 issue.update(path=folder, detail="in a private file")
             elif name in (issue.get("detail") or ""):
-                issue["detail"] = re.sub(r"\S*" + re.escape(name), "a private file", issue["detail"])
+                issue["detail"] = re.sub(
+                    r"\S*" + re.escape(name),
+                    lambda match: "a private file" if _may_name(match.group(), private) else match.group(),
+                    issue["detail"])
+
+
+def _may_name(text: str, private: str) -> bool:
+    """Whether a path in a message can mean the file ``private``: its full path, or the end of it."""
+    named = re.sub(r"[\\/]+", "/", text).lstrip("\"'`([<")
+    named = re.sub(r"^(?:\.{1,2}/)+", "", named)
+    return f"/{private}".endswith(f"/{named}") or named.endswith(f"/{private}")
 
 
 def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:

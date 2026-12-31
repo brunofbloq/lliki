@@ -2,6 +2,7 @@
 import io
 import json
 import runpy
+import tracemalloc
 from pathlib import Path
 from unittest import mock
 
@@ -11,6 +12,8 @@ try:
     from wp03_support import IsolatedHome, git, mark_private, snapshot
 except ImportError:
     from tests.wp03_support import IsolatedHome, git, mark_private, snapshot
+
+from lliki.core import doctor, knowledge
 
 KINDS = (("task", "tasks"), ("doc", "docs"), ("explore", "exploratory"))
 PRIVATE_TEXT = "---\nprivate: true\n---\n# Zebra\n\nText\n"
@@ -166,6 +169,42 @@ class ExistingPrivateTask(IsolatedHome):
             self.assertIn("lliki note -n", item["hint"])
             self.assertIn(".git/info/exclude", item["hint"])
             self.assertNotIn("zebra", json.dumps(item).lower())
+
+    def test_doctor_names_a_public_file_that_shares_its_name_with_a_private_one(self):
+        link = "\nSee [[notes/gone/zebra.md]].\n"
+        for path, text in (("wiki/docs/zebra.md", PRIVATE_TEXT + link), ("wiki/notes/zebra.md", "# Public\n" + link),
+                           ("wiki/docs/zebra.md.bak.old", "x"), ("wiki/notes/zebra.md.bak.old", "x"),
+                           ("wiki/tasks/.backup/zebra.md.bak.old", "x")):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text, encoding="utf-8")
+        issues = json.loads(self.make("doctor", "--json")[1])["issues"]
+        links = {(i["path"], i["detail"]) for i in issues if i["code"] == doctor.WIKI002}
+        self.assertEqual(links, {("wiki/docs", "in a private file"), ("wiki/notes/zebra.md", "notes/gone/zebra.md")})
+        backups = [i["path"] for i in issues if i["code"] == "legacy-backup"]
+        self.assertEqual(sorted(backups), ["wiki/docs", "wiki/docs", "wiki/notes/zebra.md.bak.old"])
+
+    def test_which_paths_in_a_message_can_mean_a_private_file(self):
+        private = "wiki/docs/guide.md"
+        for text in (private, "guide.md", "docs/guide.md", "../docs/guide.md", "'/tmp/r/wiki/docs/guide.md",
+                     "'C:\\\\r\\\\wiki\\\\docs\\\\guide.md"):
+            self.assertTrue(doctor._may_name(text, private), text)
+        for text in ("wiki/notes/guide.md", "notes/guide.md", "myguide.md", "docs/old/guide.md"):
+            self.assertFalse(doctor._may_name(text, private), text)
+
+    def test_a_large_file_is_not_loaded_to_see_whether_it_is_private(self):
+        for name, start in (("zebra", PRIVATE_TEXT), ("yak", "# Public\n"), ("open", "---\ntitle: x\n")):
+            with open(self.root / f"wiki/docs/{name}.md", "wb") as handle:
+                handle.write(start.encode("utf-8"))
+                handle.truncate(16 * 1024 * 1024)
+        tracemalloc.start()
+        try:
+            documents, warnings = knowledge.discover(self.root, ["docs"])
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 12 * 1024 * 1024)
+        self.assertEqual(warnings, ["skipped wiki/docs/yak.md: larger than 2048 KiB"])
+        self.assertFalse([d.rel for d in documents if d.path.stem in {"zebra", "yak", "open"}])
 
 
 if __name__ == "__main__":
