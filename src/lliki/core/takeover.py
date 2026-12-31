@@ -19,14 +19,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import capture, change, changesummary, completion, frontmatter, lifecycle, verify
-from .context import scratchpad_problem, scratchpad_route
+from .context import _not_regular, scratchpad_problem, scratchpad_route
 from .contextexport import estimate_tokens
 from .fsutil import read_regular_text
 from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_paths
 from .indexing import is_private_document
 from .patching import extract_section
 from .paths import SCRATCHPAD_RELATIVE_PATH, TASKS_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, scratchpad_path
-from .tasks import TaskRecord, canonical_status, load_tasks, parse_frontmatter, shown_id, task_label
+from .tasks import TaskRecord, canonical_status, load_tasks, parse_frontmatter, shown_id, shown_path, task_label
 
 HERE, ELSEWHERE, MARKED = "scratchpad", "other-worktree", "task-file"
 MAX_ITEMS = 5
@@ -107,11 +107,11 @@ def _criteria(body: str) -> Tuple[List[str], int]:
 
 
 def _goal(body: str) -> str:
-    """The first paragraph, marked when more text follows."""
-    lines = body.split("\n")
+    """The first paragraph, marked when more text follows. Empty when none is written."""
+    lines = body.strip().split("\n")
     end = next((number for number, line in enumerate(lines) if not line.strip()), len(lines))
     first = _line("\n".join(lines[:end]), 400)
-    return first + (" [cut]" if end < len(lines) and not first.endswith("[cut]") else "")
+    return first + (" [cut]" if first and end < len(lines) and not first.endswith("[cut]") else "")
 
 
 def _note(body: Optional[str], default: str = "") -> Optional[str]:
@@ -208,13 +208,35 @@ def _deleted_private(base: Path, names: Sequence[str]) -> Set[str]:
     return {name for name in names if known.get(name, True)}
 
 
-def _private_paths(base: Path, names: Sequence[str]) -> Set[str]:
+def _in_private_place(name: str) -> bool:
+    folded = "/" + name.lower()
+    return "/wiki/notes/" in folded or "/wiki/raw/" in folded
+
+
+def _renamed_private(root: Path) -> Set[Path]:
+    """Files that Git reports as renamed from a private place or from a private document."""
+    info = git_info(root)
+    done = run_git(root, "--no-optional-locks", "status", "--find-renames", "--porcelain=v1", "-z",
+                   "--untracked-files=no") if info is not None else None
+    if info is None or done is None or done.returncode != 0:
+        return set()
+    old_names: Dict[str, str] = {}
+    entries = iter(done.stdout.decode("utf-8", errors="replace").split("\0"))
+    for entry in entries:
+        if entry[:1] in ("R", "C") or entry[1:2] in ("R", "C"):
+            old_names[entry[3:]] = next(entries, "")
+    marked = _deleted_private(info.toplevel, [old for old in old_names.values() if old.lower().endswith(".md")])
+    return {info.toplevel / new for new, old in old_names.items() if _in_private_place(old) or old in marked}
+
+
+def _private_paths(base: Path, names: Sequence[str], renamed: Set[Path]) -> Set[str]:
     """Those of ``names``, relative to ``base``, that are counted and never named: everything in the
-    notes and raw folders of a wiki, and Markdown files with the private mark."""
+    notes and raw folders of a wiki, Markdown files with the private mark, and the files ``renamed``
+    from one of these."""
     private, deleted = set(), []
     for name in names:
-        folded = "/" + name.lower()
-        if "/wiki/notes/" in folded or "/wiki/raw/" in folded:
+        folded = name.lower()
+        if _in_private_place(name) or base / name in renamed:
             private.add(name)
         elif folded.endswith(".md"):
             if not os.path.lexists(base / name):
@@ -224,12 +246,12 @@ def _private_paths(base: Path, names: Sequence[str]) -> Set[str]:
     return private | _deleted_private(base, deleted)
 
 
-def _uncommitted(root: Path) -> Dict[str, Any]:
+def _uncommitted(root: Path, renamed: Set[Path]) -> Dict[str, Any]:
     info = git_info(root)
     names = uncommitted_paths(root) if info is not None else None
     if info is None or names is None:
         return {"count": None, "private": 0, "files": []}
-    private = _private_paths(info.toplevel, names)
+    private = _private_paths(info.toplevel, names, renamed)
     shown = [_line(name) for name in names if name not in private]
     return {"count": len(names), "private": len(private), "files": shown[:MAX_FILES]}
 
@@ -244,7 +266,7 @@ def _shared_checks(text: str, local: List[str]) -> List[Dict[str, str]]:
     return found
 
 
-def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str]) -> Dict[str, Any]:
+def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], renamed: Set[Path]) -> Dict[str, Any]:
     data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0}
     attention = []
     local: List[str] = []
@@ -257,7 +279,7 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str]) -> D
         local = [check["command_text"] for check in state["checks"]]
         for check in state["checks"]:
             if check["state"] != "valid":
-                private = _private_paths(root, check["changed"])
+                private = _private_paths(root, check["changed"], renamed)
                 attention.append({"state": check["state"], "command_text": check["command_text"],
                                   "changed": [name for name in check["changed"] if name not in private]})
     try:
@@ -341,14 +363,15 @@ def _describe(root: Path, rel: str, source: str, here: Path) -> Optional[Dict[st
     default = sections(lifecycle._fresh_active(record, "", ""))["next action"]
     files, file_count = _files(root, record, rel, body)
     warnings: List[str] = []
+    renamed = _renamed_private(root)
     work = {
         "record": record, "root": root, "source": source, "option": _option(root, here), "here": here,
         "status": canonical_status(record.status), "status_reason": "" if record.private else _line(reason, MAX_NOTE),
         "goal": _goal(parts.get("goal", "")),
         "criteria": {"open": len(criteria), "total": total, "items": criteria[:MAX_ITEMS]},
         "next_action": _note(notes.get("next action"), default), "blocker": _note(notes.get("blocker")),
-        "commits": _commits(root, record, text), "uncommitted": _uncommitted(root),
-        "checks": _checks(root, record, text, warnings), "last_failed": _last_failed(root),
+        "commits": _commits(root, record, text), "uncommitted": _uncommitted(root, renamed),
+        "checks": _checks(root, record, text, warnings, renamed), "last_failed": _last_failed(root),
         "decisions": short_decisions(root, body), "files": files, "file_count": file_count, "warnings": warnings,
     }
     if record.private:
@@ -372,19 +395,26 @@ def collect(root: Path, active: Optional[str], here: Optional[Path] = None) -> D
     root = root.resolve()
     here = here.resolve() if here else root
     data: Dict[str, Any] = {"root": root, "here": here, "option": _option(root, here), "work": None, "elsewhere": [],
-                            "open": [], "readable": True, "trouble": None, "warnings": []}
+                            "open": [], "readable": True, "trouble": None, "repair": "the scratchpad", "warnings": []}
     if not (root / "wiki").is_dir():
         return data
     warnings = data["warnings"]
     data["elsewhere"] = _elsewhere(root)
     data["trouble"] = _scratchpad_trouble(root)
+    # A FIFO or a folder in place of the task file: the scratchpad itself is right.
+    task_broken = bool(active) and data["trouble"] is not None and data["trouble"] == _not_regular(root / str(active))
     if data["trouble"] is None and active:
         data["work"] = _describe(root, active, HERE, here)
         if data["work"] is not None:
             data["elsewhere"] = [found for found in data["elsewhere"] if found[1] == active]
             warnings += data["work"]["warnings"]
             return data
-        data["trouble"] = f"{SCRATCHPAD_RELATIVE_PATH} names a file that cannot be read as a task"
+        task_broken = True
+    if active and task_broken:
+        # Without a readable mark the file counts as private, and its name repeats the title.
+        name = shown_path(root, active) if is_private_document(root / active) else active
+        data["repair"] = f"the task file {name}"
+        data["trouble"] = f"{data['repair']} cannot be read as a task"
     data["open"], data["readable"] = _open_tasks(root)
     if not data["readable"]:
         warnings.append("not every task file can be read, so open tasks may be missing")
@@ -632,7 +662,7 @@ def _no_work_lines(data: Dict[str, Any]) -> List[str]:
         return ["No lliki wiki in this folder, so there is no task to continue. Start with `lliki init`"]
     lines = [f"Warning: {item}" for item in data["warnings"]]
     if data["trouble"]:  # every command for a task would stop at the scratchpad, so none is printed
-        lines.append("Repair the scratchpad first. None of the tasks below is known to be the active one")
+        lines.append(f"Repair {data['repair']} first. None of the tasks below is known to be the active one")
     elif not data["elsewhere"] and not any(canonical_status(record.status) == "active" for record in data["open"]):
         lines.append("No active task in this worktree")
     if data["elsewhere"]:

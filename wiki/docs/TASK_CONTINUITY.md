@@ -33,6 +33,8 @@ read, names several tasks or names a file that is not a task directly in
 `wiki/tasks/`, a warning says why, and no task is presented as the active one. A
 shared check line of the task file counts when this machine has no record of that
 command. Of a private task only the id, its notes and counts are shown.
+Commit subjects and check commands are shown as they were written, so a private
+name that somebody writes there is visible.
 
 A next action that is still the text of `task start` is "none written". A list
 that is cut says how many entries are missing and which command shows them;

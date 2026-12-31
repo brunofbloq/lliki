@@ -103,9 +103,9 @@ class View(IsolatedHome):
         """Front matter lines added to a document, as older versions or an editor wrote them."""
         self.write(relative, self.read(relative).replace("\n---\n", "\n" + "\n".join(lines) + "\n---\n", 1))
 
-    def check(self, *command, shared=False):
+    def check(self, *command, shared=False, watch="src/a.py"):
         extra = ("--shared",) if shared else ()
-        return run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", "src/a.py", *extra, "--", *command)[0]
+        return run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", watch, *extra, "--", *command)[0]
 
     def capture(self, *command):
         """``lliki capture -- COMMAND``, which copies bytes to standard output."""
@@ -255,9 +255,9 @@ class View(IsolatedHome):
     def test_an_unreadable_task_file_is_reported(self):
         self.begin()
         self.write(REL, "no front matter\n")
-        self.assertIn("names a file that cannot be read as a task", self.view())
+        self.assertIn("the task file wiki/tasks/TASK-001-carry-on.md cannot be read as a task", self.view())
         (self.root / REL).write_bytes(b"\xff\xfe\x00")
-        self.assertIn("names a file that cannot be read as a task", self.view())
+        self.assertIn("cannot be read as a task", self.view())
         self.view("--json")
 
     def test_without_commits_and_without_git(self):
@@ -437,6 +437,64 @@ class View(IsolatedHome):
         out = self.view()
         self.assertIn("Goal: GOAL-TEXT of the work. [cut]\n", out)
         self.assertIn("[cut] in full: task `lliki context --task TASK-001`", out)
+
+    def test_a_goal_that_is_not_written_is_not_cut(self):
+        self.assertEqual(self.make("task", "-n", "Carry on", "--start")[0], 0)
+        front = self.read(REL).split("\n---\n", 1)[0] + "\n---\n"
+        for body in (None, "\n# Goal\n", "\n# Goal\n\n \n\n\n# Context\n\nX\n", "\n# Goal\n\n<!-- What? -->\n\n<!-- Why? -->\n", "\nNo heading.\n"):
+            for flag in ("", "private: true\n"):
+                if body is not None:
+                    self.write(REL, front[:-4] + flag + "---\n" + body)
+                with self.subTest(body=body, flag=flag):
+                    out = self.view()
+                    self.assertNotIn("[cut]", out)
+                    if not flag or body is None:
+                        self.assertIn("Goal: none written\n", out)
+                    self.assertEqual(self.json()["work"]["goal"], "")
+
+    def test_the_file_to_repair_is_the_one_that_is_broken(self):
+        self.begin()
+        text = self.read(REL)
+        scratchpad = "Repair the scratchpad first"
+
+        def broken(name):
+            out = self.view()
+            self.assertIn(f"Repair the task file {name} first", out)
+            self.assertNotIn(scratchpad, out)
+            self.assertTrue(any(f"the task file {name} cannot be read" in item for item in self.json()["warnings"]))
+            return out
+
+        self.write(REL, "no front matter\n")
+        broken(REL)
+        self.write(REL, "---\nprivate: true\n")  # never closed, so no task, but private
+        self.assertNotIn("carry-on", broken("TASK-001"))
+        if hasattr(os, "mkfifo"):
+            (self.root / REL).unlink()
+            os.mkfifo(self.root / REL)
+            self.assertNotIn("carry-on", broken("TASK-001"))  # its mark cannot be read
+            (self.root / REL).unlink()
+        self.write(REL, text)
+        (self.root / SCRATCHPAD).write_bytes(b"\xff\xfe\x00")
+        self.assertIn(scratchpad, self.view())
+
+    def test_a_file_renamed_from_a_private_place_is_counted(self):
+        self.begin()
+        long = "".join(f"line {number}\n" for number in range(40))
+        self.write("wiki/notes/note.md", long + "note\n")
+        self.write("wiki/docs/marked.md", "---\nprivate: true\n---\n" + long)
+        self.write("wiki/docs/open.md", "# Open\n" + long * 2)
+        self.assertEqual(git(self.root, "add", "-f", "wiki").returncode, 0)
+        self.assertEqual(git(self.root, "commit", "-qm", "docs").returncode, 0)
+        self.check("git", "--version", watch="src")
+        for old, new in (("wiki/notes/note.md", "src/hidden-1.txt"), ("wiki/docs/marked.md", "src/hidden-2.txt"),
+                         ("wiki/docs/open.md", "src/shown.txt")):
+            self.assertEqual(git(self.root, "mv", old, new).returncode, 0)
+        for renames in ("true", "false"):
+            self.assertEqual(git(self.root, "config", "status.renames", renames).returncode, 0)
+            for out in (self.view(), self.view("--json")):
+                self.assertNotIn("hidden", out)
+                self.assertIn("src/shown.txt", out)
+        self.assertIn("- outdated: git --version", self.view())
 
     def test_duplicate_markers_give_a_view_with_a_warning(self):
         self.begin()
