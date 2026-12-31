@@ -7,12 +7,20 @@ receives. You need no earlier knowledge of lliki. Back to the [README](../../REA
 
 - Python 3.9 or newer with `venv`, and Git. Check with `python3 --version` and `git --version`.
 - A Bash or PowerShell terminal, and a folder in which you may create files.
-- Network access for the installation only. No account, no API key.
+- Network access for the installation. No account, no API key. On a terminal, lliki may later ask
+  PyPI whether a newer version exists; `LLIKI_NO_UPDATE_CHECK=1` turns that off.
 
-The steps create one folder, `lliki-first-use`. Run them in order, in one shell session.
-If your tool opens a new shell for each command, start each later command with
-`cd lliki-first-use/project && . ../venv/bin/activate`, from the folder where you began.
-Where PowerShell needs another command, it follows the Bash one.
+The steps create one folder, `lliki-first-use`. Run them in order, best in one shell session.
+Where PowerShell needs other commands, they follow the Bash ones.
+
+If your tool opens a new shell for each command, run each block as a whole in one shell, and put
+this line before it. It starts from the folder where you began:
+
+| Step | Bash | PowerShell |
+| --- | --- | --- |
+| 1 | nothing | nothing |
+| 2 | `cd lliki-first-use && . venv/bin/activate` | `cd lliki-first-use; venv/Scripts/Activate.ps1` |
+| 3, 4, 5 | `cd lliki-first-use/project && . ../venv/bin/activate` | `cd lliki-first-use/project; ../venv/Scripts/Activate.ps1` |
 
 To measure the time, note the clock now and again after step 5.
 
@@ -33,7 +41,7 @@ lliki --version
 mkdir lliki-first-use
 cd lliki-first-use
 py -m venv venv
-venv\Scripts\Activate.ps1
+venv/Scripts/Activate.ps1
 python -m pip install lliki
 lliki --version
 ```
@@ -70,18 +78,16 @@ agent to describe your project. Skip it here. Until the project pages are filled
 
 ## 3. Create and start a task
 
-The first command keeps the ID that lliki gives the task. In a project that already has tasks
-it is not `TASK-001`.
+The first command keeps the ID that lliki gives the task, and the second one uses it, so run both
+in the same shell. In a project that already has tasks the ID is not `TASK-001`.
 
 ```bash
 ID=$(lliki task -n "Add a farewell function" --json | sed 's/.*"id": "\([^"]*\)".*/\1/')
+lliki task start "$ID"
 ```
 
 ```powershell
 $ID = (lliki task -n "Add a farewell function" --json | ConvertFrom-Json).id
-```
-
-```bash
 lliki task start "$ID"
 ```
 
@@ -90,7 +96,7 @@ Changed TASK-001: planned -> active.
   scratchpad: TASK-001 is now the active task
 ```
 
-In a new shell, `lliki tasks` shows the ID again.
+`lliki tasks` shows the ID again.
 
 ## 4. Leave the next action
 

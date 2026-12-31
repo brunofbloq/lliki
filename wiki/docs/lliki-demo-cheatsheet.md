@@ -25,7 +25,8 @@ There is no recording yet: it needs [VHS](https://github.com/charmbracelet/vhs),
 `vhs assets/demo.tape` from the root of this repository, in Bash.
 
 Preparation, not shown: an empty Git repository with `app.py` from
-[the minimal example](examples/minimal-repo/README.md), with `lliki` installed.
+[the minimal example](examples/minimal-repo/README.md), with `lliki` installed
+and `LLIKI_NO_UPDATE_CHECK=1` set. Without it, a command on a terminal may ask PyPI for a newer version.
 
 | Time | Say |
 | --- | --- |
@@ -33,7 +34,7 @@ Preparation, not shown: an empty Git repository with `app.py` from
 | 0:15 | "I capture a task. lliki gives it an ID, and I start it." |
 | 0:35 | "While it works, the agent keeps one private note: the next action. Then its session ends." |
 | 0:55 | "Another agent opens the project. It has no chat history and no task ID. It asks for the context." |
-| 1:10 | "Here is the task, and here is the exact next action. No model was called and nothing left this computer." |
+| 1:10 | "Here is the task, and here is the exact next action. No model was called, and no project content was sent anywhere." |
 
 <!-- demo:start -->
 ```bash
@@ -47,7 +48,7 @@ lliki context --format markdown --include-private | head -20
 ```
 <!-- demo:end -->
 
-The last command ends with:
+The output includes:
 
 ```text
 ## Resume (private)

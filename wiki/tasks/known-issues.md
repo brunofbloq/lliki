@@ -43,12 +43,12 @@ matter because it is not a task.
 - **Reproduce:** Give DEC-002 the decision text "Supersedes parts (e.g. the limit) of DEC-001." while DEC-001 is Accepted: `lliki doctor` does not warn. With "Supersedes parts of DEC-001." it does.
 - **Workaround:** Write "Supersedes DEC-nnn" as its own sentence in the superseding entry.
 
-## KI-006: `lliki init` follows an inherited GIT_DIR instead of --root
+## KI-006: `lliki init` follows inherited Git repository variables instead of --root
 
 - **Found in:** [[tasks/TASK-120-isolate-the-tests-from-an-inherited-git-environment]] (2026-12-31)
-- **Impact:** With `GIT_DIR` set, as inside a Git hook, `lliki init --root B` writes the `/wiki/raw` exclusion to the repository that `GIT_DIR` names. `B` does not get it, so its private files in `wiki/raw/` show up as untracked and can be committed by mistake. `lliki task -n` puts the task counter in the other repository too.
+- **Impact:** With `GIT_DIR` or `GIT_COMMON_DIR` set, as inside a Git hook, `lliki init --root B` writes the `/wiki/raw` exclusion to the repository that they name. `B` does not get it, so its private files in `wiki/raw/` show up as untracked and can be committed by mistake. `lliki task -n` puts the task counter in the other repository too.
 - **Reproduce:** With two empty Git repositories A and B: `GIT_DIR=$PWD/A/.git lliki init --yes --root B`, then `grep wiki/raw A/.git/info/exclude B/.git/info/exclude` finds the line only in A.
-- **Workaround:** Unset `GIT_DIR` (`env -u GIT_DIR lliki init --root B`) or run `init` outside a Git hook. To repair B, run `lliki update` there without `GIT_DIR`.
+- **Workaround:** In Bash, clear all of these variables first: `unset $(git rev-parse --local-env-vars)`, then `lliki init --root B`. Unsetting only `GIT_DIR` is not enough when `GIT_COMMON_DIR` is set too. To repair B, clear them the same way and run `lliki update --root B`; the extra line in the other repository stays and can be deleted by hand.
 
 ## KI-007: `lliki search` can show the text of a replaced decision without saying so
 

@@ -13,7 +13,7 @@ Set Theme "Catppuccin Mocha"
 Set TypingSpeed 40ms
 
 Hide
-Type `D=$(mktemp -d) && cp wiki/docs/examples/minimal-repo/app.py "$D" && cd "$D" && git init -q && clear`
+Type `export LLIKI_NO_UPDATE_CHECK=1 && D=$(mktemp -d) && cp wiki/docs/examples/minimal-repo/app.py "$D" && cd "$D" && git init -q && clear`
 Enter
 Show
 Sleep 5s
