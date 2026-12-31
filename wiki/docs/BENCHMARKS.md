@@ -253,7 +253,7 @@ It counts top-level `wiki/tasks/TASK-*.md` and `wiki/tasks/LLIKI-*.md` files
 and `wiki/decisions.md` (143062 bytes, 75 headings, one a commented template).
 The fixture has 20 other tasks and 3 decision ids named by the task. Only the
 task file and the linked focus page change the number today; decisions, the 20
-other tasks, the rest of the docs folder and `src/widget.py` are there because
+other tasks, the rest of the docs folder and the task's source file are there because
 TASK-136 and TASK-140 measure what the view shows or leaves out of them. The
 focus page is read because the task links it and the instructions say to load
 relevant docs; a call the instructions do not ask for (such as reading the whole
