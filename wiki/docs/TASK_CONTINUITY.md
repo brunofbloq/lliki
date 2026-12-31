@@ -18,7 +18,7 @@ in one call (DEC-076). It writes nothing and runs no recorded check. It shows:
   uncommitted files. Files in `wiki/notes/` and `wiki/raw/` and Markdown files
   with the private mark are counted, not named, also when they are deleted;
 - each failed or outdated check, and how many are valid. "valid" means that the
-  check can be skipped, not that anybody reviewed the work;
+  check needs no rerun, not that anybody reviewed the work;
 - the newest command that `lliki capture` kept in this worktree and that did not
   pass later, with exit code and time, without its output;
 - the decisions the task names, with status and title, and the task file and

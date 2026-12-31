@@ -66,12 +66,14 @@ sees it in `verify status`; in a fresh clone the shared line in the task file an
 evidence carry it.
 
 It gives the hint when a line begins with SKIPPED, SKIP or skipped (also after a marker,
-emphasis, warning label or sentence punctuation), or says `0 checks ran`, `0 tests`,
+emphasis, warning label or sentence punctuation; such a line is never proof that something ran),
+or says `0 checks ran`, `0 tests`,
 `no tests ran`, `no tests executed` or `nothing to do/check`. After `0 tests` or `0 checks` only
 the end, punctuation or `ran`, `run`, `executed`, `collected`, `found` count. It gives no hint
 when the output also shows that something passed or was checked (`--- PASS`, `PASS`, `ok pkg`,
-`N passed`, `N tests ... 0 failures`, `test result: ok`, `Passed: N`, JUnit's `N tests
-successful`, `N files checked`), for counts such as `Skipped: 1`, `# skipped 1`,
+`N passed`, `N tests ... 0 failures`, `test result: ok`, `Passed: N`, `N passing`, `N ok`,
+JUnit's `N tests successful`, `N files checked`), with a negation such as `N checks not run`
+not counting as a pass, for counts such as `Skipped: 1`, `# skipped 1`,
 `Skipped 4 files`, `skipped: none`, for `3 passed, 1 skipped`, `0 skipped`, `0 tests aborted`,
 `0 check failures`, a file name, or the word skipped inside a sentence. A sentence that starts
 with the word still gives the hint, such as `Skip to main content`. Only the first and last

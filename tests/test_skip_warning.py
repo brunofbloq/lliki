@@ -43,6 +43,10 @@ class SkipTextTests(unittest.TestCase):
     def test_forms_that_say_skipped(self):
         for text in (
             "SKIPPED: TEST_SERVER is not set, 0 checks ran\n",
+            "SKIPPED: TEST_SERVER is not set, 12 checks not run\n",
+            "SKIPPED: postgres 16 not started\n",
+            "SKIPPED: x\n12 checks not run\n",
+            "SKIPPED: x\npostgres 16 not started\n",
             "SKIP: no database\n",
             "skipped: server down\n",
             "[SKIP] integration tests\n",
@@ -125,6 +129,8 @@ class SkipTextTests(unittest.TestCase):
             "SKIPPED: x\n# pass 12\n",
             "SKIPPED: x\n100% tests passed, 0 tests failed out of 3\n",
             "SKIPPED: x\nAll tests passed\n",
+            "SKIPPED: x\n5 passing (12ms)\n",
+            "SKIPPED: x\n12 ok\n",
         ):
             with self.subTest(text=text):
                 self.assertEqual(testoutput.skip_hint(text), "")
@@ -210,6 +216,7 @@ class RecordedSkipTests(SkipWarningCase):
         self.assertIn("1 says skipped", self.lliki("context"))
         routing = json.loads(self.lliki("context", "--json"))
         self.assertEqual(routing["work"]["checks"]["skipped"], 1)
+        self.assertIn("1 valid (need no rerun; not a review), 1 says skipped", self.lliki("context"))
         self.assertIn(SHOWN, self.lliki("task", "verify", "rerun", "TASK-001", "--all", "--yes"))
         self.assertIn(HINT, self.lliki("task", "summary", "TASK-001", "--base", "HEAD"))
         self.lliki("task", "complete", "TASK-001")
@@ -222,7 +229,7 @@ class RecordedSkipTests(SkipWarningCase):
         self.assertIn("Checks: none recorded on this machine\n", self.lliki("context"))
         self.record("git", "--version")
         out = self.lliki("context")
-        self.assertIn("Checks: 1 valid (can be skipped; not a review)\n", out)
+        self.assertIn("Checks: 1 valid (need no rerun; not a review)\n", out)
         self.assertNotIn("says skipped", out)
         self.assertNotIn("skipped", json.loads(self.lliki("context", "--json"))["work"]["checks"])
 

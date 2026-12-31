@@ -127,14 +127,15 @@ _PASS_EVIDENCE = (
     re.compile(r"---\s*PASS\b"),
     re.compile(r"^\s*[✓✔√]"),
     re.compile(r"\b[1-9]\d*\s*%\s+(?:tests?\s+)?passed\b", re.IGNORECASE),
-    re.compile(r"\b[1-9]\d*\s+(?:\w+\s+){0,2}(?:passed|successful|succeeded|checked|ran|run|executed|started)\b",
-               re.IGNORECASE),
+    re.compile(r"\b[1-9]\d*\s+(?:(?!not\b|never\b|no\b)\w+\s+){0,2}"
+               r"(?:passed|successful|succeeded|checked|ran|run|executed|started|passing)\b", re.IGNORECASE),
+    re.compile(r"\b[1-9]\d*\s+ok\b", re.IGNORECASE),
     re.compile(r"\b(?:passed|successful|checked|succeeded)(?:\s{0,16}[:=]\s{0,16}|\s{1,16})[1-9]\d*\b", re.IGNORECASE),
     re.compile(r"\b[1-9]\d*\s+(?:tests?|checks?)\b[^\n]{0,80}?\b0 failures?\b", re.IGNORECASE),
     re.compile(r"\bOK\s*\(\d+\s+tests?\)", re.IGNORECASE),
     re.compile(r"\bchecked\s+[1-9]\d*\b", re.IGNORECASE),
     re.compile(r"^\s*#\s*pass\s+[1-9]\d*\b", re.IGNORECASE),
-    re.compile(r"\ball\s+(?:\w+\s+){0,2}passed\b", re.IGNORECASE),
+    re.compile(r"\ball\s+(?:(?!not\b|never\b|no\b)\w+\s+){0,2}passed\b", re.IGNORECASE),
 )
 
 
@@ -209,6 +210,8 @@ def skip_hint(output: str) -> str:
         return ""
     for window in windows:
         for line in window.split("\n"):
+            if _line_says_skipped(line):  # a line that starts with the skip word is not proof of a pass
+                continue
             if any(pattern.search(line) for pattern in _PASS_EVIDENCE):
                 return ""
     return SKIP_HINT

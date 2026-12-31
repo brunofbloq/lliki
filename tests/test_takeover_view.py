@@ -139,7 +139,7 @@ class View(IsolatedHome):
     def test_a_valid_check_is_not_called_reviewed(self):
         self.begin()
         self.assertEqual(self.check("git", "--version"), 0)
-        self.assertIn("Checks: 1 valid (can be skipped; not a review)\n", self.view())
+        self.assertIn("Checks: 1 valid (need no rerun; not a review)\n", self.view())
 
     def test_a_capture_is_shown_until_it_passes(self):
         self.begin()

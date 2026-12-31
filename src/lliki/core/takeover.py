@@ -534,7 +534,7 @@ def _check_lines(work: Dict[str, Any]) -> List[str]:
     if counts is None:
         head.append(f"the local records cannot be read, see {_status_command(work)}")
     elif any(counts.values()):
-        head += [f"{counts[state]} {state}" + (" (can be skipped; not a review)" if state == "valid" else "")
+        head += [f"{counts[state]} {state}" + (" (need no rerun; not a review)" if state == "valid" else "")
                  for state in ("failed", "outdated", "valid") if counts[state]]
     else:
         head.append("none recorded on this machine")
