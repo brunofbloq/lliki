@@ -2,12 +2,13 @@
 id: "TASK-135"
 type: task
 title: "Measure what an agent needs to take over work"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "1e886e1feb94"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -41,6 +42,15 @@ Out of scope: runs with a real agent, and changes in `src/`.
 
 Run the script twice and compare. Run its tests on Python 3.14 and 3.9, and `lliki templates validate`.
 
+Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
+
+- `tests/bench_handover.py` ran twice on the same commit: the report and JSON were identical.
+- `tests.test_handover_benchmark` passed on Python 3.14 and 3.9 (10 tests each); recorded checks 1 and 2.
+- `lliki templates validate` passed; recorded check 3.
+- The full suite split by module (73 modules, at most four at a time) passed on Python 3.14.
+- `lliki check --strict` in a clean clone of the final commit passed (exit 0).
+- Not run: Windows, macOS and hosted CI.
+
 # Constraints
 
 - Python 3.9 or later, no new dependency, linear text patterns, and the same result on Windows.
@@ -62,3 +72,21 @@ Run the script twice and compare. Run its tests on Python 3.14 and 3.9, and `lli
 - `python3.9 -m unittest tests.test_handover_benchmark`: passed, 10 tests at `1e886e1feb94` with uncommitted changes (2026-12-31)
 - `python -m lliki templates validate`: passed at `1e886e1feb94` with uncommitted changes (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+Added tests/bench_handover.py and tests/test_handover_benchmark.py. The script builds five fixed repositories (normal handover, stopped before the note, another linked worktree of the clone, a clone on another machine, review of a finished task) and runs the calls that today's CLAUDE.md asks for in each, with the instruction sentence recorded for every call. Baseline on the 1.4.0 head 8c7993e: 6 to 9 calls, 8,321 to 8,891 bytes, 2,080.2 to 2,222.8 estimated tokens (characters / 4); no agent ran. Normal handover: 7 calls, 8,394 bytes, 2,098.5 tokens, all nine facts except the last failed command. The linked worktree misses next action, blocker and uncommitted files; the clone also misses failed and outdated checks. --ref extracts another commit with git archive and measures it. Machine data (base path, dates, durations) is normalized and named in machine_data; two runs produce the same report and JSON. Documented in wiki/docs/BENCHMARKS.md and wiki/docs/development-workflow.md, with a CHANGELOG.md entry.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `1e886e1feb94` to `b9b71880e8b8`
+- Files changed: 5, fingerprint `a83b90eecd09`
+  - `CHANGELOG.md` @ `bca66b57adb9`
+  - `tests/bench_handover.py` @ `4a7562e8aa9e`
+  - `tests/test_handover_benchmark.py` @ `6e52b44bc48f`
+  - `wiki/docs/BENCHMARKS.md` @ `e9523ae3072e`
+  - `wiki/docs/development-workflow.md` @ `7155d4025685`
+- Checks: 3 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI
+<!-- lliki:managed:end id=task-completion -->
