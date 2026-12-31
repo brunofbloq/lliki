@@ -1,0 +1,145 @@
+---
+id: "TASK-128"
+type: task
+title: "Mark replaced decisions in search and notice matching notes in context"
+status: active
+priority: normal
+created: "2026-12-31"
+updated: "2026-12-31"
+tags: ["search", "context"]
+base_commit: "42df3af63b5f"
+---
+
+# Goal
+
+Make two retrieval gaps visible (TASK-114 gaps 2 and 3, KI-007 and KI-008):
+
+1. `lliki search` must not show the text of a replaced decision as if it were
+   current. A hit in `wiki/decisions.md` whose quote lies in an entry whose
+   Status is `Superseded by DEC-nnn` must say so and name the replacement, in
+   text and in `--json` with added fields only, and prefer a matching entry that
+   is in force when one exists. Partial supersession, a missing replacement and
+   a damaged Status line must not produce a wrong label. `decisions search` too.
+2. `lliki context` must say when notes match the task but were not considered,
+   naming the command that finds them. A notice only: notes are not exported and
+   ranking does not change.
+
+# Context
+
+Card B of the three additions to 1.4.0, on `feat/v1.4.0` at `42df3af`. Local
+branch `v140/add-search-context`; no push, PR, tag or version change. Both gaps
+came from the L06 retrieval benchmark (TASK-114), whose `expectedFailure` pins
+are updated only where behaviour really became right (DEC-068). KI-007 and
+KI-008 record the failures; the workarounds were manual (`decisions show`,
+extra `lliki search`, `--include`).
+
+# Acceptance Criteria
+
+- A decisions hit quoting a `Superseded by DEC-nnn` entry names the replacement
+  in text and JSON; a current matching entry is preferred as the snippet anchor.
+- A partially superseded entry stays in force (DEC-057); a damaged Status is
+  marked without inventing a replacement; a missing replacement is named as
+  recorded.
+- `lliki search` scores, ordering, result keys and exit codes are unchanged; the
+  JSON only gains fields.
+- `decisions search` marks replaced entries in text and JSON.
+- `lliki context` names matching notes it left out in its existing `warnings`
+  (Markdown, JSON and text alike), with the command that finds them; notes are
+  never exported by the notice and no ranking or item changes.
+- Without `--include-private` nothing reveals a private note: not the title, the
+  path or a count that includes it.
+- No notice without a real match, and a match is defined so common words do not
+  trigger it every time; linked or included notes do not count.
+- The cost with many notes is measured at 0, 100 and 1,000 notes, before and after.
+- Each new test fails on `42df3af` and passes on the branch, with the isolation
+  line; the meter-note benchmark pin stays an expectedFailure.
+- Python 3.9 compatible, no new dependencies, no `.lliki/` folder or state files.
+
+# Implementation
+
+Search (`src/lliki/core/search.py`, commit `c6b0477`):
+
+- `_entry_spans()` scans the decisions/lessons body with the existing
+  `core.records` scanner (late import: `records` imports this module) into
+  1-based `(start_line, end_line, id, status)` spans. Other documents and the
+  per-entry pseudo-documents of `core.records` (no `text`) get no spans, so their
+  snippets are unchanged.
+- `_snippet()` keeps the old fixed rule inside each tier and now prefers the
+  highest tier that holds a hit: a line in an entry in force, then a line in a
+  replaced entry, then a line outside any entry (the template prose of a log
+  would otherwise beat the replaced entry the query is really about).
+- When the chosen line sits in a replaced entry the snippet gains `entry`,
+  `entry_status` and `superseded_by`; `is_replaced_status()` accepts only a
+  Status that begins with `Superseded` (case- and accent-insensitive), so
+  `Accepted; partly superseded by DEC-nnn` stays in force, and
+  `named_replacement()` returns the id literally recorded in the Status or the
+  empty string, never a guess. `search()` adds a `warnings` line naming the
+  replacement and `format_text()` prints one `SUPERSEDED:` line under the quote
+  (the structured warning is not printed twice).
+- `core.records.search_records()` adds `superseded_by` to the summary of a
+  replaced entry (its `status` was already exported) and `cli._print_record_search()`
+  marks the hit; JSON keeps every existing key and `schema_version` 1.
+
+Context (`src/lliki/core/contextexport.py`, commit `6f7b1ed`):
+
+- `_rank()` now delegates to `_rank_match()`, which also returns the matched task
+  terms in task order; scores and thresholds are identical.
+- After the ranked docs, `build()` ranks every `wiki/notes` document not already
+  an item or an omitted entry, and when any qualifies adds one warning naming the
+  three best (the rest counted), the `lliki search "<terms>" --scope notes`
+  command that finds them and the `--include` path that exports one. It runs over
+  the already discovered (non-private unless `--include-private`) document set, so
+  a private note cannot be named or counted, and adds no item or omitted entry.
+
+Docs: CHANGELOG and `wiki/docs/COMMANDS.md` (search, records, context),
+`wiki/docs/KNOWLEDGE_SEARCH.md` (snippet fields). DEC-072 records the notice
+design (the counter is `DEC-071` here at the base card; card A owns that number,
+so this entry carries the reserved `DEC-072`). TASK-114 gained a follow-up entry
+with the re-recorded digest; its earlier records are untouched.
+
+# Validation
+
+- `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`:
+  17 new tests pass on the branch; on a clean checkout of `42df3af` the same files give 5 failures
+  and 4 errors (`tests/test_search_superseded.py`, `tests/test_context_notes_notice.py`).
+- Full suite, module by module (68 modules, at most 6 in parallel, Python 3.14,
+  stdin closed, isolated `TMPDIR`): all modules pass.
+- `python3.9 -m unittest` on the eight affected modules (`test_search_superseded`,
+  `test_context_notes_notice`, `test_retrieval_benchmark`, `test_wp04_search_revision`,
+  `test_records`, `test_wp05_context`, `test_context_entries`, `test_benchmark_guard`):
+  OK.
+- `python3 tests/bench_retrieval.py --twice`: repeatable, the superseded-decision
+  search case passes and the five other pins stay recorded failures.
+- `lliki templates validate`: valid. `lliki check --strict`: in a clean clone
+  (KI-002 makes the worktree's ignored `.claude/` folder fail it).
+- Cost of the notice, `lliki context --task TASK-001 --format json` median of 7 runs:
+  0 notes 0.135 s to 0.129 s, 100 notes 0.153 s to 0.139 s, 1,000 notes 0.227 s to
+  0.239 s (about 5 % at 1,000 notes; before/after).
+
+# Result
+
+Behaviour before and after, on `42df3af` versus commits `c6b0477` and `6f7b1ed`:
+
+- `lliki search "upload cache" --scope decisions` quoted DEC-001 (`Superseded by
+  DEC-002`) with no note; it now anchors inside DEC-002 and scores, order, keys and
+  exit codes are unchanged. A query whose only hits are in a replaced entry keeps the
+  quote and adds the `SUPERSEDED` line, the warning naming the replacement and the
+  added snippet keys; `Superseded` without an id is marked without a named
+  replacement, and `Accepted; partly superseded by DEC-nnn` is still in force.
+- `lliki decisions search` printed the replaced entry without saying so in text; the
+  heading now carries `[superseded by DEC-002]` and JSON adds `superseded_by`.
+- `lliki context --task TASK-003 --json` returned no note with empty `omitted` and
+  no warning; it now carries the notice naming the visible matching notes and the
+  `lliki search "recalibrate bench meter" --scope notes` command, in JSON and in
+  Markdown. A private note is neither named nor counted without `--include-private`.
+- TASK-114: the superseded-decision search pin became a passing test; the other five
+  pins, including the meter-note context pin, stay expected failures. Re-recorded
+  digest `ada510bf237115315964121be04a7fa02bc1e796bbef5f25a2062f50a4eecf7c`
+  (two independent builds identical).
+- Notice cost (median of 7 runs): 0 notes 0.135 s -> 0.129 s, 100 notes 0.153 s ->
+  0.139 s, 1,000 notes 0.227 s -> 0.239 s (about 5 % at 1,000 notes).
+
+Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card).
+
+- Resolved KI-007: `lliki search` can show the text of a replaced decision without saying so (Search prefers an in-force entry and marks a quote from a Superseded entry with its replacement (c6b0477, DEC-068 pin updated))
+- Resolved KI-008: `lliki context` leaves out matching notes without saying so (Context now warns when notes match but were not considered, naming them and the search command (6f7b1ed, DEC-072))

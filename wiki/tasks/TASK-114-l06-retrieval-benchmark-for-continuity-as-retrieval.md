@@ -162,6 +162,38 @@ passes on this branch.
 5. Deletion path: a reverted note vanishes with no trace in `context`, `search` or `check`. That is correct for tree-based retrieval (history stays in Git), but an agent cannot see that anything was removed.
    Proposal: none needed now; if handover notes ever need it, `lliki capture` already records removed-command evidence.
 
+## Follow-up: the KI-007 and KI-008 fixes (TASK-128, 2026-12-31)
+
+Two of the proposals above landed on branch `v140/add-search-context`
+(`c6b0477`, `6f7b1ed`), and the record was re-run on that code. This is a
+follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
+`0b5a339` or `dc7f316` changes.
+
+- Proposal 2 (search snippets): a snippet in the decisions or lessons log
+  anchors on an entry still in force when one matches; a quote that can only
+  come from a `Superseded by DEC-nnn` entry stays there but is marked
+  (`SUPERSEDED` line in text; added `snippet.entry`, `snippet.entry_status`
+  and `snippet.superseded_by` in JSON; `decisions search` adds
+  `superseded_by`). Scores and ordering are unchanged. The
+  superseded-decision search case now passes: its `expectedFailure` pin was
+  turned into a passing test per DEC-068 (the record names the fix commit).
+  The conflicting-decisions search pin stays a recorded failure - neither
+  entry there is marked superseded, so no preference or marker applies.
+- Proposal 3 (notes in context): the default export now says when notes match
+  the task but were not considered: one `warnings` notice names the visible
+  matches (up to three, the rest counted) with the `lliki search --scope
+  notes` command that finds them (DEC-072). A notice only: no note is
+  exported and no ranking changes, so the stale-note default-context pin
+  stays an expectedFailure - the current note is still neither in `items` nor
+  in `omitted`. The recorder's stale-note note text says what the export
+  really does now, and the context facts of that probe carry the notice.
+- Re-recorded on `6f7b1ed` (Linux, Python 3.14): digest
+  `ada510bf237115315964121be04a7fa02bc1e796bbef5f25a2062f50a4eecf7c`, two
+  independent builds identical, 27 unittest cases OK with five expected
+  failures: conflict-in-context, conflict-in-search, renamed-file context,
+  renamed-file markdown link in check, and stale-note default context. The
+  superseded-decision case is now pass on all three graded commands.
+
 ## Relationship to L02 (re-recorded after the rebase)
 
 At `9eada62` the renamed-file context case failed with no signal at all:

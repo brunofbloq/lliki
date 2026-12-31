@@ -842,6 +842,17 @@ options (advisory).
 - **Evidence:** `src/lliki/core/gitinfo.py`, `tests/test_git_environment.py`
 - **Related tasks:** [[tasks/TASK-127-use-the-repository-of-the-project-root-not-inherited-git]]
 
+## DEC-072: Matching notes are reported as a warnings notice in context
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** TASK-114 gap 3 and KI-008: ranked context selection walks the docs scope only, so a note answering the task vanished in silence, with no item, no omitted entry and no warning. The export is what an agent trusts, so the gap must become visible (TASK-128).
+- **Options considered:** Extend the ranked selection to the notes scope — why not: it would export note text and change which items survive the token budget, a ranking change beyond the approved scope, and it would flip the TASK-114 stale-note pin silently instead of by a deliberate re-record; Record each matching note in omitted — why not: an omitted entry reads as considered and then rejected, but notes are never considered, and the budget phase that fills omitted runs before the note scan. Naming paths there also invites private notes into a tracked export; Leave the silence — why not: an agent cannot tell the knowledge exists and stops looking
+- **Decision:** One notice in warnings naming the up to three highest-ranked visible matching notes and counting the rest, with the lliki search --scope notes command that finds them and the --include path that exports one. A match uses the ranking's own gate (two distinct title terms or one task tag), notes already linked or included do not count, private notes stay invisible without --include-private, and no item, score or omission changes.
+- **Consequences:** The meter-note pin stays an expectedFailure because the note is still neither in items nor in omitted (DEC-068). The notice is deterministic and costs one extra ranking pass over wiki/notes: measured at 1000 notes the export median moved from 0.227 s to 0.239 s, about 5 percent.
+- **Evidence:** tests/test_context_notes_notice.py and TASK-128
+- **Related tasks:** [[tasks/TASK-128-mark-replaced-decisions-in-search-and-notice-matching-notes]]
+
 ## DEC-074: Only Notes and Raw Material Can Be Private
 
 - **Date:** 2026-12-31
