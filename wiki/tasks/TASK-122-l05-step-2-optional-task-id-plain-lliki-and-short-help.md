@@ -32,8 +32,8 @@ plain `lliki` and `lliki --help`.
 <!-- lliki:managed:start id=task-checks -->
 ## Recorded checks
 
-- `python3 -m unittest tests.test_everyday_commands tests.test_ux1_help`: passed, 45 tests at `b7a57c54d56e` (2026-12-31)
-- `python3 -m lliki templates validate`: passed at `b7a57c54d56e` (2026-12-31)
+- `python3 -m unittest tests.test_everyday_commands tests.test_ux1_help`: passed, 47 tests at `7611229dd5d7` (2026-12-31)
+- `python3 -m lliki templates validate`: passed at `7611229dd5d7` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -74,16 +74,16 @@ test of the removed command panel is gone.
 - Before the corrections after review: old and new CLI compared on identical fixtures: 60 command lines with and without
   `LLIKI_AGENT=1`. Exit code, stdout and stderr are the same, except that the usage line
   of `verify rerun` now reads `[TASK]`.
-- Full suite on Python 3.14: 1280 tests, 2 skipped, no failure. 15 affected modules
-  on Python 3.9: 329 tests, no failure. `compileall` and `templates validate`: clean.
+- Full suite on Python 3.14: 1282 tests, 2 skipped, no failure. 15 affected modules
+  on Python 3.9: 331 tests, no failure. `compileall` and `templates validate`: clean.
 
 Not verified: Windows, macOS and hosted CI, because nothing is pushed.
 
 <!-- lliki:managed:start id=task-completion -->
 ## Completion Evidence
 
-- Commits: `0b5a3399173f` to `b7a57c54d56e`
-- Files changed: 19, fingerprint `72c9397ad63a`
+- Commits: `0b5a3399173f` to `7611229dd5d7`
+- Files changed: 19, fingerprint `7a9506cdd99f`
   - `CHANGELOG.md` @ `1fd8f68074ec`
   - `EXTENSIONS.md` @ `4912a81c076e`
   - `README.md` @ `934622ccbf46`
@@ -91,11 +91,11 @@ Not verified: Windows, macOS and hosted CI, because nothing is pushed.
   - `src/lliki/branding.py` @ `bfa5928b9104`
   - `src/lliki/cli.py` @ `bcd067e1a73d`
   - `src/lliki/core/context.py` @ `6685215df563`
-  - `src/lliki/core/overview.py` @ `19c125bcfca0`
-  - `src/lliki/core/tasks.py` @ `afd3b0dd5e89`
+  - `src/lliki/core/overview.py` @ `23707152ec89`
+  - `src/lliki/core/tasks.py` @ `d384d64b338b`
   - `src/lliki/templates/integrations/claude/SKILL.md` @ `b0782af9e39d`
   - `tests/test_benchmark_guard.py` @ `5a66e483186e`
-  - `tests/test_everyday_commands.py` @ `935d45e4340d`
+  - `tests/test_everyday_commands.py` @ `15d028f8460c`
   - `tests/test_lliki.py` @ `f90cbd5f50ab`
   - `tests/test_ux1_help.py` @ `f982fe72fcd6`
   - `wiki/docs/CHANGE_SUMMARY.md` @ `1127b64b0472`
