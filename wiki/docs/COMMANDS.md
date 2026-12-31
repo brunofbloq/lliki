@@ -14,7 +14,7 @@ Every `lliki` command, grouped as in `lliki --help --all`, with the forms and fl
 
 ## Command groups
 
-Run `lliki` for the active task and the next command, `lliki --help` for the
+Run `lliki` for the logo and the short status of the current work, `lliki --help` for the
 everyday commands, `lliki --help --all` for every command, and
 `lliki <command> --help` for options. Many commands accept
 `--root ROOT` and support `--json` (compact single-line JSON; add `--pretty`
@@ -88,25 +88,45 @@ the old code, without these variables, so its Git commands use that checkout.
 
 ## Default setup
 
-Running plain `lliki` answers "what now?". It prints the active task, the recorded
-checks that failed or are outdated, and the next command:
+Running plain `lliki` answers "what now?". In a terminal it prints the logo, large from 78
+columns and compact below that, then a short status that names no task: the recorded checks
+that failed or are outdated and the next command. The task named in the scratchpad can be out
+of date at that moment, so its id and title are not shown:
 
 ```text
-Active task: TASK-042  Fix the parser
+lliki 1.5.0
 Checks: 2 recorded, 1 failed or outdated
   2  outdated  python -m unittest tests.test_parser
 Next: lliki task verify rerun
   It asks before it runs the stored commands. Without a terminal or in agent mode, read them with `lliki task verify status`, then add --yes.
 ```
 
-The command after `Next:` runs as printed; words in capitals are placeholders. Of a
-private task it shows the id, `[private]` and the number and state of its checks, but no
-title and no command. A `private` value that is not clearly false counts as private.
+When the output is not a terminal, as in a pipe or an agent, the same status is printed
+without the logo. `LLIKI_NO_BANNER=1` turns the logo off in a terminal too. Of a private task
+only the number and state of its checks are shown, without their commands; a `private` value
+that is not clearly false counts as private.
 
-It writes nothing, runs no check, stays offline and always exits 0, also without a
-wiki, without Git or before the first commit. It has no JSON form, so
-`LLIKI_AGENT=1` prints the same text; scripts use `lliki task verify status --json`.
-See DEC-069.
+The command after `Next:` runs as printed; words in capitals are placeholders. `Next:` is
+`lliki context` when all checks are valid, when they cannot be read, and for a planned,
+standby or blocked task; it never holds a task id and never names `lliki task complete`.
+Below the status, in every case, come exactly four commands, one per line:
+
+```text
+lliki context      pick up the work
+lliki search TEXT  find something in the wiki
+lliki task         list, start and finish tasks
+lliki notes        capture and list notes
+
+Run `lliki --help` for the everyday commands.
+```
+
+`TEXT` stands for a word to look for: `lliki search` without one exits 2. The other three run
+without an argument.
+
+It writes nothing, runs no check, stays offline and always exits 0, also without a wiki,
+without Git or before the first commit. It has no JSON form, so `LLIKI_AGENT=1` prints the
+same text; scripts use `lliki task verify status --json`. See DEC-077, which replaces this
+part of DEC-069.
 
 `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`,
 `tasks`, `context`, `capture`, `search` and `check`. `lliki --help --all` lists every

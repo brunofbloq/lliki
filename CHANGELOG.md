@@ -52,9 +52,15 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   plus `lliki index --check`. The verdict is the same, but a missing or stale index exits 2, where
   `index --check` exits 1. Both older commands are unchanged. The instructions also name `lliki capture`
   and say to record the test command itself. Template pack 0.14.0.
-- Plain `lliki` shows the active task, the recorded checks that failed or are outdated, and the next
-  command, instead of a logo and a command list. It writes nothing, stays offline and works without a
-  wiki, Git or commits. Of a private task it shows only the ID and the state of its checks.
+- Plain `lliki` shows the logo in a terminal (large from 78 columns, compact below) and then a short
+  status: the version, the recorded checks that failed or are outdated, the next command and four
+  everyday commands. No line names the task of the scratchpad, which can be out of date: its ID and
+  title are gone, and with them `lliki task complete`; when all checks are valid, or the task is
+  planned, standby or blocked, or the checks cannot be read, the next command is `lliki context`. A
+  pipe or agent gets the same status without the logo, and `LLIKI_NO_BANNER=1` turns the logo off in a
+  terminal too. Of a private task only the number and state of its checks are shown. The four
+  commands are `lliki context`, `lliki search TEXT`, `lliki task` and `lliki notes`, always the same.
+  It writes nothing, stays offline and works without a wiki, Git or commits.
 - `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`, `tasks`,
   `context`, `capture`, `search` and `check`. `lliki --help --all` lists all of them, and every command
   still works.

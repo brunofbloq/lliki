@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
 
 ## Blocked
 
@@ -20,7 +21,6 @@
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139 - Show a reviewer only the work of the task and what no check covers]]
 - [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 - [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
-- [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
 - [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148 - Treat Ctrl+D at a question like Ctrl+C]]
 - [[tasks/TASK-149-fold-index-into-status-and-append-into-doc|TASK-149 - Fold index into status and append into doc]]
 - [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
@@ -107,6 +107,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
 
 <!-- lliki:generated:end id=folder-index -->

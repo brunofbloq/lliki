@@ -1397,9 +1397,16 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def command_overview(args: argparse.Namespace) -> int:
-    """Plain ``lliki``: where the work stands and the next command. Always exits 0; writes nothing."""
+    """Plain ``lliki``: the logo in a terminal, then the short status and the four commands.
+    Always exits 0; writes nothing."""
+    from .branding import banner_enabled, print_logo
+
+    if sys.stdout.isatty() and banner_enabled():
+        print_logo()
     print(f"lliki {_package_version()}")
-    print("\n".join(overview.overview(_root(args.root))))
+    print("\n".join(overview.short_status(_root(args.root))))
+    print()
+    print("\n".join(overview.daily_commands()))
     print("\nRun `lliki --help` for the everyday commands.")
     return 0
 
@@ -2422,8 +2429,8 @@ EVERYDAY_GROUPS = (
     ("Find and check", ("search", "check")),
 )
 EVERYDAY_POINTER = (
-    "Run `lliki` for the active task and the next command, `lliki COMMAND --help` for the\n"
-    "options of one command, and `lliki --help --all` for every command."
+    "Run `lliki` for the short status and the four everyday commands, `lliki COMMAND --help`\n"
+    "for the options of one command, and `lliki --help --all` for every command."
 )
 TOP_LEVEL_USAGE = "lliki [-h] [--version] COMMAND ..."
 

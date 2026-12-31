@@ -2,11 +2,12 @@
 id: "TASK-147"
 type: task
 title: "Show the logo and a short status on plain lliki"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "0754fff61140"
 ---
 
 # Goal

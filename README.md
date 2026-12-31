@@ -137,7 +137,7 @@ Try `lliki doc new "API"`, `lliki doc list` and `lliki doc show api`.
 Use `lliki search --scope docs TERM` to search documents and `lliki check --fix`
 to refresh indexes before validation. See the command reference for grouped appends and aliases.
 
-Run `lliki` to see the active task, the checks that need attention and the next command. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
+Run `lliki` to see the logo in a terminal, the checks that need attention and the next command, then four everyday commands. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
 
 **Everyday**
 
@@ -195,7 +195,7 @@ The same `lliki` command works in Bash, PowerShell, CMD, macOS, Linux and Window
 | `LLIKI_HOME` | Overrides the user configuration directory. |
 | `LLIKI_TEMPLATE_DIR` | Uses an exported template pack. |
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
-| `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
+| `LLIKI_NO_BANNER=1` | Suppresses the logo of plain `lliki` in a terminal and the interactive init banner. |
 | `LLIKI_NO_INPUT=1` | Non-interactive guard: prompts fail fast instead of waiting for input. |
 | `LLIKI_AGENT=1` | Agent output profile: enables the guard and defaults commands that accept `--json` to compact JSON; explicit flags override (`--no-json` restores human output). |
 | `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |

@@ -206,9 +206,10 @@ Task files should keep stable intent, constraints, and final outcomes. Use
 
 ## Interactive welcome
 
-Running `lliki init` in an interactive terminal displays the lliki ASCII welcome.
-The banner is intentionally omitted from non-interactive runs, JSON
-output, hooks, and CI. Set `LLIKI_NO_BANNER=1` to suppress it locally.
+Running `lliki init` in an interactive terminal displays the lliki ASCII welcome, and plain
+`lliki` shows the logo above its short status. The banner is intentionally omitted from
+non-interactive runs, JSON output, hooks, and CI; plain `lliki` leaves the logo out when the
+output is not a terminal. Set `LLIKI_NO_BANNER=1` to suppress it locally.
 
 ## Non-interactive guard (agents and scripts)
 
@@ -267,7 +268,7 @@ LLIKI_AGENT=1 lliki context --task TASK-042 --max-tokens 2500
 | `LLIKI_HOME` | Overrides the user configuration directory. |
 | `LLIKI_TEMPLATE_DIR` | Uses an exported template pack. |
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
-| `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
+| `LLIKI_NO_BANNER=1` | Suppresses the logo of plain `lliki` in a terminal and the interactive init banner. |
 | `LLIKI_NO_INPUT=1` | Non-interactive guard: every prompt, and an explicit `--stdin`/`--file -` read from a terminal, fails fast instead of waiting for input (pipes still work). |
 | `LLIKI_AGENT=1` | Agent output profile: enables the non-interactive guard (as `LLIKI_NO_INPUT=1`), defaults commands that accept `--json` to compact JSON, and keeps context budget precedence; explicit flags override (`--no-json` restores human output). |
 | `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |

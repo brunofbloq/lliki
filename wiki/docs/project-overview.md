@@ -23,8 +23,8 @@ Major source areas:
 - `src/lliki/cli.py`: argparse command surface for `init`, `doctor`
   (with legacy-location inspection), `prompt`, `templates`, `tasks`, `notes`,
   `explore`, `decisions`, `lessons`, `index`, `context`, `update`,
-  `integration`, `append`, and `version`; plain `lliki` prints
-  the active task and the next command without writing, a bare `notes`, `tasks`, `explore`,
+  `integration`, `append`, and `version`; plain `lliki` prints the logo in a terminal and a
+  short status with the checks that need attention and the next command, without writing, a bare `notes`, `tasks`, `explore`,
   `decisions` or `lessons` prints its help plus the category list (read-only),
   and `lliki hook <event>` remains an input alias for
   `lliki integration hook`.
