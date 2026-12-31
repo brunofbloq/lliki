@@ -27,7 +27,7 @@ A local candidate wheel, five first-use runs and one handover pair with a compar
 - At least one real handover between two different agents, judged by the tests of a synthetic repository.
 - No account names, private paths, tokens or session ids in the record. Outcomes are marked as pending confirmation.
 
-## Result
+# Result
 
 Status of all outcomes: **pending confirmation by the maintainer.**
 
@@ -110,9 +110,10 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 
 **Let one command create and start a task**, for example `lliki task -n "Title" --start`, and use it in step 3 of the guide. Today `task start` needs the ID, and the guide gets it with `sed` from JSON. This was the only step of the guide whose failure left wrong data behind, and a repeated attempt creates a duplicate without a warning. Not implemented here: this task changes no product code.
 
-## Validation
+# Validation
 
 - The scorer read the files of all five runs; the frozen hashes were checked again after the last run.
 - Both handover results were judged by the harness with the unchanged tests, the Git log and `git status`.
+- Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1328 tests, 4 skipped, no failure on Python 3.14.10 and on 3.9. `compileall` and `templates validate` pass.
 - No product file changed: the diff is this task and the generated tasks index.
 - Transcripts, prompts, harness and hashes are kept outside the repository and are not published.
