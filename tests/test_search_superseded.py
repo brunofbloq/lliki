@@ -164,6 +164,14 @@ class SearchSupersededTests(IsolatedHome):
             "Superseded by DEC-003, DEC-004 and DEC-005"), ["DEC-003", "DEC-004", "DEC-005"])
         self.assertEqual(knowledge_search.named_replacements(
             "Superseded by [[tasks/decisions#DEC-003|the third]], DEC-004"), ["DEC-003", "DEC-004"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by: DEC-003"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by : DEC-003"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "**Superseded by:** DEC-003"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by the team; now DEC-003"), [])
 
     def test_double_underscore_and_backtick_emphasis(self):
         # Review B3-2: __Superseded__ counts like ** and _; backticks too.

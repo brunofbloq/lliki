@@ -67,7 +67,8 @@ replaced entry is one whose Status begins with `Superseded` (emphasis `**`,
 entry matches, the snippet gains `entry`, `entry_status` and `superseded_by`:
 after `by` the list is a run of ids joined only by a comma, `and`, `&` or `/`
 — each id plain, a `[[wiki link]]` (path or alias allowed) or a `[text](target)`
-— and the first other word or sign ends it; a self-reference is dropped (`""`
+— and the first other word or sign ends it (one optional colon after `by` is
+allowed: `by: DEC-003` names DEC-003); a self-reference is dropped (`""`
 when nothing survives). It also gains `superseded_target_replaced` when the
 first named replacement is itself replaced; the result `warnings` explain it
 and the text output prints a `SUPERSEDED:` line. `lliki decisions search`

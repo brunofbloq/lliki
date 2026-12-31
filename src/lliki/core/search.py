@@ -49,11 +49,12 @@ _METADATA_KEYS = ("type", "status", "priority", "revision_status", "revision_rea
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
-_BY_WORD = re.compile(r"\bby\b", re.IGNORECASE)
+_BY_WORD = re.compile(r"\bby\b\s*:?\s*", re.IGNORECASE)
 # A Status naming one of these, as whole words, leaves the entry in force
 # (DEC-057): "Superseded by DEC-003, in particular the cache rule" stays replaced.
 _PARTIAL = re.compile(r"\b(?:in part|partly|partially)\b", re.IGNORECASE)
-# After "by" the rule is positive: the list is a run of ids joined only by
+# After "by" (an optional colon is allowed) the rule is positive: the list is
+# a run of ids joined only by
 # ` `, `,`, `, and`, `and`, `&` or `/`; each id plain, as [[wiki link]] (a path
 # or alias is allowed) or as [text](target). The first other word or sign ends
 # it, so "by DEC-003. See DEC-009" names one and "by DEC-003 (see LL-003)"
@@ -131,7 +132,8 @@ def named_replacements(status: str, self_id: str = "") -> List[str]:
     allowed) or a ``[text](target)``. The first other word or sign ends it, so
     ``by DEC-003. See DEC-009``, ``by DEC-003 - see DEC-009`` and
     ``by DEC-003 (see LL-003)`` name only DEC-003, while ``by [DEC-003](x),
-    [DEC-004](y)`` names both. An id equal to ``self_id`` is dropped, so a
+    [DEC-004](y)`` names both. A colon between ``by`` and the first id is
+    allowed (``by: DEC-003``). An id equal to ``self_id`` is dropped, so a
     self-reference names none; nothing is invented."""
     body = _plain_status(status)
     start = _BY_WORD.search(body)
