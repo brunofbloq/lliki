@@ -35,7 +35,11 @@ script stops. A call is either a file read (``"kind": "read"``) or a command
 (``"kind": "command"``); ``lliki`` commands run through the source tree under
 test and ``git`` commands are read-only. Every call records its own ``chars``
 (and ``bytes``) in ``--json``, so a later comparison shows which call holds the
-difference.
+difference. A call that ends with a nonzero exit code stops the script and names
+the call. An unknown ``--ref`` or a version without the ``capture`` command (for
+example ``v1.3.0``) prints one line and exits 2. A working-tree run records and
+prints ``uncommitted_changes`` when files have uncommitted changes, not only the
+HEAD commit id.
 
 The review skips the scratchpad and both indexes because it starts from a
 finished task named by the reviewer: the scratchpad is reset at completion and
@@ -813,6 +817,9 @@ def collect_readings(cwd: Path, env: Dict[str, str], base: Path,
             record["argv"] = list(call["argv"])
             result = _call_paths(env, cwd, call["argv"])
             record["exit"] = result.returncode
+            if result.returncode != 0:
+                raise BenchError("call %s failed with exit %d: %s" % (
+                    record["label"], result.returncode, " ".join(call["argv"])))
             # An agent sees both streams; count both.
             text = (result.stdout + result.stderr).decode("utf-8", "replace")
         normalized = normalize_output(text, base)
@@ -865,6 +872,22 @@ def choose_profile(contract: str) -> Dict[str, Any]:
     raise BenchError("no call profile matches the measured contract")
 
 
+def _source_env(source: Path) -> Dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith("GIT_") and not key.upper().startswith("LLIKI_")}
+    env.update({"PYTHONPATH": str(source), "PYTHONUTF8": "1", "LLIKI_NO_INPUT": "1",
+                "LLIKI_NO_UPDATE_CHECK": "1"})
+    return env
+
+
+def _command_exists(source: Path, argv: Sequence[str]) -> bool:
+    result = subprocess.run(
+        [sys.executable, "-m", "lliki", *argv[1:], "--help"],
+        env=_source_env(source), stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+    )
+    return result.returncode == 0
+
+
 def _validate_command(argv: Sequence[str], source: Path) -> None:
     if len(argv) < 2:
         raise BenchError("unknown command: %s" % " ".join(argv))
@@ -874,15 +897,7 @@ def _validate_command(argv: Sequence[str], source: Path) -> None:
         return
     if argv[0] != "lliki":
         raise BenchError("unknown command: %s" % " ".join(argv))
-    env = {key: value for key, value in os.environ.items()
-           if not key.upper().startswith("GIT_") and not key.upper().startswith("LLIKI_")}
-    env.update({"PYTHONPATH": str(source), "PYTHONUTF8": "1", "LLIKI_NO_INPUT": "1",
-                "LLIKI_NO_UPDATE_CHECK": "1"})
-    result = subprocess.run(
-        [sys.executable, "-m", "lliki", *argv[1:], "--help"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
-    )
-    if result.returncode != 0:
+    if not _command_exists(source, argv):
         raise BenchError("unknown command: %s" % " ".join(argv))
 
 
@@ -906,10 +921,13 @@ def validate_profile(profile: Dict[str, Any], contract: str, source: Path) -> No
 
 
 def measure_all(source: Path, lliki_commit: str, lliki_ref: str,
-                temp_root: Optional[Path] = None, workers: int = 1) -> Dict[str, Any]:
+                temp_root: Optional[Path] = None, workers: int = 1,
+                uncommitted_changes: bool = False) -> Dict[str, Any]:
     contract = contract_text(source)
     profile = choose_profile(contract)
     validate_profile(profile, contract, source)
+    if not _command_exists(source, ["lliki", "capture"]):
+        raise BenchError("lliki %s has no capture command" % lliki_ref)
     calls_by_scenario = profile["calls_by_scenario"]
     with tempfile.TemporaryDirectory(prefix="lliki-handover-", dir=str(temp_root) if temp_root else None) as temp:
         root = Path(temp)
@@ -928,11 +946,29 @@ def measure_all(source: Path, lliki_commit: str, lliki_ref: str,
         "schema_version": 1,
         "lliki_ref": lliki_ref,
         "lliki_commit": lliki_commit,
+        "uncommitted_changes": bool(uncommitted_changes),
         "contract": profile["name"],
         "machine_data": {"python": sys.version.split()[0], "platform": sys.platform},
         "note": "Estimated tokens = characters / 4, an estimate and not a tokenizer. No agent ran.",
         "repos": repos,
     }
+
+
+def working_tree_uncommitted(root: Path = REPO) -> bool:
+    result = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain"],
+        capture_output=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise BenchError("cannot read the working tree state of %s" % root.name)
+    return bool(result.stdout.strip())
+
+
+def format_source(result: Dict[str, Any]) -> str:
+    if result.get("uncommitted_changes"):
+        return ("working tree has uncommitted changes (HEAD %s); the measured source is the "
+                "working tree." % result["lliki_commit"][:12])
+    return ""
 
 
 def resolve_ref(ref: str) -> str:
@@ -1062,16 +1098,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 commit = resolve_ref(args.ref)
                 source = extract_ref(commit, Path(source_temp))
                 label = args.ref
+                uncommitted = False
             else:
                 commit = resolve_ref("HEAD")
                 source = REPO / "src"
                 label = "working-tree"
-            result = measure_all(source, commit, label)
+                uncommitted = working_tree_uncommitted(REPO)
+            result = measure_all(source, commit, label, uncommitted_changes=uncommitted)
     except BenchError as exc:
         print("lliki: %s" % exc, file=sys.stderr)
         return 2
 
     print(format_report(result))
+    source_note = format_source(result)
+    if source_note:
+        print()
+        print(source_note)
     if args.calls:
         print()
         print(format_calls(result))

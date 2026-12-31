@@ -164,6 +164,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(set(self.result["machine_data"]), {"python", "platform"})
         self.assertEqual(self.result["lliki_commit"], self.commit)
         self.assertEqual(self.result["lliki_ref"], "working-tree")
+        self.assertIsInstance(self.result["uncommitted_changes"], bool)
         self.assertEqual(self.result["contract"], "1.4.0")
         self.assertIn("No agent", self.result["note"])
         for repo in self.result["repos"]:
@@ -223,6 +224,56 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("unknown ref", lines[0])
         self.assertNotIn("Traceback", err.getvalue())
+
+    def test_ref_without_capture_is_one_line_without_a_traceback(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = B.main(["--ref", "v1.3.0"])
+        self.assertEqual(code, 2)
+        lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("no capture command", lines[0])
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_a_nonzero_call_stops_and_names_the_call(self):
+        failing = {
+            "kind": "command", "label": "broken call", "argv": ["lliki", "task", "verify", "status", "TASK-999"],
+            "instruction": "", "source": "CLAUDE.md", "assumed": True, "assumed_reason": "test only",
+        }
+        original_calls = B.CALLS_BY_SCENARIO["normal-handover"]
+        original_build = B.build_scenario
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-fail-") as temp:
+            base = Path(temp)
+            env = B.env_for(base, B.REPO / "src")
+            B.CALLS_BY_SCENARIO["normal-handover"] = [failing]
+            B.build_scenario = lambda name, base, source, omit_fact=None: (
+                (Path(base).mkdir(parents=True, exist_ok=True), Path(base))[1], env)
+            try:
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = B.main(["--ref", "8c7993e"])
+            finally:
+                B.CALLS_BY_SCENARIO["normal-handover"] = original_calls
+                B.build_scenario = original_build
+        self.assertEqual(code, 2)
+        lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("broken call", lines[0])
+        self.assertIn("exit", lines[0])
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_working_tree_uncommitted_is_reported(self):
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-dirty-") as temp:
+            root = Path(temp)
+            env = B.env_for(root / "base", B.REPO / "src")
+            B._git(env, root, "init", "-q", "-b", "main")
+            B._write(root, "file.txt", "one\n")
+            B._commit(env, root, "seed")
+            self.assertFalse(B.working_tree_uncommitted(root))
+            B._write(root, "file.txt", "two\n")
+            self.assertTrue(B.working_tree_uncommitted(root))
+        message = B.format_source({"uncommitted_changes": True, "lliki_commit": "a" * 40})
+        self.assertIn("uncommitted changes", message)
+        self.assertIn("a" * 12, message)
+        self.assertEqual(B.format_source({"uncommitted_changes": False, "lliki_commit": "a" * 40}), "")
 
     def test_two_builds_give_the_same_result_byte_for_byte(self):
         with tempfile.TemporaryDirectory(prefix="lliki-handover-repeat-") as temp:
