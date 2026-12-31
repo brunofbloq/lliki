@@ -12,9 +12,9 @@ from pathlib import Path
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 try:
-    from wp03_support import IsolatedHome, git, snapshot
+    from wp03_support import IsolatedHome, git, mark_private, snapshot
 except ImportError:
-    from tests.wp03_support import IsolatedHome, git, snapshot
+    from tests.wp03_support import IsolatedHome, git, mark_private, snapshot
 
 from lliki.core import docrefs
 
@@ -129,6 +129,10 @@ class DocPathDoctorTests(IsolatedHome):
         data = json.loads(self.make("doctor", "--json")[1])
         return sorted(detail for code, path, detail in codes(data) if code == "doc-missing-path")
 
+    def link_issues(self):
+        data = json.loads(self.make("doctor", "--json")[1])
+        return sorted(detail for code, path, detail in codes(data) if code == "doc-missing-link")
+
     def test_missing_live_reference_is_reported_and_common_false_positives_are_not(self):
         (self.root / "src").mkdir()
         (self.root / "src" / "present.py").write_text("x = 1\n", encoding="utf-8")
@@ -151,8 +155,10 @@ class DocPathDoctorTests(IsolatedHome):
         (self.root / "wiki" / "docs" / "examples" / "shared.md").write_text("ok\n", encoding="utf-8")
         self.write_doc("Link [shared](examples/shared.md) resolves from this folder.\n")
         self.assertEqual(self.doc_issues(), [])
+        self.assertEqual(self.link_issues(), [])
         self.write_doc("Link [gone](examples/gone.md) is broken.\n")
-        self.assertEqual(self.doc_issues(), ["examples/gone.md"])
+        self.assertEqual(self.doc_issues(), [], "a link target is not reported as doc-missing-path")
+        self.assertEqual(self.link_issues(), ["examples/gone.md"])
 
     def test_fix_clears_the_warning(self):
         self.write_doc("Live: `src/gone.py`.\n")
@@ -166,6 +172,154 @@ class DocPathDoctorTests(IsolatedHome):
         (self.root / "wiki" / "notes.md").write_text("Live: `src/gone.py`.\n", encoding="utf-8")
         data = json.loads(self.make("doctor", "--json")[1])
         self.assertEqual([path for code, path, _ in codes(data) if code == "doc-missing-path"], ["wiki/docs/paths.md"])
+
+
+class RelativeLinkParserTests(unittest.TestCase):
+    """TASK-145: relative Markdown links outside code, comments and examples."""
+
+    def test_inline_links_and_images_outside_code_comments_and_examples_are_read(self):
+        text = (
+            "Real [guide](missing-guide.md), [up](../docs/gone.md), [a](x.md#part), "
+            "[space](my%20file.md), [angle](<my file.md>), [title](y.md \"Title\"), "
+            "![image](img.png).\n"
+            "Silent [web](https://host.invalid/a.md), [mail](mailto:a@b.invalid), "
+            "[anchor](#part), `[code](gone.md)`.\n"
+            "<!-- [comment](gone.md)\nand [more](gone.md) -->\n"
+            "```\n[fenced](gone.md)\n```\n\n"
+            "For example [shown](illustration.md) stays silent.\n"
+            "Placeholders [a](path/to/file.md), [b](<name>), [c](file-XX.md), [d](target), [e](file%20...).\n"
+            "Reference [ref][r] and the definition [r]: gone-ref.md stay silent.\n"
+        )
+        self.assertEqual(docrefs.relative_links(text), [
+            "missing-guide.md", "../docs/gone.md", "x.md", "my file.md", "y.md", "img.png",
+        ])
+
+    def test_anchors_only_placeholders_and_web_links_are_silent(self):
+        text = (
+            "[a](#x) [b](https://host.invalid/x.md) [c](mailto:a@b.invalid) "
+            "[d](path/to/file.md) [e](<name>) [f](file-XX.md)\n"
+        )
+        self.assertEqual(docrefs.relative_links(text), [])
+
+    def test_a_destination_with_parentheses_is_not_read(self):
+        # Documented limit: a missed link is better than a wrong one.
+        self.assertEqual(docrefs.relative_links("[a](file(1).md)\n"), [])
+
+
+class RelativeLinkDoctorTests(IsolatedHome):
+    use_git = True
+
+    def write_doc(self, body, name="links.md"):
+        (self.root / "wiki" / "docs" / name).write_text(body, encoding="utf-8")
+
+    def link_issues(self, data=None):
+        if data is None:
+            data = json.loads(self.make("doctor", "--json")[1])
+        return sorted((issue["code"], issue["path"], issue.get("detail"))
+                      for issue in data["issues"] if issue["code"] in {"doc-missing-link", "doc-missing-path"})
+
+    def test_both_silent_examples_are_reported_by_doctor_and_check(self):
+        self.write_doc("# Links\n\n[the guide](missing-guide.md) and [two](../docs/gone.md).\n")
+        expected = [
+            ("doc-missing-link", "wiki/docs/links.md", "../docs/gone.md"),
+            ("doc-missing-link", "wiki/docs/links.md", "missing-guide.md"),
+        ]
+        self.assertEqual(self.link_issues(), expected)
+        code, out, err = self.make("check", "--json")
+        self.assertIn(code, (1, 2), err)
+        self.assertEqual(self.link_issues(json.loads(out)["doctor"]), expected)
+
+    def test_existing_file_or_folder_is_silent_with_anchor_percent_angle_and_title(self):
+        (self.root / "wiki" / "docs" / "sub").mkdir()
+        (self.root / "wiki" / "docs" / "target.md").write_text("# Target\n", encoding="utf-8")
+        (self.root / "wiki" / "docs" / "my file.md").write_text("# Space\n", encoding="utf-8")
+        self.write_doc(
+            "# Links\n\n"
+            "[a](target.md#top), [b](<target.md>), [c](my%20file.md), [d](<my file.md>), "
+            "[e](target.md \"The title\"), [f](sub), [g](sub/).\n\n"
+            "A dead folder [h](missing-dir/) is reported.\n"
+        )
+        self.assertEqual(self.link_issues(), [("doc-missing-link", "wiki/docs/links.md", "missing-dir/")])
+
+    def test_web_mail_anchor_placeholders_code_and_comments_are_silent(self):
+        self.write_doc(
+            "# Silent\n\n"
+            "[web](https://host.invalid/a.md), [mail](mailto:a@b.invalid), [anchor](#top), "
+            "`[code](gone.md)`.\n\n"
+            "<!-- [comment](gone.md) -->\n\n"
+            "```\n[fenced](gone.md)\n```\n\n"
+            "Placeholders [a](path/to/file.md), [b](<name>), [c](file-XX.md), [d](target).\n"
+        )
+        self.assertEqual(self.link_issues(), [])
+
+    def test_a_link_leaving_the_repository_is_not_followed(self):
+        outside = self.root.parent / "outside.md"
+        outside.write_text("outside\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[out](../../../outside.md).\n")
+        self.assertEqual(self.link_issues(), [])
+        self.assertEqual(outside.read_text(encoding="utf-8"), "outside\n")
+
+    def test_a_link_through_a_symlink_outside_is_not_followed(self):
+        import os
+
+        outside = self.root.parent / "outside"
+        outside.mkdir()
+        (outside / "outside.md").write_text("outside\n", encoding="utf-8")
+        try:
+            os.symlink(outside, self.root / "wiki" / "docs" / "linked", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are not available in this environment")
+        self.write_doc("# Links\n\n[through](linked/outside.md).\n")
+        self.assertEqual(self.link_issues(), [])
+        self.assertEqual((outside / "outside.md").read_text(encoding="utf-8"), "outside\n")
+
+    def test_a_dead_link_gives_one_finding_and_not_doc_missing_path(self):
+        self.write_doc("# Links\n\n[three](wiki/docs/gone3.md) and [again](wiki/docs/gone3.md).\n")
+        self.assertEqual(self.link_issues(), [("doc-missing-link", "wiki/docs/links.md", "wiki/docs/gone3.md")])
+
+    def test_names_are_compared_by_exact_case(self):
+        (self.root / "wiki" / "docs" / "Target.md").write_text("# Target\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[exact](Target.md) and [other case](target.md).\n")
+        self.assertEqual(self.link_issues(), [("doc-missing-link", "wiki/docs/links.md", "target.md")])
+
+    def test_a_private_document_is_not_named_as_source_or_target(self):
+        private_doc = self.root / "wiki" / "docs" / "secret-doc.md"
+        private_doc.write_text("# Private\n\n[dead](gone.md).\n", encoding="utf-8")
+        mark_private(self.root, "wiki/docs/secret-doc.md")
+        (self.root / "wiki" / "notes" / "secret-note.md").write_text(
+            "---\nprivate: true\n---\n# Private note\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[n](wiki/notes/secret-note.md).\n", "public.md")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertEqual(self.link_issues(data),
+                         [("doc-missing-link", "wiki/docs/public.md", "a private file")])
+        blob = json.dumps(data["issues"]).lower()
+        self.assertNotIn("secret-doc", blob)
+        self.assertNotIn("secret-note", blob)
+        _, out, err = self.make("doctor")
+        self.assertNotIn("secret-doc", out + err)
+        self.assertNotIn("secret-note", out + err)
+
+    def test_a_fresh_repository_has_no_link_finding(self):
+        self.assertEqual(self.link_issues(), [])
+
+
+class RelativeLinkLinearTimeTests(unittest.TestCase):
+    def test_a_long_line_of_brackets_links_spaces_or_backticks_is_fast(self):
+        import time
+
+        samples = (
+            "[" * 65530 + " [x](a.md)",
+            "](" * 32768,
+            " " * 65530 + " [x](a.md)",
+            "`" * 65530 + " [x](a.md)",
+            "<!--" * 16380 + " [x](a.md)",
+        )
+        for sample in samples:
+            with self.subTest(sample=sample[:2]):
+                started = time.perf_counter()
+                result = docrefs.relative_links(sample)
+                self.assertLess(time.perf_counter() - started, 0.25)
+                self.assertIsInstance(result, list)
 
 
 class SupersessionTests(unittest.TestCase):

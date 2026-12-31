@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from typing import Dict, Iterator, List, Optional, Tuple
+from urllib.parse import unquote
 
 from .search import says_superseded
 
@@ -20,7 +21,15 @@ _CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
 # Lines that end a paragraph before them, and with it an open code span.
 _BLOCK_START = re.compile(r"^[ \t]*(?:$|[-*+][ \t]|\d+[.)][ \t]|#{1,6}[ \t]|\||<!--)")
 _ONE_LINE_BLOCK = re.compile(r"^[ \t]*(?:$|#{1,6}[ \t]|<!--.*-->)", re.DOTALL)  # matched against single lines
-_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^\"']*[\"'])?\s*\)")
+# ``[text](target)``, ``[text](<target with spaces>)`` and ``[text](target "title")``.
+# A plain destination stops at any parenthesis, space or angle bracket, so a line
+# with no closing parenthesis stays linear to scan. A destination with parentheses
+# is not read (missed, never wrongly reported).
+_LINK = re.compile(
+    r"\]\(\s*(?:<(?P<angle>[^<>\n]*)>|(?P<plain>[^()\s<>]+))(?:\s+[\"'][^\"']*[\"'])?\s*\)"
+)
+# A URI scheme such as ``https:``, ``mailto:`` or a Windows drive letter.
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 # A line that presents a path as an example or as history is not a claim about the
 # current repository.
 _EXAMPLE = re.compile(
@@ -158,6 +167,75 @@ def _candidate(raw: str) -> Optional[str]:
     return value.rstrip("/") if value.endswith("/") and value.rstrip("/") else value
 
 
+def _link_target(match: "re.Match[str]") -> str:
+    """The destination of a :data:`_LINK` match, without its angle brackets."""
+    angle = match.group("angle")
+    return angle if angle is not None else match.group("plain")
+
+
+def _strip_comments(text: str) -> str:
+    """Remove HTML comments in linear time, keeping their line breaks. An unclosed
+    comment stays as written, like :data:`_HTML_COMMENT`."""
+    if "<!--" not in text:
+        return text
+    parts: List[str] = []
+    position = 0
+    while True:
+        start = text.find("<!--", position)
+        if start == -1:
+            parts.append(text[position:])
+            break
+        end = text.find("-->", start + 4)
+        if end == -1:
+            parts.append(text[position:])
+            break
+        parts.append(text[position:start])
+        parts.append("\n" * text.count("\n", start, end + 3))
+        position = end + 3
+    return "".join(parts)
+
+
+def _relative_candidate(raw: str) -> Optional[str]:
+    """A relative Markdown link destination, or ``None`` when we do not check it.
+
+    The anchor is removed and ``%20`` is decoded. Web, mail and other URI-scheme
+    targets, absolute paths, placeholders and prose-like bare words are skipped."""
+    value = raw.strip().split("#", 1)[0]
+    if not value or value.startswith(("/", "\\", "~", "#")):
+        return None
+    if "://" in value or _SCHEME.match(value) or _PLACEHOLDER.search(value):
+        return None
+    decoded = unquote(value)
+    if not decoded or any(ch in decoded for ch in "\x00\r\n\t\\"):
+        return None
+    if "/" not in decoded and not decoded.endswith(_KNOWN_EXTENSIONS):
+        return None
+    return decoded
+
+
+def relative_links(text: str) -> List[str]:
+    """Relative Markdown link targets of a document, in first-seen order, ready to
+    resolve from the document's own folder. Only ordinary inline links and images
+    (``[text](target)``, ``![alt](target)``) count.
+
+    Fenced code, inline code spans, HTML comments, lines that present an example or
+    history, placeholders, web and mail links and pure anchors are skipped. Each
+    returned target has its anchor removed and ``%20`` decoded; the caller decides
+    whether it stays inside the repository. Reference-style links, a destination
+    with parentheses and a link inside a raw HTML block are not read."""
+    if "](" not in text:
+        return []
+    found: List[str] = []
+    for line in _outside_code(_strip_comments(text)):
+        if _EXAMPLE.search(line):
+            continue
+        for match in _LINK.finditer(line):
+            target = _relative_candidate(_link_target(match))
+            if target is not None and target not in found:
+                found.append(target)
+    return found
+
+
 def path_references(text: str, top_level: "set[str]") -> List[Tuple[str, bool]]:
     """Paths a maintained document names, in first-seen order, as ``(path, is_link)``.
     Inline code spans are repository-relative; Markdown link targets are relative to
@@ -172,7 +250,8 @@ def path_references(text: str, top_level: "set[str]") -> List[Tuple[str, bool]]:
     for line in _outside_fences(text):
         if _EXAMPLE.search(line):
             continue
-        for raw, is_link in [(item, False) for item in _SPAN.findall(line)] + [(item, True) for item in _LINK.findall(line)]:
+        links = [_link_target(match) for match in _LINK.finditer(line)]
+        for raw, is_link in [(item, False) for item in _SPAN.findall(line)] + [(item, True) for item in links]:
             value = _candidate(raw)
             if value is None or any(value == known for known, _ in seen):
                 continue

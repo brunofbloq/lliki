@@ -150,10 +150,20 @@ Deterministic structural lint is owned by `lliki doctor`. It checks local files
 without an LLM, network service, credential, vector store, or embedding system.
 
 Structural checks include repository paths named by `wiki/docs/` that do not
-exist (`doc-missing-path`) and superseded decisions whose Status is not marked
-(`decision-supersession-unmarked`). Both are heuristics over text: fenced code,
-examples, placeholders and generated or local paths are not reported. Mismatches
-between a document and the code are not detectable mechanically.
+exist (`doc-missing-path`), relative Markdown links or images in a shared wiki
+document whose target does not exist (`doc-missing-link`), and superseded
+decisions whose Status is not marked (`decision-supersession-unmarked`). All are
+heuristics over text: fenced code, examples, placeholders and generated or local
+paths are not reported. Mismatches between a document and the code are not
+detectable mechanically.
+
+`doc-missing-link` reads an ordinary inline link or image resolved from its own
+document's folder, after removing an anchor and decoding `%20`. Web and mail
+links, pure anchors, placeholders, code, HTML comments and lines that present an
+example are silent; reference-style links and a destination with parentheses are
+not read, an anchor is not checked, and a link that leaves the repository is not
+followed. Names are compared by exact case on every system. A link target is
+reported only as `doc-missing-link`, never as `doc-missing-path` too.
 
 A statement can name the file that backs it: place `<!-- backed-by: path[, path]; reviewed: COMMIT -->`
 after the statement. `lliki doctor` warns (`doc-backing-missing`, `doc-backing-changed`) when a named file is

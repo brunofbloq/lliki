@@ -2,11 +2,12 @@
 id: "TASK-145"
 type: task
 title: "Report relative Markdown links whose target does not exist"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "f979094b5264"
 ---
 
 # Goal

@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List
 
 from . import docrefs, gitinfo, records
 from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
-from .fsutil import display_path, read_regular_text
+from .frontmatter import is_private
+from .fsutil import display_path, is_link_like, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
@@ -129,6 +131,10 @@ _STATIC_HINTS: Dict[str, tuple] = {
     "document-unreadable": ("Make the document readable as UTF-8 text.", None),
     "doc-missing-path": (
         "Point the reference at the current repository path, or write an illustrative path as a placeholder or inside an example.",
+        None,
+    ),
+    "doc-missing-link": (
+        "Point the link at the file or folder it means, or write an illustrative link as a placeholder or inside an example.",
         None,
     ),
     "doc-backing-missing": (
@@ -351,6 +357,43 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
 _SOFT_MISSING_FILES = frozenset({SCRATCHPAD_RELATIVE_PATH, "wiki/tasks/known-issues.md"})
 
 
+def _exists_exact(root: Path, relative: str) -> bool:
+    """True when every part of ``relative`` exists with exactly this case, without
+    following a link, so a case-insensitive filesystem gives the same answer as a
+    case-sensitive one. A link component is treated as existing, never followed."""
+    current = root
+    for part in PurePosixPath(relative).parts:
+        candidate = current / part
+        try:
+            names = os.listdir(current)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            return True  # cannot tell: do not warn
+        if part not in names:
+            return False
+        if is_link_like(candidate):
+            return True
+        current = candidate
+    return True
+
+
+def _link_is_missing(root: Path, document: Path, target: str) -> bool:
+    """True only when ``target``, read from ``document``'s own folder, is absent
+    inside the repository. A path that climbs out of the repository or names a
+    generated or local location is not reported."""
+    try:
+        base = document.parent.relative_to(root).as_posix()
+    except ValueError:
+        return False
+    joined = posixpath.normpath(f"{base}/{target}" if base not in {"", "."} else target)
+    if joined in {"", ".", ".."} or joined.startswith("../"):
+        return False  # leaves the repository: never followed
+    if docrefs.is_never_checked(joined):
+        return False
+    return not _exists_exact(root, joined)
+
+
 def run_doctor(root: Path) -> Dict[str, Any]:
     pack = load_template_pack()
     issues: List[Dict[str, str]] = []
@@ -477,11 +520,15 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                             issues.append(_issue("info", "doc-backing-unknown-reference", relative,
                                                  f"{name}: reviewed commit {reviewed} is not in this repository"))
                 for ref, is_link in docrefs.path_references(text, top_level):
+                    if is_link:
+                        continue  # relative Markdown links are checked for every shared wiki document below
                     if docrefs.is_never_checked(ref) or (root / ref).exists():
                         continue
-                    if is_link and (path.parent / ref).exists():
-                        continue  # a Markdown link is relative to its own document
                     issues.append(_issue("warning", "doc-missing-path", relative, ref))
+            if not is_private(text):
+                for target in docrefs.relative_links(text):
+                    if _link_is_missing(root, path, target):
+                        issues.append(_issue("warning", "doc-missing-link", relative, target))
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
             marker_ids = _MANAGED_MARKER.findall(text)
@@ -665,12 +712,13 @@ _PRIVATE_LISTS = {"tasks": "lliki task list", "docs": "lliki doc list", "explora
 
 
 def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
-    """Report an issue of a private file that is not a note under its folder, without its name or text.
-    A file that Git already tracks keeps its name in ``private-document-tracked``: the advice needs it."""
+    """Report an issue of a private file without its name or text. That includes a private
+    note, so its name does not reach a message about a shared file. A file that Git already
+    tracks keeps its name in ``private-document-tracked``: the advice needs it."""
     if not issues:
         return
     hidden = {path.relative_to(root).as_posix(): f"wiki/{folder}"
-              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
+              for folder in (*_PRIVATE_LISTS, "notes") for path in (wiki / folder).rglob("*.md")
               if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
     backups = display_path(root, state_dir(root) / "backups")
     for issue in issues if hidden else ():
