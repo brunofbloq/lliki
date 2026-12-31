@@ -137,19 +137,35 @@ the disjoint-terms case without a search command, the stale label, and the
 - `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`:
   17 new tests pass on the branch; on a clean checkout of `42df3af` the same files give
   1 failure and 8 errors (`tests/test_search_superseded.py`, `tests/test_context_notes_notice.py`).
-- Full suite, module by module (69 modules, at most 6 in parallel, Python 3.14,
-  stdin closed, isolated `TMPDIR`): all modules pass.
-- `python3.9 -m unittest` on the nine affected modules (`test_search_superseded`,
-  `test_context_notes_notice`, `test_retrieval_benchmark`, `test_wp04_search_revision`,
-  `test_records`, `test_wp05_context`, `test_context_entries`, `test_benchmark_guard`,
+  After the repair round the two files hold 27 tests, all passing here; on the reviewed
+  commit `0771ad1` 9 of the 27 fail (7 failures, 2 errors), so they bind the corrections.
+- Full suite: `python3 -m unittest discover -s tests` (recorded check); module by module,
+  69 modules at most 6 in parallel, zero failures; `python3.9 -m unittest` on the nine
+  affected modules (`test_search_superseded`, `test_context_notes_notice`,
+  `test_retrieval_benchmark`, `test_wp04_search_revision`, `test_records`,
+  `test_wp05_context`, `test_context_entries`, `test_benchmark_guard`,
   `test_git_environment`): OK.
-- `python3 tests/bench_retrieval.py --twice`: repeatable, the superseded-decision
-  search case passes and the five other pins stay recorded failures.
+- `python3 tests/bench_retrieval.py --twice`: repeatable; the superseded-decision
+  search case passes and the five other pins stay recorded failures; digest
+  `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`.
 - `lliki templates validate`: valid. `lliki check --strict`: in a clean clone
   (the worktree's ignored `.claude/` folder would make it fail here).
-- Cost of the notice, `lliki context --task TASK-001 --format json` median of 7 runs:
-  0 notes 0.135 s to 0.129 s, 100 notes 0.153 s to 0.139 s, 1,000 notes 0.227 s to
-  0.239 s (about 5 % at 1,000 notes; before/after).
+- Notice matching count on this repository: `lliki context --task X --format json`
+  for all 49 task files fired the notice for 34 before the review corrections and
+  for 6 after: LLIKI-005, 043, 044, 071, 092, 093, all on the real note
+  `lliki_agent_memory_architecture.md` — LLIKI-043/092 match its "Index File
+  (index.json)" heading on a task about index contracts (real), LLIKI-005/071
+  match "Local"/"Agent workflows" on tasks about local handover and session
+  import (real), LLIKI-044 matches "Implementation Notes" on the notes-feature
+  task (borderline: the heading is generic but the topic is the notes system),
+  LLIKI-093 matches the same generic heading plus "Agent" on a UX menu task
+  (weak). No path or stopword firing remains.
+- Cost of the notice, `lliki context --task TASK-001 --format json`, median of 7 runs
+  each on identical fresh fixtures — base `42df3af` / reviewed `0771ad1` / corrected:
+  0 notes 0.129 s / 0.138 s / 0.136 s; 100 notes 0.139 s / 0.148 s / 0.141 s;
+  1,000 notes 0.243 s / 0.241 s / 0.244 s. The corrected matching costs within run
+  noise of the base (at most a few percent); the title/tags/headings scan replaced
+  the body scan.
 
 # Result
 
@@ -161,40 +177,52 @@ Behaviour before and after, on `42df3af` versus commits `85dd937` and `8fddef7`:
   quote and adds the `SUPERSEDED` line, the warning naming the replacement and the
   added snippet keys; `Superseded` without an id is marked without a named
   replacement, and `Accepted; partly superseded by DEC-nnn` is still in force.
+  After the review a one-word match in an in-force entry can no longer hide a
+  replaced entry the query actually matches: it is quoted with its marker, and a
+  replacement that is itself replaced says so (`superseded_target_replaced`).
 - `lliki decisions search` printed the replaced entry without saying so in text; the
   heading now carries `[superseded by DEC-002]` and JSON adds `superseded_by`.
 - `lliki context --task TASK-003 --json` returned no note with empty `omitted` and
-  no warning; it now carries the notice naming the visible matching notes and the
-  `lliki search "recalibrate bench meter" --scope notes` command, in JSON and in
-  Markdown. A private note is neither named nor counted without `--include-private`.
+  no warning; it now carries the notice naming the matching notes (a stale one
+  labelled), and after the review it matches only on note titles, tags and headings
+  - never body, path or folder - and ends with commands that work copied exactly as
+  printed: a search that finds every named note or no search at all when one query
+  cannot, and the export with the real `--include` paths, both carrying
+  `--include-private` when used. A private note is neither named nor counted without
+  `--include-private`.
 - TASK-114: the superseded-decision search pin became a passing test; the other five
   pins, including the meter-note context pin, stay expected failures. Re-recorded
-  digest `ada510bf237115315964121be04a7fa02bc1e796bbef5f25a2062f50a4eecf7c`
+  after the review: digest `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`
   (two independent builds identical).
-- Notice cost (median of 7 runs): 0 notes 0.135 s -> 0.129 s, 100 notes 0.153 s ->
-  0.139 s, 1,000 notes 0.227 s -> 0.239 s (about 5 % at 1,000 notes).
+- Notice cost (median of 7 runs, base / reviewed / corrected): 0 notes
+  0.129 s / 0.138 s / 0.136 s, 100 notes 0.139 s / 0.148 s / 0.141 s, 1,000 notes
+  0.243 s / 0.241 s / 0.244 s; the corrected scan costs within run noise of the base.
 
 Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card).
+The review's own timing run (about 5 % at 1,000 notes on the reviewed code) was
+measured on a different fixture build; the base/reviewed/corrected figures above
+come from identical fixtures.
 
-- Resolved KI-007: `lliki search` can show the text of a replaced decision without saying so (Search prefers an in-force entry and marks a quote from a Superseded entry with its replacement (85dd937, DEC-068 pin updated))
-- Resolved KI-008: `lliki context` leaves out matching notes without saying so (Context now warns when notes match but were not considered, naming them and the search command (8fddef7, DEC-072))
+- Resolved KI-007: `lliki search` can show the text of a replaced decision without saying so (Search prefers an in-force entry and marks a quote from a Superseded entry with its replacement (85dd937, DEC-068 pin updated; repaired round `da46846`: word-count preference and one shared Status rule))
+- Resolved KI-008: `lliki context` leaves out matching notes without saying so (Context now warns when notes match but were not considered, naming them and the search command (8fddef7, DEC-072; repaired round `da46846`: title/tags/headings matching only, printed commands that work as copied))
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `c053edb011d8` to `8a8c97de0025`
-- Files changed: 11, fingerprint `9a2464d2941a`
-  - `CHANGELOG.md` @ `21ccadd2d923`
+- Commits: `c053edb011d8` to `da46846d8621`
+- Files changed: 12, fingerprint `21dff70f15b5`
+  - `CHANGELOG.md` @ `d6c2c407fe60`
   - `src/lliki/cli.py` @ `787445b7c450`
-  - `src/lliki/core/contextexport.py` @ `317eaf02496b`
-  - `src/lliki/core/records.py` @ `50c387c0597a`
-  - `src/lliki/core/search.py` @ `5146f22612d1`
+  - `src/lliki/core/contextexport.py` @ `115bd47813a8`
+  - `src/lliki/core/records.py` @ `1ed822e63e09`
+  - `src/lliki/core/search.py` @ `1a2833e5131f`
   - `tests/bench_retrieval.py` @ `46958f307d3f`
-  - `tests/test_context_notes_notice.py` @ `9ec9c8107942`
+  - `tests/test_context_entries.py` @ `51be122b242b`
+  - `tests/test_context_notes_notice.py` @ `1d856aa40d74`
   - `tests/test_retrieval_benchmark.py` @ `391178affee8`
-  - `tests/test_search_superseded.py` @ `b8a90a4531ec`
-  - `wiki/docs/COMMANDS.md` @ `322e618cefd8`
-  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `4690d6db4c27`
-- Checks: 5 valid; 5 recorded privately, without `--shared`
-- Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timing on other machines and under parallel load: only the single machine figures in Validation. Layer B (agent runs) of TASK-114 was not re-run.
+  - `tests/test_search_superseded.py` @ `a5ae1e6c8f2f`
+  - `wiki/docs/COMMANDS.md` @ `c5a4ce22f38b`
+  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `0bbc0cf5f20f`
+- Checks: 5 valid, 3 outdated; 8 recorded privately, without `--shared`
+- Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timings on other machines and under parallel load: only the single-machine medians in Validation. Layer B (agent runs) of TASK-114 was not re-run.
 <!-- lliki:managed:end id=task-completion -->
