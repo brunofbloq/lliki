@@ -117,6 +117,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   message names the file by its path in the repository and says to move it aside or delete it; a name
   that may be private is cut to `TASK-002*.md`. Exit codes are those for a file without read permission.
   Task commands that skipped such a task file without a word, such as `task list`, now exit 2.
+- `lliki issues new` could give the number of a resolved issue again when the task file that names it could
+  not be read. It now stops with exit code 2.
 
 ## 1.3.0 - 2026-12-28
 

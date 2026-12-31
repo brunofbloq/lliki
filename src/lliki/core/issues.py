@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 from .. import JSON_SCHEMA_VERSION
 from . import patching, records
 from .docappend import append_to_text, touch_updated
-from .fsutil import atomic_write, file_lock, read_regular_bytes, read_text_exact
+from .fsutil import NotRegularFile, atomic_write, file_lock, read_regular_bytes, read_text_exact
 from .gitinfo import linked_worktrees
 from .tasks import TaskRecord, canonical_status, find_task, load_tasks, shared_link
 
@@ -78,17 +78,19 @@ _OPEN_STATUSES = ("planned", "active", "standby", "blocked")
 
 
 def _highest_used(root: Path) -> int:
-    """The highest issue number named in a task file here, or listed in another worktree."""
+    """The highest issue number named in a task file here, or listed in another worktree.
+    A file that cannot be read stops the command: a number that only it names would be given twice."""
     texts: List[str] = []
-    paths = sorted((root / "wiki" / "tasks").glob("*.md"))
-    paths += [tree / ISSUE.path for tree in linked_worktrees(root)]
-    for path in paths:
-        if path.is_symlink() or not path.is_file():
+    paths = [(path, "") for path in sorted((root / "wiki" / "tasks").glob("*.md"))]
+    paths += [(tree / ISSUE.path, f" in the worktree {tree.name}") for tree in linked_worktrees(root)]
+    for path, where in paths:
+        if path.is_symlink() or path.is_dir() or not path.exists():
             continue
         try:
-            texts.append(read_regular_bytes(path).decode("utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
+            texts.append(read_regular_bytes(path).decode("utf-8", errors="replace"))
+        except OSError as exc:
+            reason = exc if isinstance(exc, NotRegularFile) else f"a file in wiki/tasks cannot be read ({exc.strerror})"
+            raise records.RecordError(f"No issue number can be given{where}: {reason}") from exc
     return max((int(ident.split("-")[1]) for text in texts for ident in references(text)), default=0)
 
 

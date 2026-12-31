@@ -189,6 +189,32 @@ class CommandTests(IsolatedHome):
             from lliki.core import taskids
             self.assertEqual((taskids.scan(self.root).count, taskids.quick_state(self.root)), (3, (3, 3)))
 
+    def test_an_issue_number_is_not_given_twice(self):
+        new = ("issues", "new", "--title", "Two", "--reproduce", "x")
+        self.assertEqual(self.make("issues", "new", "--title", "One", "--reproduce", "x")[0], 0)
+        self.assertEqual(self.make("issues", "resolve", "KI-001", "--task", "TASK-002")[0], 0)  # now only TASK-002 names it
+        self.assertIn("KI-002", self.timed(*new, "--dry-run")[1])
+        before = self.read("wiki/tasks/known-issues.md")
+        name = next((self.root / "wiki/tasks").glob("TASK-002*")).relative_to(self.root).as_posix()
+        with mock.patch("lliki.core.issues.read_regular_bytes", side_effect=PermissionError(13, "Permission denied")):
+            code, out, err = self.timed(*new)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("cannot be read (Permission denied)", err)
+        self.fifo(name)
+        self.check([(2, new), (2, (*new, "--dry-run"))], name)
+        self.assertEqual(self.read("wiki/tasks/known-issues.md"), before)
+
+    def test_the_issue_list_of_another_worktree_is_named_with_its_worktree(self):
+        other = self.root.parent / "other"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", "--detach", str(other)).returncode, 0)
+        listed = other / "wiki/tasks/known-issues.md"
+        listed.unlink()
+        os.mkfifo(listed)
+        code, out, err = self.timed("issues", "new", "--title", "Two", "--reproduce", "x")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("in the worktree other: wiki/tasks/known-issues.md is not a regular file but a FIFO", err)
+        self.assertNotIn(str(other), out + err)
+
     def test_the_hashes_of_a_check_do_not_wait_for_a_fifo(self):
         from lliki.core import verify
         self.fifo(SCRATCHPAD)
