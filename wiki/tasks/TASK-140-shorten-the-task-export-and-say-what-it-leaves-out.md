@@ -45,7 +45,7 @@ Measured on 73 tasks at `8c7993e` with the default budget of 6,000 (characters /
 
 Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
 
-- Checks 1 to 6 at `2c507b3`: new tests `tests/test_short_export.py` (21), `test_wp05_context.py` (21), `test_context_entries.py` (14), `test_wp07_contract.py` (23), `test_retrieval_benchmark.py` (27) and `tests/bench_retrieval.py` passed.
+- Checks 1 to 6 at `2c507b3`, re-recorded at `a04a779` after the documentation commits: new tests `tests/test_short_export.py` (21), `test_wp05_context.py` (21), `test_context_entries.py` (14), `test_wp07_contract.py` (23), `test_retrieval_benchmark.py` (27) and `tests/bench_retrieval.py` passed.
 - The full suite split by module (76 modules, at most four at a time) passed on Python 3.14; the affected modules passed on Python 3.9.
 - `tests/bench_handover.py --profile context-view` gave the same numbers as TASK-136: 2182.2 / 4775.8 / 2155.5 / 2250.0 / 2153.0.
 - `lliki templates validate` passed; `lliki check --strict` in a clean clone of the final commit passed (exit 0).
