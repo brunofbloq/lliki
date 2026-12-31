@@ -51,6 +51,8 @@ class TaskRecord:
         title = self.title
         if "[" in title or "]" in title:
             title = title.translate(str.maketrans("[]|#", "    ")).strip()
+            if not title:
+                return f"[[tasks/{self.path.stem}|{self.task_id}]]"
         return f"[[tasks/{self.path.stem}|{self.task_id} - {title}]]"
 
 

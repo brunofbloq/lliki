@@ -49,6 +49,10 @@ class FirstUseTests(IsolatedHome):
         self.assertEqual(self.make("task", "new", "Do it", "--title", "C# | parser")[0], 0)
         self.assertIn("TASK-002 - C# | parser]]", self.read("wiki/tasks/tasks-index.md"))
 
+    def test_brackets_only(self):
+        self.create("[]")
+        self.assertEqual(self.read("wiki/tasks/tasks-index.md").count("|TASK-001]]"), 2)
+
     def test_missing(self):
         paths = ("a.py", "wiki/docs/old.md")
         for path in paths:
