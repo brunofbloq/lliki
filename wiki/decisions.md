@@ -799,6 +799,16 @@ options (advisory).
 - **Evidence:** `src/lliki/core/lifecycle.py` (`_plan_snapshot`, `_save_handover`), `tests/test_worktree_handover.py` (`TakeoverTests`).
 - **Related tasks:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]]
 
+## DEC-068: Failing Retrieval Cases Stay as ExpectedFailure Pins
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** The L06 retrieval benchmark records real failures (renamed file unreachable from context even after L02, conflicts unmarked, snippets on replaced entries) while the suite must stay green and fixes must be noticed.
+- **Options considered:** Assert today's buggy output as the expectation — why not: it records the bug instead of the requirement and every fix breaks it silently. Keep failures only in prose — why not: nothing re-runs the measurement. Turn them into skipped tests — why not: skips hide findings from the suite result.
+- **Decision:** Pin each failing retrieval case as unittest.expectedFailure asserting the correct behaviour, with the baseline commits and task in the comment. When a fix resolves the case, the unexpected success fails the suite so the pin is updated deliberately; a partial fix (L02's warning without the new path) keeps the pin expected and the record honest.
+- **Consequences:** The suite stays green while failures stay honest. Records re-run after each rebase show exactly what a merge changed.
+- **Evidence:** tests/test_retrieval_benchmark.py and TASK-114
+- **Related tasks:** [[tasks/TASK-114-l06-retrieval-benchmark-for-continuity-as-retrieval]]
 ## DEC-069: Plain `lliki` Shows the Next Step; `--help` Lists Everyday Commands; the Active Task Is the Default
 
 - **Date:** 2026-12-31

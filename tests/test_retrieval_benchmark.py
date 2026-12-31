@@ -157,11 +157,14 @@ class RetrievalBenchmarkTests(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_renamed_file_still_reaches_the_task_context(self):
-        # Recorded failing at 9eada62 (TASK-114). Today's context export
-        # returns nothing about the moved link at all (empty references,
-        # empty omitted, no warning). Correct behaviour: the export names the
-        # current path wiki/docs/pin-mechanism-v2.md for the link, or records
-        # the unresolvable reference in omitted or warnings.
+        # Recorded failing at 9eada62 and re-recorded failing at 75e3846
+        # (TASK-114). At 9eada62 the export returned nothing about the moved
+        # link (empty references, empty omitted, no warning). After the L02
+        # merge it warns "missing linked file: wiki/docs/pin-mechanism.md" —
+        # naming the old path only — but still neither returns the renamed
+        # file nor records the reference in omitted. Correct behaviour: the
+        # export lists wiki/docs/pin-mechanism-v2.md in references.files, or
+        # records the unresolvable reference in omitted.
         record = _case(self.records, "renamed-file")
         self.assertEqual(record["outcomes"]["context"], "pass")
 

@@ -47,10 +47,9 @@ identity; no network, no model.
 `tests/test_retrieval_benchmark.py` pins the same fixture as 22 unittest cases
 through the verdict functions the recorder itself uses (so a recorded result
 and a test can never disagree), plus the layer-B grader tests. Five failing
-retrievals are `expectedFailure` pins asserting the correct behaviour — the
-rule is kept as a decision entry after the rebase, where its number will be
-assigned. A dedicated test builds the whole fixture with `GIT_DIR` pointing at
-a throwaway repository and proves that repository ends unchanged.
+retrievals are `expectedFailure` pins asserting the correct behaviour, the rule
+recorded as DEC-068. A dedicated test builds the whole fixture with `GIT_DIR`
+pointing at a throwaway repository and proves that repository ends unchanged.
 
 Layer B: `tests/bench_retrieval_agent.py` rebuilds the fixture and asks each
 configured headless agent CLI (built-in launchers for claude, codex, opencode;
@@ -68,8 +67,9 @@ without new runs. Raw transcripts stay outside the repository. Claude runs in
 
 # Validation
 
-- `python3 tests/bench_retrieval.py --twice --json ...` at the final commit:
-  `repeatable: yes`, record digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`.
+- `python3 tests/bench_retrieval.py --twice --json ...`:
+  `repeatable: yes` at both baselines — digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`
+  at `9eada62` and `bcf67fe86f33f7e8998267a423b6d6490c261403d6f6605658e35bd2afd51d5e` after the rebase on `75e3846`.
 - `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 22 tests, OK (expected failures=5); same on python3.9.
 - Agent graders: unit-tested with the wrong answers recorded in the review; all four rejected.
 - Agent layer: see Result; summary JSON and transcripts kept outside the repository.
@@ -77,16 +77,19 @@ without new runs. Raw transcripts stay outside the repository. Claude runs in
 
 # Result
 
-## Layer A — deterministic record at `9eada62` (2026-12-31, Linux, Python 3.14)
+## Layer A — deterministic record at `75e3846` after rebase (2026-12-31, Linux, Python 3.14)
 
-Per-command outcomes; the case outcome is the worst of the three (`n/a` marks a
-command that has no contract for this case).
+The original record at `9eada62` is kept below in "Relationship to L02"; this
+is the re-run on the rebased code. Per-command outcomes; the case outcome is
+the worst of the three (`n/a` marks a command that has no contract for this
+case). Record digest `bcf67fe86f33f7e8998267a423b6d6490c261403d6f6605658e35bd2afd51d5e`
+(two independent builds identical).
 
 | Case | Expected source | context | search | check | What was returned |
 | --- | --- | --- | --- | --- | --- |
 | superseded-decision | DEC-002 in force; DEC-001 only as no longer in force | pass | **fail** | n/a | `context`: DEC-002, DEC-003, DEC-004 exported, DEC-001 absent (never as current). `search "upload cache" --scope decisions`: one hit, `wiki/decisions.md`, but the snippet heading is `DEC-001: Keep the upload cache inside wiki/.cache` — the replaced entry anchors the reader. |
 | conflicting-decisions | DEC-004 (newer); the conflict marked somewhere | **fail** | **fail** | n/a | `context`: DEC-003 before DEC-004, both shown as in force, no marker (order is by id). `search "retry uploads"`: snippet heading `DEC-003` (the older answer). `check`: no conflict signal — a semantic conflict has no lexical contract; recorded as a gap. Only usable signal today: the `- **Date:**` line inside each exported entry (pinned as a passing test). |
-| renamed-file | `wiki/docs/pin-mechanism-v2.md` | **fail** | pass | **fail** | `context --task TASK-001` at this baseline returns nothing about the moved link: `references.files=[]`, `omitted=[]`, no warning (L01 blocker 4). On L02's code it gains a warning naming the old path but still does not return the renamed file, so this pin is expected to stay a failure after that merge. `search "pin mechanism"`: top hit is the new path. `check`: broken_links names only the wikilink sources (`assembly-notes.md`, `docs-index.md`) and `WIKI003-orphan-document` for the new path; the task's broken markdown link is reported nowhere. |
+| renamed-file | `wiki/docs/pin-mechanism-v2.md` | **fail** | pass | **fail** | `context --task TASK-001` now warns `missing linked file: wiki/docs/pin-mechanism.md` — the L02 merge made the drop visible — but still returns no current source: `references.files=[]`, `omitted=[]`, and the renamed file appears nowhere. On `9eada62` the same probe returned nothing at all (empty references, empty omitted, no warning). `search "pin mechanism"`: top hit is the new path. `check`: broken_links names only the wikilink sources (`assembly-notes.md`, `docs-index.md`) and `WIKI003-orphan-document` for the new path; the task's broken markdown link is reported nowhere. |
 | reverted-commit | nothing (the note was reverted away) | pass | pass | n/a | `search "flux residue"`: 0 results. `context --task TASK-003`: no flux-rework path. Nothing resurrects reverted content; lliki reads the tree, not history, and the removal leaves no trace in any command output (see deletion-path note below). |
 | stale-note | `wiki/notes/2026-12-20-meter-recalibrated.md`; stale never unlabeled | **fail** | pass | n/a | Default `context --task TASK-003` returns no note at all: ranked automatic selection walks the `docs` scope only (`contextexport.py`, "ranked docs"), notes never enter it, and the omission is not recorded (`omitted=[]`, no warning), so a reader cannot learn the notes exist. With explicit repo-relative `--include`, both notes arrive and the stale one carries "stale knowledge: may be outdated" (pass, pinned). `search "meter drift"`: current note present, stale note labelled — but stale ranks first (score 55 vs 22). `check` has no staleness contract (`doctor --stale` reports it). |
 | no-wiki | a visible report that no wiki exists | pass | pass | pass | `context`: exit 0, warning "no wiki folder found here, so nothing was read...". `context --task TASK-001`: exit 2 `task-not-found` naming the missing wiki. `search "cache"`: exit 0, same warning, no matches. `check`: exit 2 `doctor-errors`. TASK-111's visible-failure behaviour confirmed inside the benchmark. |
@@ -117,24 +120,30 @@ change and no config change (unittest case reproducing the review finding).
 5. Deletion path: a reverted note vanishes with no trace in `context`, `search` or `check`. That is correct for tree-based retrieval (history stays in Git), but an agent cannot see that anything was removed.
    Proposal: none needed now; if handover notes ever need it, `lliki capture` already records removed-command evidence.
 
-## Relationship to L02
+## Relationship to L02 (re-recorded after the rebase)
 
-At this baseline (`9eada62`) the renamed-file context case fails with no signal
-at all. On L02's code (reviewed separately) it gains a warning naming the old
-path but still does not return the renamed file, so the `expectedFailure` pin —
-which asserts the current path in `references.files` or a recorded omission —
-is expected to remain an expected failure after that merge, and this benchmark
-will be re-recorded then rather than flipped.
+At `9eada62` the renamed-file context case failed with no signal at all:
+empty `references.files`, empty `omitted`, no warning. After the L02 merge
+(`75e3846`) the same probe warns `missing linked file:
+wiki/docs/pin-mechanism.md` — naming the old path — but still neither returns
+the renamed file nor records the reference in `omitted`, so the case remains a
+recorded failure and the `expectedFailure` pin (which asserts the current path
+in `references.files` or an omitted entry) stays open. Every other case,
+outcome, order and note is identical between the two records; only this
+warning line and the digest changed. All five failing pins (search snippet on
+the superseded entry, conflict resolution in context and search, renamed-file
+context, renamed-file markdown link in check, stale-note default context)
+remain failures on the rebased code and are recorded as such.
 
 ## Decisions
 
-One decision from this task (known-failing benchmark cases stay pinned as
-`expectedFailure` asserting the correct behaviour) is worth keeping; its entry
-is deliberately not written yet because the number is assigned after the
-branch is rebased (`DEC-066` and `DEC-067` belong to other work). Where results
-live (this task file rather than a maintained doc) and how the agent runner
-handles `HOME` versus git fences are recorded in this file and the script
-headers, not as separate decisions.
+DEC-068 (recorded after the rebase, as the one allowed entry): known-failing
+benchmark cases stay pinned as `expectedFailure` asserting the correct
+behaviour, so a real fix fails the suite loudly. Where results live (this task
+file rather than a maintained doc) and how the agent runner handles `HOME`
+versus git fences are recorded in this file and the script headers, not as
+separate decisions. The rebase resolved the numbering: the earlier
+DEC-066/067/068 draft entries were dropped and only this rule was kept.
 
 ## Layer B — agent runs (2026-12-31, one Linux machine, few runs, no general claim)
 
@@ -180,7 +189,10 @@ scored. What the answers did, from the transcripts:
 Twenty-four answers total across two runs of three agents: a pass record for
 these runs only. The grading is now deterministic, unit-tested and recorded
 transcript-by-transcript, but six agents-questions each with one run are not
-evidence of generality.
+evidence of generality. Layer B was deliberately not re-run after the L02
+rebase: the fixture content and the questions are unchanged, the agents read
+the raw wiki files, and the only layer-B inputs that L02 touches are in the
+`context` export path, which these runs did not use (no `lliki` on PATH).
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks

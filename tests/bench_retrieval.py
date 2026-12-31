@@ -589,9 +589,8 @@ def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
         "expected_source": "wiki/docs/pin-mechanism-v2.md",
         "context": ctx, "search": search, "check": check,
         "outcomes": outcomes, "outcome": _worst(outcomes),
-        "note": _note("at this baseline context returns nothing about the moved link: references.files=%s, "
-                      "omitted=%s, warnings=%s" % (ctx.get("references_files"), ctx.get("omitted"),
-                                                   ctx.get("warnings")),
+        "note": _note("context facts for the moved markdown link: references.files=%s, omitted=%s, warnings=%s"
+                      % (ctx.get("references_files"), ctx.get("omitted"), ctx.get("warnings")),
                       "top search hit=%s" % first.get("path"),
                       "check broken_links names only the wikilink sources: %s"
                       % sorted(str(item.get("source")) for item in (check.get("broken_links") or []))),
