@@ -108,3 +108,5 @@ What is not noticed is listed in `wiki/docs/VERIFY.md`.
 Pytest collection errors now fail even when a shell returns zero. Capture remembers the last test summary across long logs. Numeric fields are bounded, and shell warnings cover environment prefixes, background jobs and a directly nested shell.
 
 At 18713a8 the Linux Python 3.14 suite ran 1,431 tests across 72 modules with four skips, five expected failures and no unexpected failures. The 100 affected tests passed on Python 3.9 and 3.14. A real pytest 9.2 collection error and a capture with 70,000 trailing characters reproduced the original problems and confirmed the fixes. Compilation, template validation and strict wiki checks passed.
+
+Two false shell warnings of that follow-up are fixed: a PowerShell assignment whose value has spaces, and one background job whose exit code `wait ID` returns. With several jobs, or a plain `wait`, the warning stays.

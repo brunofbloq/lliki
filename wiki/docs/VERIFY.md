@@ -57,7 +57,7 @@ but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
 
 `verify run` also warns when the command is a call of `sh`, `bash`, `dash`, `zsh`, `ksh`, `cmd /c` or
 PowerShell `-Command` whose text can hide a failure: a pipe without `pipefail`, `;` or a
-line break without `set -e`, a background command, `|| true` and the like. It is a hint from the text, not a
+line break without `set -e`, a background command without `wait ID`, `|| true` and the like. It is a hint from the text, not a
 shell parser, and does not change the result. Give the test command itself:
 
 ```bash

@@ -219,12 +219,15 @@ def _warning(kind: str, text: str, flags: List[str]) -> Optional[str]:
     last = next((words for _, words in reversed(parts) if words and words[0] not in _CLOSING), [])
     keeps_status = last[:1] == ["exit"] and "$" in " ".join(last)
     keeps_pipe = keeps_status and re.search("pipestatus|lastexitcode", text, re.IGNORECASE)
+    # `wait ID` returns the exit code of that job. With several jobs, those of the others are lost.
+    waits = sum(operator == "&" for operator, _ in parts) == 1 and any(
+        len(words) == 2 and words[0] == "wait" and words[1][0] in "$%" for _, words in parts)
     reasons: List[str] = []
     before: List[str] = []  # the last simple command
     joined = ""
     for index, (operator, words) in enumerate(parts):
         joined = joined if joined not in ("", "(", ")") else operator
-        if operator == "&" and kind == "posix" and before:
+        if operator == "&" and kind == "posix" and before and not waits:
             reasons.append("a background command can fail without changing the shell exit code")
         if not words:
             continue
@@ -241,7 +244,9 @@ def _warning(kind: str, text: str, flags: List[str]) -> Optional[str]:
             else:
                 reasons.append(FALLBACK)
         elif joined == ";" and before and not active["errexit"] and words[0] not in _CONTINUES:
-            quiet = before[0].lower() in _QUIET or all(_ASSIGNMENT.match(w) for w in before) or before[1:2] == ["="]
+            # `A=1 t` runs t in a POSIX shell. In PowerShell a value can go on after a space: `$x= 'a' + 'b'`.
+            assigned = all(_ASSIGNMENT.match(word) for word in (before if kind == "posix" else before[:1]))
+            quiet = before[0].lower() in _QUIET or assigned or before[1:2] == ["="]
             saved = _ends_in_failure(words) or (
                 keeps_status and re.search(r"\$\?|status|lastexitcode", " ".join(words), re.IGNORECASE))
             if not quiet and not saved:

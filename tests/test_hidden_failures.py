@@ -247,6 +247,21 @@ class ShellTextTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNotNone(self.hides(command))
 
+    def test_background_job(self):
+        for text in ("t & wait $!", 't & wait "$!"', "t & p=$!; wait $p", "t & wait %1", "t & p=$!; echo started; wait ${p}"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.hides(["bash", "-c", text]))
+        for text in ("t &", "t & wait", "t & b", "t & wait; b", "a & b & wait $!", "t & wait $!; echo done", "t & wait $! || true"):
+            with self.subTest(text=text):
+                self.assertIsNotNone(self.hides(["bash", "-c", text]))
+
+    def test_powershell_assignment(self):
+        for text in ("$ErrorActionPreference= 'Stop'; t", "$x='a' + 'b'; t", "$x = 1; t", "$env:A='x'; t"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.hides(["pwsh", "-c", text]))
+        self.assertIsNotNone(self.hides(["pwsh", "-c", "$x='a' + 'b'; t; b"]))
+        self.assertIsNotNone(self.hides(["bash", "-c", "A=1 t; b"]))
+
     def test_text_that_keeps_the_failure(self):
         for text in ("t", "t 2>&1", "t &> log", "a && t", "t;", 'grep "a|b" f', "grep 'a;b' f", "grep '|' f", "grep a\\|b f",
                      "set -o pipefail; t | tail", "set -euo pipefail; t | tail; b", "set -e\na\nt", "cd x || exit 1; t",
