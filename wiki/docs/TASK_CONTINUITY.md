@@ -231,7 +231,7 @@ that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
-A saved handover is never overwritten by different text (DEC-066). When a save
+A saved handover is never overwritten by different text (DEC-067). When a save
 meets one, the text whose scratchpad was edited last stays in `<task>.json`, which
 `resume` restores, and the other is written to `kept-<task>-<hash>.json` in the same
 folder. The command names that file, and so does a later `resume`. The same text is
@@ -271,12 +271,14 @@ copied. The saved handover is not restored; the next save keeps it in its own fi
 Any unsaved scratchpad content here is preserved as a local snapshot first. The source
 is never changed and still says the task is active, so run `lliki task standby` there
 to hand it over fully. This is safe before or after a standby here: `resume` restores
-the text edited last, and the other one is kept. A PATH that is not a linked worktree of this repository, this
-worktree itself, a source scratchpad that is not a regular file or that sits behind a
-symlink (also a linked `wiki/` or `wiki/tasks`), or one that does not
-name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
-a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 13f8eb1 -->
+the text edited last, and the other one is kept.
+
+A PATH that is not a linked worktree of this repository, this worktree itself, a
+source scratchpad that is not a regular file or sits behind a symlink (also a linked
+`wiki/` or `wiki/tasks`), and one that does not name the task are refused (exit `1`,
+nothing changed). A path that another repository has taken over since is not a linked
+worktree. Outside `resume` the flag is a usage error.
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 27d1e17 -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,
