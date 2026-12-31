@@ -36,6 +36,7 @@ passed, 1 test, and with `--shared` the task file and the completion evidence re
 - `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1394 tests at `3a0c0e777d70` (2026-12-31)
 - `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_hidden_failures tests.test_verify tests.test_capture tests.test_change_summary tests.test_completion_evidence tests.test_maintenance_loop`: passed, 127 tests at `3a0c0e777d70` (2026-12-31)
 - `env -u LLIKI_NO_INPUT PYTHONPATH=src python3.9 -m unittest tests.test_hidden_failures tests.test_verify tests.test_capture tests.test_change_summary tests.test_completion_evidence tests.test_maintenance_loop`: passed, 127 tests at `3a0c0e777d70` (2026-12-31)
+- `python3 -m unittest tests.test_hidden_failures tests.test_capture tests.test_verify tests.test_change_summary`: passed, 100 tests at `18713a864f99` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -71,16 +72,16 @@ What is not noticed is listed in `wiki/docs/VERIFY.md`.
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `97aa97f01f66` to `3a0c0e777d70`
-- Files changed: 24, fingerprint `dd155f25598a`
-  - `CHANGELOG.md` @ `fbb24b27b10c`
+- Commits: `3b472a8e3531` to `18713a864f99`
+- Files changed: 25, fingerprint `2c4ce0b2edb4`
+  - `CHANGELOG.md` @ `07c4fb2b989a`
   - `CLAUDE.md` @ `d4130a278b74`
   - `EXTENSIONS.md` @ `1454436d85c8`
   - `skills/lliki/SKILL.md` @ `8a9b2b8e5c32`
-  - `src/lliki/cli.py` @ `28df3c1faaf3`
-  - `src/lliki/core/capture.py` @ `b3fe222e4dde`
+  - `src/lliki/cli.py` @ `179c585d0d0d`
+  - `src/lliki/core/capture.py` @ `e55ea1063787`
   - `src/lliki/core/changesummary.py` @ `30b7d76aa2ed`
-  - `src/lliki/core/testoutput.py` @ `9063b4dc63a7`
+  - `src/lliki/core/testoutput.py` @ `1f54244805aa`
   - `src/lliki/core/verify.py` @ `ade1e5a7e26d`
   - `src/lliki/core/verifyhook.py` @ `e930affaccb4`
   - `src/lliki/hooks.py` @ `efdfd6b031cd`
@@ -90,13 +91,20 @@ What is not noticed is listed in `wiki/docs/VERIFY.md`.
   - `src/lliki/templates/integrations/hermes/HERMES.md` @ `db8f6698a141`
   - `src/lliki/templates/prompts/maintenance-loop.md` @ `58233ac1ce68`
   - `src/lliki/templates/wiki/wiki-rules.md` @ `249dd9c8e2b1`
-  - `tests/test_hidden_failures.py` @ `43dd8030ba33`
+  - `tests/test_capture.py` @ `619285870086`
+  - `tests/test_hidden_failures.py` @ `321ff2e8cd35`
   - `wiki/docs/CAPTURE.md` @ `d411e65feb50`
-  - `wiki/docs/COMMANDS.md` @ `a5ba379a276f`
-  - `wiki/docs/VERIFY.md` @ `412b8ed8b319`
+  - `wiki/docs/COMMANDS.md` @ `4e8fc3ee644a`
+  - `wiki/docs/VERIFY.md` @ `00c6710a838b`
   - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `38132a0b0e5e`
   - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `249dd9c8e2b1`
   - `wiki/wiki-rules.md` @ `249dd9c8e2b1`
-- Checks: 3 valid (see Recorded checks)
-- Not verified: Windows, macOS and hosted CI, because nothing was pushed; the full suite on Python 3.9; the warning text against real cmd, PowerShell and zsh
+- Checks: 1 valid, 3 outdated (see Recorded checks)
+- Not verified: Native Windows, macOS, hosted CI and the full Python 3.9 suite.
 <!-- lliki:managed:end id=task-completion -->
+
+## Review follow-up
+
+Pytest collection errors now fail even when a shell returns zero. Capture remembers the last test summary across long logs. Numeric fields are bounded, and shell warnings cover environment prefixes, background jobs and a directly nested shell.
+
+At 18713a8 the Linux Python 3.14 suite ran 1,431 tests across 72 modules with four skips, five expected failures and no unexpected failures. The 100 affected tests passed on Python 3.9 and 3.14. A real pytest 9.2 collection error and a capture with 70,000 trailing characters reproduced the original problems and confirmed the fixes. Compilation, template validation and strict wiki checks passed.
