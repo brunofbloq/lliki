@@ -2,12 +2,13 @@
 id: "TASK-124"
 type: task
 title: "Five-minute demo and release check"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "ad563d5aff09"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -128,3 +129,33 @@ version
 - Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1325 tests, 3 skipped, no failure on Python 3.14.10 and on 3.9. In one process with discovery, as hosted CI does it, on 3.14.10: the same total, no failure, 169 s.
 - A first run was invalid. Its shell exported `LLIKI_NO_INPUT`, `LLIKI_HOME` and `LLIKI_NO_UPDATE_CHECK`, which makes tests of those settings fail (reproduced: 40 failures, 4 errors), and kept standard input open, which stops one test forever (KI-009, also on the base commit).
 - Not run: VHS and the recording, PowerShell, `pipx`, Windows, macOS and hosted CI.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 6 tests at `6a4eb08fedc8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `6a4eb08fedc8` (2026-12-31)
+- `python3 -m lliki templates validate`: passed at `6a4eb08fedc8` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `ad563d5aff09` to `6a4eb08fedc8`
+- Files changed: 13, fingerprint `29edee51e9a2`
+  - `CHANGELOG.md` @ `e9da41467912`
+  - `README.md` @ `12902cdb4534`
+  - `assets/demo.tape` @ `dc8a3071db26`
+  - `pyproject.toml` @ `ae56c3ab90fc`
+  - `tests/bench_cli.py` @ `d504cad001a5`
+  - `tests/test_first_use_guide.py` @ `76fa0b308914`
+  - `wiki/docs/COMMANDS.md` @ `0ebd15ec1818`
+  - `wiki/docs/FIRST_USE.md` @ `a01566154723`
+  - `wiki/docs/INTEGRATIONS.md` @ `aac60ba33421`
+  - `wiki/docs/development-workflow.md` @ `e554e67ce583`
+  - `wiki/docs/docs-index.md` @ `66d2c6b6817a`
+  - `wiki/docs/examples/minimal-repo/README.md` @ `df1d411610b5`
+  - `wiki/docs/lliki-demo-cheatsheet.md` @ `05e12b8253a0`
+- Checks: 3 valid (see Recorded checks)
+- Not verified: The demo recording (VHS is not installed), PowerShell, pipx, Windows, macOS and hosted CI: nothing is pushed.
+<!-- lliki:managed:end id=task-completion -->
