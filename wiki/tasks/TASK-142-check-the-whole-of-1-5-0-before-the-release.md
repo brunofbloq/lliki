@@ -24,7 +24,10 @@ Out of scope: the version number, tag, publishing, new features, and runs with a
 
 # Acceptance Criteria
 
-- One table gives calls, bytes, estimated tokens and missing facts for each repository of [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work]], before and after. A normal take-over needs at most 3 reads and stays under 8,000 estimated tokens. Any value that got worse is named.
+- One table gives calls, bytes, estimated tokens and missing facts for each repository of [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work]], before and after. Any value that got worse is named.
+- By that table, a take-over needs at most 3 calls after the agent instructions are loaded, in a normal handover, after a stop before the note, and in a linked worktree. Each repository, `large-handover` included, needs no more estimated tokens than its own 1.4.0 baseline. No fact that is present in the baseline is missing.
+- "Last failed command" is present in the four small repositories with local records: normal handover, stop before the note, linked worktree, and review of a finished task. The clone has the line that local records do not travel instead.
+- After a stop before the note, next action and blocker cannot be known: the view says "not written" and shows what Git and the records know. The table names them so, not as present.
 - After the upgrade from 1.4.0, `lliki check` reports no new error; the saved handover, recorded checks and captures are still readable; text outside managed sections is unchanged.
 - After the upgrade, `lliki check`, `lliki index` and `lliki append` with their options still work with the exit codes of 1.4.0. Their output differs only as TASK-149 and TASK-150 state. A hook and a CI file of 1.4.0 that call `lliki check --strict` give the same result.
 - Every command named in the documents that changed since `8c7993e` exists, and each example was run or is listed as not run.

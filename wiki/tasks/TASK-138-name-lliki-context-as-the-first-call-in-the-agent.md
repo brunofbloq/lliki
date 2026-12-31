@@ -39,7 +39,7 @@ Out of scope: new commands and changed output.
 - No contract, skill, prompt or `wiki-rules.md` names `lliki append`, `lliki index` or `lliki check`, and each command they name runs in a test.
 - "Finish a task" is one section, and the contracts name it instead of the whole file.
 - The copies in this repository equal their templates, and `lliki update` in a repository made with 1.4.0 brings the new text and keeps text outside the managed sections.
-- The script of [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work]], with the calls of the new instructions, shows at most 3 reads and under 8,000 estimated tokens for a normal take-over.
+- The script of [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work]], with the calls of the new instructions, shows at most 3 calls after the instructions are loaded for a normal handover, a stop before the note and a linked worktree; no more estimated tokens than the 1.4.0 baseline of the same repository, `large-handover` included; and no fact missing that the baseline has.
 
 # Validation
 
