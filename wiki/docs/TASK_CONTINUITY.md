@@ -267,7 +267,7 @@ it over fully. A PATH that is not a linked worktree of this repository, this
 worktree itself, a symlinked or non-regular source scratchpad, or one that does not
 name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
 a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: c5b2862 -->
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 13f8eb1 -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,
@@ -413,6 +413,9 @@ repository. Do not edit it by hand.
 - **Checks** counts the [recorded checks](VERIFY.md). The command and test count of a
   check are shown under "Recorded checks" only when it ran with `--shared`.
 - **Not verified** is the author's statement (`--not-verified`), `not stated` without it.
+  Before the first commit or outside Git, completion succeeds and warns that
+  no evidence was written, including the supplied text. An explicit `--base`
+  requires a Git commit and fails before changing the task.
 
 `lliki task evidence capture TASK [--base REF] [--commit REF] [--not-verified TEXT]
 [--dry-run]` writes the block again; with `--commit` it covers exactly that commit
