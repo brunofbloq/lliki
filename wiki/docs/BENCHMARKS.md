@@ -324,21 +324,21 @@ call with `-c`.
 Measured with `lliki context --task ID` (Markdown, default budget 6000, characters / 4)
 in clean clones, before (`afc1ebb`, the integration branch head) and after (the TASK-140
 branch), so neither side has local check records. Over the 89 task files of this
-repository the median export goes from **5981.0 to 5897.0** estimated tokens: the budget
-is fixed, so the saving buys more documents (document text 635,604 to about 1,314,000
+repository the median export goes from **5981.0 to 5893.0** estimated tokens: the budget
+is fixed, so the saving buys more documents (document text 635,604 to about 1,310,000
 characters, two times as much) instead of more output. The text of the instruction files
 falls from 371,860 to 20,807 characters (19.5% to 1.1% of exported content) and decision
-text from 477,195 to 119,546 (25.0% to 6.4%). The median number of items left out falls
-from **7.0 to 3.0** (total 650 to 503): decisions 212 to 114, documents 368 to 328,
-instructions 60 to 53, lessons 8 to 6, private 2 to 2; by reason token-budget 628 to 480,
-record-log 20 to 21, private 2 to 2. Eight history sections in four tasks are skipped and
-named. The 89 tasks include this task itself, so the totals move a few items as its file
-grows; the medians do not.
+text from 477,195 to 123,606 (25.0% to 6.6%; a short decision line carries its date). The
+median number of items left out falls from **7.0 to 3.0** (total 650 to 505): decisions
+212 to 115, documents 368 to 329, instructions 60 to 53, lessons 8 to 6, private 2 to 2;
+by reason token-budget 628 to 482, record-log 20 to 21, private 2 to 2. Eight history
+sections in four tasks are skipped and named. The 89 tasks include this task itself, so
+the totals move a few items as its file grows; the medians do not.
 
 | Repository (TASK-135 fixtures, export call only) | Bytes before | Bytes after | Tokens (~) before | Tokens (~) after |
 | --- | ---: | ---: | ---: | ---: |
 | `normal-handover` | 10989 | 2021 | 2748 | 506 |
-| `large-handover` | 23006 | 12942 | 5752 | 3236 |
+| `large-handover` | 23006 | 12975 | 5752 | 3244 |
 | `stopped-before-note` | 10989 | 2021 | 2748 | 506 |
 | `linked-worktree` | 10989 | 2021 | 2748 | 506 |
 | `clone-other-machine` | 10909 | 1941 | 2728 | 486 |
@@ -351,8 +351,8 @@ real tasks of this repository, same clones and default budget:
 | Task | Bytes before | Bytes after | Tokens (~) before | Tokens (~) after | Left out before | Left out after | Skipped sections |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `TASK-112` | 23222 | 17088 | 5806 | 4272 | 0 | 0 | 0 |
-| `TASK-128` | 26188 | 25062 | 6547 | 6265 | 21 | 12 | 5 |
-| `TASK-132` | 24165 | 23290 | 6038 | 5821 | 8 | 3 | 1 |
+| `TASK-128` | 26188 | 25028 | 6547 | 6257 | 21 | 12 | 5 |
+| `TASK-132` | 24165 | 23341 | 6038 | 5834 | 8 | 3 | 1 |
 
 What is no longer in the export, all named there: the text of `AGENTS.md` and `CLAUDE.md`
 (`--include-instructions`); for a decision, its Date, Context, Options considered,
