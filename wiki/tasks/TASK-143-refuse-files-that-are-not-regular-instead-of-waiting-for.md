@@ -63,7 +63,7 @@ New tests under a time limit, `tests/test_worktree_handover.py`, `tests/test_fil
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest tests.test_regular_files tests.test_worktree_handover tests.test_filesystem_reliability tests.test_everyday_commands tests.test_wp03_record_integrity`: passed, 169 tests at `fe4e0d8149b6` with uncommitted changes (2026-12-31)
+- `python3 -m unittest tests.test_regular_files tests.test_worktree_handover tests.test_filesystem_reliability tests.test_everyday_commands tests.test_wp03_record_integrity tests.test_issues`: passed, 179 tests at `983a0248ede7` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -90,9 +90,9 @@ Places that read the scratchpad or a task file, all through the shared function:
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `f3de088995e3` to `fe4e0d8149b6`, with uncommitted changes
-- Files changed: 29, fingerprint `094d128a8529`
-  - `CHANGELOG.md` @ `782002b7f6f9`
+- Commits: `965422eec387` to `983a0248ede7`
+- Files changed: 29, fingerprint `9a0bf9ec7ed5`
+  - `CHANGELOG.md` @ `28d5de74c732`
   - `src/lliki/cli.py` @ `f5bf62d9de5e`
   - `src/lliki/core/append.py` @ `30f05199ad5d`
   - `src/lliki/core/backups.py` @ `bc3967c0118b`
@@ -105,7 +105,7 @@ Places that read the scratchpad or a task file, all through the shared function:
   - `src/lliki/core/fsutil.py` @ `9a9c85729511`
   - `src/lliki/core/indexcheck.py` @ `4e1317e4e942`
   - `src/lliki/core/indexing.py` @ `04166baafde9`
-  - `src/lliki/core/issues.py` @ `076405d5c209`
+  - `src/lliki/core/issues.py` @ `b2af674bee82`
   - `src/lliki/core/knowledge.py` @ `01cc1f297eff`
   - `src/lliki/core/lifecycle.py` @ `71c5b806893c`
   - `src/lliki/core/migration.py` @ `423da9b53a93`
@@ -117,10 +117,10 @@ Places that read the scratchpad or a task file, all through the shared function:
   - `src/lliki/core/verify.py` @ `e1b8a609b61b`
   - `src/lliki/hooks.py` @ `7316a80bc952`
   - `tests/test_everyday_commands.py` @ `a68773710313`
-  - `tests/test_regular_files.py` @ `4e2703a00406`
+  - `tests/test_regular_files.py` @ `b8beabe9f92d`
   - `tests/test_worktree_handover.py` @ `1392569ec7cb`
   - `tests/test_wp03_record_integrity.py` @ `95a13c0fcf51`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `4e6655bea223`
-- Checks: 1 valid (see Recorded checks)
+  - `wiki/docs/TASK_CONTINUITY.md` @ `a700b749d9fc`
+- Checks: 1 valid, 1 outdated (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; a real device file other than /dev/null; Python 3.9 only for the 26 affected test modules
 <!-- lliki:managed:end id=task-completion -->
