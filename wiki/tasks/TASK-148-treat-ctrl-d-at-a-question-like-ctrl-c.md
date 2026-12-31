@@ -61,11 +61,11 @@ New tests, `tests/test_ux1_setup.py`, `tests/test_verify.py`, `tests/test_non_in
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 16 tests at `c386d5474cf5` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `c386d5474cf5` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `c386d5474cf5` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `c386d5474cf5` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `c386d5474cf5` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_cancel_on_eof.py`: passed, 28 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_non_interactive_guard.py`: passed, 13 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_notes.py`: passed, 17 tests at `62592e811910` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -77,12 +77,21 @@ The review of `c2134f5` asked for the further questions of `bootstrap.py` and th
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `fa6a2d753be7` to `3e8e73230f61`
-- Files changed: 4, fingerprint `4bded14f87cb`
-  - `CHANGELOG.md` @ `ecfae75c66d8`
+- Commits: `fa6a2d753be7` to `62592e811910`
+- Files changed: 13, fingerprint `cca679f50035`
+  - `CHANGELOG.md` @ `e284a803f90c`
   - `src/lliki/cli.py` @ `19a89997905d`
-  - `src/lliki/core/interaction.py` @ `6359abd12b36`
-  - `tests/test_cancel_on_eof.py` @ `8e63496b0b47`
+  - `src/lliki/core/bootstrap.py` @ `fcc85fe9884d`
+  - `src/lliki/core/creation.py` @ `68bf2735141c`
+  - `src/lliki/core/interaction.py` @ `85bfb9885e7c`
+  - `src/lliki/core/overview.py` @ `a0fbd0ae3945`
+  - `tests/test_agent_independence.py` @ `26cf4f7f02ed`
+  - `tests/test_agent_matrix.py` @ `3ad700260c56`
+  - `tests/test_cancel_on_eof.py` @ `b149897c9071`
+  - `tests/test_everyday_commands.py` @ `1cfd98bca613`
+  - `tests/test_regular_files.py` @ `d5f342c9cf80`
+  - `tests/test_verify.py` @ `8120ee803b5a`
+  - `wiki/docs/COMMANDS.md` @ `9705ad55ba84`
 - Checks: 5 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI.
 <!-- lliki:managed:end id=task-completion -->

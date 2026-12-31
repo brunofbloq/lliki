@@ -67,11 +67,11 @@ Out of scope: the command box, the commands in the short `lliki --help`, `init`,
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `19804d751830` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `19804d751830` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `19804d751830` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `19804d751830` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 10 tests at `19804d751830` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_ux1_setup.py`: passed, 33 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `62592e811910` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 10 tests at `62592e811910` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -83,18 +83,23 @@ Plain `lliki` prints the logo in a terminal (large from 78 columns, compact belo
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `0754fff61140` to `19804d751830`
-- Files changed: 12, fingerprint `707a633da0f4`
-  - `CHANGELOG.md` @ `ecfae75c66d8`
+- Commits: `0754fff61140` to `62592e811910`
+- Files changed: 17, fingerprint `9f813f9d43ca`
+  - `CHANGELOG.md` @ `e284a803f90c`
   - `README.md` @ `51ce3553583d`
   - `src/lliki/branding.py` @ `965225e76b21`
   - `src/lliki/cli.py` @ `19a89997905d`
-  - `src/lliki/core/interaction.py` @ `6359abd12b36`
-  - `src/lliki/core/overview.py` @ `1d90e3427834`
-  - `tests/test_cancel_on_eof.py` @ `8e63496b0b47`
-  - `tests/test_everyday_commands.py` @ `68dcb4c53fc9`
+  - `src/lliki/core/bootstrap.py` @ `fcc85fe9884d`
+  - `src/lliki/core/creation.py` @ `68bf2735141c`
+  - `src/lliki/core/interaction.py` @ `85bfb9885e7c`
+  - `src/lliki/core/overview.py` @ `a0fbd0ae3945`
+  - `tests/test_agent_independence.py` @ `26cf4f7f02ed`
+  - `tests/test_agent_matrix.py` @ `3ad700260c56`
+  - `tests/test_cancel_on_eof.py` @ `b149897c9071`
+  - `tests/test_everyday_commands.py` @ `1cfd98bca613`
   - `tests/test_regular_files.py` @ `d5f342c9cf80`
-  - `wiki/docs/COMMANDS.md` @ `a8fa5bbf80b3`
+  - `tests/test_verify.py` @ `8120ee803b5a`
+  - `wiki/docs/COMMANDS.md` @ `9705ad55ba84`
   - `wiki/docs/CONFIGURATION.md` @ `e3e8530c59de`
   - `wiki/docs/project-overview.md` @ `21376341f379`
 - Checks: 5 valid (see Recorded checks)
