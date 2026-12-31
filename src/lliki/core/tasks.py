@@ -174,14 +174,14 @@ def shows_as_private(record: TaskRecord) -> bool:
     """True unless the front matter clearly says that the task is public.
 
     For output that nobody asked to see private text in: a value such as
-    ``true  # note``, an empty one or an unreadable file counts as private."""
+    ``true  # note``, ``'false`` or an empty one, or an unreadable file, counts as private."""
     try:
         block = legacy_block(record.path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return True
     pairs = (line.partition(":") for line in (block or "").splitlines())
-    values = [value.strip().strip("\"'").lower() for key, _, value in pairs if key.strip().strip("\"'").lower() == "private"]
-    return record.private or any(value not in {"false", "no", "off", "0"} for value in values)
+    values = [value.strip().lower() for key, _, value in pairs if key.strip().strip("\"'").lower() == "private"]
+    return record.private or any(not re.fullmatch(r"""(["']?)(false|no|off|0)\1""", value) for value in values)
 
 
 def shown_id(record: TaskRecord) -> str:

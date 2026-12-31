@@ -278,7 +278,7 @@ class PlainTests(Case):
         self.assertEqual(self.next_command(), "lliki tasks")
         self.assertEqual(self.run_next()[0], 0)
 
-    PRIVATE = ("private: true", "private: 'yes'", "private: true  # note", "private:", "private: maybe",
+    PRIVATE = ("private: true", "private: 'yes'", "private: true  # note", "private:", "private: maybe", "private: 'false", "private: false\"", "private: 'false\"", "private: ''false''",
                "private: false\nprivate: true", "Private: true", '"private": true')
 
     def test_a_private_task_shows_its_id_and_states_only(self):
@@ -294,7 +294,7 @@ class PlainTests(Case):
                     self.assertRegex(out, r"(?m)^  1  failed$")
                     self.assertNotIn("SECRET", out)
         self.assertIn("SECRET-ARGUMENT", self.cli("task", "verify", "status")[1])  # an explicit question is answered
-        for flag in ("private: false", "private: no", "tags: []"):
+        for flag in ("private: false", "private: no", "private: 'false'", 'private: "off"', "private: 0", "tags: []"):
             self.write(ACTIVE, f"---\nid: TASK-001\ntitle: Open\nstatus: active\n{flag}\n---\n# Open\n")
             self.assertIn("TASK-001  Open\n", self.cli()[1])
 
@@ -306,6 +306,17 @@ class PlainTests(Case):
             out = self.cli()[1]
             self.assertNotIn("secret", out.lower())
             self.assertIn("TASK-007", out)
+
+    def test_a_private_task_without_an_id_gets_a_suggestion_that_runs(self):
+        name = "wiki/tasks/TASK-007-secret-plan.md"
+        self.write(SCRATCHPAD, pad(name))
+        for status in ("planned", "standby", "blocked"):
+            self.write(name, f"---\ntitle: SECRET\nstatus: {status}\nprivate: true\n---\n# SECRET\n")
+            self.assertEqual(self.next_command(), "lliki tasks")
+            self.assertEqual(self.run_next()[0], 0)
+        self.write(name, "---\ntitle: SECRET\nstatus: active\nprivate: true\n---\n# SECRET\n")
+        with mock.patch("lliki.core.overview.verify.status", side_effect=ValueError("damaged")):
+            self.assertEqual(self.next_command(), "lliki tasks")
 
     def test_active_task_checks_and_next_command(self):
         self.assertEqual(self.next_command(), "lliki task verify run -- COMMAND" if self.git

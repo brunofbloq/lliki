@@ -37,13 +37,19 @@ def _short(text: str) -> str:
     return text if len(text) <= MAX_COMMAND else text[: MAX_COMMAND - 3] + "..."
 
 
+def _with_id(command: str, record: TaskRecord) -> str:
+    """``lliki task COMMAND ID``, or the task list when the id may not be shown in full."""
+    task_id = shown_id(record)
+    return f"lliki task {command} {shlex.quote(task_id)}" if task_id == record.task_id else "lliki tasks"
+
+
 def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[str, str]:
     """Add the lines about the checks; return the next command and a remark about it."""
     try:
         checks = verify.status(root, record)["checks"]
     except (OSError, ValueError):
         lines.append("Checks: unknown; `lliki task verify status` says why")
-        return f"lliki task show {shlex.quote(shown_id(record))}", ""
+        return _with_id("show", record), ""
     if not checks:
         lines.append("Checks: none recorded on this machine")
         watch = "" if git_info(root) is not None else "--watch PATH "  # without Git nothing lists the files
@@ -80,7 +86,7 @@ def overview(root: Path) -> List[str]:
         if status == "active":
             following, remark = for_checks
         elif status == "planned":
-            following = f"lliki task start {shlex.quote(shown_id(record))}"
+            following = _with_id("start", record)
         elif status in {"standby", "blocked"}:
-            following = f"lliki task resume {shlex.quote(shown_id(record))}"
+            following = _with_id("resume", record)
     return lines + [f"Next: {following}"] + ([f"  {remark}"] if remark else [])
