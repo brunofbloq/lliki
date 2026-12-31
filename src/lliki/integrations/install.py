@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from lliki.core.agents import (
+    CLAUDE_ALL_HOOKS,
+    CLAUDE_CAPTURE_HOOKS,
     CLAUDE_HOOK_COMMANDS,
     CLAUDE_HOOK_EVENTS,
     CLAUDE_SKILL,
@@ -17,6 +19,12 @@ from lliki.core.backups import create_backup, finish_backup, safe_update
 from lliki.core.fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
 from lliki.core.patching import append_section, locate_section, remove_section, replace_section
 from lliki.core.resources import managed_template, read_template
+
+
+def _skill_is_linked(root: Path) -> bool:
+    """A skill installer put a link to its own copy here: that tool updates and removes it."""
+    skill = root / CLAUDE_SKILL
+    return skill.is_symlink() or skill.parent.is_symlink()
 
 
 def _install_managed_file(root: Path, target: str, template_name: str, section_id: str) -> Tuple[str, Optional[str]]:
@@ -58,7 +66,11 @@ def _merge_hook(settings: Dict[str, Any], event: str, command: str) -> bool:
         for existing_handler in existing.get("hooks", []):
             if existing_handler.get("type") == "command" and existing_handler.get("command") == command:
                 return False
-    entries.append({"matcher": "", "hooks": [{"type": "command", "command": command, "timeout": 10}]})
+    handler: Dict[str, Any] = {"type": "command", "command": command, "timeout": 10}
+    if (event, command) in CLAUDE_CAPTURE_HOOKS:  # runs after every shell command, so the agent must not wait for it
+        entries.append({"matcher": "Bash", "hooks": [{**handler, "async": True}]})
+    else:
+        entries.append({"matcher": "", "hooks": [handler]})
     return True
 
 
@@ -86,7 +98,7 @@ def _validate_hook_shape(settings: Dict[str, Any], path: Path, action: str) -> N
     hooks = settings["hooks"]
     if not isinstance(hooks, dict):
         raise bad('"hooks" must be an object')
-    for event in CLAUDE_HOOK_EVENTS:
+    for event, _ in CLAUDE_ALL_HOOKS:
         if event not in hooks:
             continue
         entries = hooks[event]
@@ -106,11 +118,11 @@ def _dump_settings(settings: Dict[str, Any], bom: str, original: str) -> str:
         text = text.replace("\n", "\r\n")
     return bom + text
 
-def install_claude(root: Path, hooks_enabled: bool = False) -> dict:
+def install_claude(root: Path, hooks_enabled: bool = False, capture_hooks: bool = False) -> dict:
     files: List[str] = []
     backups: List[str] = []
     skill_target = ".claude/skills/lliki/SKILL.md"
-    status, backup = _install_managed_file(
+    status, backup = ("preserved", None) if _skill_is_linked(root) else _install_managed_file(
         root,
         skill_target,
         "integrations/claude/SKILL.md",
@@ -120,7 +132,9 @@ def install_claude(root: Path, hooks_enabled: bool = False) -> dict:
     if backup:
         backups.append(backup)
 
-    if hooks_enabled:
+    wanted = list(zip(CLAUDE_HOOK_EVENTS, CLAUDE_HOOK_COMMANDS)) if hooks_enabled else []
+    wanted += CLAUDE_CAPTURE_HOOKS if capture_hooks else ()
+    if wanted:
         settings_path = safe_join(root, ".claude/settings.json", label="integration target")
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         backup_path = None
@@ -133,7 +147,7 @@ def install_claude(root: Path, hooks_enabled: bool = False) -> dict:
                 settings, bom = {}, ""
             changed = [
                 _merge_hook(settings, event, command)
-                for event, command in zip(CLAUDE_HOOK_EVENTS, CLAUDE_HOOK_COMMANDS)
+                for event, command in wanted
             ]
             if original is None or any(changed):  # already configured -> leave the file byte-for-byte
                 backup_path = safe_update(
@@ -195,7 +209,8 @@ def install_native(root: Path, name: str) -> dict:
     }
 
 
-def install_selected(root: Path, selected: Iterable[str], claude_hooks: bool = False) -> list[dict]:
+def install_selected(root: Path, selected: Iterable[str], claude_hooks: bool = False,
+                     capture_hooks: bool = False) -> list[dict]:
     results: list[dict] = []
     for name in selected:
         if name in NATIVE_READERS and name != "hermes":
@@ -205,7 +220,7 @@ def install_selected(root: Path, selected: Iterable[str], claude_hooks: bool = F
         elif name == "generic":
             results.append(install_generic(root))
         elif name == "claude":
-            results.append(install_claude(root, hooks_enabled=claude_hooks))
+            results.append(install_claude(root, hooks_enabled=claude_hooks, capture_hooks=capture_hooks))
         elif name == "hermes":
             results.append(install_hermes(root))
         else:
@@ -219,7 +234,7 @@ def refresh_installed_integrations(root: Path, *, dry_run: bool = False) -> list
     Nothing is created, enabled (hooks) or removed here: only an installed,
     well-formed managed section is refreshed."""
     results: list[dict] = []
-    if section_file_state(root / CLAUDE_SKILL, "claude-lliki-skill") == "managed":
+    if not _skill_is_linked(root) and section_file_state(root / CLAUDE_SKILL, "claude-lliki-skill") == "managed":
         if dry_run:
             existing = read_text_exact(root / CLAUDE_SKILL)
             _, changed = replace_section(existing, read_template("integrations/claude/SKILL.md"), "claude-lliki-skill")
@@ -262,8 +277,9 @@ def _remove_claude_hooks(root: Path) -> Tuple[str, Optional[str]]:
         settings, bom = _parse_settings(original, path, "remove")
         _validate_hook_shape(settings, path, "remove")
         hooks = settings.get("hooks", {})
+        ours = {command for _, command in CLAUDE_ALL_HOOKS}
         changed = False
-        for event in CLAUDE_HOOK_EVENTS:
+        for event, _ in CLAUDE_ALL_HOOKS:
             if event not in hooks:
                 continue
             kept = []
@@ -271,7 +287,7 @@ def _remove_claude_hooks(root: Path) -> Tuple[str, Optional[str]]:
                 handlers = group.get("hooks", [])
                 remaining = [
                     h for h in handlers
-                    if not (h.get("type") == "command" and h.get("command") in CLAUDE_HOOK_COMMANDS)
+                    if not (h.get("type") == "command" and h.get("command") in ours)
                 ]
                 if len(remaining) == len(handlers):
                     kept.append(group)
@@ -312,6 +328,8 @@ def remove_claude(root: Path) -> dict:
         (".claude/skills/lliki/SKILL.md", "claude-lliki-skill"),
         ("CLAUDE.md", "lliki-contract"),
     ):
+        if target == CLAUDE_SKILL and _skill_is_linked(root):
+            continue
         status, backup = _remove_managed_file(root, target, section, owned_frontmatter=target.endswith("SKILL.md"))
         statuses.append(status)
         files.append(target)

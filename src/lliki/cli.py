@@ -49,7 +49,7 @@ from .core import taskids
 from .core.tasks import find_task
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import changesummary, completion, contrast, issues, verify
+from .core import capture, changesummary, completion, contrast, issues, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -1331,9 +1331,21 @@ def command_issues(args: argparse.Namespace) -> int:
         verb = "Would resolve" if args.dry_run else "Resolved"
         text = f"{verb} {result['id']} (fix recorded in {result['recorded_in']}; entry removed from {result['path']})."
     else:
+        if args.include_error and args.from_capture is None:
+            raise ValueError("--include-error needs --from-capture")
         body = _read_supplied(args.file, args.stdin, what="the entry body", non_interactive=False)
-        result = issues.create(root, title=args.title, found_in=args.found_in, impact=args.impact,
-                               reproduce=args.reproduce, workaround=args.workaround, body=body, dry_run=args.dry_run)
+        reproduce, found_in = args.reproduce, args.found_in
+        if args.from_capture is not None:
+            captured = capture.find(root, args.from_capture)
+            reproduce = reproduce or capture.reproduce_text(captured, include_error=args.include_error)
+            found_in = found_in or capture.public_task(root, captured)
+        result = issues.create(root, title=args.title, found_in=found_in, impact=args.impact,
+                               reproduce=reproduce, workaround=args.workaround, body=body, dry_run=args.dry_run)
+        if args.from_capture is not None:
+            result["warnings"] = list(result["warnings"]) + ["the entry holds a captured command and its file is "
+                                                             "tracked by Git: check that it names nothing private"]
+            if not args.dry_run:
+                capture.drop(root, [args.from_capture])
         if args.dry_run:
             text = f"Would append {result['id']} to {result['path']} (dry run; nothing was written):\n\n{result['entry'].rstrip()}"
         else:
@@ -1346,6 +1358,56 @@ def command_issues(args: argparse.Namespace) -> int:
         print(text)
         for warning in result["warnings"]:
             print(f"WARNING: {warning}", file=sys.stderr)
+    return 0
+
+
+def command_capture(args: argparse.Namespace) -> int:
+    """``lliki capture [-- COMMAND|list|show|record|drop]``. Exit codes: that of COMMAND when one
+    runs, otherwise 0 success, 2 usage or environment error."""
+    root = _root(args.root)
+    action = getattr(args, "capture_command", None)
+    if args.argv_command is not None:
+        if action:
+            raise ValueError("Use either `lliki capture -- COMMAND` or a subcommand")
+        # With --json the document owns stdout, so the command's output goes to stderr.
+        ran = capture.run(args.argv_command, copy_to=(sys.stderr if args.json else sys.stdout).buffer)
+        text = verify.command_text(args.argv_command)
+        try:
+            entry = capture.record(root, text, ran.exit_code, ran.output, cwd=Path.cwd())
+        except (OSError, ValueError) as exc:  # the command's own result matters more
+            entry = None
+            print(f"WARNING: not captured: {exc}", file=sys.stderr)
+        if args.json:
+            args._json_error_emitted = True  # a failing command is a result here, not an lliki error
+            _print_json({"schema_version": JSON_SCHEMA_VERSION, "ok": ran.exit_code == 0, "command": "capture run",
+                         "exit_code": ran.exit_code, "capture": entry, "warnings": []}, args)
+        elif entry:
+            print(f"lliki: capture {entry['number']} {entry['state']}", file=sys.stderr)
+        return ran.exit_code
+    if action == "record":
+        output = sys.stdin.buffer.read().decode("utf-8", errors="replace") if args.stdin else ""
+        keep = args.exit_code == 0 or capture.worth_keeping(args.command_line, args.exit_code)
+        entry = capture.record(root, args.command_line, args.exit_code, output,
+                               cwd=Path(args.cwd) if args.cwd else None) if keep else None
+        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture record", "capture": entry, "warnings": []}
+        text = f"capture {entry['number']} {entry['state']}" if entry else "nothing to store"
+    elif action == "show":
+        entry = capture.find(root, args.number)
+        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture show", "capture": entry, "warnings": []}
+        text = capture.format_line(entry) + (f"\n\n{entry['output']}" if entry["output"] else "")
+    elif action == "drop":
+        gone = capture.drop(root, args.numbers, everything=args.all)
+        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture drop", "dropped": gone, "warnings": []}
+        text = f"Dropped {len(gone)} capture(s)."
+    else:
+        result = capture.listing(root)
+        lines = [capture.format_line(entry) for entry in result["captures"]]
+        lines.append(f"{result['counts']['failing']} failing, {result['counts']['passed_later']} passed later")
+        text = "\n".join(lines)
+    if args.json:
+        _print_json(result, args)
+    else:
+        print(text)
     return 0
 
 
@@ -1827,7 +1889,9 @@ def command_integration(args: argparse.Namespace) -> int:
         if action == "install":
             if args.claude_hooks and "claude" not in names:
                 raise ValueError("--claude-hooks requires claude")
-            results = install_selected(root, names, args.claude_hooks)
+            if args.capture_hooks and "claude" not in names:
+                raise ValueError("--capture-hooks requires claude; other agents use `lliki capture -- COMMAND`")
+            results = install_selected(root, names, args.claude_hooks, args.capture_hooks)
         else:
             results = remove_selected(root, names)
         if args.json:
@@ -2183,6 +2247,7 @@ COMMAND_GROUPS = (
         ("decisions", "Record and list architecture decisions"),
         ("lessons", "Record and list lessons learned"),
         ("issues", "Record, list and resolve known issues"),
+        ("capture", "Keep commands that failed until they pass or become a known issue"),
         ("learning", "Sync approved lessons to the configured local folder"),
     )),
     ("Maintain", (
@@ -2394,6 +2459,10 @@ def _add_issues_parser(sub: argparse._SubParsersAction) -> None:
     new.add_argument("--found-in", dest="found_in", metavar="TASK", help="Task that found it")
     new.add_argument("--impact", help="What goes wrong, and for whom")
     new.add_argument("--reproduce", help="The command or steps that show it (required, here or in --file/--stdin)")
+    new.add_argument("--from-capture", dest="from_capture", type=int, metavar="N",
+                     help="Fill in --reproduce and --found-in from `lliki capture` entry N, then drop that entry")
+    new.add_argument("--include-error", dest="include_error", action="store_true",
+                     help="With --from-capture: also copy the line of output that names the error")
     new.add_argument("--workaround", help="What to do until it is fixed")
     new.add_argument("--file", help="Read the field bullets from this UTF-8 Markdown file")
     new.add_argument("--stdin", action="store_true", help="Read the field bullets from standard input")
@@ -2409,6 +2478,36 @@ def _add_issues_parser(sub: argparse._SubParsersAction) -> None:
         item.add_argument("--root", default=argparse.SUPPRESS)
         item.add_argument("--json", action="store_true", help="Machine-readable output")
         item.set_defaults(func=command_issues)
+
+
+def _add_capture_parser(sub: argparse._SubParsersAction) -> None:
+    parser = sub.add_parser(
+        "capture", help="Keep commands that failed until they pass or become a known issue",
+        usage="lliki capture [-h] [--root ROOT] [--json] {list,show,record,drop} ... | -- PROGRAM [ARG ...]",
+        description="`lliki capture -- COMMAND` runs COMMAND without a shell, prints its output and returns its exit "
+        "code. A failure is kept on this machine, outside the tracked files, with the end of its output and "
+        "recognizable secrets masked; when the same command passes later, the entry says so. A bare `capture` shows "
+        "the list. Exit codes: that of COMMAND, otherwise 0 success, 2 error.")
+    commands = parser.add_subparsers(dest="capture_command")
+    listing = commands.add_parser("list", help="List the captured commands (also what the bare command does)")
+    show = commands.add_parser("show", help="Print one captured command and the end of its output")
+    show.add_argument("number", type=int, help="Number from the list")
+    record = commands.add_parser(
+        "record", help="Record a command that already ran (for agent hooks and scripts)",
+        description="Store a failure, or with --exit-code 0 mark an earlier failure of the same command as passed. "
+        "Failures that are an answer (grep found nothing), reads of a missing file, interrupts and lliki's own "
+        "commands are left out.")
+    record.add_argument("--command", dest="command_line", required=True, metavar="TEXT", help="The command line that ran")
+    record.add_argument("--exit-code", dest="exit_code", type=int, required=True, metavar="N", help="Its exit code")
+    record.add_argument("--cwd", metavar="DIR", help="Folder it ran in (default: the current one)")
+    record.add_argument("--stdin", action="store_true", help="Read its output from standard input")
+    drop = commands.add_parser("drop", help="Remove captured commands")
+    drop.add_argument("numbers", type=int, nargs="*", help="Numbers from the list")
+    drop.add_argument("--all", action="store_true", help="Remove every entry of this worktree")
+    for item in (parser, listing, show, record, drop):
+        item.add_argument("--root", default=argparse.SUPPRESS)
+        item.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
+        item.set_defaults(func=command_capture)
 
 
 def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
@@ -2471,11 +2570,11 @@ def _add_summary_parser(task_sub: argparse._SubParsersAction) -> None:
 
 
 def _split_command(argv: Sequence[str]) -> Tuple[list, Optional[list]]:
-    """``task verify run TASK ... -- COMMAND``: everything after the first ``--`` is the
+    """``task verify run TASK ... -- COMMAND`` and ``capture -- COMMAND``: everything after the first ``--`` is the
     command, untouched, so argparse never reads its options."""
     argv = list(argv)
     at = argv.index("--") if "--" in argv else 0
-    if any(argv[i:i + 2] == ["verify", "run"] for i in range(at)):
+    if any(argv[i:i + 2] == ["verify", "run"] for i in range(at)) or (at and argv[0] == "capture"):
         return argv[:at], argv[at + 1:]
     return argv, None
 
@@ -2871,6 +2970,7 @@ def build_parser() -> argparse.ArgumentParser:
     for record_kind in (records.DECISION, records.LESSON):
         _add_records_parser(sub, record_kind)
     _add_issues_parser(sub)
+    _add_capture_parser(sub)
 
     learning = sub.add_parser("learning", help="Sync approved lessons to the configured local folder")
     learning.add_argument("--json", action="store_true")
@@ -2953,9 +3053,12 @@ def build_parser() -> argparse.ArgumentParser:
         sub_p.add_argument("--json", action="store_true")
         if name == "install":
             sub_p.add_argument("--claude-hooks", action="store_true", help="Also merge lliki hooks (opt-in)")
+            sub_p.add_argument("--capture-hooks", action="store_true",
+                               help="Also record failed shell commands for `lliki capture`, in the background (claude only, opt-in)")
         sub_p.set_defaults(func=command_integration)
     integration_hook = integration_sub.add_parser("hook", help="Internal lifecycle hook invoked by agent settings")
-    integration_hook.add_argument("event", choices=["claude-session-start", "claude-task-completed", "claude-stop"])
+    integration_hook.add_argument("event", choices=[
+        "claude-session-start", "claude-task-completed", "claude-stop", "claude-command-failed", "claude-command-passed"])
     integration_hook.add_argument("--root", default=argparse.SUPPRESS)
     integration_hook.set_defaults(func=command_hook)
     integration.set_defaults(func=command_integration)
@@ -3140,8 +3243,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         _USAGE_JSON = False
         _USAGE_PRETTY = False
-    if stored is not None or getattr(args, "verify_command", None) == "run":
-        args.argv_command = stored or []
+    if stored is not None or getattr(args, "verify_command", None) == "run" or args.command == "capture":
+        args.argv_command = stored if args.command == "capture" else stored or []
     # Explicit --json/--no-json wins; otherwise commands that accept --json follow
     # the LLIKI_AGENT profile default.
     if hasattr(args, "json"):
@@ -3155,7 +3258,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     non_interactive = bool(getattr(args, "non_interactive", False))
     if (
-        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue"}
+        args.command not in {"version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue", "capture"}
         and not bare_list
         and not _json_enabled(args)
         and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1, LLIKI_AGENT=1 or --non-interactive

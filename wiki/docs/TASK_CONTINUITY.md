@@ -267,7 +267,7 @@ it over fully. A PATH that is not a linked worktree of this repository, this
 worktree itself, a symlinked or non-regular source scratchpad, or one that does not
 name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
 a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 44aad6b -->
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: c5b2862 -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,

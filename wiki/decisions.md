@@ -743,3 +743,36 @@ options (advisory).
 - **Consequences:** Unrelated work on the same branch or in the same tree is listed too. The block is not tamper-proof: it is text in a tracked file. Outside Git no block is written.
 - **Evidence:** src/lliki/core/completion.py, tests/test_completion_evidence.py
 - **Related tasks:** TBD
+
+## DEC-063: Compiled Code That Can Open Files Unseen Widens a Recorded Check
+
+- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Context:** DEC-058 watches the files that Python reports as opened. Code in a compiled module opens files without that report, so a check that read a SQLite database or a KiCad board stayed valid after the file changed (issue #8). DEC-058 already rejected designs in which a forgotten file gives a false valid result.
+- **Options considered:** Only warn — why not: status would still say valid for a check that now fails, and agents skip valid checks; Widen for every compiled module — why not: many projects load markupsafe, yaml or numpy, so any edit would expire most of their checks; Trace system calls — why not: rejected in DEC-058, it works on Linux only; Read each module's imported symbols at run time — why not: three binary formats to parse, and a module can open files through a library it links to
+- **Decision:** The recorder also listens to the import, sqlite3.connect and ctypes.dlopen audit events. A database the check connects to is watched like a file it read. A compiled module from outside the standard library, dbm, or a ctypes library makes the file list incomplete, so every tracked or new file is watched and the module is named, unless --watch names the files. A short list, DATA_ONLY, exempts packages that work on data they are given or open files through Python; code compiled with mypyc is exempt because it opens files through Python.
+- **Consequences:** Checks that load other compiled packages expire on any edit until --watch is used. DATA_ONLY was checked on Linux builds only, and a package is added only with the same check. Databases attached with ATTACH are not seen. Records made by 1.3.0 keep their old file list.
+- **Evidence:** `src/lliki/core/verifyhook.py`, `tests/test_verify.py`. Symbols read with nm on Linux, Python 3.13; numpy and pandas reads were seen as open events.
+- **Related tasks:** [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code]]
+
+## DEC-064: Failed Commands Are Kept Locally and Never Become Issues by Themselves
+
+- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Context:** Agents see many errors in the terminal, and an error that nobody writes down is lost with the session. DEC-058 never stores command output; an error without its output is of little use.
+- **Options considered:** Add every failure to known-issues.md — why not: the file is tracked, most failures are typing mistakes or expected, and output can hold secrets; Read the session transcript at the end — why not: the format differs for each agent and changes, and it holds far more than the errors; Ask the agent to write failures down — why not: costs tokens in every session, and it is the step that gets forgotten; Install hooks by default — why not: they start a process for every shell command and store output, so the user must choose it
+- **Decision:** lliki capture keeps a failed command, its exit code and the last 30 lines of output with recognizable secrets masked, at most 50 entries per worktree, in the Git common directory. The same command text in the same folder that passes later changes the entry to passed later. A tracked file is written only by issues new --from-capture, without output unless --include-error is given. Any agent can use lliki capture -- COMMAND or capture record; hooks are offered for Claude Code only, behind --capture-hooks, because its hook input holds the exit code.
+- **Consequences:** This is an exception to the rule of DEC-058 that output is never stored; recorded checks still store none. A failure fixed by changing the command stays failing until it is dropped. Masking does not find every secret.
+- **Evidence:** `src/lliki/core/capture.py`, `tests/test_capture.py`; Claude Code hooks reference read 2026-12-28
+- **Related tasks:** [[tasks/TASK-109-capture-commands-that-failed]]
+
+## DEC-065: One Agent-Neutral Skill Next to the Instruction Files
+
+- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Context:** The only skill was written for Claude Code and did not know the commands of 1.3.0. Other agents can load skills too, and a user may want lliki's workflow without lliki editing an instruction file first.
+- **Options considered:** Replace AGENTS.md and CLAUDE.md with the skill — why not: agents open a skill only when they decide to. In Vercel's published test they never opened it in 56 percent of the cases, and the always-loaded file did better; One skill per agent — why not: the texts drift apart, and nothing in the workflow depends on the agent; Let lliki install the skill for every agent — why not: each agent reads another folder, these change, and tools for this exist
+- **Decision:** skills/lliki/SKILL.md is the one text. It addresses no particular agent and defers to the repository's instruction file. The built-in template for Claude Code is a byte-identical copy, checked by a test, and keeps its section id so that lliki update refreshes installed copies. The skill tells the agent to ask before installing lliki or creating a wiki.
+- **Consequences:** Two copies of the file must change together. lliki update does not change the description of an installed copy, because it is outside the managed section. Copies installed by other tools are not updated by lliki.
+- **Evidence:** `skills/lliki/SKILL.md`, `tests/test_maintenance_loop.py`; https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals
+- **Related tasks:** [[tasks/TASK-110-one-importable-skill-for-every-agent]]

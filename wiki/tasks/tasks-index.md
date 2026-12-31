@@ -62,6 +62,9 @@
 - [[tasks/TASK-105-change-summary-for-reviewers|TASK-105]]
 - [[tasks/TASK-106-completion-evidence-and-one-1-3-0-release|TASK-106]]
 - [[tasks/TASK-107-same-check-and-evidence-instructions-for-every-agent|TASK-107]]
+- [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code|TASK-108]]
+- [[tasks/TASK-109-capture-commands-that-failed|TASK-109]]
+- [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110]]
 
 ## Current Task
 

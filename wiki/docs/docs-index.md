@@ -16,6 +16,7 @@ than duplicating their content.
 
 - [[docs/AGENT_INTEGRATIONS|Agent Integrations]]
 - [[docs/BENCHMARKS|CLI Benchmarks and Regression Guard (P2)]]
+- [[docs/CAPTURE|Captured Failures]]
 - [[docs/CHANGE_SUMMARY|Change Summary]]
 - [[docs/COMMANDS|Command reference]]
 - [[docs/CONFIGURATION|Configuration]]

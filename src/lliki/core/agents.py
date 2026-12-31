@@ -48,6 +48,12 @@ CLAUDE_HOOK_COMMANDS = (
     "lliki integration hook claude-task-completed",
     "lliki integration hook claude-stop",
 )
+# Opt-in separately: they store the output of failed commands on this machine (DEC-064).
+CLAUDE_CAPTURE_HOOKS = (
+    ("PostToolUseFailure", "lliki integration hook claude-command-failed"),
+    ("PostToolUse", "lliki integration hook claude-command-passed"),
+)
+CLAUDE_ALL_HOOKS = tuple(zip(CLAUDE_HOOK_EVENTS, CLAUDE_HOOK_COMMANDS)) + CLAUDE_CAPTURE_HOOKS
 # Tools documented to read AGENTS.md natively: selection maps to the generic contract.
 NATIVE_READERS = {
     "codex": "Codex",
@@ -195,7 +201,7 @@ def _claude_hooks_installed(root: Path) -> bool:
         for group in groups if isinstance(groups, list) else []:
             handlers = group.get("hooks") if isinstance(group, dict) else None
             for handler in handlers if isinstance(handlers, list) else []:
-                if isinstance(handler, dict) and handler.get("command") in CLAUDE_HOOK_COMMANDS:
+                if isinstance(handler, dict) and handler.get("command") in {command for _, command in CLAUDE_ALL_HOOKS}:
                     return True
     return False
 

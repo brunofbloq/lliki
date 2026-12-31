@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
+import shlex
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Tuple
 
-from lliki.cli import main
+from lliki.cli import build_parser, main
 from lliki.core.prompts import load_prompts
 from lliki.core.resources import read_template, validate_template_pack
 
@@ -30,6 +33,8 @@ REQUIRED_COMMANDS = (
     "lliki append TASK-... --heading Result --file result.md",
     "lliki task verify run <id> --shared --",
     "lliki task verify status <id>",
+    "lliki capture -- <command>",
+    "--from-capture <n>",
     "lliki task summary <id>",
     'lliki task complete --json --not-verified "..."',
     "lliki doctor --strict --json",
@@ -115,6 +120,69 @@ class TemplateContentTests(unittest.TestCase):
 
     def test_built_in_template_pack_validates(self):
         self.assertEqual(validate_template_pack(), [])
+
+
+class SkillTests(unittest.TestCase):
+    """``skills/lliki`` is what other tools install; the built-in copy is the same text."""
+
+    def setUp(self):
+        self.text = (REPO / "skills/lliki/SKILL.md").read_text(encoding="utf-8")
+
+    def test_the_repository_skill_is_the_built_in_one(self):
+        self.assertEqual(self.text, read_template("integrations/claude/SKILL.md"))
+
+    def test_it_follows_the_agent_skills_format(self):
+        head = self.text.split("---\n")[1]
+        fields = dict(line.split(": ", 1) for line in head.splitlines())
+        self.assertEqual(fields["name"], "lliki")  # must equal the folder name
+        self.assertLessEqual(len(fields["description"]), 1024)
+        self.assertNotIn(": ", fields["description"])  # plain YAML scalar
+        self.assertLessEqual(len(fields["compatibility"]), 500)
+
+    def test_it_names_no_agent(self):
+        text = self.text.replace("id=claude-lliki-skill", "").replace("`CLAUDE.md`", "").lower()
+        for agent in AGENT_FILES:
+            self.assertNotRegex(text, rf"\b{agent}\b")
+
+    def test_every_command_it_names_exists(self):
+        parser = build_parser()
+        commands = re.findall(r"`lliki ([^`]+)`", self.text)
+        self.assertGreater(len(commands), 15)
+        for command in commands:
+            command = command.replace("<id>", "TASK-001").replace("<n>", "1").split(" -- ")[0]
+            if command in ("version", "init", "capture"):
+                continue
+            with self.subTest(command=command):
+                parser.parse_args(shlex.split(command))
+
+    def test_update_refreshes_an_older_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.assertEqual(run("init", "--root", str(root), "--agent", "claude", "--yes")[0], 0)
+            path = root / ".claude/skills/lliki/SKILL.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("---\nname: lliki\n---\n\n<!-- lliki:managed:start id=claude-lliki-skill -->\nold\n"
+                            "<!-- lliki:managed:end id=claude-lliki-skill -->\n", encoding="utf-8")
+            self.assertEqual(run("update", "--root", str(root))[0], 0)
+            self.assertIn("lliki capture -- <command>", path.read_text(encoding="utf-8"))
+
+
+    @unittest.skipIf(os.name == "nt", "creating a link needs a privilege on Windows")
+    def test_a_skill_that_another_tool_linked_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.assertEqual(run("init", "--root", str(root), "--yes")[0], 0)
+            copy = root / ".agents/skills/lliki/SKILL.md"
+            copy.parent.mkdir(parents=True)
+            copy.write_text(self.text.replace("## Finish", "## Older"), encoding="utf-8")
+            before = copy.read_bytes()
+            (root / ".claude/skills").mkdir(parents=True)
+            (root / ".claude/skills/lliki").symlink_to("../../.agents/skills/lliki", target_is_directory=True)
+            for command in (("update",), ("integration", "install", "claude", "--capture-hooks"), ("integration", "remove", "claude")):
+                code, _, err = run(*command, "--root", str(root))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(copy.read_bytes(), before)
+            self.assertNotIn("claude-command", (root / ".claude/settings.json").read_text(encoding="utf-8"))
 
 
 class PromptEntryTests(unittest.TestCase):

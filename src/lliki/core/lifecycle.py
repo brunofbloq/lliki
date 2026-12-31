@@ -885,7 +885,7 @@ def _is_record(root: Path, path: Path) -> bool:
 
 def record_advisories(root: Path, record: TaskRecord) -> List[str]:
     """Recorded checks that no longer hold, and known issues this task was opened for. Runs nothing."""
-    from . import issues, verify
+    from . import capture, issues, verify
 
     notes: List[str] = []
     try:
@@ -895,6 +895,12 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
     if counts["failed"] or counts["outdated"]:
         notes.append(f"recorded checks: {counts['failed']} failed, {counts['outdated']} outdated "
                      f"(`lliki task verify status {record.task_id}`)")
+    try:
+        captured = capture.advisory(root, record.task_id)
+    except (OSError, ValueError, KeyError) as exc:
+        captured = f"the captured commands could not be read: {exc}"
+    if captured:
+        notes.append(captured)
     for entry in issues.owned_by(root, record):
         notes.append(f"{entry.id} is still listed: if this task fixed it, run "
                      f"`lliki issues resolve {entry.id} --task {record.task_id}`")

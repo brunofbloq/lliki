@@ -99,17 +99,37 @@ same wiki entry point and use the CLI internally when efficient.
 natively, which need an adapter, and the documentation behind each claim are in
 [wiki/docs/AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md).
 
+### The lliki skill
+
+[`skills/lliki/SKILL.md`](../../skills/lliki/SKILL.md) is one text for every agent that
+supports the [Agent Skills](https://agentskills.io) format: which `lliki` command to use
+when starting, checking, recording and finishing work.
+
+```bash
+npx skills add brunofbloq/lliki            # asks which agents get it (a separate Node.js tool)
+lliki integration install claude           # the same text, without Node.js, for Claude Code
+```
+
+Or copy the folder to where your agent reads skills. `skills` is a third-party tool that
+collects usage data unless `DISABLE_TELEMETRY=1` is set; lliki does not use it.
+
+Keep the contract in `AGENTS.md` or `CLAUDE.md`: an agent always reads that file, and
+opens a skill only when it decides to. `lliki update` refreshes the copy in
+`.claude/skills/lliki/`, except its description line. Update other copies with the tool
+that installed them. See DEC-065.
+
 ### Managing integrations
 
 ```bash
 lliki integration status
 lliki integration install claude --claude-hooks
+lliki integration install claude --capture-hooks    # record failed commands, see CAPTURE.md
 lliki integration remove claude
 ```
 
 `lliki integration` manages repository-local agent integrations
 (`status`, `install`, `remove`; `hook` is an internal lifecycle hook invoked by
-agent settings). `--claude-hooks` is opt-in, and `--json` is supported.
+agent settings). `--claude-hooks` and `--capture-hooks` are opt-in and independent, and `--json` is supported.
 
 ## Build integrations around lliki
 

@@ -4,9 +4,10 @@
 temporary directory placed first on ``PYTHONPATH`` for the checked command only,
 so Python loads it at start-up in that process and in every Python process that
 inherits the environment. It installs an audit hook (``sys.addaudithook``) that
-appends the path of each repository file the process opens to a report file, and
-the name of each child process it cannot see into. It never reads, changes or
-blocks anything, then loads the project's own ``sitecustomize``, if any.
+appends the path of each repository file the process opens to a report file, the
+name of each child process it cannot see into, and the name of each compiled
+module that can open files without Python's ``open`` (DEC-063). It never reads,
+changes or blocks anything, then loads the project's own ``sitecustomize``, if any.
 
 The text must run on Python 3.8 and later without importing lliki. Without
 ``addaudithook`` it does nothing, and the caller watches every file instead.
@@ -20,6 +21,7 @@ import os, sys
 
 _DIR = {directory!r}
 _ROOTS = {roots!r}
+_DATA_ONLY = {data_only!r}
 
 
 def _install():
@@ -80,6 +82,45 @@ def _install():
             emit("r", path)
         emit("w" if write else "r", path)
 
+    here = os.path.realpath(os.path.dirname(os.__file__))
+    own = tuple(os.path.normcase(folder) + os.sep for folder in (
+        here, os.path.join(os.path.realpath(sys.base_prefix), "DLLs")))
+    packages = tuple(os.path.normcase(os.path.join(here, name)) + os.sep for name in ("site-packages", "dist-packages"))
+
+    def compiled(name, path):
+        """A module in machine code: Python reports that it loads, not which files it opens."""
+        if not path or not path.endswith((".so", ".pyd", ".dylib")):
+            return
+        full = os.path.normcase(os.path.realpath(path))
+        if full.startswith(own) and not full.startswith(packages):
+            if name in ("_dbm", "_gdbm"):
+                emit("x", name)
+            return
+        package = name.split(".", 1)[0]
+        if package not in _DATA_ONLY and not name.endswith("__mypyc"):  # mypyc code opens files through Python
+            emit("x", package)
+
+    def library(name):
+        if isinstance(name, (str, bytes)) and name:
+            name = os.path.basename(os.fsdecode(name)).lower()
+            if not name.startswith(("libc.", "libsystem", "kernel32", "user32", "msvcrt", "ntdll", "advapi32", "shell32", "ole32")):
+                emit("x", name)
+
+    def database(path):
+        path = os.fsdecode(path)
+        if path.startswith("file:"):
+            from urllib.parse import unquote, urlsplit
+
+            parts = urlsplit(path)
+            path = "" if "mode=memory" in parts.query else unquote(parts.path)
+            if os.name == "nt" and path[2:3] == ":":  # /C:/data.db
+                path = path[1:]
+        if path and path != ":memory:":
+            for name in (path, path + "-wal"):  # recent rows can still be in the -wal file
+                name = os.path.normcase(os.path.abspath(name))
+                if name.startswith(_ROOTS) and skip not in name:
+                    emit("d", name)
+
     def child(executable, argv, env):
         if isinstance(argv, (str, bytes)):
             argv = [argv]
@@ -105,6 +146,12 @@ def _install():
         try:
             if event == "open":
                 opened(*args[:3])
+            elif event == "import":
+                compiled(args[0], args[1])
+            elif event == "sqlite3.connect":
+                database(args[0])
+            elif event == "ctypes.dlopen":
+                library(args[0])
             elif event == "subprocess.Popen":
                 child(args[0], args[1], args[3])
             elif event in ("os.posix_spawn", "os.exec"):
@@ -121,6 +168,8 @@ def _install():
 
     emit("p", sys.executable or "")
     add(hook)
+    for name, module in list(sys.modules.items()):  # loaded before this file, for example by a .pth file
+        compiled(name, getattr(getattr(module, "__spec__", None), "origin", None))
 
 
 try:
@@ -141,6 +190,19 @@ except ImportError as _error:
 '''
 
 
+# Compiled modules that work on data they are given and take no file path, or (numpy,
+# pandas) open files through Python. Checked on Linux builds: except for numpy,
+# pandas and pydantic_core, none of them imports a function that opens a file.
+DATA_ONLY = (
+    "charset_normalizer", "coverage", "frozenlist", "greenlet", "markupsafe", "msgpack", "multidict", "numpy", "orjson", "pandas",
+    "propcache", "pydantic_core", "regex", "ujson", "wrapt", "yaml", "yarl",
+)
+
+
 def source(directory: str, roots: Sequence[str]) -> str:
     """The recorder for one run. ``roots`` are normalised path prefixes ending in a separator."""
-    return _SOURCE.replace("{directory!r}", repr(directory)).replace("{roots!r}", repr(tuple(roots)))
+    values = {"{directory!r}": directory, "{roots!r}": tuple(roots), "{data_only!r}": DATA_ONLY}
+    text = _SOURCE
+    for name, value in values.items():
+        text = text.replace(name, repr(value))
+    return text

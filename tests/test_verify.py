@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -148,6 +149,66 @@ class WatchedFilesTests(VerifyCase):
         self.assertEqual(self.record(PY, "-c", code)["check"]["state"], "valid")
         self.write("src/other.py", "x = 6\n")
         self.assertEqual(self.states(), ["outdated"])
+
+    def database(self, *rows):
+        connection = sqlite3.connect(str(self.root / "d.db"))
+        with connection:
+            connection.execute("create table if not exists t(a)")
+            connection.executemany("insert into t values (?)", [(row,) for row in rows])
+        connection.close()
+
+    def test_sqlite_database_is_watched(self):
+        self.database()
+        for form in ("'d.db'", "'file:d.db?mode=ro', uri=True"):
+            with self.subTest(form=form):
+                code = f"import sqlite3; sqlite3.connect({form}).execute('select a from t').fetchall()"
+                data = self.record(PY, "-c", code)
+                self.assertEqual((data["warnings"], data["check"]["state"]), ([], "valid"))
+                self.assertIn("d.db", self.stored()[-1]["files"])
+                self.assertNotEqual(data["check"]["watched"], "every file")
+                self.database(1)
+                self.assertEqual(self.states()[-1], "outdated")
+
+    def test_database_the_check_writes(self):
+        self.database()
+        code = "import sqlite3; c = sqlite3.connect('d.db'); c.execute('insert into t values (1)'); c.commit(); c.close()"
+        os.utime(self.root / "d.db", (1, 1))
+        self.assertEqual(self.record(PY, "-c", code)["check"]["state"], "valid")  # new and not tracked: its output
+        self.assertNotIn("d.db", self.stored()[0]["files"])
+        git(self.root, "add", "d.db")
+        git(self.root, "commit", "-qm", "database")
+        self.assertEqual(self.record(PY, "-c", code)["check"]["state"], "outdated")
+
+    def test_compiled_module_widens_to_every_file(self):
+        """The import event of a module in machine code, raised here without building one."""
+        event = "import sys; sys.audit('import', {!r}, {!r}, None, None, None)"
+        outside = str(self.root.parent / "site" / "{}.so")
+        for name, wide in (("pcbnew", True), ("lxml.etree", True), ("numpy._core.umath", False), ("ab12__mypyc", False)):
+            with self.subTest(name=name):
+                data = self.record(PY, "-c", event.format(name, outside.format(name)))
+                self.assertEqual(data["check"]["watched"] == "every file", wide)
+                if wide:
+                    self.assertIn(f"it loaded {name.split('.')[0]}, compiled code", data["warnings"][0])
+        self.write("README.md", "changed\n")
+        self.assertEqual(self.states(), ["outdated", "outdated", "valid", "valid"])
+
+    def test_compiled_module_with_named_files_stays_narrow(self):
+        code = "import sys; sys.audit('import', 'pcbnew', '/x/pcbnew.so', None, None, None)"
+        self.record(PY, "-c", code, options=("--watch", "src/other.py"))
+        self.write("README.md", "changed\n")
+        self.assertEqual(self.states(), ["valid"])
+        self.write("src/other.py", "x = 2\n")
+        self.assertEqual(self.states(), ["outdated"])
+
+    def test_library_loaded_with_ctypes(self):
+        for name, wide in (("libexample.so.1", True), ("libc.so.6", False)):
+            code = f"import sys; sys.audit('ctypes.dlopen', {name!r})"
+            self.assertEqual(self.record(PY, "-c", code)["check"]["watched"] == "every file", wide, name)
+
+    def test_standard_library_does_not_widen(self):
+        code = "import ctypes, decimal, hashlib, json, sqlite3, ssl, unittest, uuid, xml.etree.ElementTree, zlib"
+        data = self.record(PY, "-c", code)
+        self.assertEqual((data["warnings"], data["check"]["watched"]), ([], 0))
 
     def test_file_that_was_missing_is_watched(self):
         self.record(PY, "-c", "import os\ntry: open('settings.ini')\nexcept OSError: pass")

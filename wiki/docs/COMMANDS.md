@@ -40,6 +40,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki sessions` | `import` | Copy a local agent session into private `wiki/raw/sessions/` |
 | `lliki decisions` (`decision`) | `list`, `search`, `show`, `new` | Record and list architecture decisions |
 | `lliki lessons` (`lesson`) | `list`, `search`, `show`, `new` | Record and list lessons learned |
+| `lliki capture` | `-- COMMAND`, `list`, `show`, `record`, `drop` | Keep commands that failed until they pass or become a known issue |
 | `lliki learning` | `sync [--dry-run] [--json]` | Reconcile this project’s approved lessons |
 
 ### Maintain
@@ -640,6 +641,16 @@ reminds you to resolve it. `resolve` warns when the task has no valid recorded
 check, and does not decide whether the fix works. Two branches can still pick the
 same number: `lliki doctor` reports it after the merge. Linked worktrees on the
 same machine do not.
+
+### Captured failures
+
+```bash
+lliki capture -- npm test                           # keep it if it fails; returns its exit code
+lliki capture                                       # failing, or passed later
+lliki issues new --title "Tests need a lockfile" --from-capture 3
+```
+
+See [CAPTURE.md](CAPTURE.md).
 
 `lliki context --task` prints the task, the documents it links to, ranked
 decisions, lessons and docs, evidence references and provenance paths in

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- One lliki skill for every agent: `npx skills add brunofbloq/lliki`. It covers the
+  whole task flow with the commands of 1.3.0 and `lliki capture`. `lliki integration
+  install claude` installs the same text, and `lliki update` refreshes an older copy.
+  The agent contracts name `lliki capture`; template pack 0.13.0. See DEC-065.
+- `lliki capture -- COMMAND` runs a command and keeps it when it fails: command,
+  exit code and the end of its output, on this machine only, with recognizable
+  secrets masked. The entry says when the same command passes later.
+  `lliki issues new --from-capture N` turns one into a known issue, and
+  `task complete` names what still fails. `lliki integration install claude
+  --capture-hooks` records failures in the background; `lliki capture record` does
+  it for other agents' hooks. See `wiki/docs/CAPTURE.md` and DEC-064.
+- Fixed: `task verify` could report `valid` after a file opened by compiled code had
+  changed. A SQLite database the check connects to is now watched. A check that
+  loads a compiled module or a `ctypes` library which can open files unseen watches
+  every file, and `verify run` names it; `--watch PATH` narrows it. Results recorded
+  with 1.3.0 are not corrected: run such checks again. See DEC-063 and issue #8.
+
 ## 1.3.0 - 2026-12-28
 
 - `lliki task verify run TASK -- COMMAND` records a check: command, exit code,

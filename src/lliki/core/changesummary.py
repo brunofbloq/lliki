@@ -146,5 +146,5 @@ def render(data: Dict[str, Any]) -> str:
     if data["outside"]:
         lines += ["**Outside the paths this task may change**", "",
                   *_capped([f"- {_code(path)}" for path in data["outside"]]), ""]
-    lines.append("_Checks are records from one machine: valid means it passed and the files it read are unchanged._")
+    lines.append("_Checks are records from one machine: valid means it passed and the files it watches are unchanged._")
     return "\n".join(lines) + "\n"
