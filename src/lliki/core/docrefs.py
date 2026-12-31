@@ -13,6 +13,8 @@ from typing import Iterator, List, Optional, Tuple
 
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SPAN = re.compile(r"`([^`\n]+)`")
+# A code span of any backtick length, on one line; an escaped backtick opens none.
+_CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)")
 _LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^\"']*[\"'])?\s*\)")
 # A line that presents a path as an example or as history is not a claim about the
 # current repository.
@@ -127,11 +129,11 @@ _BACKED_BY = re.compile(
 
 def backing_markers(text: str) -> List[Tuple[List[str], str]]:
     """``(files, reviewed_ref)`` for each ``<!-- backed-by: a, b; reviewed: REF -->``
-    marker outside fenced code. A marker records that a person checked the statement
+    marker outside fenced and inline code. A marker records that a person checked the statement
     beside it against those files at commit REF; it is not a verification."""
     found: List[Tuple[List[str], str]] = []
     for line in _outside_fences(text):
-        for match in _BACKED_BY.finditer(line):
+        for match in _BACKED_BY.finditer(_CODE_SPAN.sub(" ", line)):
             files = [name.strip() for name in match.group("files").split(",") if name.strip()]
             if files:
                 found.append((files, match.group("ref")))

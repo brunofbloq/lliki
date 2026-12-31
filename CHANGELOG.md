@@ -8,6 +8,7 @@
 - Before the first commit or outside Git, `task complete --not-verified` completes
   with a warning that no evidence was written. An explicit `--base` still requires a commit.
 
+- Fixed: a `backed-by` marker inside inline code was read as a real marker.
 - Fixed: `doc-backing-changed` compares the file with its content in the reviewed commit.
   It no longer warns after a revert, squash or amend that leaves the same content, reads
   brackets in a path literally, and sees a difference when that commit is on another branch.

@@ -389,6 +389,15 @@ class BackingMarkerParserTests(unittest.TestCase):
         )
         self.assertEqual(docrefs.backing_markers(text), [(["src/a.py", "tests/test_a.py"], "abc1234")])
 
+    def test_a_marker_inside_inline_code_is_an_example(self):
+        marker = "<!-- backed-by: src/a.py; reviewed: abc1234 -->"
+        real = [(["src/a.py"], "abc1234")]
+        for text in (f"Write `{marker}` below the claim.", f"Write ``a ` b {marker}`` here.", f"Use `x` or `{marker}`."):
+            self.assertEqual(docrefs.backing_markers(text), [], text)
+        for text in (f"The `retry` limit is three. {marker}", f"`a` {marker} `b`", f"A lone ` tick. {marker}",
+                     f"An escaped \\` tick. {marker} `b`"):
+            self.assertEqual(docrefs.backing_markers(text), real, text)
+
     def test_a_marker_without_a_reviewed_commit_is_not_a_marker(self):
         self.assertEqual(docrefs.backing_markers("Claim. <!-- backed-by: src/a.py -->"), [])
 
