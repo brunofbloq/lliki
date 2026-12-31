@@ -32,7 +32,7 @@ README first use, the minimal-repo example, `assets/demo.tape`, a first-use guid
 
 - `wiki/docs/FIRST_USE.md`: one guide that a newcomer agent can follow alone, with prerequisites, output, success rule and a list of what to report.
 - The README "Get started" and the demo use the ID that `task -n --json` returns. The second agent needs no ID: `lliki context --format markdown --include-private` uses the active task.
-- The 90-second script is in `wiki/docs/lliki-demo-cheatsheet.md`; `assets/demo.tape` types the same commands and takes about 77 seconds. **Missing: the recording `assets/demo.gif`, because VHS is not installed here.** The tape was never run in VHS; its commands were.
+- The 90-second script is in `wiki/docs/lliki-demo-cheatsheet.md`; `assets/demo.tape` types the same commands; its typing speed and pauses add up to about 77 seconds. **Missing: the recording `assets/demo.gif`, because VHS is not installed here.** The tape was never run in VHS; its commands were.
 - `tests/test_first_use_guide.py` runs the commands of all three texts in Bash and compares the output they show. Its PowerShell test runs only where PowerShell is installed.
 - `tests/bench_cli.py` keeps the single timings of a comparison in its JSON output.
 
@@ -49,7 +49,7 @@ README first use, the minimal-repo example, `assets/demo.tape`, a first-use guid
 | Claude skill with `--agent claude` | README and INTEGRATIONS.md say which option installs it; KI-003 stays open for the behavior |
 | Strict check fails on a new setup | intended; the guide says so |
 
-KI-006, KI-007 and KI-008 record three problems found by TASK-120 and TASK-114. Each was reproduced again here.
+KI-009 is a test that can wait forever, found during validation. KI-006, KI-007 and KI-008 record three problems found by TASK-120 and TASK-114. Each was reproduced again here.
 
 ## Release check
 
@@ -64,7 +64,7 @@ Built from commit `fdeefb0` in a new virtual environment outside the repository 
 | help | 840 bytes, the same as from the source |
 | public 1.3.0 from PyPI | version aliases and import 1.3.0, `templates validate` passed, still `3 - Alpha`, help 1626 bytes |
 
-The guide was followed once in a new folder, in Bash with an empty environment, by a script that ran every block. This is computer time, not the time a reader or an agent needs.
+The guide was followed in a new folder for each package, in Bash with an empty environment, by a script that ran every block. This is computer time, not the time a reader or an agent needs.
 
 | Package | Install | Steps 2 to 5 | Total | Next action shown |
 | --- | --- | --- | --- | --- |
@@ -125,4 +125,6 @@ version
 
 # Validation
 
-VALIDATION
+- Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1325 tests, 3 skipped, no failure on Python 3.14.10 and on 3.9. In one process with discovery, as hosted CI does it, on 3.14.10: the same total, no failure, 169 s.
+- A first run was invalid. Its shell exported `LLIKI_NO_INPUT`, `LLIKI_HOME` and `LLIKI_NO_UPDATE_CHECK`, which makes tests of those settings fail (reproduced: 40 failures, 4 errors), and kept standard input open, which stops one test forever (KI-009, also on the base commit).
+- Not run: VHS and the recording, PowerShell, `pipx`, Windows, macOS and hosted CI.

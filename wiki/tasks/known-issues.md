@@ -63,3 +63,10 @@ matter because it is not a task.
 - **Impact:** Only maintained documents, decisions and lessons are selected by relevance. A shared note about the task is not exported, and `omitted` and `warnings` stay empty, so an agent cannot tell that it exists.
 - **Reproduce:** `lliki note -n "Meter drift is 3 percent" --index`; `lliki task -n "Meter drift"`; `lliki context --task <id> --json` has no note in `items` and an empty `omitted`, while `lliki search "meter drift"` finds the note.
 - **Workaround:** Run `lliki search` as well, link the note in the task, or pass `--include wiki/notes/<file>.md`.
+
+## KI-009: One recorded-check test waits forever when standard input stays open
+
+- **Found in:** [[tasks/TASK-124-five-minute-demo-and-release-check]] (2026-12-31)
+- **Impact:** `tests/test_verify.py` calls `lliki integration hook` in the test process, and the hook reads standard input to its end. Started from a tool or CI runner that keeps standard input open without sending anything, the test suite never ends. The installed hooks are not affected: their caller closes the input.
+- **Reproduce:** `sleep 60 | PYTHONPATH=src python3 -m unittest tests.test_verify.SafetyTests.test_nothing_but_run_and_rerun_starts_a_command` ends only when `sleep` does.
+- **Workaround:** Run the tests with `</dev/null`.
