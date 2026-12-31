@@ -50,21 +50,22 @@ The places in `src/` that start Git: `gitinfo`, `doctor`, `cleanup` and `verify`
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest tests.test_git_environment tests.test_gitinfo_overhead`: passed, 17 tests at `85dd77604c7c` (2026-12-31)
+- `python3 -m unittest tests.test_git_environment tests.test_gitinfo_overhead`: passed, 19 tests at `308b30bca3e4` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `42df3af63b5f` to `85dd77604c7c`
-- Files changed: 7, fingerprint `36e640c8cb89`
-  - `CHANGELOG.md` @ `bc47c86f90f6`
+- Commits: `42df3af63b5f` to `308b30bca3e4`
+- Files changed: 8, fingerprint `2c282b0faa40`
+  - `CHANGELOG.md` @ `3c67414d1df8`
   - `src/lliki/core/cleanup.py` @ `8f53dbc854d6`
+  - `src/lliki/core/contrast.py` @ `7faaad72c2fe`
   - `src/lliki/core/doctor.py` @ `8e167be3bacf`
-  - `src/lliki/core/gitinfo.py` @ `ec963e781708`
+  - `src/lliki/core/gitinfo.py` @ `1116a374b61d`
   - `src/lliki/core/verify.py` @ `eeb052f4a75c`
-  - `tests/test_git_environment.py` @ `eb19d332fcba`
-  - `wiki/docs/COMMANDS.md` @ `5946284b48da`
+  - `tests/test_git_environment.py` @ `f61eca4b5885`
+  - `wiki/docs/COMMANDS.md` @ `f9e509e19434`
 - Checks: 1 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI: nothing is pushed. A repository that Git refuses because of its owner.
 <!-- lliki:managed:end id=task-completion -->
