@@ -72,14 +72,21 @@ _COORD_NEGATION = re.compile(
 )
 # A main clause, not a condition, question, relative clause, quotation or option.
 _SUBORDINATE = re.compile(
-    r"\b(?:if|unless|until|when|whenever|once|after|before|as\s+soon\s+as|in\s+case|"
+    r"\b(?:if|unless|until|when|whenever|once|after|before|should|as\s+soon\s+as|in\s+case|"
     r"whether|whoever|whatever|whichever|wherever|what|that|which|who|whom|whose|"
     r"because|since|while|though|although|as\s+if|so\s+that)\b",
     re.IGNORECASE,
 )
-_OPTION = re.compile(r"\b(?:rejected|open\s+question|open\s+option|proposed\s+option)\b", re.IGNORECASE)
+_OPTION = re.compile(
+    r"\b(?:rejected|open\s+question|open\s+option|proposed\s+option|alternative)\b"
+    r"|\boption\s+[A-Za-z0-9]+\s*:",
+    re.IGNORECASE,
+)
 _NEGATED_CLAUSE = re.compile(r"\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
 _NEGATED_TARGET = re.compile(r"\b(?:not|no|never|neither|nor)\b[\s*_`'\"]*\Z", re.IGNORECASE)
+# Words directly after a replaced number that limit the claim or name only a part.
+_POSSESSIVE_AFTER = re.compile(r"['\u2019]s\b", re.IGNORECASE)
+_LIMIT_AFTER = re.compile(r"(?:only|partly|partially|in\s+part|nowhere)\b", re.IGNORECASE)
 _FIELD_PREFIX = re.compile(
     r"[ \t]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]+)?(?:\*\*[^*\n]+:\*\*[ \t]*)?")
 _SEPARATOR = re.compile(r"[,;:]|\b(?:and|or|nor|but)\b", re.IGNORECASE)
@@ -422,7 +429,7 @@ def _skip_replace_format(block: str, position: int, end: int) -> int:
     return position
 
 
-def _parse_replace_id(block: str, position: int, end: int) -> "Optional[Tuple[str, int]]":
+def _parse_replace_id(block: str, position: int, end: int) -> "Optional[Tuple[str, int, int]]":
     position = _skip_replace_format(block, position, end)
     if position < end and block[position] == "[":
         position = _skip_replace_format(block, position + 1, end)
@@ -430,7 +437,8 @@ def _parse_replace_id(block: str, position: int, end: int) -> "Optional[Tuple[st
     if found is None:
         return None
     ident = found.group(0)
-    position = _skip_replace_format(block, found.end(), end)
+    ident_end = found.end()
+    position = _skip_replace_format(block, ident_end, end)
     if position < end and block[position] == "]":
         position += 1
         if position < end and block[position] == "(":
@@ -438,10 +446,10 @@ def _parse_replace_id(block: str, position: int, end: int) -> "Optional[Tuple[st
             stop = end if line_end == -1 else line_end
             close = block.find(")", position + 1, stop)
             position = stop if close == -1 else close + 1
-    return ident, position
+    return ident, ident_end, position
 
 
-def _replaces_targets(block: str, start: int, end: int) -> List[str]:
+def _replaces_targets(block: str, start: int, end: int) -> List[Tuple[str, int]]:
     """Target ids of ``replaces`` only when a decision id is its direct object:
     ``replaces DEC-001``, a joined run, or ``replaces parts (...) of DEC-001``.
     Scanning is linear: no regex quantifier can backtrack over long space."""
@@ -451,14 +459,14 @@ def _replaces_targets(block: str, start: int, end: int) -> List[str]:
     parts = _PARTS_WORD.match(block, position, end)
     if parts is not None:
         found = _PARTS_OF_ID.search(block, parts.end(), end)
-        return [found.group(1)] if found is not None else []
-    targets: List[str] = []
+        return [(found.group(1), found.end(1))] if found is not None else []
+    targets: List[Tuple[str, int]] = []
     while True:
         item = _parse_replace_id(block, position, end)
         if item is None:
             break
-        ident, position = item
-        targets.append(ident)
+        ident, ident_end, position = item
+        targets.append((ident, ident_end))
         while position < end and block[position] in " \t\r\n":
             position += 1
         join = _JOIN_AT.match(block, position, end)
@@ -466,6 +474,19 @@ def _replaces_targets(block: str, start: int, end: int) -> List[str]:
             break
         position = join.end()
     return targets
+
+
+def _limited_target(block: str, ident_end: int, end: int) -> bool:
+    """True when the words directly after a target limit the claim or name only
+    a part: possessive, ``only``, ``partly``/``partially``/``in part``, ``nowhere``."""
+    if _POSSESSIVE_AFTER.match(block, ident_end, end) is not None:
+        return True
+    position = ident_end
+    while position < end and block[position] in "*_`\" \t":
+        position += 1
+    if _POSSESSIVE_AFTER.match(block, position, end) is not None:
+        return True
+    return _LIMIT_AFTER.match(block, position, end) is not None
 
 
 def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
@@ -554,9 +575,11 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
                         for match in _DEC_ID.finditer(raw_block, verb.end(), limit):
                             if _NEGATED_TARGET.search(raw_block, max(verb.end(), match.start() - 24), match.start()):
                                 continue
-                            targets.append(match.group(0))
-                    for target_id in targets:
+                            targets.append((match.group(0), match.end()))
+                    for target_id, target_end in targets:
                         if target_id == superseding or target_id not in blocks:
+                            continue
+                        if _limited_target(raw_block, target_end, limit):
                             continue
                         status_text = statuses[target_id]
                         if not says_superseded(status_text):

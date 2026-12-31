@@ -518,12 +518,17 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   decision id as its direct object (`replaces DEC-001`, `replaces parts (...) of
   DEC-001`). A target must be in the same paragraph or list item; fenced code
   and HTML comments are not read, an id in inline code counts, and a verb inside
-  inline code does not. An id before the verb is credited to that decision
-  (`DEC-003 supersedes DEC-001` is credited to DEC-003); otherwise to the entry
-  that holds the sentence. A Status that `lliki search` shows as replaced is
-  never reported, and a partial mark such as `Accepted; partly superseded by
-  DEC-002` stays accepted. Wording outside these patterns is not found and a
-  wrong statement is not detected: this is not a language model.
+  inline code does not. Words directly after the target that limit it or name
+  only a part (`only in part`, `partly`, `nowhere`, `DEC-001's wording`) also
+  stay quiet, and an option label (`Alternative:`) or an inverted condition
+  (`Should this decision pass, ...`) stays quiet. An id before the verb is
+  credited to that decision (`DEC-003 supersedes DEC-001` is credited to
+  DEC-003); otherwise to the entry that holds the sentence. A Status that
+  `lliki search` shows as replaced is never reported, and a partial mark such as
+  `Accepted; partly superseded by DEC-002` stays accepted. This is a hint from
+  the wording, made for statements such as `this decision replaces DEC-001` and
+  `supersedes DEC-001`; a sentence it misses or marks wrongly is possible: this
+  is not a language model.
 - Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
   which still works (see below).
 

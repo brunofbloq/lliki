@@ -243,6 +243,10 @@ class SupersessionTests(unittest.TestCase):
         "DEC-002 replaces DEC-001.",
         "Accepted by the team. It supersedes DEC-001 from 1.5.0 on.",
         "This extends DEC-003 and supersedes DEC-001.",
+        "This decision replaces DEC-001 completely.",
+        "This decision replaces DEC-001, which was too strict.",
+        "This decision replaces DEC-001 because it was too strict.",
+        "This decision replaces DEC-001 for all new files.",
     )
 
     def test_claim_wordings_warn_with_the_right_two_decisions(self):
@@ -336,6 +340,17 @@ class SupersessionTests(unittest.TestCase):
         "This entry together with DEC-003 supersedes DEC-001.",
         "An entry written after DEC-003 supersedes DEC-001.",
         "DEC-099 supersedes DEC-001.",
+        "This decision replaces DEC-001 only in part.",
+        "This decision replaces DEC-001 partly.",
+        "This decision replaces DEC-001 only on Windows.",
+        "This decision replaces DEC-001 nowhere.",
+        "This replaces DEC-001's wording, not its rule.",
+        "This replaces DEC-001\u2019s wording, not its rule.",
+        "Supersedes DEC-001 only in part.",
+        "Supersedes DEC-001 partly.",
+        "Alternative: this replaces DEC-001.",
+        "Option C: this replaces DEC-001.",
+        "Should this decision ever pass, it replaces DEC-001.",
     )
 
     def test_silent_wordings_stay_silent(self):
