@@ -166,6 +166,18 @@ class CommandTests(IsolatedHome):
             (0, ("search", "Alpha")),
         ], name)
 
+    def test_a_new_task_is_refused_before_it_is_written(self):
+        self.fifo(next((self.root / "wiki/tasks").glob("TASK-003*")).relative_to(self.root).as_posix())
+        before = sorted(os.listdir(self.root / "wiki/tasks"))
+        for argv in (("task", "-n", "New"), ("task", "-n", "New", "--dry-run")):
+            code, out, err = self.timed(*argv)
+            self.assertEqual(code, 2, out + err)
+            self.assertIn("is not a regular file but a FIFO", err)
+        self.assertEqual(sorted(os.listdir(self.root / "wiki/tasks")), before)
+        with time_limit("task counter"):
+            from lliki.core import taskids
+            self.assertEqual((taskids.scan(self.root).count, taskids.quick_state(self.root)), (3, (3, 3)))
+
     def test_the_hashes_of_a_check_do_not_wait_for_a_fifo(self):
         from lliki.core import verify
         self.fifo(SCRATCHPAD)
