@@ -72,7 +72,7 @@ the old code, without these variables, so its Git commands use that checkout.
 | `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
 | `lliki doc` | `new` / `-n` capture, `list`, `show`, `append`, `stale`, `revision-needed`, `reviewed` | Create and read maintained docs or mark an existing wiki document's validity in front matter |
 | `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
-| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--session FILE`, `-b POINTER` | Show what is needed to continue the active task, or export task context |
+| `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--include-instructions`, `--include-decision-text`, `--include-history`, `--session FILE`, `-b POINTER` | Show what is needed to continue the active task, or export task context |
 | `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
 
 ### Config
@@ -787,6 +787,16 @@ any coding agent gets the same selection from the same repository.
 
 Task context reports missing local file links in Markdown and JSON `warnings`.
 It skips ambiguous targets, code examples and external links.
+
+The default export is short and names what it leaves out (DEC-077):
+`AGENTS.md` and `CLAUDE.md` are named, not copied (`--include-instructions`
+copies their text); each current decision is its id, title, status and decision
+sentence with the `lliki decisions show` command for the full text
+(`--include-decision-text` exports the whole entry; a replaced decision keeps
+its one-line mark); a history-only section of the task is skipped and named in
+one line and in `skipped_sections` (`--include-history` keeps it). The rule for
+a history heading is in [TASK_CONTINUITY.md](TASK_CONTINUITY.md). Every printed
+command runs as copied in the folder where the export was made.
 
 When notes in `wiki/notes` match the task but the ranked selection (which walks
 the `docs` scope) never considered them, one `warnings` notice says so: it names

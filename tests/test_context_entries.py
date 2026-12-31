@@ -111,9 +111,13 @@ class RecordLogTests(EntryBase):
             handle.write("\n## DEC-004: Filler\n\n- **Status:** Accepted\n- **Decision:** " + "word " * 6000 + "\n"
                          "\n## DEC-005: The dropped choice\n\n- **Status:** Accepted\n- **Decision:** short\n")
         self.task("Apply DEC-004 and DEC-005.")
-        dropped = [o for o in self.export(tokens="700")["omitted"] if o["reason"] == "token-budget" and o["id"] == "DEC-005"]
+        # The full decision text (--include-decision-text) is what fills the budget;
+        # the short decision form of TASK-140 would fit both entries.
+        dropped = [o for o in self.export("--include-decision-text", tokens="700")["omitted"]
+                   if o["reason"] == "token-budget" and o["id"] == "DEC-005"]
         self.assertEqual([o["title"] for o in dropped], ["DEC-005: The dropped choice"])
-        self.assertIn("DEC-005: The dropped choice: token-budget", self.markdown(tokens="700"))
+        self.assertIn("DEC-005: The dropped choice: token-budget",
+                      self.markdown("--include-decision-text", tokens="700"))
 
 
 class ReplacedDecisionTests(EntryBase):

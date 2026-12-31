@@ -58,13 +58,16 @@ lliki context                                   # what is needed to continue (ab
 lliki context --task TASK-042 [--format markdown|json] [--max-tokens N]
 lliki context --task TASK-042 --include wiki/docs/old.md --include-stale
 lliki context --task TASK-042 --evidence-content --include-private
+lliki context --task TASK-042 --include-instructions --include-decision-text --include-history
 lliki context --task TASK-042 --session /path/to/private/raw-session.jsonl
 lliki context --task TASK-042 --session /path/to/private/raw-session.jsonl -b <pointer>
 lliki context --format markdown > context.md    # active task from the scratchpad
 ```
 
 The export mode starts when `--task`, `--format`, `--max-tokens`, `--include`,
-`--include-stale`, `--include-private`, `--session`, `-b` or `--evidence-content` is given. Output
+`--include-stale`, `--include-private`, `--include-instructions`,
+`--include-decision-text`, `--include-history`, `--session`, `-b` or
+`--evidence-content` is given. Output
 goes to stdout (Markdown by default; `--format json`, or `--json` in export
 mode). Without `--task` the scratchpad's active task is used; without either
 the export holds repository-level context and a warning. No timestamps, `\n`
@@ -95,6 +98,34 @@ whose Status starts with `Superseded` is not ranked, and when the task names it
 the export holds one line with that Status (`"compact": true` in JSON) instead
 of the replaced text. An issue id that is not in the known-issues list is a
 warning.
+
+Short export (DEC-077, TASK-140). Three kinds of text are named but not copied,
+and each names a command that prints it in full, in the folder where the export
+was made:
+
+- `AGENTS.md` and `CLAUDE.md` are listed as `instructions` items with their
+  paths; the text is not copied. `--include-instructions` includes it.
+- A current decision entry is the short form the take-over view also uses: its
+  id, title and Status on one line (`DEC-012 [Accepted] Title`), then the
+  `Decision` field on one line, cut at 200 characters and marked `[cut]`, then
+  `Full text: lliki decisions show DEC-012`. `--include-decision-text` includes
+  the whole entry. A replaced decision keeps its one-line "no longer in force"
+  mark with the command, with or without the option.
+- A history-only section of the task is skipped and named in one line at the top
+  of the task item (`[skipped history section: ... Full text: lliki context
+  --task ID --include-history --max-tokens 0]`). The rule: a heading, ignoring
+  case and punctuation, after an optional ordinal (`first`, `second`, `third`,
+  ... `final`, `last`, `next`, `another`, or a number), starts with `repair
+  round`, `review round`, `review follow-up`, `rebase`, `correction` or
+  `recheck`; its subsections belong to it. Goal, acceptance criteria, criteria,
+  blocker, validation and result are never skipped, headings in fenced code or
+  HTML comments do not count, and a task with no such heading is exported whole.
+  `--include-history` keeps the sections. A skipped section is named in the
+  task item's `skipped_sections` too.
+
+A task's own text (including anything its author wrote there) is exported as
+written. A history-only heading and the commands above are the only text added
+by this shortening.
 
 Revision state (`knowledge.selection_policy`): `current` and `unspecified`
 documents are eligible; `revision-needed` is included with a warning; `stale`
@@ -175,7 +206,9 @@ JSON (`--format json`):
 {
   "schema_version": 1,
   "task": {"id": "", "title": "", "status": "active", "path": "wiki/tasks/x.md", "selected_by": "explicit|scratchpad"},
-  "options": {"max_tokens": 6000, "include": [], "include_stale": false, "include_private": false, "evidence_content": false},
+  "options": {"max_tokens": 6000, "include": [], "include_stale": false, "include_private": false,
+              "evidence_content": false, "include_instructions": false, "include_decision_text": false,
+              "include_history": false},
   "budget": {"max_tokens": 6000, "estimated_tokens": 0, "approximation": "ceil(characters / 4); ...", "truncated": false},
   "items": [{"kind": "task|document|decision|issue|lesson|instructions|evidence|session", "path": "", "title": "", "id": "",
              "selection": ["task|explicit|linked|ranked|instructions|evidence-content|session"], "score": 0,
@@ -191,6 +224,17 @@ JSON (`--format json`):
 `task` is `null` without a task; the `task` item also has `status`. A
 `session` item also has `visibility: "private"` and `start_line`, uses only the
 basename in `path`, and has an empty `revision` object and `id`.
+
+Additive item keys of the short export (TASK-140, only where relevant):
+
+- a `task` item whose history sections were skipped has `skipped_sections`: the
+  list of skipped heading names; absent when nothing was skipped;
+- an `instructions` item has `text_included` (`false` by default) and, when the
+  text is not included, `full_text_command`;
+- a short `decision` item has `short: true`, `decision_status`,
+  `decision_sentence` and `full_text_command`; a replaced one keeps `compact`
+  and gains `full_text_command`;
+- `options` always carries the three new boolean flags.
 
 Two optional top-level objects are added only when relevant; without them the
 key set is exactly the one above. Order stays deterministic (the keys appear

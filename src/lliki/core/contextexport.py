@@ -61,6 +61,24 @@ privacy note says the explicitly selected session file is included verbatim
 while private wiki content still needs ``--include-private``; every existing
 JSON key is unchanged.
 
+Short export (TASK-140, DEC-077). Three kinds of text are left out for the agent
+to read only when it follows the printed command, and everything is named:
+
+* ``AGENTS.md`` and ``CLAUDE.md`` are named, not copied; ``--include-instructions``
+  includes their text;
+* a decision entry is its id, title, status and decision sentence, on one line
+  with the ``lliki decisions show`` command for the full text (the TASK-136 short
+  decision form); ``--include-decision-text`` includes the whole entry. A replaced
+  decision keeps its one-line "no longer in force" mark;
+* a history-only section of the task is skipped and named in one line; the rule
+  is defined in ``wiki/docs/TASK_CONTINUITY.md`` and ``--include-history`` keeps
+  them. Goal, acceptance criteria, blocker, validation and result are never skipped.
+
+The JSON export keeps every 1.4.0 key; ``options`` gains the three flags, an
+instructions item gains ``text_included``, a task item with skipped sections gains
+``skipped_sections``, and a short decision item gains ``short``,
+``decision_status``, ``decision_sentence`` and ``full_text_command``.
+
 Token budget: an *estimate*, ``ceil(characters / 4)`` over Unicode characters.
 It is stable and dependency free; it makes no claim of matching any model's
 tokenizer. ``--max-tokens 0`` disables the budget. When a session is selected
@@ -96,6 +114,8 @@ MIN_TRUNCATE_TOKENS = 150  # below this remaining budget an item is omitted inst
 RANKED_DECISIONS = 4
 RANKED_DOCS = 4
 MAX_REFERENCES = 40
+MAX_LINE = 160
+MAX_DECISION_SENTENCE = 200
 MAX_EVIDENCE_CONTENT_BYTES = 64 * 1024
 # Bounded read guard for one raw session file (multi-MB sessions are normal).
 MAX_SESSION_BYTES = 64 * 1024 * 1024
@@ -136,6 +156,19 @@ _SCOPE_WORDS = frozenset(SCOPES) | {"note", "notes", "doc", "docs", "task", "tas
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SECTION_HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _RESUME_NONE = {"", "none", "none.", "- none", "- none."}
+_DECISION_ID = re.compile(r"\bDEC-(\d{1,4})\b")
+_HEADING_START = re.compile(r"^(#{1,6})[ \t]+")
+_TRAILING_HASHES = re.compile(r"[ \t]+#+[ \t]*$")
+_NON_WORD = re.compile(r"[^0-9a-z]+")
+_FIELD_BULLET = re.compile(r"^[-*][ \t]+\*\*")
+# A heading is history-only when, after an optional ordinal, it starts with one of
+# these words. The rule is documented in wiki/docs/TASK_CONTINUITY.md (TASK-140).
+_HISTORY_ORDINALS = frozenset({
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+    "final", "last", "next", "another",
+})
+_HISTORY_STARTS = ("repair round", "review round", "review follow up", "rebase", "correction", "recheck")
+_NEVER_SKIPPED_HEADINGS = ("goal", "acceptance criteria", "criteria", "blocker", "validation", "result")
 
 
 class ContextError(ValueError):
@@ -230,6 +263,101 @@ def _revision_dict(doc: KnowledgeDocument) -> Dict[str, str]:
     return doc.revision.as_dict()
 
 
+# ----------------------------------------------------------- short form (shared)
+
+def one_line(text: str, limit: int = MAX_LINE) -> str:
+    """``text`` on one line, without control characters, marked ``[cut]`` when it is cut.
+
+    Shared by the take-over view and the export, so the TASK-136 short decision form
+    reads the same in both."""
+    text = " ".join("".join(char if char.isprintable() else " " for char in text).split())
+    return text if len(text) <= limit else text[:limit].rstrip() + " [cut]"
+
+
+def short_decisions(root: Path, text: str) -> List[Dict[str, Any]]:
+    """``{id, title, status}`` of every decision that ``text`` names, by number. An id without an
+    entry stays in the list, with ``None`` for title and status (TASK-136)."""
+    from . import changesummary  # local import keeps the module import light
+
+    wanted = {int(number) for number in _DECISION_ID.findall(text)}
+    try:
+        known = {item["id"]: item for item in changesummary._decisions(root, text)}
+    except (OSError, ValueError):
+        known = {}
+    ids = [f"DEC-{number:03d}" for number in sorted(wanted)]
+    return [known.get(ident) or {"id": ident, "title": None, "status": None} for ident in ids]
+
+
+def decision_line(item: Mapping[str, Any]) -> str:
+    """The short decision form of TASK-136: id, status and title on one line."""
+    if item.get("title") is None:
+        return f"{item['id']}: not found in wiki/decisions.md"
+    return f"{item['id']} [{one_line(item.get('status') or 'no status', 60)}] {one_line(item['title'], 100)}"
+
+
+def decision_sentence(field: str, limit: int = MAX_DECISION_SENTENCE) -> str:
+    """One decision's ``Decision`` field on a single line, cut at ``limit`` and marked ``[cut]``."""
+    return one_line(field, limit)
+
+
+def _heading_name(title: str) -> str:
+    """Lower-case words of a heading: no punctuation, one space between them."""
+    return " ".join(_NON_WORD.sub(" ", title.casefold()).split())
+
+
+def _history_heading(title: str) -> bool:
+    """True when ``title`` names a history-only section (documented in TASK_CONTINUITY.md)."""
+    name = _heading_name(title)
+    if not name:
+        return False
+    if any(name == safe or name.startswith(safe + " ") for safe in _NEVER_SKIPPED_HEADINGS):
+        return False
+    words = name.split(" ")
+    if words and (words[0] in _HISTORY_ORDINALS or words[0].isdigit()):
+        words = words[1:]
+    text = " ".join(words)
+    return any(text == start or text.startswith(start + " ") for start in _HISTORY_STARTS)
+
+
+def _skip_history(text: str, command: str) -> Tuple[str, List[str]]:
+    """Remove history-only sections from a task body and name them in one line at the top.
+
+    Returns ``(text, [])`` unchanged when the task has no such section. ``command`` is
+    the copyable command that prints the skipped sections again."""
+    scanned = records.scan(text)
+    lines = scanned.raw
+    headings: List[Tuple[int, int, str]] = []
+    for number, line in enumerate(scanned.visible):
+        if not scanned.structural[number]:
+            continue
+        match = _HEADING_START.match(line)
+        if match:
+            headings.append((number, len(match.group(1)),
+                             _TRAILING_HASHES.sub("", line[match.end():].strip())))
+    skipped: List[Tuple[int, int, str]] = []
+    covered = -1
+    for index, (number, level, title) in enumerate(headings):
+        if number < covered or not _history_heading(title):
+            continue
+        end = len(lines)
+        for later, later_level, _ in headings[index + 1:]:
+            if later_level <= level:
+                end = later
+                break
+        skipped.append((number, end, one_line(title, 100)))
+        covered = end
+    if not skipped:
+        return text, []
+    dropped: Set[int] = set()
+    for start, end, _ in skipped:
+        dropped.update(range(start, end))
+    kept = [line for number, line in enumerate(lines) if number not in dropped]
+    names = [name for _, _, name in skipped]
+    what = "skipped history section" if len(names) == 1 else f"skipped {len(names)} history sections"
+    marker = f"[{what}: {'; '.join(names)}. Full text: {command}]"
+    return marker + "\n\n" + "\n".join(kept), names
+
+
 def _document_item(doc: KnowledgeDocument, reasons: List[str], priority: int, *, kind: str = "document") -> Item:
     return Item(
         kind=kind,
@@ -243,14 +371,22 @@ def _document_item(doc: KnowledgeDocument, reasons: List[str], priority: int, *,
     )
 
 
-def _entries(doc: KnowledgeDocument) -> List[Tuple[str, str, str, str]]:
-    """``(id, heading, text, status)`` for each ``## DEC-xxx`` / ``## LL-xxx``
-    entry. Headings in fenced code or HTML comments (the template entry of a new
-    log) are not entries."""
+def _entries(doc: KnowledgeDocument) -> List[Tuple[str, str, str, str, str]]:
+    """``(id, heading, text, status, decision_field)`` for each ``## DEC-xxx`` /
+    ``## LL-xxx`` entry. Headings in fenced code or HTML comments (the template
+    entry of a new log) are not entries. ``decision_field`` is the ``Decision``
+    field, or the first line of the entry that is not a field bullet."""
     kind = records.DECISION if doc.scope == "decisions" else records.LESSON
     scanned = records.scan(_body(doc))
-    return [(entry.id, entry.title, "\n".join(scanned.visible[entry.start:entry.end]).strip("\n"), entry.status)
-            for entry in records.parse_entries(kind, scanned)]
+    found: List[Tuple[str, str, str, str, str]] = []
+    for entry in records.parse_entries(kind, scanned):
+        field = entry.field("Decision").strip()
+        if not field:
+            field = next((line.strip() for line in scanned.visible[entry.start + 1:entry.end]
+                          if line.strip() and not _FIELD_BULLET.match(line.strip())), "")
+        text = "\n".join(scanned.visible[entry.start:entry.end]).strip("\n")
+        found.append((entry.id, entry.title, text, entry.status, field))
+    return found
 
 
 def _is_replaced(status: str) -> bool:
@@ -514,8 +650,32 @@ class ContextOptions:
     include_stale: bool = False
     include_private: bool = False
     evidence_content: bool = False
+    include_instructions: bool = False
+    include_decision_text: bool = False
+    include_history: bool = False
     session: Optional[str] = None
     session_start: Optional[str] = None
+
+
+def _export_command(record: Optional[TaskRecord], options: ContextOptions, flag: str) -> str:
+    """A copyable command that prints in full the text this export left out (TASK-140)."""
+    parts = ["lliki", "context"]
+    if record is not None:
+        parts += ["--task", record.task_id]
+    parts.append(flag)
+    if options.include_private or (record is not None and record.private):
+        parts.append("--include-private")
+    parts.append("--max-tokens 0")
+    return " ".join(parts)
+
+
+def _short_decision(ident: str, heading: str, status: str, sentence: str) -> str:
+    """The short export of one decision: the TASK-136 line, the decision sentence and the command."""
+    lines = [decision_line({"id": ident, "title": heading, "status": status})]
+    if sentence:
+        lines.append(f"Decision: {sentence}")
+    lines.append(f"Full text: lliki decisions show {ident}")
+    return "\n".join(lines)
 
 
 def _session_lines(text: str) -> List[str]:
@@ -737,6 +897,11 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         if policy["warning"]:
             item.warnings.append(str(policy["warning"]))
         item.extra["status"] = canonical_status(record.status)
+        if not options.include_history:
+            item.content, skipped = _skip_history(
+                item.content, _export_command(record, options, "--include-history"))
+            if skipped:
+                item.extra["skipped_sections"] = skipped
         add(item)
 
     # explicit --include
@@ -810,10 +975,10 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     if record is not None and task_doc is not None:
         title_terms, tag_terms = _task_terms(record, task_doc.tags)
     entry_docs = [doc for doc in documents if doc.scope in {"decisions", "lessons"}]
-    ranked_entries: List[Tuple[int, str, str, KnowledgeDocument, str, str, str]] = []
+    ranked_entries: List[Tuple[int, str, str, KnowledgeDocument, str, str, str, str]] = []
     for doc in entry_docs:
         kind = "decision" if doc.scope == "decisions" else "lesson"
-        for ident, heading, text, status in _entries(doc):
+        for ident, heading, text, status, decision_field in _entries(doc):
             replaced = kind == "decision" and _is_replaced(status)
             if ident in entry_refs:
                 policy = selection_policy(doc.revision.status, explicit=explicit_all)
@@ -825,8 +990,15 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                 item = Item(kind=kind, path=doc.rel, title=f"{ident}: {heading}".strip(": "), selection=["linked"],
                             priority=PRIORITY["linked"], content=text, id=ident, revision=_revision_dict(doc))
                 if replaced:
-                    item.content = f"{ident} is no longer in force. Status: {status}"
+                    item.content = (f"{ident} is no longer in force. Status: {status}. "
+                                    f"Full text: lliki decisions show {ident}")
                     item.extra["compact"] = True
+                    item.extra["full_text_command"] = f"lliki decisions show {ident}"
+                elif kind == "decision" and not options.include_decision_text:
+                    sentence = decision_sentence(decision_field)
+                    item.content = _short_decision(ident, heading, status, sentence)
+                    item.extra.update({"short": True, "decision_status": status, "decision_sentence": sentence,
+                                       "full_text_command": f"lliki decisions show {ident}"})
                 if policy["warning"]:
                     item.warnings.append(str(policy["warning"]))
                 add(item)
@@ -835,10 +1007,10 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                 continue
             score = _rank(f"{ident} {heading}", doc.tags, doc.rel, heading, text, title_terms, tag_terms)
             if score:
-                ranked_entries.append((score, doc.rel, ident, doc, kind, heading, text))
+                ranked_entries.append((score, doc.rel, ident, doc, kind, heading, text, decision_field))
     ranked_entries.sort(key=lambda e: (-e[0], e[1], e[2]))
     taken = 0
-    for score, rel, ident, doc, kind, heading, text in ranked_entries:
+    for score, rel, ident, doc, kind, heading, text, decision_field in ranked_entries:
         if f"{rel}#{ident}" in items:
             continue
         if taken >= RANKED_DECISIONS:
@@ -851,6 +1023,11 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             continue
         item = Item(kind=kind, path=rel, title=f"{ident}: {heading}".strip(": "), selection=["ranked"],
                     priority=PRIORITY["ranked"], content=text, id=ident, score=score, revision=_revision_dict(doc))
+        if kind == "decision" and not options.include_decision_text:
+            sentence = decision_sentence(decision_field)
+            item.content = _short_decision(ident, heading, status, sentence)
+            item.extra.update({"short": True, "decision_status": status, "decision_sentence": sentence,
+                               "full_text_command": f"lliki decisions show {ident}"})
         if policy["warning"]:
             item.warnings.append(str(policy["warning"]))
         add(item)
@@ -926,7 +1103,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             parts.append(f"{verb} them with: lliki context --task {record.task_id} {includes}{flag}")
             warnings.append(" ".join(parts))
 
-    # repository instructions
+    # repository instructions (TASK-140: named, not copied, unless --include-instructions)
     for name in ("AGENTS.md", "CLAUDE.md"):
         path = root / name
         if path.is_file() and not path.is_symlink():
@@ -935,8 +1112,16 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             except (UnicodeDecodeError, OSError):
                 warnings.append(f"skipped {name}: not readable UTF-8")
                 continue
-            add(Item(kind="instructions", path=name, title=name, selection=["instructions"],
-                     priority=PRIORITY["instructions"], content=text))
+            if options.include_instructions:
+                add(Item(kind="instructions", path=name, title=name, selection=["instructions"],
+                         priority=PRIORITY["instructions"], content=text, extra={"text_included": True}))
+            else:
+                command = _export_command(record, options, "--include-instructions")
+                add(Item(kind="instructions", path=name, title=name, selection=["instructions"],
+                         priority=PRIORITY["instructions"],
+                         content=f"{name}: the instruction text is not copied into this export. "
+                                 f"Read the file, or include it with: {command}",
+                         extra={"text_included": False, "full_text_command": command}))
 
     # recorded checks: counts always, the commands only with --include-private (DEC-058)
     checks: Optional[Dict[str, Any]] = None
@@ -1054,6 +1239,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         "include_stale": options.include_stale,
         "include_private": options.include_private,
         "evidence_content": options.evidence_content,
+        "include_instructions": options.include_instructions,
+        "include_decision_text": options.include_decision_text,
+        "include_history": options.include_history,
     }
     if session_info is not None:
         data["session"] = session_info

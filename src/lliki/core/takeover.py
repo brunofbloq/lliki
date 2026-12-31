@@ -18,9 +18,9 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import capture, change, changesummary, completion, frontmatter, lifecycle, verify
+from . import capture, change, completion, frontmatter, lifecycle, verify
 from .context import _not_regular, scratchpad_problem, scratchpad_route
-from .contextexport import estimate_tokens
+from .contextexport import decision_line, estimate_tokens, one_line as _line, short_decisions
 from .fsutil import read_regular_text
 from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_paths
 from .indexing import is_private_document
@@ -31,22 +31,14 @@ from .tasks import TaskRecord, canonical_status, load_tasks, parse_frontmatter, 
 HERE, ELSEWHERE, MARKED = "scratchpad", "other-worktree", "task-file"
 MAX_ITEMS = 5
 MAX_FILES = 8
-MAX_LINE = 160
 MAX_NOTE = 600
 _OPEN_STATUSES = ("active", "blocked", "standby")
 _LINK = re.compile(r"\[\[([^\[\]|#\n]{1,300})")
-_DECISION = re.compile(r"\bDEC-(\d{1,4})\b")
 _BULLET = re.compile(r"^ {0,1}(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$")
 _BOX = re.compile(r"^\[([ xX])\][ \t]+")
 
 
 # --------------------------------------------------------------------- text
-
-def _line(text: str, limit: int = MAX_LINE) -> str:
-    """``text`` on one line, without control characters, and marked when it is cut."""
-    text = " ".join("".join(char if char.isprintable() else " " for char in text).split())
-    return text if len(text) <= limit else text[:limit].rstrip() + " [cut]"
-
 
 def _without_comments(text: str) -> str:
     kept, position = [], 0
@@ -122,24 +114,6 @@ def _note(body: Optional[str], default: str = "") -> Optional[str]:
 
 
 # ------------------------------------------------------------------- facts
-
-def short_decisions(root: Path, text: str) -> List[Dict[str, Any]]:
-    """``{id, title, status}`` of every decision that ``text`` names, by number. An id without an
-    entry stays in the list, with ``None`` for title and status."""
-    wanted = {int(number) for number in _DECISION.findall(text)}
-    try:
-        known = {item["id"]: item for item in changesummary._decisions(root, text)}
-    except (OSError, ValueError):
-        known = {}
-    ids = [f"DEC-{number:03d}" for number in sorted(wanted)]
-    return [known.get(ident) or {"id": ident, "title": None, "status": None} for ident in ids]
-
-
-def decision_line(item: Dict[str, Any]) -> str:
-    if item["title"] is None:
-        return f"{item['id']}: not found in wiki/decisions.md"
-    return f"{item['id']} [{_line(item['status'] or 'no status', 60)}] {_line(item['title'], 100)}"
-
 
 def _elsewhere(root: Path) -> List[Tuple[Path, str]]:
     """``(worktree, task file)`` for each other worktree of the clone with an active task."""

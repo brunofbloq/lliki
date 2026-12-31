@@ -2145,6 +2145,7 @@ def command_context(args: argparse.Namespace) -> int:
         args.task is not None or args.format is not None or args.max_tokens is not None
         or args.session is not None or args.session_start is not None
         or args.include or args.include_stale or args.include_private or args.evidence_content
+        or args.include_instructions or args.include_decision_text or args.include_history
     )
     if not export:  # what is needed to continue; the JSON keeps its routing keys (DEC-029)
         from .core import takeover
@@ -2171,6 +2172,9 @@ def command_context(args: argparse.Namespace) -> int:
         include_stale=args.include_stale,
         include_private=args.include_private,
         evidence_content=args.evidence_content,
+        include_instructions=args.include_instructions,
+        include_decision_text=args.include_decision_text,
+        include_history=args.include_history,
         session=args.session,
         session_start=args.session_start,
     )
@@ -3324,6 +3328,9 @@ def build_parser() -> argparse.ArgumentParser:
                          help="With --session: start at the line containing this literal prompt id/UUID/text, "
                               "or at this 1-based line number when no line contains it; include to EOF")
     context.add_argument("--evidence-content", action="store_true", help="Include the text of available text evidence files (default: references only)")
+    context.add_argument("--include-instructions", action="store_true", help="Include the text of AGENTS.md and CLAUDE.md (default: named, not copied)")
+    context.add_argument("--include-decision-text", action="store_true", help="Include the full text of decision entries (default: id, title, status and decision sentence)")
+    context.add_argument("--include-history", action="store_true", help="Keep the history sections of the task (default: skipped and named)")
     context.set_defaults(func=command_context)
 
     update = sub.add_parser("update", help="Safely update an existing wiki to the installed Lliki model")

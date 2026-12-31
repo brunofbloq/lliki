@@ -67,8 +67,18 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   task is active in another worktree it shows the state from there and the commands to take it over. The
   next action and the blocker are private local notes and are marked so; do not paste this text in public.
   `--json` keeps all its keys and values and gains `work`, without the text of these notes, and `warnings`
-  when the active task is unclear. Private files, also deleted ones, are counted and not named. The exports
-  are unchanged. The extension contract is now 1.2.
+  when the active task is unclear. Private files, also deleted ones, are counted and not named. That view
+  change left the task exports as they were. The extension contract is now 1.2.
+- The task export `lliki context --task` is shorter and names what it leaves out. `AGENTS.md` and
+  `CLAUDE.md` are named instead of copied (`--include-instructions` copies their text). A current
+  decision entry is its id, title, status and decision sentence, with the `lliki decisions show`
+  command for the full text (`--include-decision-text` exports the whole entry); a replaced decision
+  keeps its one-line "no longer in force" mark. A history-only section of the task (a repair round,
+  review round, review follow-up, rebase, correction or recheck, also after an ordinal) is skipped
+  and named in one line and in `skipped_sections` (`--include-history` keeps it); goal, acceptance
+  criteria, blocker, validation and result are never skipped. Every existing JSON key keeps its
+  meaning; `options` gains the three flags and shortened items gain additive keys. The rule and the
+  new keys are in `wiki/docs/TASK_CONTINUITY.md`.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
   no evidence was written. An explicit `--base` still requires a commit.
 

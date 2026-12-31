@@ -2,11 +2,12 @@
 id: "TASK-140"
 type: task
 title: "Shorten the task export and say what it leaves out"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "0754fff61140"
 ---
 
 # Goal
