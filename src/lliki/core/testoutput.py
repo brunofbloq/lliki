@@ -11,6 +11,7 @@ it never refuses anything.
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import PureWindowsPath
 from typing import Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -26,11 +27,11 @@ class Summary(NamedTuple):
 _COLOR = re.compile(r"\x1b\[[0-9;]*m")
 _SUMMARY = re.compile(
     # unittest: the count, an empty line, the verdict. `tail` can leave the count or the verdict alone.
-    r"^(?:Ran (?P<ran>\d+) tests? in [\d.]+s[ \t]*(?:\n+(?P<verdict>OK|FAILED|NO TESTS RAN)(?: \((?P<detail>[^()\n]*)\))?[ \t]*$)?"
-    r"|FAILED \((?P<alone>[a-z ]+=\d+(?:, [a-z ]+=\d+)*)\)[ \t]*$"
+    r"^(?:Ran (?P<ran>\d{1,12}) tests? in [\d.]+s[ \t]*(?:\n+(?P<verdict>OK|FAILED|NO TESTS RAN)(?: \((?P<detail>[^()\n]*)\))?[ \t]*$)?"
+    r"|FAILED \((?P<alone>[a-z ]+=\d{1,12}(?:, [a-z ]+=\d{1,12})*)\)[ \t]*$"
     r"|(?P<none>NO TESTS RAN)[ \t]*$"
     # pytest, with or without its frame of "=": "1 failed, 2 passed in 0.10s", "no tests ran in 0.01s"
-    r"|(?P<frame>=+ )?(?P<counts>no tests (?:ran|collected)|\d[^\n=]{0,300}?) in [\d.]+s(?: \([^()\n]*\))?(?: =+)?[ \t]*$)",
+    r"|(?P<frame>=+ )?(?P<counts>no tests (?:ran|collected)(?:, [^\n=]{1,250})?|\d[^\n=]{0,300}?) in [\d.]+s(?: \([^()\n]*\))?(?: =+)?[ \t]*$)",
     re.MULTILINE)
 _RAN = {"passed", "failed", "xfailed", "xpassed"}
 _SKIPPED = {"skipped", "subtests skipped"}
@@ -44,7 +45,7 @@ def _count(number: int, word: str) -> str:
 
 
 def _unittest(ran: Optional[int], verdict: Optional[str], detail: str) -> Summary:
-    counts = {name: int(number) for name, number in re.findall(r"([a-z][a-z ]*)=(\d+)", detail)}
+    counts = {name: int(number) for name, number in re.findall(r"(?:^|, )([a-z][a-z ]{0,30})=(\d{1,12})(?=,|$)", detail)}
     skipped = counts.get("skipped", 0)
     if verdict == "FAILED":
         named = [_count(counts[key], word) for key, word in (
@@ -58,17 +59,18 @@ def _unittest(ran: Optional[int], verdict: Optional[str], detail: str) -> Summar
 
 def _pytest(text: str, framed: bool) -> Optional[Summary]:
     """``None`` when the line is not a pytest summary: other tools print "3 files in 0.2s" too."""
-    if text.startswith("no tests"):
-        return Summary(0, f"the test summary says that {_NO_TESTS}", "")
+    empty = text.startswith("no tests ")
     counts: Dict[str, int] = {}
     for part in text.split(", "):
+        if part in ("no tests ran", "no tests collected"):
+            continue
         match = re.fullmatch(r"(\d+) ([a-z]+(?: [a-z]+)?)", part)
         if match and match.group(2) in _KNOWN:
             counts[match.group(2)] = counts.get(match.group(2), 0) + int(match.group(1))
         elif not framed and not re.fullmatch(r"\d+(?:/\d+)? tests? collected(?: \(\d+ deselected\))?", part):
             return None
     outcomes = set(counts) - {"warning", "warnings"}
-    if not counts or not (outcomes or framed):
+    if not empty and (not counts or not (outcomes or framed)):
         return None
     ran = sum(number for word, number in counts.items() if word in _RAN)
     bad: Dict[str, int] = {}
@@ -196,6 +198,21 @@ def hides_failure(command: Sequence[str]) -> Optional[str]:
     kind, text, flags = call
     if len(text) > MAX_TEXT:
         return None
+    # Inspect one directly nested shell without treating quoted grep patterns as commands.
+    first = text.split(maxsplit=1)
+    if kind == "posix" and first and first[0].split("/")[-1] in _POSIX:
+        try:
+            nested = _shell_text(shlex.split(text))
+        except ValueError:
+            nested = None
+        if nested and nested[0] == "posix":
+            warning = _warning(*nested)
+            if warning:
+                return warning
+    return _warning(kind, text, flags)
+
+
+def _warning(kind: str, text: str, flags: List[str]) -> Optional[str]:
     active = {"errexit": False, "pipefail": False}
     _set_options(flags, active)
     parts = list(_simple_commands(kind, text))
@@ -207,6 +224,8 @@ def hides_failure(command: Sequence[str]) -> Optional[str]:
     joined = ""
     for index, (operator, words) in enumerate(parts):
         joined = joined if joined not in ("", "(", ")") else operator
+        if operator == "&" and kind == "posix" and before:
+            reasons.append("a background command can fail without changing the shell exit code")
         if not words:
             continue
         if joined in ("|", "|&") and not active["pipefail"] and not keeps_pipe:
@@ -222,7 +241,7 @@ def hides_failure(command: Sequence[str]) -> Optional[str]:
             else:
                 reasons.append(FALLBACK)
         elif joined == ";" and before and not active["errexit"] and words[0] not in _CONTINUES:
-            quiet = before[0].lower() in _QUIET or _ASSIGNMENT.match(before[0]) or before[1:2] == ["="]
+            quiet = before[0].lower() in _QUIET or all(_ASSIGNMENT.match(w) for w in before) or before[1:2] == ["="]
             saved = _ends_in_failure(words) or (
                 keeps_status and re.search(r"\$\?|status|lastexitcode", " ".join(words), re.IGNORECASE))
             if not quiet and not saved:

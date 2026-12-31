@@ -53,6 +53,23 @@ class HiddenCase(VerifyCase):
 
 
 class SummaryTests(HiddenCase):
+    def test_collection_error_and_large_counts(self):
+        from lliki.core.testoutput import read_summary
+
+        self.assert_hidden(self.prints("no tests collected, 1 error in 0.14s\r\n", code=1),
+                           "exit code 0, but the test summary reports 1 error", 0)
+        self.assertIsNone(read_summary("Ran " + "1" * 5000 + " tests in 0.1s"))
+        self.assertIsNone(read_summary("FAILED (errors=" + "1" * 5000 + ")"))
+        self.assertFalse(read_summary("Ran 1 test in 0.1s\n\nOK (" + "a" * 30000 + ")").problem)
+
+    def test_capture_preserves_the_last_summary_beyond_the_tail(self):
+        for suffix, failed in (("", True), ("1 passed in 0.01s", False)):
+            script = ("print('FAILED (failures=1)'); print('x' * 70000); print(" + repr(suffix) + ")")
+            ran = capture.run([PY, "-c", script], copy_to=io.BytesIO())
+            self.assertEqual(ran.summary_failed, failed)
+            self.assertLessEqual(len(ran.output), capture.WINDOW)
+
+
     def test_failures_that_the_exit_code_already_shows(self):
         data = self.record(PY, "-m", "unittest", "test_x", code=1)
         self.assertEqual((data["check"]["exit_code"], data["check"].get("reason"), data["warnings"]), (1, None, []))
@@ -218,7 +235,7 @@ class ShellTextTests(unittest.TestCase):
         return hides_failure(command)
 
     def test_text_that_can_hide_a_failure(self):
-        for text in ("t 2>&1 | tail -3", "t |& tail", "t; echo done", "t\necho done", "t || true", "t || :", "set -e; t | tail",
+        for text in ("PYTHONPATH=src t; echo done", "t & wait", "bash -c 't | cat'", "t 2>&1 | tail -3", "t |& tail", "t; echo done", "t\necho done", "t || true", "t || :", "set -e; t | tail",
                      "cd x && t; b", "for f in *; do t $f; done", "t | tee log; exit $?", "a; t; exit $?", "t || (echo no; true)",
                      "set -o pipefail; t | tail; echo done"):
             with self.subTest(text=text):

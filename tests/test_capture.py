@@ -66,6 +66,15 @@ class CaptureCase(unittest.TestCase):
 
 
 class RunTests(CaptureCase):
+    def test_long_log_after_failure_does_not_close_capture(self):
+        command = (sys.executable, "-c", "import os; print('FAILED (failures=1)'); "
+                   "print('x' * 70000); raise SystemExit(0 if os.path.exists('ok') else 1)")
+        self.assertEqual(self.run_capture(*command).returncode, 1)
+        (self.root / "ok").touch()
+        self.assertEqual(self.run_capture(*command).returncode, 0)
+        self.assertEqual(self.captures()[0]["state"], "failing")
+
+
     def test_a_failure_is_kept_and_the_exit_code_and_output_pass_through(self):
         self.start_task()
         command = (sys.executable, "-c", "import os,sys; print('out'); print('bad --json', file=sys.stderr); sys.exit(0 if os.path.exists('ok') else 3)")

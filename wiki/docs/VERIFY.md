@@ -45,7 +45,8 @@ the last `unittest` or `pytest` summary in the output. With exit code 0 the chec
 
 - reports failures, errors or unexpected successes, also when only the line
   `FAILED (failures=1)` is left; or
-- says that no test ran: `Ran 0 tests`, `NO TESTS RAN`, `no tests ran`, or only deselected tests.
+- says that no test ran: `Ran 0 tests`, `NO TESTS RAN`, `no tests ran`, or only deselected tests. A collection error also counts when pytest prints
+  `no tests collected, 1 error`.
 
 The reason is in the command output, in `reason` with `--json`, and in the shared line:
 `failed, 1 test (exit code 0, but the test summary reports 1 failure)`. Completion evidence,
@@ -56,7 +57,7 @@ but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
 
 `verify run` also warns when the command is a call of `sh`, `bash`, `dash`, `zsh`, `ksh`, `cmd /c` or
 PowerShell `-Command` whose text can hide a failure: a pipe without `pipefail`, `;` or a
-line break without `set -e`, `|| true` and the like. It is a hint from the text, not a
+line break without `set -e`, a background command, `|| true` and the like. It is a hint from the text, not a
 shell parser, and does not change the result. Give the test command itself:
 
 ```bash
@@ -69,7 +70,8 @@ What lliki does not notice:
   `pytest -qq | tail -1` or `python -m unittest 2>/dev/null; true`;
 - the summaries of other test tools, such as Jest, `go test` or Cargo. The exit code decides;
 - a failed run followed by another run that passed: only the last summary counts, because a
-  test can print the summary of a run that it started itself;
+  test can print the summary of a run that it started itself. For example,
+  `bash -c "failing; passing"` with two summaries passes with a shell warning;
 - a warning-only summary of `pytest -q`, and a script file that hides a failure;
 - commands that run outside `verify run`, and results recorded by an older version. Those
   are not judged again, because their output was never stored: run them again.

@@ -1474,7 +1474,8 @@ def command_capture(args: argparse.Namespace) -> int:
         ran = capture.run(args.argv_command, copy_to=(sys.stderr if args.json else sys.stdout).buffer)
         text = verify.command_text(args.argv_command)
         try:
-            entry = capture.record(root, text, ran.exit_code, ran.output, cwd=Path.cwd())
+            entry = capture.record(root, text, ran.exit_code, ran.output, cwd=Path.cwd(),
+                                   summary_failed=ran.summary_failed)
         except (OSError, ValueError) as exc:  # the command's own result matters more
             entry = None
             print(f"WARNING: not captured: {exc}", file=sys.stderr)

@@ -58,6 +58,7 @@ class CaptureError(ValueError):
 class Ran(NamedTuple):
     exit_code: int
     output: str
+    summary_failed: bool = False
 
 
 def mask(text: str) -> str:
@@ -163,7 +164,7 @@ def _folder(root: Path, cwd: Optional[Path]) -> str:
 
 
 def record(root: Path, command: str, exit_code: int, output: str = "", *,
-           cwd: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+           cwd: Optional[Path] = None, summary_failed: Optional[bool] = None) -> Optional[Dict[str, Any]]:
     """Store a failure, or mark an earlier failure of the same command as passed.
     Returns the entry, or ``None`` when there was nothing to store."""
     command = mask(command.strip())
@@ -180,8 +181,10 @@ def record(root: Path, command: str, exit_code: int, output: str = "", *,
         data = _load(root)
         entry = next((item for item in data["captures"] if item["command"] == command and item["cwd"] == folder), None)
         if exit_code == 0:
-            summary = testoutput.read_summary(output)
-            if entry is None or entry["state"] == PASSED or (summary and summary.problem):
+            if summary_failed is None:
+                summary = testoutput.read_summary(output)
+                summary_failed = bool(summary and summary.problem)
+            if entry is None or entry["state"] == PASSED or summary_failed:
                 return None  # the last: exit code 0, but the tests did not pass (DEC-075)
             entry.update(state=PASSED, passed=now)
         else:
@@ -215,12 +218,25 @@ def run(command: Sequence[str], *, copy_to: BinaryIO) -> Ran:
         copy_to.flush()
         return Ran(127, text)
     kept = b""
+    pending = b""
+    summary = None
     assert process.stdout is not None
     try:
         while True:
             chunk = os.read(process.stdout.fileno(), WINDOW)
             if not chunk:
                 break
+            # Parse complete lines before the bounded diagnostic tail discards them.
+            # A verdict can span reads, and a later passing summary wins.
+            lines, _, pending = (pending + chunk).rpartition(b"\n")
+            if lines:
+                # A unittest count and its verdict can arrive in separate writes.
+                prefix, _, last = lines.rstrip(b"\r\n").rpartition(b"\n")
+                if last.startswith(b"Ran "):
+                    pending = last + b"\n" + pending
+                    lines = prefix
+                summary = testoutput.read_summary((lines + b"\n").decode("utf-8", "replace")) or summary
+            pending = pending[:WINDOW]
             kept = (kept + chunk)[-WINDOW:]
             copy_to.write(chunk)
             copy_to.flush()
@@ -234,7 +250,9 @@ def run(command: Sequence[str], *, copy_to: BinaryIO) -> Ran:
         raise
     finally:
         process.stdout.close()
-    return Ran(128 - code if code < 0 else code, kept.decode("utf-8", errors="replace").replace("\r\n", "\n"))
+    summary = testoutput.read_summary(pending.decode("utf-8", "replace")) or summary
+    return Ran(128 - code if code < 0 else code, kept.decode("utf-8", errors="replace").replace("\r\n", "\n"),
+               bool(summary and summary.problem))
 
 
 def listing(root: Path) -> Dict[str, Any]:

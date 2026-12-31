@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Fixed: pytest collection errors with no tests collected now fail recorded checks.
+  `capture` keeps a failure open even when a long log follows the test summary.
 - Fixed: `lliki task verify run` recorded "passed" when the exit code was 0 but the tests had failed,
   for example with `bash -c "python -m unittest | tail -3"`. A check now fails when its last `unittest` or
   `pytest` summary reports failures or says that no test ran, and `reason` says why. The task file, completion
