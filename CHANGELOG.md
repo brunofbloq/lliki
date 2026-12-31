@@ -8,6 +8,7 @@
 - Before the first commit or outside Git, `task complete --not-verified` completes
   with a warning that no evidence was written. An explicit `--base` still requires a commit.
 
+- Fixed: worktrees made with `git worktree add --relative-paths` were not recognised.
 - Fixed: `task resume --from-worktree` and `task show` accepted an unrelated repository
   that sits where a deleted worktree was.
 - Fixed: `task resume --from-worktree` followed a linked `wiki/` or `wiki/tasks` in the

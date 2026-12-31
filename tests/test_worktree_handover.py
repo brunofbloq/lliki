@@ -262,6 +262,18 @@ class TakeoverTests(IsolatedHome):
         self.assertEqual(code, 1, err)
         self.assertEqual(json.loads(out)["error"], "takeover-not-linked")
 
+    def test_a_worktree_with_relative_paths_is_recognised(self):
+        """What ``git worktree add --relative-paths`` writes (Git 2.48), made by hand so
+        that the test does not need that version."""
+        record = Path(git(self.wt_a, "rev-parse", "--absolute-git-dir").stdout.strip()).resolve()
+        (record / "gitdir").write_text(os.path.relpath(self.wt_a / ".git", record) + "\n", encoding="utf-8")
+        (self.wt_a / ".git").write_text("gitdir: " + os.path.relpath(record, self.wt_a) + "\n", encoding="utf-8")
+        self.ok(self.wt_a, "start", self.task_id)
+        self.standby_in_b()
+        self.assertEqual(self.ok(self.wt_b, "show", self.task_id)["active_in_other_worktrees"], [str(self.wt_a)])
+        data = self.ok(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a))
+        self.assertEqual(data["scratchpad"]["action"], "taken-over")
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files need a POSIX system")
     def test_a_fifo_source_scratchpad_is_refused_without_blocking(self):
         self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)

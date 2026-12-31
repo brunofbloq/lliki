@@ -88,7 +88,11 @@ def linked_worktrees(root: Path, *, include_main: bool = True) -> List[Path]:
                 continue
             if not pointer:
                 continue
-            worktree = Path(pointer).parent  # ``<worktree>/.git`` -> ``<worktree>``
+            # ``<worktree>/.git`` -> ``<worktree>``. ``git worktree add --relative-paths``
+            # records it relative to the record's own folder.
+            worktree = Path(pointer).parent
+            if not worktree.is_absolute():
+                worktree = Path(os.path.normpath(entry / worktree))
             if _points_back(worktree, entry):
                 found.append(worktree)
     return [path for path in found if path.is_dir()]
