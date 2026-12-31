@@ -175,6 +175,23 @@ test (`test_undecided_private_forms_keep_the_notice_shut`) pins both forms: no
 notice without `--include-private`, both files named with it. The retrieval
 record is identical before and after the rebase (digest `73159a0a...`).
 
+## Third review round (`fix-add-b-3.md`, on top of `2a03c7b`)
+
+Point 2 of the second round only listed what ends the list; four wordings
+still named the wrong ids. The rule is now positive: after `by` the list is a
+run of ids - each plain, a `[[wiki link]]` (path or alias allowed) or a
+`[text](target)` - joined only by a comma, `and`, `&` or `/`; the first other
+word or sign ends it. `by DEC-003 which replaced DEC-001`, `by DEC-003. See
+DEC-009` and `by DEC-003 - see DEC-009` name only DEC-003; `by [DEC-003](x),
+[DEC-004](y)` names both. Every case already right still is. Emphasis:
+`__Superseded__` and `` `Superseded` `` count like `**` and `_`; underscores
+joining letters (snake_case) still stay. Tests:
+`test_replacement_list_ends_at_a_break` rewritten with the four wordings plus
+the joined and wiki-link/alias forms, and
+`test_double_underscore_and_backtick_emphasis` added; the dedicated list test
+for round two became its own case so a point-1 failure cannot hide point 2.
+The record is unchanged (digest `73159a0a...`, five expected failures).
+
 # Validation
 
 - `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`
@@ -183,7 +200,11 @@ record is identical before and after the rebase (digest `73159a0a...`).
   `0771ad1`; after the second, 30 tests all passing here, 4 failing on `da46846`
   (`test_partly_words_are_whole_words`, `test_emphasis_status_is_marked`,
   `test_printed_commands_work_as_printed`, `test_printed_search_covers_more_than_its_default_page`),
-  and 20 of 30 failing on `42df3af` - each file pins the behaviour it tests.
+  and 20 of 30 failing on `42df3af`; after the third round 31 tests pass here and
+  on `da46846` the two new ones (`test_replacement_list_ends_at_a_break` with the
+  four reviewer wordings, `test_double_underscore_and_backtick_emphasis`) fail on
+  their own, together with the emphasis and partly-word tests of round two - each
+  file pins the behaviour it tests.
 - Full suite: `python3 -m unittest discover -s tests` (recorded check); module by module,
   69 modules at most 6 in parallel, zero failures; `python3.9 -m unittest` on the nine
   affected modules (`test_search_superseded`, `test_context_notes_notice`,
@@ -252,7 +273,8 @@ Behaviour before and after, on `42df3af` versus commits `85dd937` and `8fddef7`:
   corrected to the reviewer's merged-tree method: 48 of 68 task files fired
   before the review rules, 7 after (three weak, named). New digest
   `73159a0add010f4bf73ce3a3326199b07659a3d736b06e4bab7f838d5b960b4c`, unchanged
-  by the rebase onto the privacy merge.
+  by the rebase onto the privacy merge; unchanged again by the third round, which
+  only widens the id-list rule and the emphasis handling (fixture statuses are plain).
 
 Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card).
 The review's own timing run (about 5 % at 1,000 notes on the reviewed code) was
@@ -265,20 +287,20 @@ come from identical fixtures.
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `97aa97f01f66` to `a6ef8c7dfb31`
-- Files changed: 12, fingerprint `03c1091ce432`
-  - `CHANGELOG.md` @ `711b9a918907`
+- Commits: `97aa97f01f66` to `8726cb3aa383`
+- Files changed: 12, fingerprint `a19660a23f1b`
+  - `CHANGELOG.md` @ `c4614d605480`
   - `src/lliki/cli.py` @ `c6e3aeee872b`
   - `src/lliki/core/contextexport.py` @ `b63a356e531a`
   - `src/lliki/core/records.py` @ `709b255d9576`
-  - `src/lliki/core/search.py` @ `cbd8e59dd65b`
+  - `src/lliki/core/search.py` @ `7d72be97cf5e`
   - `tests/bench_retrieval.py` @ `46958f307d3f`
   - `tests/test_context_entries.py` @ `51be122b242b`
   - `tests/test_context_notes_notice.py` @ `05114471681b`
   - `tests/test_retrieval_benchmark.py` @ `391178affee8`
-  - `tests/test_search_superseded.py` @ `825b7c90acac`
-  - `wiki/docs/COMMANDS.md` @ `cabb209cce3a`
-  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `2a65a9656a3f`
-- Checks: 5 valid; 5 recorded privately, without `--shared`
+  - `tests/test_search_superseded.py` @ `cf001fd6877a`
+  - `wiki/docs/COMMANDS.md` @ `2dffb6849c8e`
+  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `ebe219107dce`
+- Checks: 5 valid, 1 outdated; 6 recorded privately, without `--shared`
 - Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timings on other machines or under parallel load: only the single-machine medians. Layer B (agent runs) of TASK-114 was not re-run.
 <!-- lliki:managed:end id=task-completion -->
