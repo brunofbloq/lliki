@@ -235,8 +235,7 @@ from the configured task prefix (default `TASK`), follows
 `note -n`.
 
 Use `lliki task new "Title" --start` or `lliki task -n "Title" --start` to create
-a shared task and make it active. `--start` refuses a private task. The separate
-command `lliki task start <id>` accepts one. If another task owns the scratchpad, run
+a task and make it active. If another task owns the scratchpad, run
 `lliki task standby` first. A failed start check leaves no new task. If the
 start fails after creation, retry with `lliki task start <id>`.
 `--json` adds the lifecycle result under `start`. With `--dry-run` both
