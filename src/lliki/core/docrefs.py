@@ -32,7 +32,7 @@ _KNOWN_EXTENSIONS = (
 # Local, generated, optional or created only in user repositories by lliki integrations.
 _NEVER_CHECKED = (
     ".git", ".lliki", ".lliki-state", "wiki/raw", "wiki/templates", "wiki/.obsidian",
-    "wiki/tasks/scratchpad.md", "wiki/tasks/.backup", ".claude/skills", ".github/copilot-instructions.md",
+    "wiki/tasks/scratchpad.md", "wiki/tasks/.backup", ".claude", ".github/copilot-instructions.md",
 )
 # Usual top-level folders of a project: a path under one of them is checked even when
 # the folder itself is gone (a removed ``src/`` is the stale case worth reporting).

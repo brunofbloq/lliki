@@ -380,6 +380,23 @@ class ScratchpadRuleTests(unittest.TestCase):
             self.assertIn(self.RULE, path.read_text(encoding="utf-8"), path)
 
 
+class LocalAgentFolderTests(IsolatedHome):
+    """KI-002: Claude Code creates an untracked ``.claude/`` folder in a worktree."""
+    use_git = True
+
+    def test_a_local_claude_folder_does_not_change_the_result(self):
+        (self.root / "wiki" / "docs" / "setup.md").write_text(
+            "# Setup\n\nHooks go to `.claude/settings.json`, commands to `.claude/commands/x.md`.\n", encoding="utf-8")
+
+        def missing():
+            return [i.get("detail") for i in json.loads(self.make("doctor", "--json")[1])["issues"]
+                    if i["code"] == "doc-missing-path"]
+
+        self.assertEqual(missing(), [])
+        (self.root / ".claude").mkdir()
+        self.assertEqual(missing(), [])
+
+
 class BackingMarkerParserTests(unittest.TestCase):
     def test_markers_name_their_files_and_reviewed_commit_outside_fences(self):
         text = (

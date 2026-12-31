@@ -22,13 +22,6 @@ matter because it is not a task.
 - **Workaround:** What to do until it is fixed, or TBD
 -->
 
-## KI-002: An ignored `.claude/` folder makes `lliki check --strict` fail in this repository
-
-- **Found in:** [[tasks/TASK-112-baseline-of-the-first-use-experience]] (2026-12-31)
-- **Impact:** With a `.claude/` folder that has no `settings.json`, as Claude Code creates in a worktree, `doc-missing-path` reports the reference in `wiki/docs/CAPTURE.md` and the strict check exits 2. A clean clone passes, so the result depends on local, untracked files.
-- **Reproduce:** In a clean clone of `c9f7f4c`: `lliki check --strict` exits 0; after `mkdir .claude` it exits 2.
-- **Workaround:** Run the strict check in a clean clone of the commit.
-
 ## KI-003: `lliki init --agent claude` does not install the Claude skill
 
 - **Found in:** [[tasks/TASK-112-baseline-of-the-first-use-experience]] (2026-12-31)
