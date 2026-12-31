@@ -137,29 +137,29 @@ version
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 6 tests at `6a4eb08fedc8` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `6a4eb08fedc8` (2026-12-31)
-- `python3 -m lliki templates validate`: passed at `6a4eb08fedc8` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_first_use_guide.py`: passed, 9 tests at `02c12e28c84e` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `02c12e28c84e` (2026-12-31)
+- `python3 -m lliki templates validate`: passed at `02c12e28c84e` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `ad563d5aff09` to `6a4eb08fedc8`
-- Files changed: 13, fingerprint `29edee51e9a2`
+- Commits: `ad563d5aff09` to `02c12e28c84e`
+- Files changed: 13, fingerprint `c3971f2eb6e6`
   - `CHANGELOG.md` @ `e9da41467912`
   - `README.md` @ `12902cdb4534`
-  - `assets/demo.tape` @ `dc8a3071db26`
+  - `assets/demo.tape` @ `2fd18418587b`
   - `pyproject.toml` @ `ae56c3ab90fc`
   - `tests/bench_cli.py` @ `d504cad001a5`
-  - `tests/test_first_use_guide.py` @ `76fa0b308914`
+  - `tests/test_first_use_guide.py` @ `51e9e308d284`
   - `wiki/docs/COMMANDS.md` @ `0ebd15ec1818`
-  - `wiki/docs/FIRST_USE.md` @ `a01566154723`
+  - `wiki/docs/FIRST_USE.md` @ `8619d57bcc18`
   - `wiki/docs/INTEGRATIONS.md` @ `aac60ba33421`
   - `wiki/docs/development-workflow.md` @ `e554e67ce583`
   - `wiki/docs/docs-index.md` @ `66d2c6b6817a`
   - `wiki/docs/examples/minimal-repo/README.md` @ `df1d411610b5`
-  - `wiki/docs/lliki-demo-cheatsheet.md` @ `05e12b8253a0`
+  - `wiki/docs/lliki-demo-cheatsheet.md` @ `3e9c40add9eb`
 - Checks: 3 valid (see Recorded checks)
 - Not verified: The demo recording (VHS is not installed), PowerShell, pipx, Windows, macOS and hosted CI: nothing is pushed.
 <!-- lliki:managed:end id=task-completion -->
