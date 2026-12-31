@@ -1,0 +1,60 @@
+---
+id: "TASK-147"
+type: task
+title: "Show the logo and a short status on plain lliki"
+status: planned
+priority: normal
+created: "2026-12-31"
+updated: "2026-12-31"
+tags: []
+---
+
+# Goal
+
+Plain `lliki` shows the logo in a terminal and below it a short status that cannot name an outdated task.
+
+# Context
+
+- 1.4.0 replaced the logo and a command box with a status (DEC-069). `init` still shows the logo through `branding.render_welcome`, with purpose, privacy, version and a rule. The large logo is used from 78 columns.
+- The large logo has 287 characters, the compact one 161. Both are plain ASCII; the rule is not, and cp1252 cannot encode it.
+- The status names the task of the scratchpad, which can be out of date at that moment. With all checks valid it suggests `lliki task complete`.
+- `LLIKI_NO_BANNER` works for `init` only.
+
+# Scope
+
+- In a terminal: only the logo, large or compact by width, then version, checks, `Next:` and the last line. With or without a wiki or a task. `LLIKI_NO_BANNER` turns the logo off.
+- When the output is not a terminal: the same status without the logo.
+- Remove the lines "Active task:", "No active task:" and "Marked active:", and the marks `[standby]` and `[blocked]`. Checks and `Next:` stay.
+- With all checks valid, `Next:` suggests `lliki context`, never `lliki task complete`.
+- The last line names `lliki task -n "Title" --start` (start a task) and `lliki context` (pick up the work), then "Run `lliki --help` for the everyday commands." A command that `Next:` already names is not repeated.
+- A new decision that replaces this part of DEC-069.
+
+Out of scope: the command box, `init`, and the task named by `lliki context` and the task commands.
+
+# Acceptance Criteria
+
+- Tests cover a terminal at two widths, a pipe, `LLIKI_NO_BANNER`, no wiki, no task, an active task and a failed check. The status is the same with and without a terminal.
+- No output of plain `lliki` holds the removed lines or marks, a task title, or `lliki task complete`.
+- `Next:` for a planned, standby or blocked task stays as it is today, and runs as printed.
+- Failed and outdated checks are listed as before; those of a private task without their command.
+- Output encoded as cp1252 does not fail.
+- Plain `lliki` still writes nothing, runs no stored command, uses no network and exits 0.
+
+# Validation
+
+`tests/test_everyday_commands.py`, `tests/test_ux1_help.py`, `tests/test_ux1_setup.py`, `tests/test_lliki.py`, `tests/test_first_use_guide.py`.
+
+# Constraints
+
+- Python 3.9 or later, no new dependency, linear text patterns, and the same result on Windows.
+- A failed or outdated check, a blocker or a missing record is never left out to save tokens: a line says so.
+- "valid" is never presented as "reviewed". JSON may gain keys; none is removed or changes its meaning.
+
+# Allowed Paths
+
+- `src/lliki/branding.py`, `src/lliki/cli.py`, `src/lliki/core/overview.py`, `tests/`, `wiki/docs/`, `README.md`, `CHANGELOG.md`
+
+# Dependencies
+
+- [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] changes the same area of `cli.py`, and its view names the task that plain `lliki` no longer names.
+- Done together with [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c]].

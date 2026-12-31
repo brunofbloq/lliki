@@ -27,6 +27,8 @@
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144 - Recognise supersession sentences and credit the right decision]]
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145 - Report relative Markdown links whose target does not exist]]
 - [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146 - Replace personal names in example paths]]
+- [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
+- [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148 - Treat Ctrl+D at a question like Ctrl+C]]
 
 ## Closed
 
