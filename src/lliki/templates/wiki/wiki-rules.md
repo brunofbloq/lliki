@@ -158,12 +158,19 @@ paths are not reported. Mismatches between a document and the code are not
 detectable mechanically.
 
 `doc-missing-link` reads an ordinary inline link or image resolved from its own
-document's folder, after removing an anchor and decoding `%20`. Web and mail
-links, pure anchors, placeholders, code, HTML comments and lines that present an
-example are silent; reference-style links and a destination with parentheses are
-not read, an anchor is not checked, and a link that leaves the repository is not
-followed. Names are compared by exact case on every system. A link target is
-reported only as `doc-missing-link`, never as `doc-missing-path` too.
+document's folder, after removing an anchor and query and decoding `%20`. Web and
+mail links, pure anchors, placeholders, code, HTML comments and lines that
+present an example are silent; code means fenced code, inline code, and every
+line indented by four spaces or a tab (also a fence inside a list step), so a
+link in a deeply indented list line is missed. Reference-style links and a
+destination with parentheses are not read, a destination with a filename but no
+folder and no dot is treated as a placeholder, an anchor is not checked, and a
+link that leaves the repository is not followed. Names are compared by exact
+case and Unicode form (NFC and NFD are the same) on every system. A missing
+target that Git ignores is silent, as is one in `wiki/raw` or under
+`wiki/notes/`. A private note keeps its name in a message about itself and is
+hidden in a message about another file. A link target is reported only as
+`doc-missing-link`, never as `doc-missing-path` too.
 
 A statement can name the file that backs it: place `<!-- backed-by: path[, path]; reviewed: COMMIT -->`
 after the statement. `lliki doctor` warns (`doc-backing-missing`, `doc-backing-changed`) when a named file is

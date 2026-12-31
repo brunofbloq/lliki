@@ -197,9 +197,27 @@ class RelativeLinkParserTests(unittest.TestCase):
     def test_anchors_only_placeholders_and_web_links_are_silent(self):
         text = (
             "[a](#x) [b](https://host.invalid/x.md) [c](mailto:a@b.invalid) "
-            "[d](path/to/file.md) [e](<name>) [f](file-XX.md)\n"
+            "[d](path/to/file.md) [e](<name>) [f](file-XX.md) [g](target)\n"
         )
         self.assertEqual(docrefs.relative_links(text), [])
+
+    def test_indented_code_and_a_fence_inside_a_list_step_are_silent(self):
+        for text in (
+            "Text\n\n    [a](gone.md)\n    [b](gone/two.md)\n",
+            "Text\n\n\t[a](gone.md)\n",
+            "1. Step:\n\n    ```md\n    x\n\n    [a](gone.md)\n    ```\n",
+            "    - a deeply indented list line [a](gone.md) is missed\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(docrefs.relative_links(text), [])
+
+    def test_other_extensions_are_read_and_a_query_is_cut(self):
+        text = "[pdf](gone.pdf) ![img](gone.jpg) [query](gone.md?x=1) [bare](gone)\n"
+        # A bare word with no folder and no dot stays silent, like a placeholder.
+        self.assertEqual(docrefs.relative_links(text), ["gone.pdf", "gone.jpg", "gone.md"])
+
+    def test_a_link_inside_raw_html_is_read(self):
+        self.assertEqual(docrefs.relative_links("<pre>\n[a](gone.md)\n</pre>\n"), ["gone.md"])
 
     def test_a_destination_with_parentheses_is_not_read(self):
         # Documented limit: a missed link is better than a wrong one.
@@ -282,6 +300,86 @@ class RelativeLinkDoctorTests(IsolatedHome):
         self.write_doc("# Links\n\n[exact](Target.md) and [other case](target.md).\n")
         self.assertEqual(self.link_issues(), [("doc-missing-link", "wiki/docs/links.md", "target.md")])
 
+    def test_names_that_differ_only_in_unicode_form_exist(self):
+        import unicodedata
+
+        nfc = unicodedata.normalize("NFC", "caf\u00e9.md")
+        nfd = unicodedata.normalize("NFD", "caf\u00e9.md")
+        self.assertNotEqual(nfc, nfd)
+        (self.root / "wiki" / "docs" / nfc).write_text("# Cafe\n", encoding="utf-8")
+        self.write_doc(f"# Links\n\n[nfd]({nfd}) and [nfc]({nfc}).\n")
+        self.assertEqual(self.link_issues(), [])
+
+    def test_indented_code_and_a_fence_in_a_list_step_are_silent(self):
+        self.write_doc(
+            "# Silent\n\n"
+            "1. Step:\n\n"
+            "    ```md\n"
+            "    x\n\n"
+            "    [a](gone.md)\n"
+            "    ```\n\n"
+            "    [b](gone-tab.md)\n"
+        )
+        self.assertEqual(self.link_issues(), [])
+
+    def test_a_dead_file_with_another_extension_is_reported_and_a_query_is_cut(self):
+        self.write_doc(
+            "# Links\n\n"
+            "[pdf](gone.pdf), ![img](gone.jpg), [query](gone.md?x=1), [bare](gone).\n"
+        )
+        self.assertEqual(sorted(detail for code, _path, detail in self.link_issues()),
+                         ["gone.jpg", "gone.md", "gone.pdf"])
+
+    def test_a_missing_target_that_git_ignores_is_silent(self):
+        (self.root / ".gitignore").write_text(
+            (self.root / ".gitignore").read_text(encoding="utf-8") + "\nbuild/\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[out](../../build/o.html).\n")
+        self.assertEqual(self.link_issues(), [])
+
+    def test_git_ignore_is_asked_once_and_not_when_nothing_is_missing(self):
+        from unittest import mock
+
+        from lliki.core import gitinfo
+
+        self.write_doc("# One\n\n[a](gone-one.md).\n", "one.md")
+        self.write_doc("# Two\n\n[b](gone-two.md).\n", "two.md")
+        original = gitinfo.run_git
+        asked = []
+
+        def counting(root, *args, **kwargs):
+            if args and args[0] == "check-ignore":
+                asked.append(args)
+            return original(root, *args, **kwargs)
+
+        with mock.patch.object(gitinfo, "run_git", side_effect=counting):
+            data = json.loads(self.make("doctor", "--json")[1])
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(sorted(detail for code, _path, detail in self.link_issues(data)),
+                         ["gone-one.md", "gone-two.md"])
+        asked.clear()
+        self.write_doc("# One\n\nAll good.\n", "one.md")
+        self.write_doc("# Two\n\nAll good.\n", "two.md")
+        with mock.patch.object(gitinfo, "run_git", side_effect=counting):
+            self.write_doc("# Three\n\nAll good.\n", "three.md")
+            self.assertEqual(self.link_issues(), [])
+        self.assertEqual(asked, [])
+
+    def test_each_folder_is_listed_once_per_run(self):
+        import os
+        from unittest import mock
+
+        from lliki.core import doctor
+
+        (self.root / "wiki" / "docs" / "target.md").write_text("# Target\n", encoding="utf-8")
+        cache = {}
+        original = os.scandir
+        with mock.patch("lliki.core.doctor.os.scandir", side_effect=original) as listed:
+            self.assertTrue(doctor._exists_exact(self.root, "wiki/docs/target.md", cache))
+            first = listed.call_count
+            self.assertTrue(doctor._exists_exact(self.root, "wiki/docs/target.md", cache))
+            self.assertFalse(doctor._exists_exact(self.root, "wiki/docs/other.md", cache))
+            self.assertEqual(listed.call_count, first)
+
     def test_a_private_document_is_not_named_as_source_or_target(self):
         private_doc = self.root / "wiki" / "docs" / "secret-doc.md"
         private_doc.write_text("# Private\n\n[dead](gone.md).\n", encoding="utf-8")
@@ -299,8 +397,43 @@ class RelativeLinkDoctorTests(IsolatedHome):
         self.assertNotIn("secret-doc", out + err)
         self.assertNotIn("secret-note", out + err)
 
+    def test_a_private_notes_own_issue_keeps_its_name(self):
+        from lliki.core import doctor
+
+        note = self.root / "wiki" / "notes" / "2026-12-31-hush.md"
+        note.write_text("---\nprivate: true\n---\n# Hush\n\nSee [[docs/nowhere]].\n", encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        found = [(issue["code"], issue["path"], issue.get("detail"))
+                 for issue in data["issues"] if issue["code"] == doctor.WIKI002]
+        self.assertEqual(found, [(doctor.WIKI002, "wiki/notes/2026-12-31-hush.md", "docs/nowhere")])
+
+    def test_a_private_note_name_in_a_message_about_another_file_is_hidden_in_any_case(self):
+        (self.root / "wiki" / "notes" / "secret-note.md").write_text(
+            "---\nprivate: true\n---\n# Private note\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[wrong](notes/SECRET-NOTE.md).\n", "public.md")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertEqual(self.link_issues(data),
+                         [("doc-missing-link", "wiki/docs/public.md", "a private file")])
+        self.assertNotIn("secret-note", json.dumps(data["issues"]).lower())
+
+    def test_a_target_in_wiki_notes_or_wiki_raw_is_silent(self):
+        self.write_doc("# Links\n\n[note](../notes/gone-note.md), [raw](../raw/tests/results.log).\n")
+        self.assertEqual(self.link_issues(), [])
+
     def test_a_fresh_repository_has_no_link_finding(self):
         self.assertEqual(self.link_issues(), [])
+
+
+class RelativeLinkOutsideGitTests(IsolatedHome):
+    use_git = False
+
+    def test_a_dead_link_is_reported_without_git(self):
+        (self.root / "wiki" / "docs" / "links.md").write_text(
+            "# Links\n\n[dead](gone.md).\n", encoding="utf-8")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertEqual([(issue["code"], issue["path"], issue.get("detail"))
+                          for issue in data["issues"] if issue["code"] == "doc-missing-link"],
+                         [("doc-missing-link", "wiki/docs/links.md", "gone.md")])
 
 
 class RelativeLinkLinearTimeTests(unittest.TestCase):

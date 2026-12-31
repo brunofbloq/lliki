@@ -104,11 +104,15 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 
 - `lliki doctor` and `lliki check` now warn `doc-missing-link` for an ordinary relative Markdown link or
   image in a shared wiki document whose target does not exist, such as `[the guide](missing-guide.md)` or
-  `[two](../docs/gone.md)`. They cover every shared wiki document, not only `wiki/docs/`, and a link target
-  is no longer reported as `doc-missing-path` as well. Code, HTML comments, examples, placeholders, web and
-  mail links, pure anchors and reference-style links are not checked, a destination with parentheses is not
-  read, the existence of an anchor is not checked, and a link that leaves the repository is not followed.
-  Names are compared by exact case on every system. `--strict` can fail on links that were silent before.
+  `[two](../docs/gone.md)`, whatever the file extension, with a query cut off before looking. They cover
+  every shared wiki document, not only `wiki/docs/`, and a link target is no longer reported as
+  `doc-missing-path` as well. Code (including lines indented by four spaces or a tab), HTML comments,
+  examples, placeholders, web and mail links, pure anchors and reference-style links are not checked, a
+  destination with parentheses is not read, the existence of an anchor is not checked, and a link that
+  leaves the repository is not followed. A missing target that Git ignores, one in `wiki/raw` and one under
+  `wiki/notes/` are silent. Names are compared by exact case and Unicode form (NFC and NFD are the same) on
+  every system. A private note keeps its name in a message about itself and is hidden in a message about
+  another file. `--strict` can fail on links that were silent before.
 - A saved task handover could be lost. After `task resume --from-worktree`, the advised `task standby` in
   the source worktree overwrote the newer text saved by the other one. Different texts are now both kept,
   `resume` restores the newer one, and the output names the file with the other.

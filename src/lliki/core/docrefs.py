@@ -198,9 +198,10 @@ def _strip_comments(text: str) -> str:
 def _relative_candidate(raw: str) -> Optional[str]:
     """A relative Markdown link destination, or ``None`` when we do not check it.
 
-    The anchor is removed and ``%20`` is decoded. Web, mail and other URI-scheme
-    targets, absolute paths, placeholders and prose-like bare words are skipped."""
-    value = raw.strip().split("#", 1)[0]
+    The anchor and the query are removed and ``%20`` is decoded. Web, mail and other
+    URI-scheme targets, absolute paths, placeholders and a bare word with no folder
+    and no dot (which may be a placeholder such as ``target``) are skipped."""
+    value = raw.strip().split("#", 1)[0].split("?", 1)[0]
     if not value or value.startswith(("/", "\\", "~", "#")):
         return None
     if "://" in value or _SCHEME.match(value) or _PLACEHOLDER.search(value):
@@ -208,7 +209,7 @@ def _relative_candidate(raw: str) -> Optional[str]:
     decoded = unquote(value)
     if not decoded or any(ch in decoded for ch in "\x00\r\n\t\\"):
         return None
-    if "/" not in decoded and not decoded.endswith(_KNOWN_EXTENSIONS):
+    if "/" not in decoded and "." not in decoded:
         return None
     return decoded
 
@@ -218,15 +219,18 @@ def relative_links(text: str) -> List[str]:
     resolve from the document's own folder. Only ordinary inline links and images
     (``[text](target)``, ``![alt](target)``) count.
 
-    Fenced code, inline code spans, HTML comments, lines that present an example or
-    history, placeholders, web and mail links and pure anchors are skipped. Each
-    returned target has its anchor removed and ``%20`` decoded; the caller decides
-    whether it stays inside the repository. Reference-style links, a destination
-    with parentheses and a link inside a raw HTML block are not read."""
+    Fenced code, inline code spans, HTML comments, lines indented by four spaces or a
+    tab, lines that present an example or history, placeholders, web and mail links
+    and pure anchors are skipped. Each returned target has its anchor and query
+    removed and ``%20`` decoded; the caller decides whether it stays inside the
+    repository. Reference-style links and a destination with parentheses are not
+    read."""
     if "](" not in text:
         return []
     found: List[str] = []
     for line in _outside_code(_strip_comments(text)):
+        if line.startswith(("    ", "\t")):  # indented code, also a fence in a list step
+            continue
         if _EXAMPLE.search(line):
             continue
         for match in _LINK.finditer(line):

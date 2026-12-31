@@ -4,15 +4,16 @@ import json
 import os
 import posixpath
 import re
-from pathlib import Path, PurePosixPath
-from typing import Any, Dict, List
+import unicodedata
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import docrefs, gitinfo, records
 from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .frontmatter import is_private
-from .fsutil import display_path, is_link_like, read_regular_text
+from .fsutil import display_path, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
@@ -357,41 +358,99 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
 _SOFT_MISSING_FILES = frozenset({SCRATCHPAD_RELATIVE_PATH, "wiki/tasks/known-issues.md"})
 
 
-def _exists_exact(root: Path, relative: str) -> bool:
-    """True when every part of ``relative`` exists with exactly this case, without
-    following a link, so a case-insensitive filesystem gives the same answer as a
-    case-sensitive one. A link component is treated as existing, never followed."""
-    current = root
-    for part in PurePosixPath(relative).parts:
-        candidate = current / part
-        try:
-            names = os.listdir(current)
-        except (FileNotFoundError, NotADirectoryError):
-            return False
-        except OSError:
+# ``_listing`` result when the folder cannot be read: tell nothing, so warn nothing.
+_UNREADABLE_FOLDER = object()
+
+
+def _normal(name: str) -> str:
+    """A name in NFC, so NFC and NFD spellings of the same character compare equal."""
+    return name if name.isascii() else unicodedata.normalize("NFC", name)
+
+
+def _entry_is_link(entry: "os.DirEntry[str]") -> bool:
+    """True for a symlink or (Python 3.12+) Windows junction, as :func:`is_link_like`."""
+    return entry.is_symlink() or bool(getattr(entry, "is_junction", lambda: False)())
+
+
+def _listing(root: Path, relative: str, cache: "Dict[str, Any]") -> Any:
+    """``_normal(name) -> (name, is_link)`` for one folder (``""`` is the root),
+    read at most once per run, or ``_UNREADABLE_FOLDER`` when its entries cannot be
+    read."""
+    if relative in cache:
+        return cache[relative]
+    directory = root / relative if relative else root
+    try:
+        with os.scandir(directory) as scan:
+            entries = list(scan)
+    except (FileNotFoundError, NotADirectoryError):
+        value: Any = {}
+    except OSError:
+        value = _UNREADABLE_FOLDER
+    else:
+        value = {}
+        for entry in entries:
+            value.setdefault(_normal(entry.name), (entry.name, _entry_is_link(entry)))
+    cache[relative] = value
+    return value
+
+
+def _exists_exact(root: Path, relative: str, cache: "Dict[str, Any]") -> bool:
+    """True when every part of ``relative`` exists with exactly this case (in NFC),
+    without following a link, so a case-insensitive filesystem gives the same answer
+    as a case-sensitive one. A link component is treated as existing, never followed.
+    ``cache`` holds the folder listings of one run."""
+    current = ""
+    for part in relative.split("/"):
+        names = _listing(root, current, cache)
+        if names is _UNREADABLE_FOLDER:
             return True  # cannot tell: do not warn
-        if part not in names:
+        found = names.get(_normal(part))
+        if found is None:
             return False
-        if is_link_like(candidate):
+        actual, linked = found
+        if linked:
             return True
-        current = candidate
+        current = f"{current}/{actual}" if current else actual
     return True
 
 
-def _link_is_missing(root: Path, document: Path, target: str) -> bool:
-    """True only when ``target``, read from ``document``'s own folder, is absent
-    inside the repository. A path that climbs out of the repository or names a
-    generated or local location is not reported."""
+def _document_base(root: Path, document: Path) -> Optional[str]:
+    """The document's folder relative to ``root`` as a posix path for link resolution."""
     try:
-        base = document.parent.relative_to(root).as_posix()
+        return document.parent.relative_to(root).as_posix()
     except ValueError:
-        return False
+        return None
+
+
+def _link_path(base: Optional[str], target: str) -> Optional[str]:
+    """The repository-relative path of ``target``, read from the document folder
+    ``base``, or ``None`` when it climbs out of the repository or names a generated,
+    local or private-note location."""
+    if base is None:
+        return None
     joined = posixpath.normpath(f"{base}/{target}" if base not in {"", "."} else target)
     if joined in {"", ".", ".."} or joined.startswith("../"):
-        return False  # leaves the repository: never followed
+        return None  # leaves the repository: never followed
     if docrefs.is_never_checked(joined):
-        return False
-    return not _exists_exact(root, joined)
+        return None
+    if joined.startswith("wiki/notes/"):
+        return None  # a private note can be present only where it lies
+    return joined
+
+
+def _ignored_paths(root: Path, paths: "List[str]") -> "Set[str]":
+    """The subset of ``paths`` that Git ignores. One call for all of them, and no
+    call when there is nothing to ask or Git is not available."""
+    asked = sorted(set(paths))
+    if not asked or gitinfo.git_info(root) is None:
+        return set()
+    completed = gitinfo.run_git(
+        root, "check-ignore", "-z", "--stdin", timeout=30,
+        input="\0".join(asked).encode("utf-8", "surrogateescape"),
+    )
+    if completed is None:
+        return set()
+    return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
 
 
 def run_doctor(root: Path) -> Dict[str, Any]:
@@ -483,6 +542,8 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
         record_logs = {kind.path: kind for kind in (*records.KINDS.values(), issues_log.ISSUE)}
         top_level = {entry.name for entry in root.iterdir()}
+        listing_cache: Dict[str, Any] = {}
+        missing_links: List[Tuple[str, str, str]] = []
         for path in _iter_wiki_markdown(wiki):
             if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
@@ -526,9 +587,11 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                         continue
                     issues.append(_issue("warning", "doc-missing-path", relative, ref))
             if not is_private(text):
+                base = _document_base(root, path)
                 for target in docrefs.relative_links(text):
-                    if _link_is_missing(root, path, target):
-                        issues.append(_issue("warning", "doc-missing-link", relative, target))
+                    joined = _link_path(base, target)
+                    if joined is not None and not _exists_exact(root, joined, listing_cache):
+                        missing_links.append((relative, target, joined))
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
             marker_ids = _MANAGED_MARKER.findall(text)
@@ -538,6 +601,11 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                 target = match.group(1)
                 if not _resolve_wiki_link(root, path, target):
                     issues.append(_issue("warning", WIKI002, relative, target))
+
+        ignored = _ignored_paths(root, [joined for _, _, joined in missing_links])
+        for relative, target, joined in missing_links:
+            if joined not in ignored:
+                issues.append(_issue("warning", "doc-missing-link", relative, target))
 
         # Legacy 0.3 paths that still exist after update (migration leftovers).
         for legacy, replacement in LEGACY_PATHS.items():
@@ -711,17 +779,44 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
 _PRIVATE_LISTS = {"tasks": "lliki task list", "docs": "lliki doc list", "exploratory": "lliki explore list"}
 
 
+def _same_document(base: str, name: str) -> bool:
+    """True when a message's path end ``base`` is the file ``name``, a backup or a temp file of it."""
+    return base == name or base.startswith((f"{name}.", f".{name}."))
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+def _scrub_detail(issue: Dict[str, str], name: str, private: str) -> None:
+    """Replace a path in ``issue``'s detail that can name ``private`` with ``a private file``."""
+    detail = issue.get("detail")
+    if not detail or _fold(name) not in _fold(detail):
+        return
+    issue["detail"] = re.sub(
+        r"\S*" + re.escape(name),
+        lambda match: "a private file" if _may_name(match.group(), private) else match.group(),
+        detail,
+        flags=re.IGNORECASE,
+    )
+
+
 def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
-    """Report an issue of a private file without its name or text. That includes a private
-    note, so its name does not reach a message about a shared file. A file that Git already
-    tracks keeps its name in ``private-document-tracked``: the advice needs it."""
+    """Report an issue of a private file without its name or text. A private note keeps its
+    name in a message about itself, as in 1.4.0; its name is hidden only in a message about
+    another file. A file that Git already tracks keeps its name in ``private-document-tracked``:
+    the advice needs it."""
     if not issues:
         return
     hidden = {path.relative_to(root).as_posix(): f"wiki/{folder}"
-              for folder in (*_PRIVATE_LISTS, "notes") for path in (wiki / folder).rglob("*.md")
+              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
               if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
+    notes = sorted(
+        path.relative_to(root).as_posix() for path in (wiki / "notes").rglob("*.md")
+        if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)
+    )
     backups = display_path(root, state_dir(root) / "backups")
-    for issue in issues if hidden else ():
+    for issue in issues:
         if issue["code"] == "private-document-tracked":
             continue
         parent, _, base = issue["path"].rpartition("/")
@@ -730,19 +825,22 @@ def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) ->
         for private, folder in hidden.items():
             home, _, name = private.rpartition("/")
             # also a backup or temporary file of the document
-            if (parent == home or in_backups) and (base == name or base.startswith((f"{name}.", f".{name}."))):
+            if (parent == home or in_backups) and _same_document(base, name):
                 issue.update(path=folder, detail="in a private file")
-            elif name in (issue.get("detail") or ""):
-                issue["detail"] = re.sub(
-                    r"\S*" + re.escape(name),
-                    lambda match: "a private file" if _may_name(match.group(), private) else match.group(),
-                    issue["detail"])
+            else:
+                _scrub_detail(issue, name, private)
+        for private in notes:
+            home, _, name = private.rpartition("/")
+            if (parent == home or in_backups) and _same_document(base, name):
+                continue  # a message about the private note itself keeps its name
+            _scrub_detail(issue, name, private)
 
 
 def _may_name(text: str, private: str) -> bool:
     """Whether a path in a message can mean the file ``private``: its full path, or the end of it."""
     named = re.sub(r"[\\/]+", "/", text).lstrip("\"'`([<")
     named = re.sub(r"^(?:\.{1,2}/)+", "", named)
+    named, private = _fold(named), _fold(private)
     return f"/{private}".endswith(f"/{named}") or named.endswith(f"/{private}")
 
 
