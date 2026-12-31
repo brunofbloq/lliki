@@ -142,8 +142,8 @@ Three small points, each with the fix the reviewer tried:
 2. `named_replacements` ends the list at `(`, `;` or a comma that no id follows
    (`_LIST_END`), so `by DEC-003 (see LL-003)` names only DEC-003 and
    `by DEC-003, which also replaced DEC-001` names only DEC-003, while
-   `by DEC-003, DEC-004 and DEC-005` names all three and `by [[DEC-003]] and
-   DEC-004` keeps the wiki-link form.
+   `by DEC-003, DEC-004 and DEC-005` names all three and a wiki-linked first
+   id (two square brackets around it) keeps the list going;
 3. The printed search carries `--limit 0` (after `--include-private`), because
    plain `lliki search` stops at 20 results; a test creates 40 matching notes,
    checks the notice counts 40, names 3, and that the printed command finds all
@@ -159,6 +159,21 @@ instead of the merged branch; both runs agree file for file on the shared set.
 New tests: `_partly_words_are_whole_words`, `_emphasis_status_is_marked`, plus
 the two list-end and limit assertions inside the notice tests; 4 of the 30 fail
 on `da46846`, none on this round.
+
+## Rebase onto the privacy merge (`97aa97f`)
+
+`feat/v1.4.0` gained TASK-127 (already in the previous base) and TASK-130
+(only notes and raw can be private, one shared flag reader
+`frontmatter.is_private`, DEC-074). The rebase kept both sides of the overlap
+(`records._task_links` privacy rework + my `superseded_by`; the shown-id
+`ContextError` + my notice; both CHANGELOG/COMMANDS blocks), placed DEC-072
+between DEC-071 and DEC-074 as the log orders by number, and needed no change
+to the notice itself: `knowledge.load_document` now sets `doc.private` from the
+shared reader, so a note marked `private: true  # note` or `Private: on` is
+private like any other and the notice keeps it out of the default export. One
+test (`test_undecided_private_forms_keep_the_notice_shut`) pins both forms: no
+notice without `--include-private`, both files named with it. The retrieval
+record is identical before and after the rebase (digest `73159a0a...`).
 
 # Validation
 
@@ -227,14 +242,17 @@ Behaviour before and after, on `42df3af` versus commits `85dd937` and `8fddef7`:
   0.129 s / 0.138 s / 0.136 s, 100 notes 0.139 s / 0.148 s / 0.141 s, 1,000 notes
   0.243 s / 0.241 s / 0.244 s; the corrected scan costs within run noise of the
   base. Re-measured once on the final code: 0.136 s / 0.161 s / 0.251 s, the
-  spread of the repeated runs saying more than the differences do.
+  spread of the repeated runs saying more than the differences do. The privacy
+  flag is read through the one shared reader of DEC-074, so `private: true  # note`
+  and `Private: on` keep a note out of the notice like `private: true` does.
 - Second review round: `in particular` no longer keeps a replaced decision in
   force; `by DEC-003 (see LL-003)` names only DEC-003 while `by DEC-003,
   DEC-004 and DEC-005` names all three; the printed search carries `--limit 0`
   so 40 matching notes cannot hide the named ones. Counts in DEC-072 and here
   corrected to the reviewer's merged-tree method: 48 of 68 task files fired
   before the review rules, 7 after (three weak, named). New digest
-  `73159a0add010f4bf73ce3a3326199b07659a3d736b06e4bab7f838d5b960b4c`.
+  `73159a0add010f4bf73ce3a3326199b07659a3d736b06e4bab7f838d5b960b4c`, unchanged
+  by the rebase onto the privacy merge.
 
 Not verified: Windows, macOS and hosted CI - nothing is pushed (local-only card).
 The review's own timing run (about 5 % at 1,000 notes on the reviewed code) was
@@ -247,20 +265,20 @@ come from identical fixtures.
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `c053edb011d8` to `da46846d8621`
-- Files changed: 12, fingerprint `21dff70f15b5`
-  - `CHANGELOG.md` @ `d6c2c407fe60`
-  - `src/lliki/cli.py` @ `787445b7c450`
-  - `src/lliki/core/contextexport.py` @ `115bd47813a8`
-  - `src/lliki/core/records.py` @ `1ed822e63e09`
-  - `src/lliki/core/search.py` @ `1a2833e5131f`
+- Commits: `97aa97f01f66` to `a6ef8c7dfb31`
+- Files changed: 12, fingerprint `03c1091ce432`
+  - `CHANGELOG.md` @ `711b9a918907`
+  - `src/lliki/cli.py` @ `c6e3aeee872b`
+  - `src/lliki/core/contextexport.py` @ `b63a356e531a`
+  - `src/lliki/core/records.py` @ `709b255d9576`
+  - `src/lliki/core/search.py` @ `cbd8e59dd65b`
   - `tests/bench_retrieval.py` @ `46958f307d3f`
   - `tests/test_context_entries.py` @ `51be122b242b`
-  - `tests/test_context_notes_notice.py` @ `1d856aa40d74`
+  - `tests/test_context_notes_notice.py` @ `05114471681b`
   - `tests/test_retrieval_benchmark.py` @ `391178affee8`
-  - `tests/test_search_superseded.py` @ `a5ae1e6c8f2f`
-  - `wiki/docs/COMMANDS.md` @ `c5a4ce22f38b`
-  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `0bbc0cf5f20f`
-- Checks: 5 valid, 3 outdated; 8 recorded privately, without `--shared`
-- Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timings on other machines and under parallel load: only the single-machine medians in Validation. Layer B (agent runs) of TASK-114 was not re-run.
+  - `tests/test_search_superseded.py` @ `825b7c90acac`
+  - `wiki/docs/COMMANDS.md` @ `cabb209cce3a`
+  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `2a65a9656a3f`
+- Checks: 5 valid; 5 recorded privately, without `--shared`
+- Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timings on other machines or under parallel load: only the single-machine medians. Layer B (agent runs) of TASK-114 was not re-run.
 <!-- lliki:managed:end id=task-completion -->
