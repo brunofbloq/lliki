@@ -2,12 +2,13 @@
 id: "TASK-145"
 type: task
 title: "Report relative Markdown links whose target does not exist"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
 base_commit: "f979094b5264"
+completed: "2026-12-31"
 ---
 
 # Goal
@@ -59,3 +60,36 @@ Out of scope: checking that an anchor exists, web links, and following a link th
 # Dependencies
 
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right]] changes the same files.
+
+## Result
+
+`doc-missing-link` (warning, `lliki doctor` and `lliki check`) reports an ordinary inline Markdown link or image in a shared wiki document whose target does not exist. The target is resolved from the document's own folder by `core/docrefs.relative_links`, which reuses the existing reading rules (`_outside_code`, `_outside_fences`, `_LINK`, `_EXAMPLE`, `_PLACEHOLDER`, `_KNOWN_EXTENSIONS`): anchors are removed, `%20` is decoded, `<...>` destinations and titles are read, and a plain destination stops at a parenthesis so a hostile line stays linear. Web and mail links, pure anchors, placeholders, fenced and inline code, HTML comments and lines that present an example or history are silent; reference-style links and destinations with parentheses are not read, an anchor is not checked, and a link that leaves the repository is not followed. `core/doctor.py` compares every component by exact case through one directory listing and never follows a link component, so case-insensitive filesystems give the same result; a link target is no longer reported as `doc-missing-path`, which now covers only inline code spans in `wiki/docs/`. Private documents are skipped as source, and `_hide_private_names` now also hides private notes so a private name never reaches a message about a shared file.
+
+In this repository before the false-positive rules, the naive check found 5 links and all 5 were false: `wiki/notes/lliki_agent_memory_architecture.md` named `other-page.md`, `wiki/tasks/TASK-112-baseline-of-the-first-use-experience.md` named `../../a.py`, and `wiki/tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist.md` named `missing-guide.md`, `../docs/gone.md` and `wiki/docs/gone3.md`; each was inside an inline code span. Stripping inline code spans with the existing `_outside_code` rule removed all 5. With the final rules the repository, `wiki/docs/examples`, `src/lliki/templates` and a repository fresh from `lliki init` give 0 findings; 0 were real dead links, so no document needed a fix.
+
+Linear time: one 64 KB line of `[`, `](`, spaces, backticks or `<!--` with a link stays under 0.01 s (64 KB of `](` repeated 0.006 s). With 1,000 tasks, `lliki check --json` median: before 0.680 s, after 0.684 s in-process (subprocess wall 0.803 s to 0.813 s).
+
+Validation after the rebase onto `feat/improve-token-handover-loop` (`f979094`): 74 test modules in separate processes on Python 3.14.10, 1505 tests, 4 skipped, no failure; 189 tests in the affected modules on Python 3.14.10 and 3.9.25, no failure; `lliki templates validate` passes; `lliki check --strict` in a clean clone: 0 errors and 0 warnings.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m lliki templates validate`: passed at `103829f06fba` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_knowledge_hygiene tests.test_index_consistency tests.test_private_routes tests.test_private_scope tests.test_combined_check tests.test_traversal_pruning tests.test_onboarding_examples tests.test_validation_hints tests.test_regular_files`: passed, 189 tests at `103829f06fba` (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `f979094b5264` to `103829f06fba`
+- Files changed: 7, fingerprint `13ad64966c62`
+  - `CHANGELOG.md` @ `a095675df8df`
+  - `src/lliki/core/docrefs.py` @ `a5e24f135091`
+  - `src/lliki/core/doctor.py` @ `4491a8388c43`
+  - `src/lliki/templates/wiki/wiki-rules.md` @ `728d8ed2d201`
+  - `tests/test_knowledge_hygiene.py` @ `af71bda5a7ca`
+  - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `728d8ed2d201`
+  - `wiki/wiki-rules.md` @ `728d8ed2d201`
+- Checks: 2 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI: nothing is pushed.
+<!-- lliki:managed:end id=task-completion -->
