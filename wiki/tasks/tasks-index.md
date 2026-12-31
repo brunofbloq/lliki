@@ -74,6 +74,7 @@
 - [[tasks/TASK-118-resolve-task-links-through-local-folder-aliases|TASK-118]]
 - [[tasks/TASK-120-isolate-the-tests-from-an-inherited-git-environment|TASK-120]]
 - [[tasks/TASK-121-l05-step-1-one-validation-call-in-the-agent-instructions|TASK-121]]
+- [[tasks/TASK-122-l05-step-2-optional-task-id-plain-lliki-and-short-help|TASK-122]]
 
 ## Current Task
 
