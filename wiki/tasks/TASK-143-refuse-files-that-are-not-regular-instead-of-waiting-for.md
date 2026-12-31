@@ -77,6 +77,8 @@ New tests under a time limit, `tests/test_worktree_handover.py`, `tests/test_fil
 - A folder as scratchpad still exits 1 for `task start` and `task resume`, which an older test requires, and 2 for `doctor`. It now gets the same message in both `doctor` and `context`.
 - Outside the allowed paths, accepted by the orchestrator: `src/lliki/core/readme.py` and `src/lliki/core/change.py`, one read each. Without the first, `update` still hangs.
 - TASK-142 names the tasks that fix the known issues instead of the issue numbers, so that `lliki check --strict` does not fail when one is resolved.
+- `lliki issues new` could give the number of a resolved issue twice: `issues._highest_used` skipped a task file that is not regular or has no read permission. It now stops with exit code 2, also for the issue list of another worktree.
+- Validation at `8c50c26`, in a clean clone: the full suite on Python 3.14 (73 modules, 1457 tests, 0 failed, 4 skipped), 26 affected modules on Python 3.9 (635 tests, 0 failed, 1 skipped), and `lliki templates validate`. The recorded check in this file covers only the test modules that it names.
 
 Places that read the scratchpad or a task file, all through the shared function:
 
