@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import io
+import json
 import os
 import runpy
 import subprocess
@@ -23,8 +24,11 @@ except ImportError:  # Windows
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.cli import main
+from lliki.cli import _result_text, main
 from lliki.core import interaction
+from lliki.core.bootstrap import apply_template_pack, initialize_repository
+from lliki.core.models import SetupConfig
+from lliki.core.resources import export_built_in_templates, validate_template_pack
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src"
@@ -83,7 +87,7 @@ class _TTY(io.StringIO):
 
 
 def run_in_process(argv, cwd, *, stdin_text: str = "", interrupt: bool = False,
-                   home: Path = None) -> Tuple[int, str, str]:
+                   home: Path = None, extra_env: Dict[str, str] = None) -> Tuple[int, str, str]:
     """Run ``main`` with a terminal-looking output and ``stdin_text`` as the typed lines.
 
     A last line without its line break is the end of input (Ctrl+D); ``interrupt`` raises
@@ -94,6 +98,7 @@ def run_in_process(argv, cwd, *, stdin_text: str = "", interrupt: bool = False,
     env = {"LLIKI_AGENT": "", "LLIKI_NO_INPUT": "", "LLIKI_NO_UPDATE_CHECK": "1", "LLIKI_NO_BANNER": "1"}
     if home is not None:
         env["LLIKI_HOME"] = str(home)
+    env.update(extra_env or {})
     before = os.getcwd()
     os.chdir(str(cwd))
     try:
@@ -342,6 +347,147 @@ class TemplatesSyncTests(FolderCase):
         self.assertIn("Cancelled.", err)
         self.assertNotIn("Traceback", out + err)
         self.assertEqual(self.state(), before)
+
+
+class QuestionOrderTests(FolderCase):
+    """A file that needs a question only after the asking stage is never written unasked, and a
+    second managed entry for the file this run just made needs no question (TASK-148)."""
+
+    def stale_rules(self) -> None:
+        rules = self.root / "wiki" / "wiki-rules.md"
+        text = rules.read_text(encoding="utf-8")
+        start = text.index("<!-- lliki:managed:start id=wiki-rules -->")
+        end = text.index("<!-- lliki:managed:end id=wiki-rules -->")
+        stale = text[:start] + "<!-- lliki:managed:start id=wiki-rules -->\nSTALE RULES\n" + text[end:]
+        rules.write_text(stale, encoding="utf-8")
+
+    def run_init(self, fake_input):
+        return initialize_repository(self.root, SetupConfig(), interactive=True, yes=False,
+                                     input_fn=fake_input, output_fn=lambda *_: None)["result"]
+
+    def test_a_file_created_while_a_later_question_is_open_is_preserved(self):
+        self.initialise()
+        self.stale_rules()
+        agents = self.root / "AGENTS.md"
+        agents.unlink()
+        asked = []
+
+        def fake_input(text):
+            asked.append(text)
+            if not agents.exists():  # someone else makes it while the question is open
+                agents.write_text("# Someone else's rules\n", encoding="utf-8")
+            return "y"
+
+        result = self.run_init(fake_input)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("Update managed section in wiki/wiki-rules.md?", asked[0])
+        self.assertIn("AGENTS.md", result.preserved)
+        self.assertNotIn("AGENTS.md", result.updated)
+        self.assertEqual(agents.read_text(encoding="utf-8"), "# Someone else's rules\n")
+        self.assertNotIn("STALE RULES", (self.root / "wiki" / "wiki-rules.md").read_text(encoding="utf-8"))
+        line, = [warning for warning in result.warnings if "AGENTS.md" in warning]
+        self.assertIn("Preserved AGENTS.md", line)
+        self.assertIn("`lliki init` again", line)
+
+    def test_a_file_edited_while_a_later_question_is_open_is_preserved(self):
+        self.initialise()
+        self.stale_rules()
+        agents = self.root / "AGENTS.md"
+        asked = []
+
+        def fake_input(text):
+            asked.append(text)
+            agents.write_text("# Rewritten by someone else\n", encoding="utf-8")  # no lliki section any more
+            return "y"
+
+        result = self.run_init(fake_input)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("AGENTS.md", result.preserved)
+        self.assertNotIn("AGENTS.md", result.updated)
+        self.assertEqual(agents.read_text(encoding="utf-8"), "# Rewritten by someone else\n")
+        line, = [warning for warning in result.warnings if "AGENTS.md" in warning]
+        self.assertIn("Preserved AGENTS.md", line)
+        self.assertIn("`lliki init` again", line)
+
+    def test_templates_sync_preserves_a_file_created_while_a_question_is_open(self):
+        self.initialise()
+        self.stale_rules()
+        agents = self.root / "AGENTS.md"
+        agents.unlink()
+
+        def fake_input(text):
+            agents.write_text("# Someone else's rules\n", encoding="utf-8")  # while the question is open
+            return "y"
+
+        result = apply_template_pack(self.root, interactive=True, yes=False, input_fn=fake_input,
+                                     output_fn=lambda *_: None)
+        self.assertIn("AGENTS.md", result.preserved)
+        self.assertEqual(agents.read_text(encoding="utf-8"), "# Someone else's rules\n")
+        line, = [warning for warning in result.warnings if "AGENTS.md" in warning]
+        self.assertIn("Preserved AGENTS.md", line)
+        self.assertIn("`lliki templates sync` again", line)
+        self.assertIn("WARNING: " + line, _result_text(result))  # the text output shows the one line
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_cli_init_preserves_a_file_created_while_a_question_is_open(self):
+        self.initialise()
+        self.stale_rules()
+        agents = self.root / "AGENTS.md"
+        agents.unlink()
+        term = Terminal([sys.executable, "-m", "lliki", "init", "--root", str(self.root)], self.root, env=self.env())
+        term.expect("Select [1]:").send(b"\n")
+        term.expect("Proceed with this setup?").send(b"\n")
+        term.expect("Update managed section in wiki/wiki-rules.md?")
+        agents.write_text("# Someone else's rules\n", encoding="utf-8")  # while the question is open
+        term.send(b"\n")
+        code, out, err = term.finish()
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("Traceback", out + err)
+        self.assertIn("Preserved AGENTS.md", out)
+        self.assertIn("`lliki init` again", out)
+        self.assertEqual(agents.read_text(encoding="utf-8"), "# Someone else's rules\n")
+        self.assertNotIn("STALE RULES", (self.root / "wiki" / "wiki-rules.md").read_text(encoding="utf-8"))
+
+    def custom_pack_with_two_agents_entries(self) -> Path:
+        pack = self.base / "pack"
+        export_built_in_templates(pack)
+        file = pack / "template-pack.json"
+        data = json.loads(file.read_text(encoding="utf-8"))
+        agents = next(item for item in data["files"] if item["target"] == "AGENTS.md")
+        (pack / "integrations" / "generic" / "extra.md").write_text(
+            "<!-- lliki:managed:start id=extra-contract -->\nExtra contract.\n"
+            "<!-- lliki:managed:end id=extra-contract -->\n", encoding="utf-8")
+        data["files"].append({**agents, "template": "integrations/generic/extra.md", "section_id": "extra-contract"})
+        file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.assertEqual(validate_template_pack(pack), [])
+        return pack
+
+    def test_two_managed_entries_for_agents_md_work_without_a_question(self):
+        pack = self.custom_pack_with_two_agents_entries()
+        code, out, err = run_in_process(["init", "--root", str(self.root)], self.root, stdin_text="\n\n",
+                                        home=self.home, extra_env={"LLIKI_TEMPLATE_DIR": str(pack)})
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("Traceback", out + err)
+        self.assertNotIn("Append the stable managed contract", out + err)
+        self.assertNotIn("Update managed section in AGENTS.md", out + err)
+        text = (self.root / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("id=generic-agent-contract", text)
+        self.assertIn("id=extra-contract", text)
+
+    @unittest.skipUnless(pty is not None, "needs a pseudo terminal (POSIX)")
+    def test_two_managed_entries_for_agents_md_in_a_terminal(self):
+        pack = self.custom_pack_with_two_agents_entries()
+        term = Terminal([sys.executable, "-m", "lliki", "init", "--root", str(self.root)], self.root,
+                        env=self.env(LLIKI_TEMPLATE_DIR=str(pack)))
+        term.expect("Select [1]:").send(b"\n")
+        term.expect("Proceed with this setup?").send(b"\n")
+        code, out, err = term.finish()
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("Traceback", out + err)
+        self.assertNotIn("Append the stable managed contract", out + err)
+        text = (self.root / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("id=generic-agent-contract", text)
+        self.assertIn("id=extra-contract", text)
 
 
 class TemplateQuestionTests(FolderCase):

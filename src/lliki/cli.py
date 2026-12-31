@@ -939,6 +939,8 @@ def _result_text(result) -> str:
     for label, values in (("Created", result.created), ("Updated", result.updated), ("Preserved", result.preserved)):
         if values:
             lines.append(f"{label}: " + ", ".join(values))
+    for warning in result.warnings:
+        lines.append(f"WARNING: {warning}")
     return "\n".join(lines) or "No changes."
 
 

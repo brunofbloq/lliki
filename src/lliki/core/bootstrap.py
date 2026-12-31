@@ -67,6 +67,8 @@ def _handle_existing_managed(
     interactive: bool,
     yes: bool,
     approved: "dict[str, bool]",
+    created: "set[str]",
+    again: str,
     result: OperationResult,
     dry_run: bool,
 ) -> None:
@@ -81,7 +83,19 @@ def _handle_existing_managed(
             f"Preserved unmarked managed file {item.target}; run templates sync with review to adopt managed sections."
         )
         return
-    proceed = yes or not interactive or approved[item.target]
+    if yes or not interactive or item.target in created:
+        proceed = True
+    else:
+        answer = approved.get(item.target)
+        if answer is None:
+            # The file changed after the questions were asked: never write without its answer.
+            result.preserved.append(item.target)
+            result.warnings.append(
+                f"Preserved {item.target}: it changed while lliki was asking; "
+                f"run `{again}` again to review it."
+            )
+            return
+        proceed = answer
     if not proceed:
         result.preserved.append(item.target)
         return
@@ -130,6 +144,7 @@ def apply_template_pack(
     input_fn: Optional[InputFn] = None,
     output_fn: OutputFn = print,
     agents: Optional[Iterable[str]] = None,
+    again: str = "lliki templates sync",
 ) -> OperationResult:
     """``agents`` is the resolved set of agent contracts to manage. None means
     "auto": established agents only (generic AGENTS.md when there are none)."""
@@ -166,6 +181,7 @@ def apply_template_pack(
             result.created.append(directory + "/")
     _ensure_private_directories(root, pack.private_directories, result, dry_run)
 
+    created: "set[str]" = set()
     for item in pack.files:
         if item.agent and item.agent not in selected_agents:
             continue  # e.g. CLAUDE.md is never touched unless Claude is selected or established
@@ -177,13 +193,16 @@ def apply_template_pack(
                     atomic_write(target, template, exclusive=True)
                 except FileExistsError:
                     continue  # created concurrently; never overwrite
+            created.add(item.target)  # made by this run: a later entry for the same file needs no question
             result.created.append(item.target)
             if item.needs_context:
                 result.needs_context.append(item.target)
             continue
 
         if item.strategy == "managed-section":
-            _handle_existing_managed(root, item, template, interactive, yes, approved, result, dry_run)
+            _handle_existing_managed(
+                root, item, template, interactive, yes, approved, created, again, result, dry_run
+            )
         else:
             result.preserved.append(item.target)
             if item.needs_context:
@@ -229,6 +248,7 @@ def initialize_repository(
         input_fn=input_fn,
         output_fn=output_fn,
         agents=agents,
+        again="lliki init",
     )
 
     integration_results = []
