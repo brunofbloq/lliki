@@ -39,8 +39,9 @@
   force unless the replaced entry matches more of the search words, and a quoted
   replaced entry is marked `SUPERSEDED` in text and gains `entry`, `entry_status`,
   `superseded_by` and `superseded_target_replaced` in `--json`. Replacement ids are
-  the ones after `by` until a parenthesis, a semicolon or a comma that no id follows,
-  self-references dropped; a whole-word `in part`, `partly` or
+  the run after `by` of plain, `[[wiki link]]` or `[text](target)` ids joined only
+  by a comma, `and`, `&` or `/`; the first other word or sign ends the list and
+  self-references are dropped; a whole-word `in part`, `partly` or
   `partially` leave an entry in force. `decisions search` marks replaced entries too.
   Scores and order are unchanged. Fixes KI-007.
 - `lliki context` now says when notes in `wiki/notes` match the task but the ranked selection left

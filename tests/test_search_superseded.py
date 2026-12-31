@@ -148,20 +148,33 @@ class SearchSupersededTests(IsolatedHome):
             "Superseded by [[DEC-003]] and DEC-004"), ["DEC-003", "DEC-004"])
 
     def test_replacement_list_ends_at_a_break(self):
-        # Review B2-2, on its own: ids after the first one stop at a
-        # parenthesis, a semicolon or a comma that no id follows.
+        # Review B3: after "by" only ids joined by a comma, "and", "&" or "/"
+        # count; the first other word or sign ends the list.
         from lliki.core import search as knowledge_search
 
         self.assertEqual(knowledge_search.named_replacements(
-            "Superseded by DEC-003 (see LL-003)"), ["DEC-003"])
+            "Superseded by DEC-003 which replaced DEC-001"), ["DEC-003"])
         self.assertEqual(knowledge_search.named_replacements(
-            "Superseded by DEC-003, which also replaced DEC-001"), ["DEC-003"])
+            "Superseded by DEC-003. See DEC-009"), ["DEC-003"])
         self.assertEqual(knowledge_search.named_replacements(
-            "Superseded by DEC-003; DEC-004 stayed out"), ["DEC-003"])
+            "Superseded by DEC-003 - see DEC-009"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements(
+            "Superseded by [DEC-003](#dec-003), [DEC-004](#dec-004)"), ["DEC-003", "DEC-004"])
         self.assertEqual(knowledge_search.named_replacements(
             "Superseded by DEC-003, DEC-004 and DEC-005"), ["DEC-003", "DEC-004", "DEC-005"])
         self.assertEqual(knowledge_search.named_replacements(
-            "Superseded by [[DEC-003]] and DEC-004"), ["DEC-003", "DEC-004"])
+            "Superseded by [[tasks/decisions#DEC-003|the third]], DEC-004"), ["DEC-003", "DEC-004"])
+
+    def test_double_underscore_and_backtick_emphasis(self):
+        # Review B3-2: __Superseded__ counts like ** and _; backticks too.
+        from lliki.core import search as knowledge_search
+
+        for form in ("__Superseded__", "`Superseded`", "**Superseded**", "_Superseded_"):
+            self.assertTrue(knowledge_search.is_replaced_status(f"{form} by DEC-003"), form)
+            self.assertEqual(
+                knowledge_search.named_replacements(f"{form} by DEC-003"), ["DEC-003"], form)
+        # underscores joining letters stay (a snake_case word is not emphasis):
+        self.assertFalse(knowledge_search.is_replaced_status("decided_replaced by DEC-003"))
 
     def test_emphasis_status_is_marked(self):
         path = self.root / "wiki" / "decisions.md"

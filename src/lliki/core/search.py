@@ -49,15 +49,23 @@ _METADATA_KEYS = ("type", "status", "priority", "revision_status", "revision_rea
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
-_STATUS_ID = re.compile(r"\b(DEC|LL)-(\d{1,4})\b", re.IGNORECASE)
 _BY_WORD = re.compile(r"\bby\b", re.IGNORECASE)
 # A Status naming one of these, as whole words, leaves the entry in force
 # (DEC-057): "Superseded by DEC-003, in particular the cache rule" stays replaced.
 _PARTIAL = re.compile(r"\b(?:in part|partly|partially)\b", re.IGNORECASE)
-# The replacement list ends at a parenthesis, a semicolon, or a comma that no
-# id follows, so later mentions are not named as replacements. A wiki-link list
-# continues: ``by [[DEC-003]] and DEC-004`` names both.
-_LIST_END = re.compile(r"[(;]|,(?!\s*(?:and\s+)?(?:\[\[\S*?)?(?:DEC|LL)-)", re.IGNORECASE)
+# After "by" the rule is positive: the list is a run of ids joined only by
+# ` `, `,`, `, and`, `and`, `&` or `/`; each id plain, as [[wiki link]] (a path
+# or alias is allowed) or as [text](target). The first other word or sign ends
+# it, so "by DEC-003. See DEC-009" names one and "by DEC-003 (see LL-003)"
+# names one.
+_ID_ITEM = re.compile(
+    r"\s*(?:(?:\[\[(?:[^\]|\n]*[/|#])?(?P<wiki>DEC|LL)-(?P<wnum>\d{1,4})(?:[^\]\n]*)?\]\])"
+    r"|\[(?P<text>[^\]\n]*)\]\((?:[^)\n]|\\.)*\)"
+    r"|(?P<plain>\b(?:DEC|LL)-\d{1,4}\b))",
+    re.IGNORECASE,
+)
+_ID_JOIN = re.compile(r"\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|/\s*)", re.IGNORECASE)
+_ID_IN_TEXT = re.compile(r"\b(DEC|LL)-(\d{1,4})\b", re.IGNORECASE)
 # Prefix of the structured quote warning (KI-007); format_text renders it as a
 # dedicated SUPERSEDED line instead of repeating it.
 QUOTE_WARNING = "quoted line is from"
@@ -91,11 +99,13 @@ class SearchOptions:
 
 
 def _plain_status(status: str) -> str:
-    """Status text without Markdown emphasis: asterisks are never word
-    characters in a Status line, and an underscore is emphasis unless it joins
-    two word characters, so ``_Superseded_`` reads as ``Superseded`` while a
+    """Status text without Markdown emphasis: asterisks and backticks are
+    never word characters in a Status line, and an underscore is emphasis
+    unless it joins two word characters, so ``**Superseded**``,
+    ``__Superseded__`` and ``_Superseded_`` all read as ``Superseded`` while a
     ``snake_case`` word keeps its shape."""
-    cleaned = status.replace("*", "")
+    cleaned = status.replace("*", "").replace("`", "")
+    cleaned = re.sub(r"(?<!\w)_{1,2}(?=\w)|(?<=\w)_{1,2}(?!\w)", "", cleaned)
     cleaned = re.sub(r"(?<!\w)_|_(?!\w)", "", cleaned)
     return cleaned.strip()
 
@@ -116,23 +126,37 @@ def is_replaced_status(status: str) -> bool:
 def named_replacements(status: str, self_id: str = "") -> List[str]:
     """The replacement ids a superseding Status names, in the order written.
 
-    Only ids after the word ``by`` count, so ``Superseded (see LL-003) by
-    DEC-003`` names DEC-003 and ``Superseded; it replaced DEC-001, now
-    DEC-003`` names none. ``Superseded by DEC-003 and DEC-004`` names both.
-    The list ends at ``(``, ``;`` or a comma that no id follows, so
-    ``Superseded by DEC-003 (see LL-003)`` and ``Superseded by DEC-003,
-    which also replaced DEC-001`` name only DEC-003. An id equal to
-    ``self_id`` is dropped, so a self-reference names none; nothing is invented."""
+    After ``by`` the list runs id by id, joined only by a comma, ``and``,
+    ``&`` or ``/``; each id is plain, a ``[[wiki link]]`` (path or alias
+    allowed) or a ``[text](target)``. The first other word or sign ends it, so
+    ``by DEC-003. See DEC-009``, ``by DEC-003 - see DEC-009`` and
+    ``by DEC-003 (see LL-003)`` name only DEC-003, while ``by [DEC-003](x),
+    [DEC-004](y)`` names both. An id equal to ``self_id`` is dropped, so a
+    self-reference names none; nothing is invented."""
     body = _plain_status(status)
     start = _BY_WORD.search(body)
     if start is None:
         return []
-    stop = _LIST_END.search(body, start.end())
     found: List[str] = []
-    for ident in _STATUS_ID.finditer(body, start.end(), stop.end() if stop else len(body)):
-        name = f"{ident.group(1).upper()}-{int(ident.group(2)):03d}"
+    position = start.end()
+    while True:
+        item = _ID_ITEM.match(body, position)
+        if item is None:
+            break
+        if item.group("wnum") is not None:
+            name = f"{item.group('wiki').upper()}-{int(item.group('wnum')):03d}"
+        else:
+            inner = item.group("plain") or item.group("text") or ""
+            ident = _ID_IN_TEXT.search(inner)
+            if ident is None:
+                break
+            name = f"{ident.group(1).upper()}-{int(ident.group(2)):03d}"
         if name.upper() != str(self_id).upper() and name not in found:
             found.append(name)
+        join = _ID_JOIN.match(body, item.end())
+        if join is None:
+            break
+        position = join.end()
     return found
 
 

@@ -496,10 +496,12 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   exact entry and the id that would be assigned.
 - `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
 - In `search`, an entry whose Status begins with `Superseded` without `in part`,
-  `partly` or `partially` is marked: the text adds `[superseded by DEC-nnn]` to its
-  heading, and the JSON keeps `status` and adds `superseded_by` with every id named
-  after `by` (self-references dropped; empty when none survive, e.g. a Status that
-  names no id after `by`). The same rule decides ranking in `context`.
+  `partly` or `partially` (as whole words) is marked: the text adds
+  `[superseded by DEC-nnn]` to its heading, and the JSON keeps `status` and
+  adds `superseded_by` with the run of ids after `by` — plain, `[[wiki link]]`
+  or `[text](target)`, joined by a comma, `and`, `&` or `/`, self-references
+  dropped; empty when none survive, e.g. a Status that names no id after `by`.
+  The same rule decides ranking in `context`.
 - `lliki doctor` warns about repeated numeric IDs within each log and lists
   the file and heading lines. It ignores commented and fenced examples. Empty
   logs are valid. Unclosed comments or code fences make the scan incomplete.

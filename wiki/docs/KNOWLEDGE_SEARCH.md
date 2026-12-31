@@ -61,17 +61,18 @@ In the decisions and lessons logs the snippet prefers a line inside an entry
 that is still in force: a quote of a `Superseded by DEC-nnn` entry anchors on
 the current entry when one matches with at least as many of the search words,
 and the replaced entry is quoted and marked when it matches strictly more. A
-replaced entry is one whose Status begins with `Superseded` (emphasis ignored)
-whose rest contains no whole-word `in part`, `partly` or `partially` ("in
-particular" stays replaced). When only a replaced entry matches,
-the snippet gains `entry`, `entry_status` and `superseded_by` — the ids named
-after `by`, up to a parenthesis, semicolon or comma that no id follows, a
-self-reference dropped (`""` when none survive) —
-plus `superseded_target_replaced` when the first named replacement is itself
-replaced; the result `warnings` explain it and the text output prints a
-`SUPERSEDED:` line. `lliki decisions search` marks replaced hits in text and
-JSON with the same ids; the chain marker is `lliki search` only. Scores and
-ordering are unchanged.
+replaced entry is one whose Status begins with `Superseded` (emphasis `**`,
+`__`, `_` or backticks ignored) whose rest contains no whole-word `in part`,
+`partly` or `partially` ("in particular" stays replaced). When only a replaced
+entry matches, the snippet gains `entry`, `entry_status` and `superseded_by`:
+after `by` the list is a run of ids joined only by a comma, `and`, `&` or `/`
+— each id plain, a `[[wiki link]]` (path or alias allowed) or a `[text](target)`
+— and the first other word or sign ends it; a self-reference is dropped (`""`
+when nothing survives). It also gains `superseded_target_replaced` when the
+first named replacement is itself replaced; the result `warnings` explain it
+and the text output prints a `SUPERSEDED:` line. `lliki decisions search`
+marks replaced hits in text and JSON with the same ids; the chain marker is
+`lliki search` only. Scores and ordering are unchanged.
 
 Known limits, recorded rather than fixed: a task title without spaces (for
 example Chinese) or a very short one produces too few terms for the context

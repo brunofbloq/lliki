@@ -169,8 +169,9 @@ Two of the proposals above landed on branch `v140/add-search-context`
 rounds then corrected points on the same branch - four in the first (search
 word-count preference, one shared Status rule, notice matching, self-consistent
 printed commands, `da46846`), three small ones in the second (whole-word
-`in part`, replacement-list end, `--limit 0`); the record was re-run on each,
-and again unchanged after the rebase onto the privacy merge (`97aa97f`).
+`in part`, replacement-list end, `--limit 0`); the record was re-run on each, and again unchanged after the rebase onto the
+privacy merge (`97aa97f`); a third round made the id-list rule positive (only
+ids joined by comma/and/&// count after `by`) without changing the record.
 This is a follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
 `0b5a339` or `dc7f316` changes.
 
