@@ -234,7 +234,9 @@ environment switch:
 
 - enables the non-interactive guard, exactly as `LLIKI_NO_INPUT=1` does;
 - prints compact single-line JSON by default from every command that accepts
-  `--json` (including `context` exports and their routing view);
+  `--json` (including `context` exports and the plain view; the JSON of the
+  plain view leaves out the private next action and blocker, which
+  `lliki context --no-json` shows);
 - keeps the documented `lliki context` default budget and config precedence:
   `--max-tokens` > `LLIKI_CONTEXT_MAX_TOKENS` > `context.max_tokens` >
   built-in `6000` (`0` = unlimited).

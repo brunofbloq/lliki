@@ -143,7 +143,7 @@ source; there is no plugin loader and lliki never runs or downloads third-party
 code. Integrations are opt-in and repository-local.
 
 ```bash
-lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.1"}
+lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.2"}
 python wiki/docs/examples/extension-integration/wiki_health_report.py --root .
 ```
 

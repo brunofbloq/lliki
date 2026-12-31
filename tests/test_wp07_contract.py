@@ -50,14 +50,14 @@ class SpecDocumentTests(unittest.TestCase):
         self.assertRegex(EXTENSION_CONTRACT_VERSION, r"^\d+\.\d+$")
         self.assertIsInstance(JSON_SCHEMA_VERSION, int)
 
-    def test_contract_1_1_is_shown_everywhere(self):
-        """DEC-074: 1.1 everywhere, not 1.0 (DEC-048)."""
-        self.assertEqual(EXTENSION_CONTRACT_VERSION, "1.1")
-        self.assertIn("extension contract 1.1 (lliki", self.text)
+    def test_contract_1_2_is_shown_everywhere(self):
+        """DEC-076: 1.2 everywhere, not 1.1 (DEC-074)."""
+        self.assertEqual(EXTENSION_CONTRACT_VERSION, "1.2")
+        self.assertIn("extension contract 1.2 (lliki", self.text)
         for path in (SPEC, REPO / "wiki" / "docs" / "INTEGRATIONS.md"):
             text = path.read_text(encoding="utf-8")
-            self.assertIn('"extension_contract": "1.1"', text, path.name)
-            self.assertNotIn('"extension_contract": "1.0"', text, path.name)
+            self.assertIn('"extension_contract": "1.2"', text, path.name)
+            self.assertNotIn('"extension_contract": "1.1"', text, path.name)
 
     def test_relative_links_resolve(self):
         for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", self.text):
@@ -234,7 +234,7 @@ class CliContractTests(IsolatedHome):
         code, out, err = self.make("context", "--json")
         self.assertEqual(code, 0, err)
         data = j(out)
-        self.assertNotIn("schema_version", data)  # routing view stays unchanged (DEC-029)
+        self.assertNotIn("schema_version", data)  # the routing view stays unversioned (DEC-076)
         self.assertTrue(
             {"mode", "entry", "scratchpad", "active_task", "decisions", "lessons", "collections",
              "tasks", "docs", "exploratory", "notes"} <= keys_of(data)

@@ -2138,10 +2138,6 @@ def command_version(args: argparse.Namespace) -> int:
     return 0
 
 
-def _mapping_text(data: dict) -> str:
-    return "\n".join(f"{key}: {value}" for key, value in data.items())
-
-
 def command_context(args: argparse.Namespace) -> int:
     from .core import contextexport as context_export
 
@@ -2150,16 +2146,20 @@ def command_context(args: argparse.Namespace) -> int:
         or args.session is not None or args.session_start is not None
         or args.include or args.include_stale or args.include_private or args.evidence_content
     )
-    if not export:  # routing view, unchanged
+    if not export:  # what is needed to continue; the JSON keeps its routing keys (DEC-029)
+        from .core import takeover
+
         root = _root(args.root)
         data = context_routes(root)
+        state = takeover.collect(root, data["active_task"])
         if data["active_task"]:  # the file name repeats the title
             data["active_task"] = shown_path(root, data["active_task"])
         if args.json:
-            _print_json(data, args)
+            work = takeover.public(state)
+            _print_json({**data, "work": work} if work else data, args)
         else:
-            print(_mapping_text(data))
-        # The routing document keeps its keys (DEC-029), so the notice goes to stderr.
+            print(takeover.render(data["mode"], state))
+        # The routing document has no key for warnings, so the notice goes to stderr.
         for warning in missing_wiki_warnings(root):
             print(f"WARNING: {warning}", file=sys.stderr)
         _warn_scratchpad(root)
@@ -3301,8 +3301,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     context = sub.add_parser(
         "context",
-        help="Show agent routing state, or export portable task context (--task/--format/--max-tokens)",
-        description="Without export options: show routing state (entry, active task, folder indexes). "
+        help="Show what is needed to continue the active task, or export portable task context (--task/--format/--max-tokens)",
+        description="Without export options: show what is needed to continue the active task, also one of another worktree. "
+        "This text shows the next action and the blocker of the local scratchpad, marked private; --json leaves them out. "
         "With --task, --format, --max-tokens, --include*, --session or --evidence-content: print a deterministic, "
         "agent-independent context export for a task on stdout (Markdown or JSON). Private content is excluded by "
         "default; --session explicitly includes one local raw session file verbatim (its own consent) and does "

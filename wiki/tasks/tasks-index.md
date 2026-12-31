@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136 - Show what is needed to continue in plain lliki context]]
 
 ## Blocked
 
@@ -15,7 +16,6 @@
 ## Planned
 
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
-- [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136 - Show what is needed to continue in plain lliki context]]
 - [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last|TASK-137 - Derive the state of a task from Git since its last checkpoint]]
 - [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139 - Show a reviewer only the work of the task and what no check covers]]
@@ -106,6 +106,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136 - Show what is needed to continue in plain lliki context]]
 
 <!-- lliki:generated:end id=folder-index -->

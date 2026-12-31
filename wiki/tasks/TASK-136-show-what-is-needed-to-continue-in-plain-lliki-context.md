@@ -2,11 +2,12 @@
 id: "TASK-136"
 type: task
 title: "Show what is needed to continue in plain lliki context"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "e67ccecd6529"
 ---
 
 # Goal

@@ -7,10 +7,42 @@ the exit codes and JSON shapes below; every JSON document carries
 `schema_version` (currently 1). `task` is an alias of `tasks`; every existing
 `tasks` form (`tasks`, `tasks new`, `tasks counter`, `tasks -n`) is unchanged.
 
+## Continue the work: plain `lliki context`
+
+Without an export option, `lliki context` answers "what do I need to continue?"
+in one call (DEC-076). It writes nothing and runs no recorded check. It shows:
+
+- the goal and the open acceptance criteria: list items without a ticked box;
+- the next action and the blocker from the local scratchpad, marked private;
+- the commits since the start commit that `task start` saved, and the names of
+  uncommitted files. Private wiki files are counted, not named;
+- each failed or outdated check, and how many are valid. "valid" means that the
+  check can be skipped, not that anybody reviewed the work;
+- the newest command that `lliki capture` kept in this worktree and that did not
+  pass later, with exit code and time, without its output;
+- the decisions the task names, with status and title, and the task file and
+  linked pages with their estimated tokens.
+
+The state belongs to the task that the scratchpad names. Without one, the view
+uses the task that is active in exactly one other worktree of the clone and
+prints the commands that take it over, or else the only task whose file says
+`active`, as in a fresh clone. It says which case it is and changes nothing.
+With several candidates it lists them. A shared check line of the task file
+counts when this machine has no record of that command. Of a private task only
+the id, its notes and counts are shown.
+
+A list that is cut says how many entries are missing and which command shows
+them; `[cut]` marks a shortened line. Missing Git, commits, wiki or records are
+named, and the exit code stays 0.
+
+`--json` keeps the routing keys and adds `work` when there is such a task. It
+says only whether a next action and a blocker are written, never their text;
+`private_notes_command` names the call that shows them.
+
 ## Context export (F10)
 
 ```text
-lliki context                                   # routing view, unchanged (--json too)
+lliki context                                   # what is needed to continue (above)
 lliki context --task TASK-042 [--format markdown|json] [--max-tokens N]
 lliki context --task TASK-042 --include wiki/docs/old.md --include-stale
 lliki context --task TASK-042 --evidence-content --include-private
