@@ -7,11 +7,14 @@ number of calls, their bytes and a **characters / 4 estimated token** count, and
 whether nine fixed facts are present in the output. No agent ran and tokens are
 an estimate, not a tokenizer.
 
-The five repositories:
+The six repositories:
 
 * ``normal-handover``: an active task in this worktree, with the scratchpad note
   written, a commit, an uncommitted file, a failed check, an outdated check and
   one captured failed command.
+* ``large-handover``: the same handover at the sizes read from this repository
+  once and kept as constants: a task file at the 75th percentile, 75 decisions
+  in about 140 KB (three named by the task), 20 other tasks and 23 docs.
 * ``stopped-before-note``: the same work, but the scratchpad note was never
   written (it still has the default next action and blocker).
 * ``linked-worktree``: the work is active in another linked worktree of the same
@@ -25,7 +28,12 @@ The calls for each repository live in ``CALLS_BY_SCENARIO`` as data, each with
 the sentence of the agent contract that asks for it, so they can be updated when
 the instructions change. A call is either a file read (``"kind": "read"``) or a
 command (``"kind": "command"``); ``lliki`` commands run through the source tree
-under test and ``git`` commands are read-only.
+under test and ``git`` commands are read-only. Every call records its own
+``chars`` (and ``bytes``) in ``--json``, so a later comparison shows which call
+holds the difference.
+
+Every fact has a fixed text that only its own source can print, and a test
+removes each source in turn: that fact becomes missing and the others stay.
 
 Safety: ``tests/isolation.py`` runs at import, before anything else from
 ``tests/``. Every child environment removes inherited ``GIT_*`` and ``LLIKI_*``
@@ -39,6 +47,7 @@ Usage (from the repository root)::
 
     PYTHONPATH=src python3 tests/bench_handover.py
     PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e
+    PYTHONPATH=src python3 tests/bench_handover.py --calls
     PYTHONPATH=src python3 tests/bench_handover.py --json OUT.json
 
 ``--ref`` extracts another commit of lliki with ``git archive`` and measures it
@@ -71,6 +80,17 @@ UNCOMMITTED_FILE = "uncommitted-135-foxtrot.txt"
 WATCHED_FILE = "src/OUTDATED-135-KILO.py"
 TASK_TITLE = "Measure handover"
 
+# Sizes read once from this repository at 8c7993e (89 task files, nearest-rank
+# 75th percentile 5353 bytes; wiki/decisions.md 75 entries, 143062 bytes;
+# wiki/docs 23 Markdown files totalling 197648 bytes, median 5427).
+LARGE_TASK_BYTES = 5353
+LARGE_DECISIONS_ENTRIES = 75
+LARGE_DECISIONS_BYTES = 143062
+LARGE_OTHER_TASKS = 20
+LARGE_DOCS_FILES = 23
+LARGE_DOCS_BYTES = 197648
+LARGE_DOCS_MEDIAN_BYTES = 5427
+
 # The nine facts and the fixed text that proves each one is in the output.
 FACTS = (
     ("goal", "GOAL-135-ALPHA"),
@@ -97,6 +117,7 @@ FACT_LABELS = {
 
 SCENARIOS = (
     "normal-handover",
+    "large-handover",
     "stopped-before-note",
     "linked-worktree",
     "clone-other-machine",
@@ -109,6 +130,22 @@ CONTRACT = "CLAUDE.md"
 
 CALLS_BY_SCENARIO: Dict[str, List[Dict[str, str]]] = {
     "normal-handover": [
+        {"kind": "read", "label": "read the contract", "path": "CLAUDE.md",
+         "instruction": "When resuming active local work: 1. Read this stable contract.", "source": CONTRACT},
+        {"kind": "read", "label": "read the scratchpad", "path": "wiki/tasks/scratchpad.md",
+         "instruction": "2. Read `wiki/tasks/scratchpad.md` first.", "source": CONTRACT},
+        {"kind": "read", "label": "read the task", "path": TASK_PATH,
+         "instruction": "3. If the scratchpad identifies an active task, read that task file.", "source": CONTRACT},
+        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"],
+         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
+        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"],
+         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
+        {"kind": "read", "label": "read the focus doc", "path": FOCUS_DOC,
+         "instruction": "5. Load only the listed focus files and relevant docs.", "source": CONTRACT},
+        {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
+         "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds", "source": CONTRACT},
+    ],
+    "large-handover": [
         {"kind": "read", "label": "read the contract", "path": "CLAUDE.md",
          "instruction": "When resuming active local work: 1. Read this stable contract.", "source": CONTRACT},
         {"kind": "read", "label": "read the scratchpad", "path": "wiki/tasks/scratchpad.md",
@@ -245,7 +282,7 @@ SCRATCHPAD_BODY = """# Active Task Scratchpad
 
 ## Current State
 
-NEXT-135-CHARLIE starts here: the widget change is in and one check failed.
+The widget change is in and one check failed.
 
 ## Next Action
 
@@ -367,15 +404,177 @@ def normalize_output(text: str, base: Path) -> str:
     return text
 
 
-def _write_task_body(task_path: Path) -> None:
+def _write_task_body(task_path: Path, body: str = TASK_BODY) -> None:
     raw = task_path.read_bytes().decode("utf-8")
     match = re.search(r"\A---\n.*?\n---\n", raw, re.DOTALL)
     if not match:
         raise RuntimeError("task file has no front matter: %s" % task_path)
-    task_path.write_bytes((raw[:match.end()] + "\n" + TASK_BODY).encode("utf-8"))
+    task_path.write_bytes((raw[:match.end()] + "\n" + body).encode("utf-8"))
 
 
-def _build_work(root: Path, env: Dict[str, str]) -> None:
+def _pad_to_bytes(text: str, target: int, label: str) -> str:
+    """Append deterministic ASCII lines (or the exact final remainder) to reach target bytes."""
+    data = text.encode("utf-8")
+    if len(data) > target:
+        raise RuntimeError("base text is %d bytes, over target %d" % (len(data), target))
+    remaining = target - len(data)
+    parts = []
+    index = 1
+    while remaining > 0:
+        line = "- %s %04d: generated project detail for exact size.\n" % (label, index)
+        size = len(line.encode("utf-8"))
+        if size <= remaining:
+            parts.append(line)
+            remaining -= size
+            index += 1
+        else:
+            parts.append("x" * remaining)
+            remaining = 0
+    return text + "".join(parts)
+
+
+LARGE_TASK_BODY = """# Goal
+
+GOAL-135-ALPHA: measure handover in a project of realistic size.
+
+# Context
+
+Follows DEC-001, DEC-038 and DEC-075; see [[docs/focus-note]].
+
+# Acceptance Criteria
+
+- [ ] CRITERIA-135-BRAVO: the measurement reports every fact.
+- [x] The fixture repository is fixed.
+
+# Scope
+
+Read [[docs/focus-note]] and `src/widget.py`.
+
+# Validation
+
+Run the recorded checks.
+
+# Notes
+
+"""
+
+
+def _write_large_task(task_path: Path) -> None:
+    raw = task_path.read_bytes().decode("utf-8")
+    match = re.match(r"\A---\n.*?\n---\n", raw, re.DOTALL)
+    if not match:
+        raise RuntimeError("task file has no front matter: %s" % task_path)
+    front = raw[:match.end()]
+    target = LARGE_TASK_BYTES - len(front.encode("utf-8")) - 1
+    body = _pad_to_bytes(LARGE_TASK_BODY, target, "detail")
+    data = (front + "\n" + body).encode("utf-8")
+    if len(data) != LARGE_TASK_BYTES:
+        raise RuntimeError("large task is %d bytes, expected %d" % (len(data), LARGE_TASK_BYTES))
+    task_path.write_bytes(data)
+
+
+def _decision_entry(number: int, target: int) -> str:
+    text = ("## DEC-%03d: Generated decision %03d\n\n"
+            "- **Date:** 2026-01-01\n"
+            "- **Status:** Accepted\n"
+            "- **Context:** Generated context for decision %03d.{pad}\n"
+            "- **Options considered:** keep as is -- why not: generated trade-off.\n"
+            "- **Decision:** Generated decision %03d stands.\n"
+            "- **Consequences:** Generated consequence for size.\n"
+            "- **Evidence:** generated fixture.\n"
+            "- **Related tasks:** TBD\n") % (number, number, number, number)
+    head, _, tail = text.partition("{pad}")
+    need = target - len((head + tail).encode("utf-8"))
+    if need < 0:
+        raise RuntimeError("decision entry is over target %d" % target)
+    pad = (" " + "x" * (need - 1)) if need else ""
+    return head + pad + tail
+
+
+def _write_large_decisions(root: Path, total_bytes: int, entries: int) -> None:
+    per, extra = divmod(total_bytes, entries)
+    parts = []
+    for number in range(1, entries + 1):
+        target = per + (1 if number <= extra else 0)
+        parts.append(_decision_entry(number, target))
+    data = "".join(parts).encode("utf-8")
+    if len(data) != total_bytes:
+        raise RuntimeError("large decisions are %d bytes, expected %d" % (len(data), total_bytes))
+    path = root / "wiki" / "decisions.md"
+    path.write_bytes(data)
+
+
+def _doc_text(title: str, target: int) -> str:
+    prefix = ('---\ntype: docs\ntitle: "%s"\ncreated: "2026-01-01"\n'
+              'updated: "2026-01-01"\ntags: []\n---\n\n# %s\n\n' % (title, title))
+    return _pad_to_bytes(prefix, target, "detail")
+
+
+def _write_large_docs(root: Path) -> None:
+    docs = root / "wiki" / "docs"
+    for path in sorted(docs.glob("*.md")):
+        path.unlink()
+    names = ["focus-note.md", "docs-index.md"]
+    names += ["generated-doc-%02d.md" % number for number in range(1, LARGE_DOCS_FILES - 1)]
+    if len(names) != LARGE_DOCS_FILES:
+        raise RuntimeError("generated doc count %d, expected %d" % (len(names), LARGE_DOCS_FILES))
+    remaining = LARGE_DOCS_BYTES - LARGE_DOCS_MEDIAN_BYTES
+    count = LARGE_DOCS_FILES - 1
+    per, extra = divmod(remaining, count)
+    sizes = [per + (1 if index < extra else 0) for index in range(count)]
+    _write(root, "wiki/docs/focus-note.md", _doc_text("Focus note", LARGE_DOCS_MEDIAN_BYTES))
+    for index, name in enumerate(names[1:]):
+        _write(root, "wiki/docs/" + name, _doc_text("Generated doc %02d" % (index + 1), sizes[index]))
+    total = sum(path.stat().st_size for path in docs.glob("*.md"))
+    if total != LARGE_DOCS_BYTES or len(list(docs.glob("*.md"))) != LARGE_DOCS_FILES:
+        raise RuntimeError("large docs are %d bytes in %d files" % (total, len(list(docs.glob("*.md")))))
+
+
+def _write_other_tasks(root: Path, count: int) -> None:
+    for number in range(2, count + 2):
+        relative = "wiki/tasks/TASK-%03d-other-project-task-%02d.md" % (number, number)
+        text = ('---\nid: "TASK-%03d"\ntype: task\ntitle: "Other project task %02d"\n'
+                'status: planned\npriority: normal\ncreated: "2026-01-01"\nupdated: "2026-01-01"\n'
+                'tags: []\n---\n\n# Goal\n\nOTHER-TASK-%02d: generated placeholder task.\n'
+                % (number, number, number))
+        _write(root, relative, text)
+
+
+def _write_large_project(root: Path, task_path: Path) -> None:
+    _write_large_task(task_path)
+    _write_large_docs(root)
+    _write_large_decisions(root, LARGE_DECISIONS_BYTES, LARGE_DECISIONS_ENTRIES)
+    _write_other_tasks(root, LARGE_OTHER_TASKS)
+
+
+def _assert_large_sizes(root: Path) -> None:
+    if (root / TASK_PATH).stat().st_size != LARGE_TASK_BYTES:
+        raise RuntimeError("large task size changed")
+    if len((root / "wiki" / "decisions.md").read_bytes()) != LARGE_DECISIONS_BYTES:
+        raise RuntimeError("large decisions size changed")
+    docs = list((root / "wiki" / "docs").glob("*.md"))
+    if len(docs) != LARGE_DOCS_FILES or sum(path.stat().st_size for path in docs) != LARGE_DOCS_BYTES:
+        raise RuntimeError("large docs size changed")
+
+
+def _scratchpad_text(omit_fact: Optional[str] = None) -> str:
+    text = SCRATCHPAD_BODY
+    if omit_fact in ("next_action", "blocker"):
+        marker = dict(FACTS)[omit_fact]
+        text = text.replace(marker, "OMITTED")
+    return text
+
+
+def _task_body(omit_fact: Optional[str] = None) -> str:
+    text = TASK_BODY
+    if omit_fact in ("goal", "open_criteria"):
+        marker = dict(FACTS)[omit_fact]
+        text = text.replace(marker, "OMITTED")
+    return text
+
+
+def _build_work(root: Path, env: Dict[str, str], *, large: bool = False,
+                omit_fact: Optional[str] = None) -> None:
     """Seed, start the task, commit work, record checks and one capture."""
     root.mkdir(parents=True, exist_ok=True)
     _git(env, root, "init", "-q", "-b", "main")
@@ -384,72 +583,96 @@ def _build_work(root: Path, env: Dict[str, str]) -> None:
     task_path = root / TASK_PATH
     if not task_path.is_file():
         raise RuntimeError("unexpected task path; expected %s" % TASK_PATH)
-    _write_task_body(task_path)
-    _write(root, FOCUS_DOC, FOCUS_BODY)
+    if large:
+        _write_large_project(root, task_path)
+        _cli(env, root, "index", "tasks")
+    else:
+        _write_task_body(task_path, _task_body(omit_fact))
+        _write(root, FOCUS_DOC, FOCUS_BODY)
     _write(root, "src/widget.py", "VALUE = 'widget v1'\n")
     _write(root, WATCHED_FILE, "VALUE = 'watched v1'\n")
     _freeze_tracked_dates(root)
+    if large:
+        _assert_large_sizes(root)
     _commit(env, root, "seed handover fixture")
     _git(env, root, "checkout", "-q", "-b", "feature/handover")
 
     started = _cli(env, root, "task", "start", "TASK-001", "--json")
     if started.returncode != 0:
         raise RuntimeError("task start failed")
+    if large:
+        # task start adds base_commit to the front matter: keep the body at the exact target size.
+        _write_large_task(task_path)
     _freeze_tracked_dates(root)
+    if large:
+        _assert_large_sizes(root)
     _commit(env, root, "start TASK-001")
 
     _write(root, "src/widget.py", "VALUE = 'widget v2'\n")
-    _commit(env, root, "COMMIT-135-ECHO change the widget")
+    message = "COMMIT-135-ECHO change the widget" if omit_fact != "commits" else "change the widget"
+    _commit(env, root, message)
 
     passed = _cli(env, root, "task", "verify", "run", "TASK-001",
                   "--watch", WATCHED_FILE, "--", "python", "-c", "print('check passed')")
     if passed.returncode != 0:
         raise RuntimeError("passing check did not pass")
-    failed = _cli(env, root, "task", "verify", "run", "TASK-001",
-                  "--watch", "src/widget.py", "--", "python", "-c", _FAILED_COMMAND, check=False)
-    if failed.returncode != 1:
-        raise RuntimeError("failing check did not fail: returncode %s" % failed.returncode)
+    if omit_fact != "failed_checks":
+        failed = _cli(env, root, "task", "verify", "run", "TASK-001",
+                      "--watch", "src/widget.py", "--", "python", "-c", _FAILED_COMMAND, check=False)
+        if failed.returncode != 1:
+            raise RuntimeError("failing check did not fail: returncode %s" % failed.returncode)
 
-    _write(root, WATCHED_FILE, "VALUE = 'watched v2'\n")
-    _commit(env, root, "change the watched file")
+    if omit_fact != "outdated_checks":
+        _write(root, WATCHED_FILE, "VALUE = 'watched v2'\n")
+        _commit(env, root, "change the watched file")
 
-    _cli(env, root, "capture", "record", "--command", _CAPTURED_COMMAND, "--exit-code", "3")
+    if omit_fact != "last_failed_command":
+        _cli(env, root, "capture", "record", "--command", _CAPTURED_COMMAND, "--exit-code", "3")
 
 
-def build_scenario(name: str, base: Path, source: Path) -> Tuple[Path, Dict[str, str]]:
+def build_scenario(name: str, base: Path, source: Path,
+                   omit_fact: Optional[str] = None) -> Tuple[Path, Dict[str, str]]:
     """Build one fixed repository and return its cwd and child environment."""
     base = Path(base)
     base.mkdir(parents=True, exist_ok=True)
     env = env_for(base, source)
     repo = base / "repo"
 
-    if name == "linked-worktree":
-        _build_work(repo, env)
+    if name == "large-handover":
+        _build_work(repo, env, large=True)
         _write(repo, "wiki/tasks/scratchpad.md", SCRATCHPAD_BODY)
+        _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
+        return repo, env
+
+    if name == "linked-worktree":
+        _build_work(repo, env, omit_fact=omit_fact)
+        _write(repo, "wiki/tasks/scratchpad.md", _scratchpad_text(omit_fact))
         _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
         worktree = base / "other-worktree"
         _git(env, repo, "worktree", "add", "-q", "-b", "teammate-135", str(worktree), "HEAD")
         return worktree, env
 
     if name == "clone-other-machine":
-        _build_work(repo, env)
-        _write(repo, "wiki/tasks/scratchpad.md", SCRATCHPAD_BODY)
+        _build_work(repo, env, omit_fact=omit_fact)
+        _write(repo, "wiki/tasks/scratchpad.md", _scratchpad_text(omit_fact))
         _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
         clone = base / "clone"
         _git(env, repo, "clone", "-q", str(repo), str(clone))
         return clone, env
 
-    _build_work(repo, env)
+    _build_work(repo, env, omit_fact=omit_fact)
     if name == "normal-handover":
-        _write(repo, "wiki/tasks/scratchpad.md", SCRATCHPAD_BODY)
-        _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
+        _write(repo, "wiki/tasks/scratchpad.md", _scratchpad_text(omit_fact))
+        if omit_fact != "uncommitted_files":
+            _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
         return repo, env
     if name == "stopped-before-note":
         # The scratchpad keeps the default next action and blocker from task start.
-        _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
+        if omit_fact != "uncommitted_files":
+            _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
         return repo, env
     if name == "review-finished-task":
-        _write(repo, "wiki/tasks/scratchpad.md", SCRATCHPAD_BODY)
+        _write(repo, "wiki/tasks/scratchpad.md", _scratchpad_text(omit_fact))
         _cli(env, repo, "task", "complete", "TASK-001", "--not-verified", "Windows", "--json")
         _freeze_tracked_dates(repo)
         _commit(env, repo, "complete TASK-001")
@@ -463,12 +686,11 @@ def evaluate_facts(outputs: Sequence[str]) -> Dict[str, str]:
     return {name: ("present" if marker in combined else "missing") for name, marker in FACTS}
 
 
-def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path) -> Dict[str, Any]:
-    calls = []
-    outputs: List[str] = []
-    total_bytes = 0
-    total_chars = 0
-    for call in CALLS_BY_SCENARIO[name]:
+def collect_readings(cwd: Path, env: Dict[str, str], base: Path,
+                     calls: Sequence[Dict[str, str]]) -> List[Tuple[Dict[str, Any], str]]:
+    """Run each call and return its record with normalized output."""
+    readings: List[Tuple[Dict[str, Any], str]] = []
+    for call in calls:
         record: Dict[str, Any] = {
             "label": call["label"],
             "kind": call["kind"],
@@ -492,11 +714,16 @@ def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path) -> Dict[
         record["bytes"] = len(normalized.encode("utf-8"))
         record["chars"] = len(normalized)
         record["missing_output"] = normalized == ""
-        calls.append(record)
-        outputs.append(normalized)
-        total_bytes += record["bytes"]
-        total_chars += record["chars"]
-    facts = evaluate_facts(outputs)
+        readings.append((record, normalized))
+    return readings
+
+
+def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path) -> Dict[str, Any]:
+    readings = collect_readings(cwd, env, base, CALLS_BY_SCENARIO[name])
+    calls = [record for record, _ in readings]
+    outputs = [text for _, text in readings]
+    total_bytes = sum(record["bytes"] for record in calls)
+    total_chars = sum(record["chars"] for record in calls)
     return {
         "repository": name,
         "call_count": len(calls),
@@ -504,7 +731,7 @@ def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path) -> Dict[
         "bytes": total_bytes,
         "chars": total_chars,
         "estimated_tokens": round(total_chars / 4.0, 1),
-        "facts": facts,
+        "facts": evaluate_facts(outputs),
     }
 
 
@@ -552,11 +779,20 @@ def format_report(result: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def format_calls(result: Dict[str, Any]) -> str:
+    lines = ["repository  call  chars"]
+    for repo in result["repos"]:
+        for call in repo["calls"]:
+            lines.append("%s  %s  %d" % (repo["repository"], call["label"], call["chars"]))
+    return "\n".join(lines)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--ref", default="",
                         help="lliki commit to measure (extracted with git archive; default: working tree)")
     parser.add_argument("--json", dest="json_path", help="write the full result as JSON")
+    parser.add_argument("--calls", action="store_true", help="also print the characters of every call")
     args = parser.parse_args(argv)
 
     with tempfile.TemporaryDirectory(prefix="lliki-handover-source-") as source_temp:
@@ -569,6 +805,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         result = measure_all(source, label)
 
     print(format_report(result))
+    if args.calls:
+        print()
+        print(format_calls(result))
     if args.json_path:
         Path(args.json_path).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return 0

@@ -59,7 +59,7 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 
 ### New
 
-- `tests/bench_handover.py` measures, without running an agent, what five fixed handover situations cost: calls, bytes and an estimated token count (`characters / 4`) for the calls the agent instructions ask for, and which of nine facts are present in the output. `--ref` repeats it on another commit of lliki; the 1.4.0 baseline is in `wiki/docs/BENCHMARKS.md`.
+- `tests/bench_handover.py` measures, without running an agent, what six fixed handover situations cost, including one at real-project sizes: calls, bytes and an estimated token count (`characters / 4`) for the calls the agent instructions ask for, the characters of each call, and which of nine facts are present in the output. `--ref` repeats it on another commit of lliki; the 1.4.0 baseline is in `wiki/docs/BENCHMARKS.md`.
 - `lliki task -n "Title" --start` creates and starts a task. `lliki task new "Title" --start` does the same.
 - `lliki capture -- COMMAND` runs a command and keeps it when it fails: command, exit code and the end
   of its output, on this machine only, with recognizable secrets masked. The entry says when the same

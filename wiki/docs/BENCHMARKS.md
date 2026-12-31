@@ -206,7 +206,7 @@ excluded-tree repository, where the same traversals run on every `index` and
 ## Handover cost baseline (TASK-135, 1.4.0 head `8c7993e`)
 
 Recorded 2026-12-31 on one Linux machine with Python 3.14.10 and Git 2.56.1.
-**No agent ran**: `tests/bench_handover.py` builds five fixed repositories in a
+**No agent ran**: `tests/bench_handover.py` builds six fixed repositories in a
 temporary folder and runs, for each one, the calls that the 1.4.0 agent
 instructions ask for in that situation. Calls are file reads or commands; a
 command counts UTF-8 stdout and stderr. Bytes and characters are counted after
@@ -214,20 +214,33 @@ replacing machine data (`<BASE>` for the temporary path, `<DATE>` for dates,
 `<SECONDS>` for command durations), so two runs on the same commit produce the
 same result, byte for byte, apart from the named `machine_data` fields (Python
 version and platform) in `--json`. **Tokens (~) are `characters / 4`, an
-estimate and not a tokenizer.**
+estimate and not a tokenizer.** `--json` records `chars` and `bytes` for every
+call, and `--calls` prints the characters of each call, so a later comparison
+shows which call holds the difference.
 
-The five repositories are a normal handover in this worktree; work stopped
-before the scratchpad note was written; the same work active in another linked
-worktree of the clone; a fresh clone on another machine; and the review of a
-finished task. The list of calls for each repository, and the sentence of
-`CLAUDE.md` that asks for each one, is data in `CALLS_BY_SCENARIO` in the
-script, so it can be changed when the instructions change. A fact counts as
-present only when its fixed marker value appears in the collected call outputs;
-a test removes each marker in turn and checks that it is reported as missing.
+The six repositories are a normal handover in this worktree; the same handover
+at real-project sizes; work stopped before the scratchpad note was written; the
+same work active in another linked worktree of the clone; a fresh clone on
+another machine; and the review of a finished task. The list of calls for each
+repository, and the sentence of `CLAUDE.md` that asks for each one, is data in
+`CALLS_BY_SCENARIO` in the script, so it can be changed when the instructions
+change. A fact counts as present only when its fixed marker value appears in the
+collected call outputs. Each fact text occurs only in its own source; a test
+removes each source in turn and checks that the fact becomes missing while the
+others stay present.
+
+`large-handover` is generated, not copied, with sizes read once from this
+repository at `8c7993e` and kept as constants in the script: a task file at the
+75th percentile (5353 bytes), `wiki/decisions.md` with 75 entries and 143062
+bytes (three named by the task), 20 other tasks and 23 docs (`wiki/docs`,
+197648 bytes, median 5427). The calls are the same as `normal-handover`; a call
+the instructions do not ask for (such as reading the whole decisions file) is
+not added.
 
 | Repository | Calls | Bytes | Tokens (~) | goal | open criteria | next action | blocker | commits | uncommitted files | failed checks | outdated checks | last failed command |
 | --- | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `normal-handover` | 7 | 8394 | 2098.5 | present | present | present | present | present | present | present | present | missing |
+| `normal-handover` | 7 | 8364 | 2091.0 | present | present | present | present | present | present | present | present | missing |
+| `large-handover` | 7 | 18437 | 4609.2 | present | present | present | present | present | present | present | present | missing |
 | `stopped-before-note` | 7 | 8321 | 2080.2 | present | present | missing | missing | present | present | present | present | missing |
 | `linked-worktree` | 9 | 8745 | 2186.2 | present | present | missing | missing | present | missing | present | present | missing |
 | `clone-other-machine` | 9 | 8460 | 2115.0 | present | present | missing | missing | present | missing | missing | missing | missing |
@@ -243,6 +256,7 @@ Reproduce (from the repository root):
 
 ```bash
 PYTHONPATH=src python3 tests/bench_handover.py
+PYTHONPATH=src python3 tests/bench_handover.py --calls
 PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
 ```
 
@@ -262,3 +276,5 @@ values, and passes Git identity per call with `-c`.
 - "Present" means the fixed value appears in a call output, not that the agent
   understood it or that the work is correct. No agent ran.
 - `characters / 4` is an estimate, not any model's tokenizer.
+- `large-handover` is generated with fixed sizes from one snapshot of this
+  repository; it is a size class, not a copy of its content.

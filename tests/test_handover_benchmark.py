@@ -61,6 +61,15 @@ class HandoverBenchmarkTests(unittest.TestCase):
             self.assertEqual(normal[name], "present", name)
         self.assertEqual(normal["last_failed_command"], "missing")
 
+        large_repo = self._repo("large-handover")
+        large = large_repo["facts"]
+        for name in ("goal", "open_criteria", "next_action", "blocker", "commits",
+                     "uncommitted_files", "failed_checks", "outdated_checks"):
+            self.assertEqual(large[name], "present", name)
+        self.assertEqual(large["last_failed_command"], "missing")
+        self.assertEqual(large_repo["call_count"], self._repo("normal-handover")["call_count"])
+        self.assertGreater(large_repo["bytes"], self._repo("normal-handover")["bytes"])
+
         stopped = self._repo("stopped-before-note")["facts"]
         self.assertEqual(stopped["next_action"], "missing")
         self.assertEqual(stopped["blocker"], "missing")
@@ -126,7 +135,17 @@ class HandoverBenchmarkTests(unittest.TestCase):
                 self.assertEqual(call["instruction"],
                                  B.CALLS_BY_SCENARIO[repo["repository"]][index]["instruction"])
                 self.assertIn("bytes", call)
-                self.assertIn("chars", call)
+                self.assertIsInstance(call["chars"], int)
+                self.assertGreaterEqual(call["chars"], 0)
+            self.assertEqual(sum(call["chars"] for call in repo["calls"]), repo["chars"])
+            self.assertEqual(sum(call["bytes"] for call in repo["calls"]), repo["bytes"])
+
+    def test_format_calls_prints_the_characters_of_every_call(self):
+        text = B.format_calls(self.result)
+        self.assertTrue(text.startswith("repository  call  chars"))
+        for repo in self.result["repos"]:
+            for call in repo["calls"]:
+                self.assertIn("%s  %s  %d" % (repo["repository"], call["label"], call["chars"]), text)
 
     # -- repeatability and isolation ----------------------------------------
 
@@ -202,6 +221,34 @@ class HandoverBenchmarkTests(unittest.TestCase):
             source = B.extract_ref("HEAD", Path(temp) / "extract")
             self.assertTrue((source / "lliki" / "__init__.py").is_file())
             self.assertTrue((source / "lliki" / "cli.py").is_file())
+
+    def test_each_fact_text_is_unique_and_comes_from_its_own_source(self):
+        capture_call = {
+            "kind": "command", "label": "capture list", "argv": ["lliki", "capture", "list"],
+            "instruction": "test only: the source of the captured failure", "source": "test",
+        }
+
+        def texts_for(base, omit_fact=None):
+            cwd, env = B.build_scenario("normal-handover", base, B.REPO / "src", omit_fact=omit_fact)
+            calls = list(B.CALLS_BY_SCENARIO["normal-handover"]) + [capture_call]
+            readings = B.collect_readings(cwd, env, base, calls)
+            return {record["label"]: output for record, output in readings}
+
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-source-") as temp:
+            root = Path(temp)
+            baseline = texts_for(root / "all")
+            combined = "\n".join(baseline.values())
+            for fact, marker in B.FACTS:
+                self.assertEqual(combined.count(marker), 1, "%s is not unique to one source" % fact)
+
+            for fact, marker in B.FACTS:
+                texts = texts_for(root / ("omit-" + fact), omit_fact=fact)
+                facts = B.evaluate_facts(list(texts.values()))
+                self.assertEqual(facts[fact], "missing", "removing the %s source left it present" % fact)
+                for other, _ in B.FACTS:
+                    if other != fact:
+                        self.assertEqual(facts[other], "present",
+                                         "removing the %s source removed %s too" % (fact, other))
 
 
 if __name__ == "__main__":
