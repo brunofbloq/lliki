@@ -239,10 +239,14 @@ class OptionalTaskTests(Case):
         self.assertEqual((code, out, json.loads(err)["code"]), (2, "", "no-active-task"))
         code, out, _ = self.cli()
         self.assertEqual(code, 0)
-        self.assertNotIn(expected, out)  # the scratchpad's reason is no longer printed (DEC-077)
+        self.assertNotIn("No active task", out)  # the removed line (DEC-077)
         self.assertNotIn("Marked active", out)
         self.assertNotIn("TASK-001", out)
         self.assertTrue(re.search(r"^Next: lliki tasks$", out, re.MULTILINE), out)
+        if expected in ("names no task", "does not exist"):
+            self.assertNotIn(expected, out)
+        else:  # what could not be read is never left out
+            self.assertTrue(any(line.startswith("Warning: ") and expected in line for line in out.splitlines()), out)
 
     def test_a_finished_task_is_not_used_without_its_id(self):
         self.commit()

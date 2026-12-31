@@ -226,7 +226,8 @@ class CommandTests(IsolatedHome):
         with mock.patch.object(os, "getcwd", return_value=str(self.root)), time_limit("lliki"):
             code, out, _ = run()
         self.assertEqual(code, 0)
-        self.assertIn(f"No active task: {SCRATCHPAD} is not a regular file but a FIFO", out)
+        self.assertIn(f"Warning: {SCRATCHPAD} is not a regular file but a FIFO", out)
+        self.assertNotIn("Active task", out)
 
     def test_an_active_task_file_that_is_a_fifo_is_named_as_the_reason(self):
         from lliki.core.context import scratchpad_problem

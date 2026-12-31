@@ -67,6 +67,16 @@ def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[
     return "lliki task verify rerun", RERUN_REMARK
 
 
+def _no_task_problems(exc: NoActiveTask) -> List[str]:
+    """A line for a scratchpad that cannot be read or names the wrong things; nothing was read there.
+
+    A missing task is no problem, so only a real one is reported. The line never says there is
+    no active task, which can be false."""
+    if exc.reason.endswith(" names no task") or exc.reason.endswith(" does not exist"):
+        return []
+    return [f"Warning: {exc.reason}"]
+
+
 def short_status(root: Path) -> List[str]:
     """The lines for the checks and ``Next:`` at ``root``, without logo, version or commands.
     What follows ``Next: `` runs as printed; words in capitals are placeholders."""
@@ -74,8 +84,8 @@ def short_status(root: Path) -> List[str]:
         return ["No lliki wiki in this folder.", "Next: lliki init"]
     try:
         record = require_active_task(root)
-    except NoActiveTask:
-        return ["Next: lliki tasks"]
+    except NoActiveTask as exc:
+        return _no_task_problems(exc) + ["Next: lliki tasks"]
     status = canonical_status(record.status)
     lines: List[str] = []
     following, remark = "lliki tasks", ""
