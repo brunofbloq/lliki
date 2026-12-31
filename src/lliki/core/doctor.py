@@ -13,7 +13,7 @@ from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .frontmatter import is_private
-from .fsutil import display_path, read_regular_text
+from .fsutil import display_path, is_link_like, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
@@ -456,53 +456,64 @@ def _inside_submodule(relative: str, submodules: "Set[str]") -> bool:
     return any(relative == path or relative.startswith(path + "/") for path in submodules)
 
 
-def _inside_nested_repo(root: Path, relative: str) -> bool:
-    """True when a parent folder of ``relative`` holds a ``.git`` entry: a path inside
-    a nested repository or submodule, which ``git check-ignore`` refuses to answer."""
+def _inside_link_or_nested_repo(root: Path, relative: str) -> bool:
+    """True when a folder on the way to ``relative`` is a link or holds a ``.git`` entry:
+    a path through a symlinked folder, a nested repository or a submodule, which
+    ``git check-ignore`` refuses to answer."""
     current = root
-    for part in relative.split("/")[:-1]:
+    parts = relative.split("/")
+    for index, part in enumerate(parts):
         current = current / part
-        if os.path.lexists(current / ".git"):
+        if is_link_like(current):
+            return True
+        if index < len(parts) - 1 and os.path.lexists(current / ".git"):
             return True
     return False
 
 
-def _check_ignore(root: Path, names: "List[str]") -> "Optional[Set[str]]":
-    """One ``git check-ignore`` call for ``names``, or ``None`` when it failed."""
+def _check_ignore(root: Path, names: "List[str]") -> "Tuple[Optional[Set[str]], bool]":
+    """``(answers, retry)`` for one ``git check-ignore`` call: ``answers`` is ``None``
+    when Git did not answer, and ``retry`` is False when it could not run or timed out."""
     completed = gitinfo.run_git(
         root, "check-ignore", "-z", "--stdin", timeout=30,
         input="\0".join(names).encode("utf-8", "surrogateescape"),
     )
-    if completed is None or completed.returncode not in (0, 1):
-        return None
-    return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+    if completed is None:
+        return None, False  # could not run or timed out: asking again cannot help
+    if completed.returncode not in (0, 1):
+        return None, True
+    return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}, False
 
 
 def _ignore_answers(root: Path, questions: "List[str]") -> "Set[str]":
-    """Ignored names for ``questions``. One call normally; if Git fails, split the
-    question so one refused path does not lose the answers for the others."""
-    answers = _check_ignore(root, questions)
+    """Ignored names for ``questions``. One call normally; if Git refuses the question
+    (a path it cannot judge), split it so one refused path does not lose the answers
+    for the others."""
+    answers, retry = _check_ignore(root, questions)
     if answers is not None:
         return answers
-    if len(questions) <= 1:
+    if not retry or len(questions) <= 1:
         return set()
     middle = len(questions) // 2
     return _ignore_answers(root, questions[:middle]) | _ignore_answers(root, questions[middle:])
 
 
 def _ignored_paths(root: Path, paths: "List[str]") -> "Set[str]":
-    """The subset of ``paths`` that Git ignores. One call for all of them (asking also
-    for ``<path>/any`` so an ignored folder counts), paths inside a submodule left out,
-    and no call when there is nothing to ask or Git is not available."""
+    """The subset of ``paths`` that Git ignores. One call for all of them; ``<path>/any``
+    is asked too only for a path without an extension, so an ignored folder counts but a
+    whitelist such as ``*``, ``!*/``, ``!*.md`` does not hide a dead file. Paths through
+    a symlinked folder or inside a submodule are left out, and there is no call when
+    there is nothing to ask or Git is not available."""
     wanted = sorted(set(paths))
     if not wanted or gitinfo.git_info(root) is None:
         return set()
     submodules = _submodule_paths(root)
     owners: "Dict[str, List[str]]" = {}
     for target in wanted:
-        if _inside_submodule(target, submodules) or _inside_nested_repo(root, target):
+        if _inside_submodule(target, submodules) or _inside_link_or_nested_repo(root, target):
             continue
-        for question in (target, target + "/any"):
+        questions = (target,) if "." in target.rsplit("/", 1)[-1] else (target, target + "/any")
+        for question in questions:
             owners.setdefault(question, []).append(target)
     if not owners:
         return set()

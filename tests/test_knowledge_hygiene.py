@@ -368,7 +368,7 @@ class RelativeLinkDoctorTests(IsolatedHome):
         self.assertEqual(issues, [("doc-missing-link", "wiki/docs/links.md", "../../sub/gone.md")])
         self.assertEqual(len(asked), 1)
         self.assertNotIn("sub/gone.md", asked[0])
-        self.assertIn("build/o.html/any", asked[0])
+        self.assertIn("build/o.html", asked[0])
 
     def test_a_failed_check_ignore_keeps_the_other_answers(self):
         import subprocess
@@ -389,6 +389,58 @@ class RelativeLinkDoctorTests(IsolatedHome):
         with mock.patch.object(gitinfo, "run_git", side_effect=failing):
             issues = self.link_issues()
         self.assertEqual(issues, [("doc-missing-link", "wiki/docs/links.md", "gone.md")])
+
+    def test_paths_through_a_symlinked_folder_are_left_out_of_the_git_question(self):
+        import os
+        from unittest import mock
+
+        from lliki.core import doctor, gitinfo
+
+        (self.root / "real").mkdir()
+        try:
+            os.symlink(self.root / "real", self.root / "wiki" / "docs" / "linked", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are not available in this environment")
+        (self.root / ".gitignore").write_text(
+            (self.root / ".gitignore").read_text(encoding="utf-8") + "\nbuild/\n", encoding="utf-8")
+        paths = [f"wiki/docs/linked/g{i}.md" for i in range(1000)] + ["build"]
+        original = gitinfo.run_git
+        asked = []
+
+        def counting(root, *args, **kwargs):
+            if args and args[0] == "check-ignore":
+                asked.append((kwargs.get("input") or b"").decode("utf-8", "surrogateescape"))
+            return original(root, *args, **kwargs)
+
+        with mock.patch.object(gitinfo, "run_git", side_effect=counting):
+            ignored = doctor._ignored_paths(self.root, paths)
+        self.assertEqual(ignored, {"build"})
+        self.assertEqual(len(asked), 1)
+        self.assertNotIn("linked", asked[0])
+
+    def test_a_git_that_cannot_run_is_not_split(self):
+        from unittest import mock
+
+        from lliki.core import doctor, gitinfo
+
+        original = gitinfo.run_git
+        asked = []
+
+        def cannot_run(root, *args, **kwargs):
+            if args and args[0] == "check-ignore":
+                asked.append(1)
+                return None
+            return original(root, *args, **kwargs)
+
+        with mock.patch.object(gitinfo, "run_git", side_effect=cannot_run):
+            ignored = doctor._ignored_paths(self.root, [f"d/g{i}.md" for i in range(40)])
+        self.assertEqual(ignored, set())
+        self.assertEqual(len(asked), 1)
+
+    def test_a_whitelist_gitignore_does_not_hide_a_dead_file(self):
+        (self.root / ".gitignore").write_text("*\n!*/\n!*.md\n!.gitignore\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[gone](gone.md), [pdf](gone.pdf).\n")
+        self.assertEqual(self.link_issues(), [("doc-missing-link", "wiki/docs/links.md", "gone.md")])
 
     def test_git_ignore_is_asked_once_and_not_when_nothing_is_missing(self):
         from unittest import mock
