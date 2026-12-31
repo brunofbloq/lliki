@@ -23,7 +23,6 @@
 - [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140 - Shorten the task export and say what it leaves out]]
 - [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 - [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
-- [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143 - Refuse files that are not regular instead of waiting for them]]
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144 - Recognise supersession sentences and credit the right decision]]
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145 - Report relative Markdown links whose target does not exist]]
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147 - Show the logo and a short status on plain lliki]]
@@ -102,6 +101,7 @@
 - [[tasks/TASK-132-recorded-checks-do-not-pass-when-the-test-summary-says|TASK-132]]
 - [[tasks/TASK-133-release-documentation-for-1-4-0|TASK-133]]
 - [[tasks/TASK-134-name-the-missing-claude-skill-after-init-and-keep-tests-off|TASK-134]]
+- [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143]]
 - [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146]]
 
 ## Current Task

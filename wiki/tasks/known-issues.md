@@ -24,14 +24,6 @@ matter because it is not a task.
 - **Workaround:** What to do until it is fixed, or TBD
 -->
 
-## KI-004: A FIFO in place of the scratchpad or a task file blocks several commands
-
-- **Found in:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]] (2026-12-31)
-- **Impact:** The command waits forever instead of reporting the file. A FIFO scratchpad blocks doctor, check, context, update, index, capture record and most task commands (list, show, start, standby, resume, complete); a FIFO task file blocks doctor, check, update, index and search, and context --task and task start of another task.
-- **Reproduce:** In a repository with a wiki: `rm -f wiki/tasks/scratchpad.md; mkfifo wiki/tasks/scratchpad.md; timeout 5 lliki doctor` exits 124.
-- **Workaround:** Remove the FIFO.
-- **Task:** [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for]]
-
 ## KI-005: Some supersession sentences are missed or credited to the wrong decision
 
 - **Found in:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]] (2026-12-31)
