@@ -216,6 +216,23 @@ class HandoverBenchmarkTests(unittest.TestCase):
         with self.assertRaises(B.BenchError):
             B.choose_profile("no known contract sentences here")
 
+    def test_the_context_view_costs_less_and_loses_no_fact(self):
+        after = B.measure_all(B.REPO / "src", self.commit, "working-tree", self.temp, workers=4,
+                              profile_name="context-view")
+        for old, new in zip(self.result["repos"], after["repos"]):
+            name = new["repository"]
+            with self.subTest(name):
+                self.assertLessEqual(new["estimated_tokens"], old["estimated_tokens"])
+                lost = [fact for fact, state in old["facts"].items() if state == "present" and new["facts"][fact] != "present"]
+                self.assertEqual(lost, [])
+                if name != "review-finished-task":
+                    self.assertLessEqual(new["call_count"], 1 + 3)  # the instructions, then at most three
+                    view = next(call for call in new["calls"] if call["label"] == "context view")
+                    self.assertEqual(view["exit"], 0)
+                    self.assertLess(view["chars"] / 4, 1000)
+                if name in ("normal-handover", "linked-worktree"):
+                    self.assertEqual(set(new["facts"].values()), {"present"})
+
     def test_unknown_ref_is_one_line_without_a_traceback(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             code = B.main(["--ref", "no-such-ref-for-bench-135"])

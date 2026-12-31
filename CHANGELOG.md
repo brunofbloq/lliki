@@ -54,12 +54,19 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no wiki instead of
   looking like an empty one. Exit codes stay the same. With `--json` the notice is in `warnings`; the
   plain `context` view prints it on stderr. "No such task" also says when there is no wiki.
+- Plain `lliki context` shows what is needed to continue instead of a list of files: goal, open criteria,
+  next action, blocker, commits since the start, uncommitted files, failed and outdated checks, the last
+  failed command, the decisions the task names, and files to read with their estimated tokens. When the
+  task is active in another worktree it shows the state from there and the commands to take it over. The
+  next action and the blocker are private local notes and are marked so; do not paste this text in public.
+  `--json` keeps all its keys and values and gains `work`, without the text of these notes. The exports
+  are unchanged. The extension contract is now 1.2.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
   no evidence was written. An explicit `--base` still requires a commit.
 
 ### New
 
-- `tests/bench_handover.py` measures, without running an agent, what six fixed handover situations cost, including one at real-project sizes: asked and assumed calls, bytes and an estimated token count (`characters / 4`) for the calls the agent instructions ask for, the characters of each call, and which of nine facts are present in the output. `--ref` repeats it on another commit of lliki, `--sizes REF` prints the sizes read from a commit; the 1.4.0 baseline is in `wiki/docs/BENCHMARKS.md`.
+- `tests/bench_handover.py` measures, without running an agent, what six fixed handover situations cost, including one at real-project sizes: asked and assumed calls, bytes and an estimated token count (`characters / 4`) for the calls the agent instructions ask for, the characters of each call, and which of nine facts are present in the output. `--profile context-view` measures the same situations with plain `lliki context`. `--ref` repeats it on another commit of lliki, `--sizes REF` prints the sizes read from a commit; the 1.4.0 baseline is in `wiki/docs/BENCHMARKS.md`.
 - `lliki task -n "Title" --start` creates and starts a task. `lliki task new "Title" --start` does the same.
 - `lliki capture -- COMMAND` runs a command and keeps it when it fails: command, exit code and the end
   of its output, on this machine only, with recognizable secrets masked. The entry says when the same

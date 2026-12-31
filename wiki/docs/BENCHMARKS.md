@@ -278,10 +278,34 @@ The 1.4.0 instructions do not name a command that lists captured failures, so
 not have the other worktree's unsaved scratchpad or uncommitted files. The
 baseline is a measurement of the instructions and calls, not a timing claim.
 
+### With plain `lliki context` (TASK-136)
+
+The profile `context-view` replaces the separate reads by one call of plain
+`lliki context`. The 1.4.0 instructions do not ask for that call, so it is
+counted as assumed until TASK-138 changes them; `CLAUDE.md` is unchanged and is
+1672 of the tokens in both columns. The review of a finished task keeps its calls
+(TASK-139).
+
+| Repository | Calls before | Calls after | Tokens (~) before | Tokens (~) after | View alone | New facts |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `normal-handover` | 7 | 3 | 2173.0 | 1995.8 | 285.0 | last failed command |
+| `large-handover` | 7 | 3 | 4717.8 | 3359.2 | 332.5 | last failed command |
+| `stopped-before-note` | 7 | 3 | 2162.2 | 1987.2 | 276.5 | last failed command |
+| `linked-worktree` | 8 | 3 | 2268.2 | 2056.2 | 345.5 | next action, blocker, uncommitted files, last failed command |
+| `clone-other-machine` | 8 | 3 | 2187.5 | 1978.8 | 268.0 | none |
+| `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | not used | none |
+
+No fact of the baseline is lost. The three calls are `CLAUDE.md`, the view and
+the focus page; the task file is not among them, because the view holds its goal
+and open criteria. An agent that also reads the task file needs one more call:
+about 2205 tokens instead of 2173 in the normal handover, and 4797 instead of
+4718 in the large one.
+
 Reproduce (from the repository root):
 
 ```bash
 PYTHONPATH=src python3 tests/bench_handover.py
+PYTHONPATH=src python3 tests/bench_handover.py --profile context-view
 PYTHONPATH=src python3 tests/bench_handover.py --calls
 PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
 PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
@@ -299,7 +323,7 @@ call with `-c`.
 - One Linux machine, fixed synthetic repositories and fixed fact markers; real
   repositories vary. Not verified here: Windows, macOS and hosted CI.
 - The call list is the 1.4.0 agent contract (`CLAUDE.md`); when the instructions
-  or the plain `lliki context` view change (TASK-136 to TASK-138), add a call
+  or the plain `lliki context` view change (TASK-137, TASK-138), add a call
   profile for the new contract and measure again.
 - "Present" means the fixed value appears in a call output, not that the agent
   understood it or that the work is correct. No agent ran.

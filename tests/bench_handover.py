@@ -73,6 +73,7 @@ Usage (from the repository root)::
     PYTHONPATH=src python3 tests/bench_handover.py
     PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --calls
+    PYTHONPATH=src python3 tests/bench_handover.py --profile context-view
     PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --json OUT.json
 
@@ -280,6 +281,20 @@ CALL_PROFILES = (
     {"name": "1.4.0", "marker": "When resuming active local work:",
      "calls_by_scenario": CALLS_BY_SCENARIO},
 )
+
+# TASK-136: plain `lliki context` instead of the separate reads. No sentence of the contract asks
+# for it before TASK-138, so the call is assumed and the profile is chosen by name (--profile).
+_CONTEXT_CALL = {"kind": "command", "label": "context view", "argv": ["lliki", "context"], "assumed": True,
+                 "instruction": "", "assumed_reason": "the contract does not ask for plain `lliki context` yet",
+                 "source": CONTRACT}
+CONTEXT_PROFILE = {
+    "name": "context-view", "marker": "When resuming active local work:",
+    "calls_by_scenario": {
+        name: calls if name == "review-finished-task" else [
+            calls[0], _CONTEXT_CALL, *[call for call in calls if call.get("path") == FOCUS_DOC]]
+        for name, calls in CALLS_BY_SCENARIO.items()
+    },
+}
 
 TASK_BODY = """# Goal
 
@@ -864,9 +879,9 @@ def contract_text(source: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
 
-def choose_profile(contract: str) -> Dict[str, Any]:
+def choose_profile(contract: str, name: str = "") -> Dict[str, Any]:
     normalized = _normalized(contract)
-    for profile in CALL_PROFILES:
+    for profile in [CONTEXT_PROFILE] if name == CONTEXT_PROFILE["name"] else CALL_PROFILES:
         if _normalized(profile["marker"]) in normalized:
             return profile
     raise BenchError("no call profile matches the measured contract")
@@ -922,9 +937,9 @@ def validate_profile(profile: Dict[str, Any], contract: str, source: Path) -> No
 
 def measure_all(source: Path, lliki_commit: str, lliki_ref: str,
                 temp_root: Optional[Path] = None, workers: int = 1,
-                uncommitted_changes: bool = False) -> Dict[str, Any]:
+                uncommitted_changes: bool = False, profile_name: str = "") -> Dict[str, Any]:
     contract = contract_text(source)
-    profile = choose_profile(contract)
+    profile = choose_profile(contract, profile_name)
     validate_profile(profile, contract, source)
     if not _command_exists(source, ["lliki", "capture"]):
         raise BenchError("lliki %s has no capture command" % lliki_ref)
@@ -1083,6 +1098,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--ref", default="",
                         help="lliki commit to measure (extracted with git archive; default: working tree)")
+    parser.add_argument("--profile", choices=[CONTEXT_PROFILE["name"]], default="",
+                        help="measure the calls with plain `lliki context` instead of the calls the contract asks for")
     parser.add_argument("--sizes", metavar="REF", default="",
                         help="print the sizes read from a commit and exit")
     parser.add_argument("--json", dest="json_path", help="write the full result as JSON")
@@ -1104,7 +1121,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 source = REPO / "src"
                 label = "working-tree"
                 uncommitted = working_tree_uncommitted(REPO)
-            result = measure_all(source, commit, label, uncommitted_changes=uncommitted)
+            result = measure_all(source, commit, label, uncommitted_changes=uncommitted, profile_name=args.profile)
     except BenchError as exc:
         print("lliki: %s" % exc, file=sys.stderr)
         return 2
