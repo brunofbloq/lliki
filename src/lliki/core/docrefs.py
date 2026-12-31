@@ -87,6 +87,7 @@ _OPTION = re.compile(
 )
 _NEGATED_CLAUSE = re.compile(r"\s*(?:nothing|none|no|not|neither)\b", re.IGNORECASE)
 _NEGATED_TARGET = re.compile(r"\b(?:not|no|never|neither|nor)\b[\s*_`'\"]*\Z", re.IGNORECASE)
+_CLAUSE_NEGATION = re.compile(r"\b(?:not|no|never|nothing|none|neither|nor)\b", re.IGNORECASE)
 # A target followed directly by "nowhere" is not a replacement (a small rule).
 _LIMIT_AFTER = re.compile(r"nowhere\b", re.IGNORECASE)
 _FIELD_PREFIX = re.compile(
@@ -520,6 +521,10 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
                 subjects: List[Optional[Tuple[Optional[str], int, bool, Optional[int]]]] = []
                 guarded: List[bool] = []
                 for verb in verbs:
+                    if verb.start() - content_start > _LOOKBACK:
+                        subjects.append(None)
+                        guarded.append(False)
+                        continue
                     while sub_seen < len(subordinate) and subordinate[sub_seen] < verb.start():
                         sub_seen += 1
                     while option_seen < len(options) and options[option_seen] < verb.start():
@@ -531,8 +536,13 @@ def unmarked_supersessions(text: str) -> List[Tuple[str, str, str]]:
                     tail_start = last_separator.end() if last_separator is not None else content_start
                     tail = block[tail_start:verb.start()]
                     if tail.strip(" \t\r\n*_`'") == "":
-                        if last_separator is None or last_separator.group(0) in ",:":
+                        if last_separator is None:
                             subject: Optional[Tuple[Optional[str], int, bool]] = (None, tail_start, False)
+                            own_start = None
+                        elif last_separator.group(0) in ",:":
+                            negated = _CLAUSE_NEGATION.search(
+                                block, content_start, last_separator.start()) is not None
+                            subject = (None, tail_start, negated)
                             own_start = None
                         else:
                             if not main_subject_done:

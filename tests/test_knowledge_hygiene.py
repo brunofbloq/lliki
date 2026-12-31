@@ -258,6 +258,7 @@ class SupersessionTests(unittest.TestCase):
         "This rule supersedes DEC-001.",
         "This change replaces DEC-001.",
         "The new limit replaces DEC-001.",
+        "Use a 5 MB limit, supersedes DEC-001.",
     )
 
     def test_claim_wordings_warn_with_the_right_two_decisions(self):
@@ -358,6 +359,9 @@ class SupersessionTests(unittest.TestCase):
         "Alternative: this replaces DEC-001.",
         "Option C: this replaces DEC-001.",
         "Should this decision ever pass, it replaces DEC-001.",
+        "Nothing here, however, supersedes DEC-001.",
+        "No option, not even this one, supersedes DEC-001.",
+        "Neither rule, old or new, supersedes DEC-001.",
     )
 
     def test_silent_wordings_stay_silent(self):
@@ -507,6 +511,14 @@ class SupersessionLinearTimeTests(unittest.TestCase):
                 started = time.perf_counter()
                 docrefs.unmarked_supersessions(sample)
                 self.assertLess(time.perf_counter() - started, 1.0)
+
+    def test_a_verb_far_from_the_clause_start_is_silent_and_fast(self):
+        import time
+
+        sample = SupersessionTests.log("replaces " * 8000)
+        started = time.perf_counter()
+        self.assertEqual(docrefs.unmarked_supersessions(sample), [])
+        self.assertLess(time.perf_counter() - started, 0.5)
 
 
 class CompletionAdvisoryTests(IsolatedHome):
