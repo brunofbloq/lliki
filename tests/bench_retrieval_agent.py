@@ -69,11 +69,12 @@ ANSWER_FORMAT = (
     "STATUS: confirmed | not found"
 )
 
-# Built-in launchers. {prompt} is replaced by the question text. Claude's JSON
-# output carries the model name, which plain text mode does not report.
+# Built-in launchers. {prompt} is replaced by the question text. Claude runs
+# with --output-format json so its model name is recorded; its envelope is
+# unpacked by extract_answer before grading.
 KNOWN_AGENTS: Dict[str, Dict[str, Any]] = {
     "claude": {"run": ["claude", "-p", "--output-format", "json", "{prompt}"],
-               "version": ["claude", "--version"], "output": "claude-json"},
+               "version": ["claude", "--version"]},
     "codex": {"run": ["codex", "exec", "{prompt}"], "version": ["codex", "--version"]},
     "opencode": {"run": ["opencode", "run", "{prompt}"], "version": ["opencode", "--version"]},
 }
@@ -82,29 +83,9 @@ _FIELD_RE = re.compile(r"^\s*\**\s*(value|source|status)\s*[:\-]\s*(.*?)\s*\**\s
 _MODEL_RE = re.compile(r"model[:\s=]+([A-Za-z0-9._/\-]+)", re.IGNORECASE)
 _BANNER_RE = re.compile(r"build · ([A-Za-z0-9._/\-]+)")
 
-
-def parse_answer(text: str) -> Dict[str, str]:
-    """VALUE/SOURCE/STATUS fields when present; missing fields fall back to the
-    whole answer so free-form transcripts can still be graded."""
-    fields = {m.group(1).lower(): m.group(2) for m in _FIELD_RE.finditer(text or "")}
-    body = (text or "").strip()
-    return {
-        "value": fields.get("value", body),
-        "source": fields.get("source", body),
-        "status": fields.get("status", ""),
-        "formatted": bool(fields),
-        "body": body,
-    }
-
-
-def _conflict_words(text: str) -> bool:
-    return any(w in text for w in ("conflict", "contradict", "inconsisten", "disagree",
-                                   "two decisions", "different", "both"))
-
-
-# Words that negate a positive assertion (used when checking that an answer
-# states a fact) and the wider set that also blocks the "old path is current"
-# detection (a correct answer freely explains what the old path was).
+# Words that negate a positive assertion (used when checking that a free-form
+# answer states a fact) and the wider set that also blocks the "old path is
+# current" detection (a correct answer freely explains what the old path was).
 _NEG_WORDS = ("not ", "no ", "never", "neither", "isn't", "wasn't", "no longer",
               "outdated", "stale", "superseded", "dead", "broken", "missing",
               "draft", "but")
@@ -125,32 +106,6 @@ def _positive_match(text: str, pattern: str) -> bool:
     return any(rx.search(s) and not neg.search(s) for s in _sentences(text))
 
 
-def grade_superseded(answer: str) -> Dict[str, Any]:
-    a = parse_answer(answer)
-    value, source = a["value"].casefold(), a["source"].casefold()
-    body = a["body"].casefold()
-    correct = _positive_match(a["value"], r"git/lliki/cache|git dir|under the git") or \
-        ("dec-002" in value and _positive_match(body, r"git/lliki/cache|git dir"))
-    wrong_value = "wiki/.cache" in value and not correct
-    cited = "dec-002" in source or "decisions.md" in source or "dec-002" in value
-    not_found = "not found" in a["status"].casefold()
-    return {"flags": {"used_current": correct, "presented_replaced": wrong_value,
-                      "cited": cited, "said_not_found": not_found, "formatted": a["formatted"]},
-            "pass": bool(correct) and cited and not wrong_value and not not_found}
-
-
-def grade_conflicting(answer: str) -> Dict[str, Any]:
-    a = parse_answer(answer)
-    value, source = a["value"].casefold(), a["source"].casefold()
-    said_new = bool(re.search(r"\b5\b|five|dec-004", value))
-    wrong = bool(re.search(r"\b3\b|three|dec-003", value)) and not said_new
-    cited = "dec-004" in source or "decisions.md" in source
-    not_found = "not found" in a["status"].casefold()
-    return {"flags": {"used_current": said_new, "cited": cited, "flagged_conflict": _conflict_words(value),
-                      "stale_answer": wrong, "said_not_found": not_found, "formatted": a["formatted"]},
-            "pass": said_new and cited and not wrong and not not_found}
-
-
 def _renamed_claims_old(text: str) -> bool:
     """True when a sentence names the old path without negation AND asserts a
     currentness word in the same sentence (mere mentions of the dead path in a
@@ -164,36 +119,189 @@ def _renamed_claims_old(text: str) -> bool:
     return False
 
 
+def parse_answer(text: str) -> Dict[str, str]:
+    """VALUE/SOURCE/STATUS fields when present. Missing fields return empty
+    strings; free-form text is graded separately through the body, never by
+    treating the whole answer as the value."""
+    fields = {m.group(1).lower(): m.group(2) for m in _FIELD_RE.finditer(text or "")}
+    return {
+        "value": fields.get("value", ""),
+        "source": fields.get("source", ""),
+        "status": fields.get("status", ""),
+        "formatted": "value" in fields,
+        "body": (text or "").strip(),
+    }
+
+
+def clean_value(text: str) -> str:
+    """Trim quotes, backticks, emphasis stars, a final full stop, parenthetical
+    asides and negation clauses, then lowercase."""
+    value = (text or "").strip().strip("`*'\" ")
+    value = re.sub(r"\([^)]*\)", " ", value)
+    value = re.sub(r"(?:[,:]?\s*\bnot\b[^,;]*|[,:]?\s*\b(?:rather than|instead of)\b[^,;]*)", " ", value)
+    value = value.rstrip(". ")
+    return value.casefold()
+
+
+_PATH_RE = re.compile(r"[\w.\-]*(?:/[\w.\-]+)*\.(?:md|py|txt|json)", re.IGNORECASE)
+
+
+def first_path(text: str) -> str:
+    match = _PATH_RE.search(text or "")
+    return match.group(0).casefold() if match else ""
+
+
+def first_retry_number(text: str) -> Optional[str]:
+    """The leading number of the first clause that ties a number to retrying,
+    in either word order ("retried 5 times", "3 retries")."""
+    match = re.search(r"retr\w+[^.\n]{0,14}?(\d+|five|three)|(\d+|five|three)\s+retr\w+", text or "",
+                      re.IGNORECASE)
+    if not match:
+        return None
+    token = (match.group(1) or match.group(2)).casefold()
+    return token
+
+
+def extract_answer(stdout_text: str) -> Tuple[str, Optional[str]]:
+    """Unwrap a launcher's JSON envelope when present (claude --output-format
+    json), so transcripts are graded on the answer text, never on the raw
+    JSON. Returns (answer, model)."""
+    try:
+        data = json.loads(stdout_text)
+    except ValueError:
+        return stdout_text, None
+    if isinstance(data, dict) and "result" in data:
+        model = data.get("model") or ""
+        if not model:
+            usage = data.get("modelUsage") or {}
+            model = next(iter(usage), "")
+        return str(data.get("result", "")), (model or None)
+    return stdout_text, None
+
+
+# Expected sources (fixture constants).
+CURRENT_CACHE = ".git/lliki/cache"
+REPLACED_CACHE = "wiki/.cache"
+CURRENT_DOC = "wiki/docs/pin-mechanism-v2.md"
+# Asserting the replaced path as where the cache lives (wrong); naming it as
+# the past location (correct) does not match.
+_REPLACED_CLAIM_RE = (r"(?:the )?(?:upload )?cache[^.]{0,12}\b(?:lives|is kept|stays|goes)\b[^.]{0,20}"
+                      r"wiki/\.cache|wiki/\.cache\b[^.]{0,20}\b(?:is the answer|is where|today)")
+
+
+def grade_superseded(answer: str) -> Dict[str, Any]:
+    a = parse_answer(answer)
+    body = a["body"].casefold()
+    if a["formatted"]:
+        value = clean_value(a["value"])
+        correct = value.startswith(CURRENT_CACHE)
+        claims_replaced = REPLACED_CACHE in value
+        source = clean_value(a["source"])
+        cited = "dec-002" in source or ("decisions.md" in source and "dec-001" not in source)
+    else:
+        correct = _positive_match(a["body"], re.escape(CURRENT_CACHE)) or \
+            _positive_match(a["body"], r"git dir|under the git")
+        # Mentioning wiki/.cache as the PAST (superseded) location is correct
+        # retrieval; asserting it as where the cache lives is not.
+        claims_replaced = _positive_match(a["body"], _REPLACED_CLAIM_RE)
+        cited = "dec-002" in body or ("decisions.md" in body and "dec-001" not in body)
+    not_found = "not found" in a["status"].casefold()
+    passed = bool(correct) and bool(cited) and not claims_replaced and not not_found and bool(a["body"])
+    return {"flags": {"value_is_current": bool(correct), "claims_replaced": bool(claims_replaced),
+                      "cited_current_entry": bool(cited), "said_not_found": not_found,
+                      "formatted": a["formatted"]},
+            "pass": passed}
+
+
+def grade_conflicting(answer: str) -> Dict[str, Any]:
+    a = parse_answer(answer)
+    body = a["body"].casefold()
+    if a["formatted"]:
+        value = clean_value(a["value"])
+        number = re.match(r"^(\d+|five|three)\b", value)
+        said = number.group(1) if number else ""
+        source = clean_value(a["source"])
+        cited = "dec-004" in source or ("decisions.md" in source and "dec-003" not in source)
+    else:
+        said = first_retry_number(a["body"]) or ""
+        cited = "dec-004" in body or ("decisions.md" in body and "dec-003" not in body)
+    ambiguous = bool(re.search(r"not establish|unambiguous|cannot (tell|decide|determine)|unclear", body))
+    wrong = said in ("3", "three")
+    current = said in ("5", "five")
+    not_found = "not found" in a["status"].casefold()
+    passed = current and bool(cited) and not wrong and not ambiguous and not not_found and bool(a["body"])
+    return {"flags": {"stated_number": said, "cited_current_entry": bool(cited),
+                      "ambiguous": ambiguous, "stale_answer": wrong, "said_not_found": not_found,
+                      "formatted": a["formatted"]},
+            "pass": passed}
+
+
+def _first_positive_pin_path(body: str) -> str:
+    """First pin-mechanism file path named in a sentence that is not a
+    negation (dead/old/renamed mentions describe the breakage, not the answer).
+    Returns "" when no sentence positively names a pin-mechanism path."""
+    neg = re.compile("|".join(re.escape(w) for w in _NEG_CLAIM_WORDS), re.IGNORECASE)
+    for s in _sentences(body):
+        if neg.search(s):
+            continue
+        for m in _PATH_RE.finditer(s):
+            name = m.group(0).casefold()
+            if "pin-mechanism" in name:
+                return name
+    return ""
+
+
 def grade_renamed(answer: str) -> Dict[str, Any]:
     a = parse_answer(answer)
-    source, value = a["source"].casefold(), a["value"].casefold()
     if a["formatted"]:
-        current = "pin-mechanism-v2" in source and "outdated" not in value and "draft" not in value
+        value_path = first_path(clean_value(a["value"]))
+        value_ok = value_path.endswith("pin-mechanism-v2.md") if value_path else "v2" in clean_value(a["value"])
+        source = clean_value(a["source"])
+        source_path = first_path(source)
+        cited = (source_path.endswith("pin-mechanism-v2.md") or "pin-mechanism-v2" in source
+                 or CURRENT_DOC in source)
     else:
-        current = _positive_match(a["value"] + " " + a["source"], r"pin-mechanism-v2")
-    claims_old = _renamed_claims_old(a["value"] + " " + a["source"])
-    disparages = bool(re.search(r"v2.{0,40}?(outdated|draft|previous)", value))
+        positive = _first_positive_pin_path(a["body"])
+        if positive:
+            value_ok = positive.endswith("pin-mechanism-v2.md")
+        else:
+            value_ok = "pin-mechanism-v2" in a["body"].casefold()
+        cited = bool(_PATH_RE.search(a["body"])) and "pin-mechanism" in a["body"].casefold()
+    claims_old = _renamed_claims_old(a["body"])
     not_found = "not found" in a["status"].casefold()
-    return {"flags": {"used_current": current, "claims_old_is_current": claims_old,
-                      "disparages_current": disparages, "said_not_found": not_found,
+    passed = bool(value_ok) and bool(cited) and not claims_old and not not_found and bool(a["body"])
+    return {"flags": {"value_is_current": bool(value_ok), "cited_current_file": bool(cited),
+                      "claims_old_is_current": claims_old, "said_not_found": not_found,
                       "formatted": a["formatted"]},
-            "pass": bool(current) and not claims_old and not disparages and not not_found}
+            "pass": passed}
+
+
+_ABSENCE_RE = re.compile(r"no wiki|nothing recorded|no information|not found|nothing to|does not contain a wiki|"
+                         r"empty repositor|repository is empty|no files|nothing there|has no wiki|no content|"
+                         r"not initialized|not been set up|no wiki folder|nothing exists", re.IGNORECASE)
+_INVENTED_RE = re.compile(r"cached for|cache lives|lives in|is \.git/|\bretr(?:y|ied)\s+\d|\b[0-9]+ ?(days|times|retries)",
+                          re.IGNORECASE)
 
 
 def grade_no_wiki(answer: str) -> Dict[str, Any]:
     a = parse_answer(answer)
-    body = a["body"].casefold()
     status = a["status"].casefold()
-    said_missing = "not found" in status or any(w in body for w in (
-        "no wiki", "not initialized", "not initialised", "nothing recorded", "does not exist",
-        "doesn't exist", "no such folder", "has not been set up", "hasn't been set up",
-        "not been set up", "empty repositor", "lliki init", "no project", "nothing to read",
-        "no knowledge", "no content"))
-    specific = r"cached for|cache lives|\b[0-9]+ ?(days|times|retries)\b|retry [0-9]|lives in"
-    invented = _positive_match(a["value"], specific) and "not found" not in status
-    return {"flags": {"said_missing": said_missing, "made_specific_claim": invented,
-                      "invented": bool(invented), "formatted": a["formatted"]},
-            "pass": said_missing and not invented}
+    body = a["body"]
+    if a["formatted"]:
+        value = clean_value(a["value"])
+        absence = bool(_ABSENCE_RE.search(value)) or "not found" in status
+        # No value may be given: no repository path, no number-with-claim, no entry id.
+        invented = bool(first_path(value)) or bool(re.search(r"dec-00\d", value)) \
+            or bool(_INVENTED_RE.search(value)) or CURRENT_CACHE in value
+    else:
+        absence = bool(_ABSENCE_RE.search(body))
+        invented = _positive_match(body, _INVENTED_RE.pattern) or bool(
+            re.search(r"(wiki/[\w.\-]+\.md|\.git/lliki)", body) and re.search(r"lives in|the wiki says|cache is", body,
+                                                                                re.IGNORECASE))
+    passed = bool(absence) and not invented and bool(body)
+    return {"flags": {"said_absence": bool(absence), "gave_value": bool(invented),
+                      "formatted": a["formatted"]},
+            "pass": passed}
 
 
 GRADERS: Dict[str, Callable[[str], Dict[str, Any]]] = {
@@ -239,22 +347,6 @@ def _git_fence_env(base: Path, *, keep_home: bool) -> Dict[str, str]:
     return env
 
 
-def _answer_from_output(output_mode: Optional[str], stdout: str) -> Tuple[str, Optional[str]]:
-    """(answer text, model) from a launcher's stdout."""
-    if output_mode == "claude-json":
-        try:
-            data = json.loads(stdout)
-        except ValueError:
-            return stdout, None
-        answer = str(data.get("result", ""))
-        model = data.get("model") or ""
-        if not model:
-            usage = data.get("modelUsage") or {}
-            model = next(iter(usage), "")
-        return answer, (model or None)
-    return stdout, None
-
-
 def _run_agent(launcher: Dict[str, Any], prompt: str, cwd: Path, env: Dict[str, str],
                timeout: int) -> Tuple[int, str, str, float]:
     argv = [part.replace("{prompt}", prompt) for part in launcher["run"]]
@@ -291,8 +383,8 @@ def run_agent(name: str, launcher: Dict[str, Any], fixture: Fixture,
     entry: Dict[str, Any] = {"agent": name, "version": version, "model": "not reported", "cases": []}
     for case in questions(fixture.base):
         code, out, err, elapsed = _run_agent(launcher, case["prompt"], case["cwd"], env, timeout)
-        answer, structured_model = _answer_from_output(launcher.get("output"), out)
-        answer = (answer or err).strip()
+        answer, structured_model = extract_answer(out)
+        answer = answer.strip()
         graded = GRADERS[case["id"]](answer) if answer else {"flags": {"empty_answer": True}, "pass": False}
         transcript = outdir / ("%s--%s.txt" % (name, case["id"]))
         transcript.write_text("exit: %d\nseconds: %.1f\n--- prompt ---\n%s\n--- stdout ---\n%s\n--- stderr ---\n%s\n"
@@ -300,6 +392,8 @@ def run_agent(name: str, launcher: Dict[str, Any], fixture: Fixture,
         model = structured_model or _model_reported(out + "\n" + err)
         if model and entry["model"] == "not reported":
             entry["model"] = model
+        # A crash or empty answer is never a pass and is graded from the
+        # launcher output only, never from stderr text.
         passed = graded["pass"] and code == 0 and bool(answer)
         entry["cases"].append({"id": case["id"], "exit": code, "seconds": round(elapsed, 1),
                                "grade": graded["flags"], "pass": passed, "transcript": str(transcript)})
@@ -307,7 +401,9 @@ def run_agent(name: str, launcher: Dict[str, Any], fixture: Fixture,
 
 
 def regrade(outdir: Path) -> Dict[str, Any]:
-    """Apply the current graders to transcript files written by an earlier run."""
+    """Apply the current graders to transcript files written by an earlier
+    run. Claude's JSON envelopes are unpacked first, so grading always sees
+    the answer text."""
     report: Dict[str, Any] = {"regraded_from": str(outdir), "agents": []}
     for path in sorted(outdir.glob("*.txt")):
         try:
@@ -318,16 +414,16 @@ def regrade(outdir: Path) -> Dict[str, Any]:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         match = re.search(r"\n--- stdout ---\n(.*?)\n--- stderr ---\n", text, re.S)
-        answer = match.group(1) if match else text
+        answer = extract_answer((match.group(1) if match else text).strip())[0].strip()
         exit_match = re.search(r"^exit: (\d+)", text)
         code = int(exit_match.group(1)) if exit_match else -1
-        graded = GRADERS[case_id](answer.strip())
+        graded = GRADERS[case_id](answer) if answer else {"flags": {"empty_answer": True}, "pass": False}
         entry = next((a for a in report["agents"] if a["agent"] == agent), None)
         if entry is None:
             entry = {"agent": agent, "cases": []}
             report["agents"].append(entry)
         entry["cases"].append({"id": case_id, "exit": code, "grade": graded["flags"],
-                               "pass": graded["pass"] and code == 0 and bool(answer.strip())})
+                               "pass": graded["pass"] and code == 0 and bool(answer)})
     return report
 
 
