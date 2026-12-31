@@ -1,0 +1,190 @@
+"""A passed check whose output says it was skipped says so, without copying the output (TASK-151)."""
+from __future__ import annotations
+
+import json
+import runpy
+import sys
+import time
+import unittest
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
+from lliki.core import localstate, testoutput, verify
+
+from test_verify import VerifyCase
+
+PY = sys.executable
+HINT = testoutput.SKIP_HINT
+SHOWN = f"passed ({HINT})"
+
+# One skipping form and one running form of each runner (TASK-151 asks for at least six).
+RUNNERS = {
+    "go test": ("--- SKIP: TestServer (0.00s)\n", "--- PASS: TestServer (0.00s)\n"),
+    "cargo test": ("running 0 tests\n", "running 3 tests\n"),
+    "jest": ("  ○ skipped integration\n", "Tests:       1 skipped, 2 passed, 3 total\n"),
+    "npm script": ("SKIPPED: TEST_SERVER is not set\n", "3 passed, 1 skipped\n"),
+    "make": ("make: Nothing to be done for 'test'.\n", "make[1]: Entering directory '/repo'\n"),
+    "ctest": ("No tests were found!!!\n", "100% tests passed, 0 tests failed out of 3\n"),
+    "shellcheck": ("SKIP: no shell files given\n", "shellcheck: 3 files checked, no issues\n"),
+}
+
+
+class SkipTextTests(unittest.TestCase):
+    def test_each_runner_both_ways(self):
+        self.assertGreaterEqual(len(RUNNERS), 6)
+        for runner, (skipped, ran) in RUNNERS.items():
+            with self.subTest(runner=runner, output="skipped"):
+                self.assertEqual(testoutput.skip_hint(skipped), HINT)
+            with self.subTest(runner=runner, output="ran"):
+                self.assertEqual(testoutput.skip_hint(ran), "")
+
+    def test_forms_that_say_skipped(self):
+        for text in (
+            "SKIPPED: TEST_SERVER is not set, 0 checks ran\n",
+            "SKIP: no database\n",
+            "skipped: server down\n",
+            "[SKIP] integration tests\n",
+            "[SKIPPED]\n",
+            "- skipped by configuration\n",
+            "--- SKIP: TestFoo (0.00s)\n",
+            "  ○ skipped renders the page\n",
+            "SKIPPED\n",
+            "0 checks ran\n",
+            "0 tests\n",
+            "running 0 tests\n",
+            "no tests ran\n",
+            "No tests were found!!!\n",
+            "nothing to do\n",
+            "nothing to check\n",
+            "make: Nothing to be done for 'test'.\n",
+            "\x1b[33mSKIPPED:\x1b[0m server not set\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(testoutput.skip_hint(text), HINT)
+
+    def test_forms_that_do_not_say_skipped(self):
+        for text in (
+            "3 passed, 1 skipped in 0.10s\n",
+            "0 skipped\n",
+            "skipped: 0\n",
+            "skipped=0\n",
+            "skipped 0\n",
+            "0 tests were skipped\n",
+            "0 tests skipped\n",
+            "we skipped 0 tests\n",
+            "100% tests passed, 0 tests failed out of 3\n",
+            "skip.py\n",
+            "tests/test_skip.py\n",
+            "skip-tests.sh\n",
+            "skipped_results.txt\n",
+            "The suite skipped nothing; 3 tests ran.\n",
+            "1 test was skipped by the runner\n",
+            "the word skip appears in a sentence\n",
+            "ok\ndone\n",
+            "",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(testoutput.skip_hint(text), "")
+
+    def test_reading_is_bounded_and_fast_on_long_lines(self):
+        for text in ("x" * 65536, "-" * 65536 + "SKIP", "SKIPPED: " + "x" * 65536,
+                     "0 tests " + "y" * 65536, "no tests ran " + "z" * 65536):
+            with self.subTest(start=text[:12]):
+                began = time.monotonic()
+                testoutput.skip_hint(text)
+                self.assertLess(time.monotonic() - began, 0.1)
+
+    def test_only_the_first_and_last_windows_are_read(self):
+        middle = "a\n" * 40000 + "SKIPPED: far in the middle\n" + "b\n" * 40000
+        self.assertEqual(testoutput.skip_hint(middle), "")
+        self.assertEqual(testoutput.skip_hint("SKIPPED: at the start\n" + "a\n" * 40000 + "b\n" * 40000), HINT)
+        self.assertEqual(testoutput.skip_hint("a\n" * 40000 + "b\n" * 40000 + "SKIPPED: at the end\n"), HINT)
+
+
+class SkipWarningCase(VerifyCase):
+    def prints(self, text, *more, **kwargs):
+        """Record a program that prints ``text`` and exits with 0."""
+        self.write("printed.txt", text)
+        return self.record(PY, "-c", "print(open('printed.txt', encoding='utf-8').read(), end='')", *more, **kwargs)
+
+    def task_text(self):
+        return next((self.root / "wiki" / "tasks").glob("TASK-001*.md")).read_text(encoding="utf-8")
+
+
+class RecordedSkipTests(SkipWarningCase):
+    def test_result_stays_passed_and_the_record_says_it_in_fixed_words(self):
+        data = self.prints("SKIPPED: TEST_SERVER is not set, 0 checks ran\n")
+        check = data["check"]
+        self.assertTrue(data["ok"])
+        self.assertEqual((check["result"], check["state"], check["exit_code"], check["tests"], check["reason"]),
+                         ("passed", "valid", 0, None, None))
+        self.assertEqual(check["skip_hint"], HINT)
+        self.assertEqual(data["output_tail"], "")
+        self.assertIn(SHOWN, self.lliki("task", "verify", "status", "TASK-001"))
+
+        stored = self.stored()[0]
+        self.assertEqual((stored["result"], stored["skip_hint"], stored["reason"]), ("passed", HINT, None))
+
+    def test_only_when_no_test_summary_was_read(self):
+        for text, tests, reason, hint in (
+            ("SKIPPED: x\nRan 1 test in 0.001s\n\nOK\n", 1, None, None),
+            ("SKIPPED: x\n1 passed in 0.10s\n", 1, None, None),
+            ("SKIPPED: x\nRan 1 test in 0.001s\n\nOK (skipped=1)\n", 1, "1 skipped", None),
+            ("SKIPPED: x\n", None, None, HINT),
+        ):
+            with self.subTest(text=text):
+                check = self.prints(text)["check"]
+                self.assertEqual((check["result"], check["tests"], check["reason"], check.get("skip_hint")),
+                                 ("passed", tests, reason, hint))
+
+    def test_failed_check_has_no_hint(self):
+        self.write("printed.txt", "SKIPPED: x\n")
+        data = self.record(PY, "-c", "print(open('printed.txt', encoding='utf-8').read(), end=''); raise SystemExit(1)",
+                           code=1)
+        self.assertEqual((data["check"]["result"], data["check"].get("skip_hint")), ("failed", None))
+
+    def test_every_reader_shows_the_hint(self):
+        self.lliki("task", "start", "TASK-001")
+        self.prints("SKIPPED: TEST_SERVER is not set\n", options=("--shared",))
+        self.assertIn(SHOWN, self.task_text())
+        self.assertIn(SHOWN, self.lliki("task", "verify", "status", "TASK-001"))
+        self.assertIn(SHOWN, self.lliki("task", "verify", "rerun", "TASK-001", "--all", "--yes"))
+        self.assertIn(HINT, self.lliki("task", "summary", "TASK-001", "--base", "HEAD"))
+        self.lliki("task", "complete", "TASK-001")
+        text = self.task_text()
+        self.assertIn("1 check (" + HINT + ")", text)
+        self.assertIn(HINT, text)
+
+    def test_text_output_of_run_names_the_hint_and_exits_0(self):
+        self.write("printed.txt", "SKIPPED: TEST_SERVER is not set\n")
+        out = self.lliki("task", "verify", "run", "TASK-001", "--", PY, "-c",
+                         "print(open('printed.txt', encoding='utf-8').read(), end='')")
+        self.assertIn(SHOWN, out)
+
+    def test_the_output_line_is_never_copied(self):
+        secret = "s3cret-token-value"
+        self.lliki("task", "start", "TASK-001")
+        self.prints("SKIPPED: " + secret + "\n", options=("--shared",))
+        self.assertNotIn(secret, json.dumps(self.stored()))
+        self.assertNotIn(secret, self.task_text())
+        self.assertNotIn(secret, self.lliki("task", "verify", "status", "TASK-001"))
+        self.assertNotIn(secret, self.lliki("task", "verify", "status", "TASK-001", "--json"))
+        self.assertNotIn(secret, self.lliki("task", "summary", "TASK-001", "--base", "HEAD"))
+        self.assertNotIn(secret, self.lliki("task", "verify", "run", "TASK-001", "--json", "--", PY, "-c",
+                                            "print(open('printed.txt', encoding='utf-8').read(), end='')"))
+
+    def test_an_older_record_has_no_hint_and_stays_readable(self):
+        self.prints("SKIPPED: x\n")
+        old = {key: value for key, value in self.stored()[0].items() if key not in ("reason", "skip_hint")}
+        localstate.write(self.root, verify.VERIFY, "TASK-001", {"task_id": "TASK-001", "checks": [old]})
+        status = json.loads(self.lliki("task", "verify", "status", "TASK-001", "--json"))
+        check = status["checks"][0]
+        self.assertEqual((check["state"], check["result"], check.get("reason"), check.get("skip_hint")),
+                         ("valid", "passed", None, None))
+        self.assertNotIn(HINT, self.lliki("task", "verify", "status", "TASK-001"))
+        self.assertEqual(verify.skip_text(check), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

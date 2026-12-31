@@ -5,6 +5,9 @@ An exit code of 0 is not enough: ``python -m unittest | tail -3`` exits with the
 It is the only place that decides that such a run did not pass; recorded checks and
 ``capture`` ask it. It sees only what was printed.
 
+:func:`skip_hint` returns a fixed text when a passed command with no such summary says
+it was skipped; the output line itself is never copied (TASK-151).
+
 :func:`hides_failure` reads the text of a shell call. It is a hint, not a shell parser:
 it never refuses anything.
 """
@@ -101,6 +104,55 @@ def read_summary(output: str) -> Optional[Summary]:
         else:
             found = _unittest(int(match.group("ran")), match.group("verdict"), match.group("detail") or "")
     return found
+
+
+# ----------------------------------------------------------------- skip hints
+
+SKIP_HINT = "the output says SKIPPED: check that something ran"
+MAX_HINT_CHARS = 65536  # each end of longer output is read up to this many characters, no further
+_MARKERS = " \t\r\f\v-*•○●▪✓✔✗✘[](){}#>:!|"
+_SKIP_WORD = re.compile(r"(?:skipped|skip)(?=$|\s|[:;,)\]}!?])", re.IGNORECASE)
+_SKIP_ZERO = re.compile(r"^\s*[:=]?\s*\(?0+(?!\d)")
+_SKIP_PHRASES = (
+    re.compile(r"(?<!skipped )(?<!skip )\b0 (?:tests?|checks?)\b"
+               r"(?!\s{1,2}(?:(?:were|are|was|is)[ \t]{1,2})?(?:failed|passed|skipped|ignored|errors?|total)\b)",
+               re.IGNORECASE),
+    re.compile(r"\bno (?:tests?|checks?) (?:ran|run|found|were found|to run)\b", re.IGNORECASE),
+    re.compile(r"\bnothing to (?:do|check|be done)\b", re.IGNORECASE),
+)
+
+
+def _hint_windows(text: str) -> Tuple[str, ...]:
+    """Complete lines from the start and the end of ``text``, at most ``2 * MAX_HINT_CHARS``."""
+    if len(text) <= MAX_HINT_CHARS:
+        return (text,)
+    head = text[:MAX_HINT_CHARS]
+    tail = text[-MAX_HINT_CHARS:]
+    at = tail.find("\n")
+    tail = tail[at + 1:] if at >= 0 else ""  # a line cut in the middle is not a line
+    return (head, tail)
+
+
+def _line_says_skipped(line: str) -> bool:
+    plain = line.lstrip(_MARKERS)
+    match = _SKIP_WORD.match(plain)
+    if match and not _SKIP_ZERO.match(plain[match.end():]):
+        return True
+    return any(pattern.search(line) for pattern in _SKIP_PHRASES)
+
+
+def skip_hint(output: str) -> str:
+    """``SKIP_HINT`` when a passed command's output says it was skipped, else ``""``.
+
+    Fixed text only: output can hold a secret, so no line of it is returned. Reads at most
+    the first and last ``MAX_HINT_CHARS`` characters, one line at a time, in linear time.
+    Callers use it only when no ``unittest`` or ``pytest`` summary was read."""
+    for window in _hint_windows(output):
+        window = window.replace("\r\n", "\n").replace("\r", "\n")
+        for line in _COLOR.sub("", window).split("\n"):
+            if _line_says_skipped(line):
+                return SKIP_HINT
+    return ""
 
 
 # ---------------------------------------------------------------- shell calls

@@ -128,6 +128,9 @@ def _checks_line(root: Path, record: TaskRecord, text: str) -> str:
         line += " (see Recorded checks)"
     if private:
         line += f"; {private} recorded privately, without `--shared`"
+    hinted = [text for text in (verify.skip_text(item) for item in checks) if text]
+    if hinted:
+        line += f"; {len(hinted)} check{'s' if len(hinted) != 1 else ''} ({hinted[0]})"
     return line
 
 

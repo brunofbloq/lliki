@@ -26,6 +26,8 @@ Safety rules (tested in ``tests/test_verify.py``):
 A result is ``passed`` when the exit code is 0 and the last ``unittest`` or ``pytest``
 summary in the output, if any, reports no failure and at least one test
 (:mod:`testoutput`, DEC-075). :func:`execute` decides it once; the rest reads the result.
+A passed command with no such summary whose output says it was skipped gets the fixed
+``skip_hint`` text; the result stays ``passed`` (TASK-151).
 
 ``valid`` means "this command passed and the files it watches are the same". It says
 nothing about new files, installed packages, environment variables or services.
@@ -95,6 +97,7 @@ class Outcome(NamedTuple):
     output: str
     tests: Optional[int] = None
     reason: str = ""  # what the test summary adds: why exit code 0 is no pass, or that the tests were skipped
+    skip_hint: str = ""  # fixed text when a passed output without a summary says it was skipped
 
 
 # ------------------------------------------------------------------- running
@@ -142,11 +145,14 @@ def execute(argv: Sequence[str], cwd: Path, *, timeout: float, env: Dict[str, st
         text = output.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
     summary = testoutput.read_summary(text)
     reason = ""
+    hint = ""
     if summary and result == "passed":  # the only place where the output changes a result (DEC-075)
         result = "failed" if summary.problem else result
         reason = f"exit code 0, but {summary.problem}" if summary.problem else summary.note
+    elif result == "passed" and summary is None:  # a warning only: no summary to read, result stays passed (TASK-151)
+        hint = testoutput.skip_hint(text)
     seconds = round(time.monotonic() - started, 2)
-    return Outcome(result, code, seconds, text, summary.tests if summary else None, reason), process.pid
+    return Outcome(result, code, seconds, text, summary.tests if summary else None, reason, hint), process.pid
 
 
 def tail(text: str) -> str:
@@ -415,6 +421,7 @@ def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, 
         "changed": changed,
         "tests": check.get("tests"),
         "reason": check.get("reason"),
+        "skip_hint": check.get("skip_hint"),
         "shared": bool(check.get("shared")),
     }
     if check.get("contrast"):
@@ -517,6 +524,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "everything": everything,
         "tests": outcome.tests,
         "reason": outcome.reason or None,
+        "skip_hint": outcome.skip_hint or None,
         "shared": shared,
     })
     warnings: List[str] = []
@@ -604,11 +612,20 @@ def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
         f"{count} {state}" for state, count in counts.items() if count)
 
 
+def skip_text(check: Dict[str, Any]) -> str:
+    """The fixed text when a passed check's output says it was skipped, else ``""`` (TASK-151).
+
+    Readers that show a check later (plain ``lliki context``, criteria) use this or
+    :func:`result_text`; they do not copy wording of their own. Older records have none."""
+    return testoutput.SKIP_HINT if check.get("skip_hint") else ""
+
+
 def result_text(check: Dict[str, Any]) -> str:
-    """``"passed, 3 tests"``, with the reason in brackets when the test summary adds one."""
-    count, reason = check.get("tests"), check.get("reason")
+    """``"passed, 3 tests"``, with the reason or the skip hint in brackets when present."""
+    count = check.get("tests")
+    extra = "; ".join(part for part in (check.get("reason"), skip_text(check)) if part)
     return (check["result"] + ("" if count is None else f", {count} test{'' if count == 1 else 's'}")
-            + (f" ({reason})" if reason else ""))
+            + (f" ({extra})" if extra else ""))
 
 
 def format_check(check: Dict[str, Any]) -> str:

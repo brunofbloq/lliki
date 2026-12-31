@@ -127,7 +127,8 @@ def render(data: Dict[str, Any]) -> str:
     rows = []
     for check in data["checks"]:
         where = f"{check['commit'] or 'no commit'}{' with uncommitted changes' if check['uncommitted'] else ''}"
-        why = f" ({check['reason']})" if check.get("reason") else ""
+        extra = "; ".join(part for part in (check.get("reason"), verify.skip_text(check)) if part)
+        why = f" ({extra})" if extra else ""
         row = f"- {check['state']}: {_code(check['command_text'])} ({check['result']}{why} at {where}, {check['recorded'][:10]})"
         if check["changed"]:
             row += f"; changed since: {', '.join(_code(name) for name in check['changed'][:3])}"

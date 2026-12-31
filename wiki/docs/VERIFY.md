@@ -55,6 +55,17 @@ The reason is in the command output, in `reason` with `--json`, and in the share
 A run whose tests were all skipped passes, because a skip is written in the tests on purpose,
 but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
 
+A passed check whose output has no `unittest` or `pytest` summary and says that it was skipped
+also stays `passed`, with exit code 0, and says so in fixed words:
+`passed (the output says SKIPPED: check that something ran)`. The same text is in `skip_hint`
+with `--json`, the shared line, `task summary` and completion evidence. The output line itself
+is never stored or copied. A line gives the hint when it begins with SKIPPED, SKIP or skipped
+(also after a marker such as `[` or `-`), or says `0 checks ran`, `0 tests`, `no tests ran` or
+`nothing to do/check`. It is not given for `3 passed, 1 skipped` of another runner, `0 skipped`,
+`skipped: 0`, a file name or the word skipped inside a sentence. Only the first and last 64 KB
+of output are read, one line at a time, so a skip line far in the middle of a long log is not
+seen.
+
 `verify run` also warns when the command is a call of `sh`, `bash`, `dash`, `zsh`, `ksh`, `cmd /c` or
 PowerShell `-Command` whose text can hide a failure: a pipe without `pipefail`, `;` or a
 line break without `set -e`, a background command without `wait ID`, `|| true` and the like. It is a hint from the text, not a
@@ -68,7 +79,9 @@ What lliki does not notice:
 
 - a command that hides its error and prints no summary, such as `make test || true`,
   `pytest -qq | tail -1` or `python -m unittest 2>/dev/null; true`;
-- the summaries of other test tools, such as Jest, `go test` or Cargo. The exit code decides;
+- the summaries of other test tools, such as Jest, `go test` or Cargo. The exit code decides.
+  The skip hint reads a few forms of their output (above), not every form: Cargo's `ignored`,
+  Jest's counts and skip lines in the middle of a long log are not noticed;
 - a failed run followed by another run that passed: only the last summary counts, because a
   test can print the summary of a run that it started itself. For example,
   `bash -c "failing; passing"` with two summaries passes with a shell warning;
@@ -157,5 +170,5 @@ Exit codes: `0` passed, or a successful query; `1` a check did not pass, or
 
 ## Tests
 
-`tests/test_verify.py` and `tests/test_hidden_failures.py`. A test process that rebuilds `PYTHONPATH` for its children
+`tests/test_verify.py`, `tests/test_hidden_failures.py` and `tests/test_skip_warning.py`. A test process that rebuilds `PYTHONPATH` for its children
 falls back to watching every file.
