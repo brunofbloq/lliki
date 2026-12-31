@@ -71,14 +71,16 @@ PYTHONPATH=src python tests/bench_traversal.py --repeat 5
 ```
 
 Handover cost benchmark for the six fixed handover situations (also not
-collected by unittest discovery; reports calls, bytes and a `characters / 4`
-token estimate with the facts each output holds; no agent runs). `--calls`
-prints the characters of every call, and `--ref` measures another commit of
-lliki extracted with `git archive`:
+collected by unittest discovery; reports asked and assumed calls, bytes and a
+`characters / 4` token estimate with the facts each output holds; no agent runs).
+`--calls` prints the characters of every call, `--sizes REF` prints the sizes
+`large-handover` fixes, and `--ref` measures another commit of lliki extracted
+with `git archive` using the call list for that commit's contract:
 
 ```bash
 PYTHONPATH=src python tests/bench_handover.py
 PYTHONPATH=src python tests/bench_handover.py --calls
+PYTHONPATH=src python tests/bench_handover.py --sizes 8c7993e
 PYTHONPATH=src python tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
 ```
 

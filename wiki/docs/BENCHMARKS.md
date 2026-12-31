@@ -214,65 +214,93 @@ replacing machine data (`<BASE>` for the temporary path, `<DATE>` for dates,
 `<SECONDS>` for command durations), so two runs on the same commit produce the
 same result, byte for byte, apart from the named `machine_data` fields (Python
 version and platform) in `--json`. **Tokens (~) are `characters / 4`, an
-estimate and not a tokenizer.** `--json` records `chars` and `bytes` for every
-call, and `--calls` prints the characters of each call, so a later comparison
-shows which call holds the difference.
+estimate and not a tokenizer.** `--json` records the resolved `lliki_commit`,
+the chosen `contract` profile, and `chars` and `bytes` for every call; `--calls`
+prints the characters of each call, so a later comparison shows which call holds
+the difference. An unknown `--ref` prints one line and exits 2.
 
 The six repositories are a normal handover in this worktree; the same handover
 at real-project sizes; work stopped before the scratchpad note was written; the
 same work active in another linked worktree of the clone; a fresh clone on
 another machine; and the review of a finished task. The list of calls for each
 repository, and the sentence of `CLAUDE.md` that asks for each one, is data in
-`CALLS_BY_SCENARIO` in the script, so it can be changed when the instructions
-change. A fact counts as present only when its fixed marker value appears in the
-collected call outputs. Each fact text occurs only in its own source; a test
-removes each source in turn and checks that the fact becomes missing while the
-others stay present.
+`CALLS_BY_SCENARIO`; one list exists per contract version in `CALL_PROFILES`,
+chosen by the contract text of the measured commit. Every asked sentence must be
+in that contract and every command must exist, or the script stops.
+`linked-worktree`, `clone-other-machine` and `review-finished-task` follow the
+"new work" path with its own sentences; `git log` and `git status` are marked
+`assumed` there because no sentence asks for them, and the table counts calls as
+`asked + assumed`. The review skips the scratchpad and both indexes because the
+reviewer starts from the finished task: the scratchpad is reset at completion
+and the indexes find active or new work. Facts that cannot exist there (next
+action, blocker, uncommitted files) are `not applicable`, not `missing`. A failed
+or outdated check counts only when the marker and its state (`failed`,
+`outdated`) stand on the same line. Each fact text comes from one source; a test
+removes every present source on every repository and checks that only that fact
+changes.
 
-`large-handover` is generated, not copied, with sizes read once from this
-repository at `8c7993e` and kept as constants in the script: a task file at the
-75th percentile (5353 bytes), `wiki/decisions.md` with 75 entries and 143062
-bytes (three named by the task), 20 other tasks and 23 docs (`wiki/docs`,
-197648 bytes, median 5427). The calls are the same as `normal-handover`; a call
-the instructions do not ask for (such as reading the whole decisions file) is
-not added.
+`large-handover` is generated, not copied, with sizes read at `8c7993e` by the
+small function whose command stands here:
 
-| Repository | Calls | Bytes | Tokens (~) | goal | open criteria | next action | blocker | commits | uncommitted files | failed checks | outdated checks | last failed command |
-| --- | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `normal-handover` | 7 | 8364 | 2091.0 | present | present | present | present | present | present | present | present | missing |
-| `large-handover` | 7 | 18437 | 4609.2 | present | present | present | present | present | present | present | present | missing |
-| `stopped-before-note` | 7 | 8321 | 2080.2 | present | present | missing | missing | present | present | present | present | missing |
-| `linked-worktree` | 9 | 8745 | 2186.2 | present | present | missing | missing | present | missing | present | present | missing |
-| `clone-other-machine` | 9 | 8460 | 2115.0 | present | present | missing | missing | present | missing | missing | missing | missing |
-| `review-finished-task` | 6 | 8891 | 2222.8 | present | present | missing | missing | present | missing | present | present | missing |
+```bash
+python3 tests/bench_handover.py --sizes 8c7993e
+```
+
+It counts top-level `wiki/tasks/TASK-*.md` and `wiki/tasks/LLIKI-*.md` files
+(72 at `8c7993e`, nearest-rank 75th percentile 5769 bytes; `known-issues.md`,
+`tasks-index.md` and `RELEASE-*.md` are not counted), top-level
+`wiki/docs/*.md` (23 files, 193392 bytes, median 5427; subfolders do not count),
+and `wiki/decisions.md` (143062 bytes, 75 headings, one a commented template).
+The fixture has 20 other tasks and 3 decision ids named by the task. Only the
+task file and the linked focus page change the number today; decisions, the 20
+other tasks, the rest of the docs folder and `src/widget.py` are there because
+TASK-136 and TASK-140 measure what the view shows or leaves out of them. The
+focus page is read because the task links it and the instructions say to load
+relevant docs; a call the instructions do not ask for (such as reading the whole
+decisions file) is not added.
+
+Checks are recorded in the fixtures as the 1.4.0 contract asks, with `--shared`,
+and the task file is committed. The clone therefore has the failed check from
+the shared line (not from local check records); the outdated check stays missing
+there because its shared line says passed and its record does not travel.
+
+| Repository | Calls (asked+assumed) | Bytes | Tokens (~) | goal | open criteria | next action | blocker | commits | uncommitted files | failed checks | outdated checks | last failed command |
+| --- | --- | ---: | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `normal-handover` | 7 (7+0) | 8692 | 2173.0 | present | present | present | present | present | present | present | present | missing |
+| `large-handover` | 7 (7+0) | 18871 | 4717.8 | present | present | present | present | present | present | present | present | missing |
+| `stopped-before-note` | 7 (7+0) | 8649 | 2162.2 | present | present | missing | missing | present | present | present | present | missing |
+| `linked-worktree` | 8 (6+2) | 9073 | 2268.2 | present | present | missing | missing | present | missing | present | present | missing |
+| `clone-other-machine` | 8 (6+2) | 8750 | 2187.5 | present | present | missing | missing | present | missing | present | missing | missing |
+| `review-finished-task` | 6 (4+2) | 9169 | 2292.2 | present | present | not applicable | not applicable | present | not applicable | present | present | missing |
 
 The 1.4.0 instructions do not name a command that lists captured failures, so
 `last failed command` is missing in every repository; the linked worktree does
-not have the other worktree's unsaved scratchpad or uncommitted files, and the
-clone has neither local check records nor captures. The baseline is a
-measurement of the instructions and calls, not a timing claim.
+not have the other worktree's unsaved scratchpad or uncommitted files. The
+baseline is a measurement of the instructions and calls, not a timing claim.
 
 Reproduce (from the repository root):
 
 ```bash
 PYTHONPATH=src python3 tests/bench_handover.py
 PYTHONPATH=src python3 tests/bench_handover.py --calls
+PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
 PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
 ```
 
 `--ref` extracts another commit of lliki with `git archive` and measures it with
-the same fixtures and calls, so TASK-142 can repeat the baseline on the 1.5.0
-result. The script writes only under a temporary folder, sets `HOME`,
-`LLIKI_HOME`, `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` away from the user's
-values, and passes Git identity per call with `-c`.
+the call list chosen for that commit's contract, so TASK-142 can repeat the
+1.4.0 baseline after the instructions change. The script writes only under a
+temporary folder, sets `HOME`, `LLIKI_HOME`, `GIT_CONFIG_GLOBAL` and
+`GIT_CONFIG_SYSTEM` away from the user's values, and passes Git identity per
+call with `-c`.
 
 ### Limitations
 
 - One Linux machine, fixed synthetic repositories and fixed fact markers; real
   repositories vary. Not verified here: Windows, macOS and hosted CI.
 - The call list is the 1.4.0 agent contract (`CLAUDE.md`); when the instructions
-  or the plain `lliki context` view change (TASK-136 to TASK-138), update
-  `CALLS_BY_SCENARIO` and measure again.
+  or the plain `lliki context` view change (TASK-136 to TASK-138), add a call
+  profile for the new contract and measure again.
 - "Present" means the fixed value appears in a call output, not that the agent
   understood it or that the work is correct. No agent ran.
 - `characters / 4` is an estimate, not any model's tokenizer.

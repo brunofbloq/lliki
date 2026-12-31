@@ -1,11 +1,11 @@
 """TASK-135: what an agent needs to take over work (fixture + measurement, no agent runs).
 
-Not a unit test (the pattern is ``bench_*``). Builds five fixed repositories in a
-temporary folder and, for each, runs the calls that today's agent instructions
-(``CLAUDE.md`` in the repository) ask for in that situation. It reports the
-number of calls, their bytes and a **characters / 4 estimated token** count, and
-whether nine fixed facts are present in the output. No agent ran and tokens are
-an estimate, not a tokenizer.
+Not a unit test (the pattern is ``bench_*``). Builds six fixed repositories in a
+temporary folder and, for each, runs the calls that the agent instructions of the
+measured commit (``CLAUDE.md``) ask for in that situation. It reports the number
+of calls (asked and assumed), their bytes and a **characters / 4 estimated token**
+count, and whether nine fixed facts are present in the output. No agent ran and
+tokens are an estimate, not a tokenizer.
 
 The six repositories:
 
@@ -24,16 +24,37 @@ The six repositories:
 * ``review-finished-task``: the task is completed, its completion evidence is in
   the task file and the reviewer uses the summary and check status.
 
-The calls for each repository live in ``CALLS_BY_SCENARIO`` as data, each with
-the sentence of the agent contract that asks for it, so they can be updated when
-the instructions change. A call is either a file read (``"kind": "read"``) or a
-command (``"kind": "command"``); ``lliki`` commands run through the source tree
-under test and ``git`` commands are read-only. Every call records its own
-``chars`` (and ``bytes``) in ``--json``, so a later comparison shows which call
-holds the difference.
+The calls for each repository live in ``CALLS_BY_SCENARIO``, one list per
+contract version in ``CALL_PROFILES``; the profile is chosen from the measured
+commit's ``CLAUDE.md``. Each asked call carries the sentence that asks for it. A
+call that no sentence asks for but that an agent needs (reading the commits and
+uncommitted files with ``git log`` and ``git status`` on the new-work path) stays
+in the list as ``"assumed": true`` and is counted separately. Every asked
+sentence must be in the measured contract and every command must exist, or the
+script stops. A call is either a file read (``"kind": "read"``) or a command
+(``"kind": "command"``); ``lliki`` commands run through the source tree under
+test and ``git`` commands are read-only. Every call records its own ``chars``
+(and ``bytes``) in ``--json``, so a later comparison shows which call holds the
+difference.
 
-Every fact has a fixed text that only its own source can print, and a test
-removes each source in turn: that fact becomes missing and the others stay.
+The review skips the scratchpad and both indexes because it starts from a
+finished task named by the reviewer: the scratchpad is reset at completion and
+the indexes are for finding active or new work. A fact that cannot exist in a
+situation (review: next action, blocker, uncommitted files) is reported as
+``not applicable``, not ``missing``. Every fact has a fixed text that only its
+own source can print; ``failed`` and ``outdated`` count only on a line that also
+names that state. Tests remove each source on every repository.
+
+Sizes for ``large-handover`` come from a small function, not this branch::
+
+    python3 tests/bench_handover.py --sizes 8c7993e
+
+It counts top-level ``wiki/tasks/TASK-*.md`` and ``wiki/tasks/LLIKI-*.md``
+files (72 at 8c7993e, nearest-rank 75th percentile 5769 bytes; ``known-issues.md``,
+``tasks-index.md`` and ``RELEASE-*.md`` are not counted), top-level
+``wiki/docs/*.md`` (23 files, 193392 bytes, median 5427; subfolders do not
+count), and ``wiki/decisions.md`` (143062 bytes, 75 headings, one a commented
+template).
 
 Safety: ``tests/isolation.py`` runs at import, before anything else from
 ``tests/``. Every child environment removes inherited ``GIT_*`` and ``LLIKI_*``
@@ -48,23 +69,29 @@ Usage (from the repository root)::
     PYTHONPATH=src python3 tests/bench_handover.py
     PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --calls
+    PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --json OUT.json
 
 ``--ref`` extracts another commit of lliki with ``git archive`` and measures it
-with the same fixtures and calls, so TASK-142 can repeat the baseline.
+with the call list chosen for that commit's contract, so TASK-142 can repeat the
+1.4.0 baseline after the instructions change. ``--sizes`` prints the sizes read
+from a commit.
 """
 from __future__ import annotations
 
 import argparse
 import io
 import json
+import math
 import os
 import re
 import runpy
+import statistics
 import subprocess
 import sys
 import tarfile
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -80,15 +107,16 @@ UNCOMMITTED_FILE = "uncommitted-135-foxtrot.txt"
 WATCHED_FILE = "src/OUTDATED-135-KILO.py"
 TASK_TITLE = "Measure handover"
 
-# Sizes read once from this repository at 8c7993e (89 task files, nearest-rank
-# 75th percentile 5353 bytes; wiki/decisions.md 75 entries, 143062 bytes;
-# wiki/docs 23 Markdown files totalling 197648 bytes, median 5427).
-LARGE_TASK_BYTES = 5353
+# Sizes read at 8c7993e with `--sizes 8c7993e` (see the module docstring for
+# which files are counted): 72 TASK-*/LLIKI-* task files, nearest-rank 75th
+# percentile 5769 bytes; wiki/decisions.md 143062 bytes and 75 headings;
+# top-level wiki/docs 23 files, 193392 bytes, median 5427.
+LARGE_TASK_BYTES = 5769
 LARGE_DECISIONS_ENTRIES = 75
 LARGE_DECISIONS_BYTES = 143062
 LARGE_OTHER_TASKS = 20
 LARGE_DOCS_FILES = 23
-LARGE_DOCS_BYTES = 197648
+LARGE_DOCS_BYTES = 193392
 LARGE_DOCS_MEDIAN_BYTES = 5427
 
 # The nine facts and the fixed text that proves each one is in the output.
@@ -180,58 +208,74 @@ CALLS_BY_SCENARIO: Dict[str, List[Dict[str, str]]] = {
     "linked-worktree": [
         {"kind": "read", "label": "read the contract", "path": "CLAUDE.md",
          "instruction": "For new work, a missing or inactive scratchpad, or a workstream switch: 1. Read this stable contract.", "source": CONTRACT},
-        {"kind": "read", "label": "read the scratchpad", "path": "wiki/tasks/scratchpad.md",
-         "instruction": "2. Read `wiki/tasks/scratchpad.md` first.", "source": CONTRACT},
         {"kind": "read", "label": "read the wiki index", "path": "wiki/wiki-index.md",
          "instruction": "2. Start from `wiki/wiki-index.md`.", "source": CONTRACT},
         {"kind": "read", "label": "read the tasks index", "path": "wiki/tasks/tasks-index.md",
          "instruction": "3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find relevant context.", "source": CONTRACT},
         {"kind": "read", "label": "read the task", "path": TASK_PATH,
          "instruction": "4. Read only required pages and repository files.", "source": CONTRACT},
-        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"],
-         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
-        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"],
-         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
         {"kind": "read", "label": "read the focus doc", "path": FOCUS_DOC,
          "instruction": "4. Read only required pages and repository files.", "source": CONTRACT},
+        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"], "assumed": True,
+         "instruction": "", "assumed_reason": "an agent needs to see the commits; no sentence on this path asks for it", "source": CONTRACT},
+        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"], "assumed": True,
+         "instruction": "", "assumed_reason": "an agent needs to see uncommitted files; no sentence on this path asks for it", "source": CONTRACT},
         {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
          "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds", "source": CONTRACT},
     ],
     "clone-other-machine": [
         {"kind": "read", "label": "read the contract", "path": "CLAUDE.md",
          "instruction": "For new work, a missing or inactive scratchpad, or a workstream switch: 1. Read this stable contract.", "source": CONTRACT},
-        {"kind": "read", "label": "read the scratchpad", "path": "wiki/tasks/scratchpad.md",
-         "instruction": "2. Read `wiki/tasks/scratchpad.md` first.", "source": CONTRACT},
         {"kind": "read", "label": "read the wiki index", "path": "wiki/wiki-index.md",
          "instruction": "2. Start from `wiki/wiki-index.md`.", "source": CONTRACT},
         {"kind": "read", "label": "read the tasks index", "path": "wiki/tasks/tasks-index.md",
          "instruction": "3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find relevant context.", "source": CONTRACT},
         {"kind": "read", "label": "read the task", "path": TASK_PATH,
          "instruction": "4. Read only required pages and repository files.", "source": CONTRACT},
-        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"],
-         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
-        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"],
-         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
         {"kind": "read", "label": "read the focus doc", "path": FOCUS_DOC,
          "instruction": "4. Read only required pages and repository files.", "source": CONTRACT},
+        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"], "assumed": True,
+         "instruction": "", "assumed_reason": "an agent needs to see the commits; no sentence on this path asks for it", "source": CONTRACT},
+        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"], "assumed": True,
+         "instruction": "", "assumed_reason": "an agent needs to see uncommitted files; no sentence on this path asks for it", "source": CONTRACT},
         {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
          "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds", "source": CONTRACT},
     ],
     "review-finished-task": [
         {"kind": "read", "label": "read the contract", "path": "CLAUDE.md",
-         "instruction": "1. Read this stable contract.", "source": CONTRACT},
+         "instruction": "For new work, a missing or inactive scratchpad, or a workstream switch: 1. Read this stable contract.", "source": CONTRACT},
         {"kind": "read", "label": "read the task", "path": TASK_PATH,
          "instruction": "4. Read only required pages and repository files.", "source": CONTRACT},
-        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"],
-         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
-        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"],
-         "instruction": "4. Verify the recorded repository snapshot before trusting handover state.", "source": CONTRACT},
+        {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"], "assumed": True,
+         "instruction": "", "assumed_reason": "an agent needs to see the commits; no sentence on this path asks for it", "source": CONTRACT},
+        {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"], "assumed": True,
+         "instruction": "", "assumed_reason": "an agent needs to see uncommitted files; no sentence on this path asks for it", "source": CONTRACT},
         {"kind": "command", "label": "task summary", "argv": ["lliki", "task", "summary", "TASK-001"],
          "instruction": "summarise a change for its reviewer: `lliki task summary <id>`", "source": CONTRACT},
         {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
          "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds", "source": CONTRACT},
     ],
 }
+
+# Facts whose text only counts on a line that also names this check state.
+CHECK_STATES = {"failed_checks": "failed", "outdated_checks": "outdated"}
+
+# The review starts from a finished task: the scratchpad is reset and the
+# indexes only find active or new work, so those calls are skipped.
+NOT_APPLICABLE = {
+    "review-finished-task": ("next_action", "blocker", "uncommitted_files"),
+}
+SCENARIO_NOTES = {
+    "review-finished-task": (
+        "The scratchpad and both indexes are skipped: the reviewer starts from the finished "
+        "task, the scratchpad is reset at completion, and the indexes find active or new work."
+    ),
+}
+
+CALL_PROFILES = (
+    {"name": "1.4.0", "marker": "When resuming active local work:",
+     "calls_by_scenario": CALLS_BY_SCENARIO},
+)
 
 TASK_BODY = """# Goal
 
@@ -458,18 +502,45 @@ Run the recorded checks.
 
 """
 
+FILLER_LINE = re.compile(r"^- detail \d{4}: generated project detail for exact size\.\n$")
 
-def _write_large_task(task_path: Path) -> None:
+
+def _write_large_task(task_path: Path, body: str) -> None:
     raw = task_path.read_bytes().decode("utf-8")
     match = re.match(r"\A---\n.*?\n---\n", raw, re.DOTALL)
     if not match:
         raise RuntimeError("task file has no front matter: %s" % task_path)
     front = raw[:match.end()]
     target = LARGE_TASK_BYTES - len(front.encode("utf-8")) - 1
-    body = _pad_to_bytes(LARGE_TASK_BODY, target, "detail")
-    data = (front + "\n" + body).encode("utf-8")
+    padded = _pad_to_bytes(body, target, "detail")
+    data = (front + "\n" + padded).encode("utf-8")
     if len(data) != LARGE_TASK_BYTES:
         raise RuntimeError("large task is %d bytes, expected %d" % (len(data), LARGE_TASK_BYTES))
+    task_path.write_bytes(data)
+
+
+def _resize_large_task(task_path: Path) -> None:
+    """Keep the large task at the target size after checks add shared lines."""
+    text = task_path.read_bytes().decode("utf-8")
+    lines = text.splitlines(keepends=True)
+    kept = []
+    insert_at = None
+    for line in lines:
+        if FILLER_LINE.match(line):
+            if insert_at is None:
+                insert_at = len(kept)
+        else:
+            kept.append(line)
+    base = "".join(kept)
+    need = LARGE_TASK_BYTES - len(base.encode("utf-8"))
+    if need < 0:
+        raise RuntimeError("large task base is %d bytes over target" % (-need))
+    filler = _pad_to_bytes("", need, "detail") if need else ""
+    if insert_at is None:
+        insert_at = len(kept)
+    data = ("".join(kept[:insert_at]) + filler + "".join(kept[insert_at:])).encode("utf-8")
+    if len(data) != LARGE_TASK_BYTES:
+        raise RuntimeError("large task is %d bytes after resize, expected %d" % (len(data), LARGE_TASK_BYTES))
     task_path.write_bytes(data)
 
 
@@ -540,8 +611,8 @@ def _write_other_tasks(root: Path, count: int) -> None:
         _write(root, relative, text)
 
 
-def _write_large_project(root: Path, task_path: Path) -> None:
-    _write_large_task(task_path)
+def _write_large_project(root: Path, task_path: Path, body: str) -> None:
+    _write_large_task(task_path, body)
     _write_large_docs(root)
     _write_large_decisions(root, LARGE_DECISIONS_BYTES, LARGE_DECISIONS_ENTRIES)
     _write_other_tasks(root, LARGE_OTHER_TASKS)
@@ -565,8 +636,8 @@ def _scratchpad_text(omit_fact: Optional[str] = None) -> str:
     return text
 
 
-def _task_body(omit_fact: Optional[str] = None) -> str:
-    text = TASK_BODY
+def _task_body(omit_fact: Optional[str] = None, *, large: bool = False) -> str:
+    text = LARGE_TASK_BODY if large else TASK_BODY
     if omit_fact in ("goal", "open_criteria"):
         marker = dict(FACTS)[omit_fact]
         text = text.replace(marker, "OMITTED")
@@ -583,11 +654,12 @@ def _build_work(root: Path, env: Dict[str, str], *, large: bool = False,
     task_path = root / TASK_PATH
     if not task_path.is_file():
         raise RuntimeError("unexpected task path; expected %s" % TASK_PATH)
+    body = _task_body(omit_fact, large=large)
     if large:
-        _write_large_project(root, task_path)
+        _write_large_project(root, task_path, body)
         _cli(env, root, "index", "tasks")
     else:
-        _write_task_body(task_path, _task_body(omit_fact))
+        _write_task_body(task_path, body)
         _write(root, FOCUS_DOC, FOCUS_BODY)
     _write(root, "src/widget.py", "VALUE = 'widget v1'\n")
     _write(root, WATCHED_FILE, "VALUE = 'watched v1'\n")
@@ -602,7 +674,7 @@ def _build_work(root: Path, env: Dict[str, str], *, large: bool = False,
         raise RuntimeError("task start failed")
     if large:
         # task start adds base_commit to the front matter: keep the body at the exact target size.
-        _write_large_task(task_path)
+        _write_large_task(task_path, body)
     _freeze_tracked_dates(root)
     if large:
         _assert_large_sizes(root)
@@ -612,15 +684,22 @@ def _build_work(root: Path, env: Dict[str, str], *, large: bool = False,
     message = "COMMIT-135-ECHO change the widget" if omit_fact != "commits" else "change the widget"
     _commit(env, root, message)
 
-    passed = _cli(env, root, "task", "verify", "run", "TASK-001",
+    passed = _cli(env, root, "task", "verify", "run", "TASK-001", "--shared",
                   "--watch", WATCHED_FILE, "--", "python", "-c", "print('check passed')")
     if passed.returncode != 0:
         raise RuntimeError("passing check did not pass")
     if omit_fact != "failed_checks":
-        failed = _cli(env, root, "task", "verify", "run", "TASK-001",
+        failed = _cli(env, root, "task", "verify", "run", "TASK-001", "--shared",
                       "--watch", "src/widget.py", "--", "python", "-c", _FAILED_COMMAND, check=False)
         if failed.returncode != 1:
             raise RuntimeError("failing check did not fail: returncode %s" % failed.returncode)
+
+    # The 1.4.0 contract records checks with --shared and commits the task file.
+    _freeze_tracked_dates(root)
+    if large:
+        _resize_large_task(task_path)
+        _assert_large_sizes(root)
+    _commit(env, root, "record the checks")
 
     if omit_fact != "outdated_checks":
         _write(root, WATCHED_FILE, "VALUE = 'watched v2'\n")
@@ -639,9 +718,10 @@ def build_scenario(name: str, base: Path, source: Path,
     repo = base / "repo"
 
     if name == "large-handover":
-        _build_work(repo, env, large=True)
-        _write(repo, "wiki/tasks/scratchpad.md", SCRATCHPAD_BODY)
-        _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
+        _build_work(repo, env, large=True, omit_fact=omit_fact)
+        _write(repo, "wiki/tasks/scratchpad.md", _scratchpad_text(omit_fact))
+        if omit_fact != "uncommitted_files":
+            _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
         return repo, env
 
     if name == "linked-worktree":
@@ -680,23 +760,48 @@ def build_scenario(name: str, base: Path, source: Path,
     raise ValueError("unknown scenario: %s" % name)
 
 
-def evaluate_facts(outputs: Sequence[str]) -> Dict[str, str]:
+class BenchError(Exception):
+    """A measurement request the script stops on (one line, exit 2)."""
+
+
+def _state_line_present(name: str, marker: str, combined: str) -> bool:
+    state = CHECK_STATES[name]
+    word = re.compile(r"\b%s\b" % state, re.IGNORECASE)
+    for line in combined.splitlines():
+        if marker in line and word.search(line.replace(marker, "")):
+            return True
+    return False
+
+
+def evaluate_facts(outputs: Sequence[str], not_applicable: Sequence[str] = ()) -> Dict[str, str]:
     """Presence of each fixed fact value across the collected outputs."""
     combined = "\n".join(outputs)
-    return {name: ("present" if marker in combined else "missing") for name, marker in FACTS}
+    result: Dict[str, str] = {}
+    for name, marker in FACTS:
+        if name in not_applicable:
+            result[name] = "not applicable"
+        elif name in CHECK_STATES:
+            result[name] = "present" if _state_line_present(name, marker, combined) else "missing"
+        else:
+            result[name] = "present" if marker in combined else "missing"
+    return result
 
 
 def collect_readings(cwd: Path, env: Dict[str, str], base: Path,
-                     calls: Sequence[Dict[str, str]]) -> List[Tuple[Dict[str, Any], str]]:
+                     calls: Sequence[Dict[str, Any]]) -> List[Tuple[Dict[str, Any], str]]:
     """Run each call and return its record with normalized output."""
     readings: List[Tuple[Dict[str, Any], str]] = []
     for call in calls:
+        assumed = bool(call.get("assumed", False))
         record: Dict[str, Any] = {
             "label": call["label"],
             "kind": call["kind"],
             "instruction": call["instruction"],
             "source": call["source"],
+            "assumed": assumed,
         }
+        if assumed:
+            record["assumed_reason"] = call.get("assumed_reason", "")
         if call["kind"] == "read":
             path = cwd / call["path"]
             record["path"] = call["path"]
@@ -718,38 +823,126 @@ def collect_readings(cwd: Path, env: Dict[str, str], base: Path,
     return readings
 
 
-def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path) -> Dict[str, Any]:
-    readings = collect_readings(cwd, env, base, CALLS_BY_SCENARIO[name])
-    calls = [record for record, _ in readings]
+def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path,
+                 calls: Optional[Sequence[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    selected = list(CALLS_BY_SCENARIO[name] if calls is None else calls)
+    readings = collect_readings(cwd, env, base, selected)
+    records = [record for record, _ in readings]
     outputs = [text for _, text in readings]
-    total_bytes = sum(record["bytes"] for record in calls)
-    total_chars = sum(record["chars"] for record in calls)
-    return {
+    total_bytes = sum(record["bytes"] for record in records)
+    total_chars = sum(record["chars"] for record in records)
+    result: Dict[str, Any] = {
         "repository": name,
-        "call_count": len(calls),
-        "calls": calls,
+        "call_count": len(records),
+        "asked_calls": sum(1 for record in records if not record["assumed"]),
+        "assumed_calls": sum(1 for record in records if record["assumed"]),
+        "calls": records,
         "bytes": total_bytes,
         "chars": total_chars,
         "estimated_tokens": round(total_chars / 4.0, 1),
-        "facts": evaluate_facts(outputs),
+        "facts": evaluate_facts(outputs, NOT_APPLICABLE.get(name, ())),
     }
+    if name in SCENARIO_NOTES:
+        result["note"] = SCENARIO_NOTES[name]
+    return result
 
 
-def measure_all(source: Path, lliki_ref: str, temp_root: Optional[Path] = None) -> Dict[str, Any]:
+def _normalized(text: str) -> str:
+    return " ".join(text.split())
+
+
+def contract_text(source: Path) -> str:
+    """The CLAUDE.md template of the source tree under test."""
+    path = Path(source) / "lliki" / "templates" / "CLAUDE.md"
+    return path.read_bytes().decode("utf-8")
+
+
+def choose_profile(contract: str) -> Dict[str, Any]:
+    normalized = _normalized(contract)
+    for profile in CALL_PROFILES:
+        if _normalized(profile["marker"]) in normalized:
+            return profile
+    raise BenchError("no call profile matches the measured contract")
+
+
+def _validate_command(argv: Sequence[str], source: Path) -> None:
+    if len(argv) < 2:
+        raise BenchError("unknown command: %s" % " ".join(argv))
+    if argv[0] == "git":
+        if argv[1] not in ("log", "status"):
+            raise BenchError("unknown command: %s" % " ".join(argv))
+        return
+    if argv[0] != "lliki":
+        raise BenchError("unknown command: %s" % " ".join(argv))
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith("GIT_") and not key.upper().startswith("LLIKI_")}
+    env.update({"PYTHONPATH": str(source), "PYTHONUTF8": "1", "LLIKI_NO_INPUT": "1",
+                "LLIKI_NO_UPDATE_CHECK": "1"})
+    result = subprocess.run(
+        [sys.executable, "-m", "lliki", *argv[1:], "--help"],
+        env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise BenchError("unknown command: %s" % " ".join(argv))
+
+
+def validate_profile(profile: Dict[str, Any], contract: str, source: Path) -> None:
+    normalized = _normalized(contract)
+    seen = set()
+    for name in SCENARIOS:
+        for call in profile["calls_by_scenario"][name]:
+            if call.get("assumed"):
+                if not call.get("assumed_reason"):
+                    raise BenchError("assumed call has no reason: %s/%s" % (name, call["label"]))
+                continue
+            instruction = call.get("instruction", "")
+            if not instruction or _normalized(instruction) not in normalized:
+                raise BenchError("sentence not in the measured contract: %s" % (instruction or call["label"]))
+            if call["kind"] == "command":
+                key = tuple(call["argv"])
+                if key not in seen:
+                    _validate_command(call["argv"], source)
+                    seen.add(key)
+
+
+def measure_all(source: Path, lliki_commit: str, lliki_ref: str,
+                temp_root: Optional[Path] = None, workers: int = 1) -> Dict[str, Any]:
+    contract = contract_text(source)
+    profile = choose_profile(contract)
+    validate_profile(profile, contract, source)
+    calls_by_scenario = profile["calls_by_scenario"]
     with tempfile.TemporaryDirectory(prefix="lliki-handover-", dir=str(temp_root) if temp_root else None) as temp:
         root = Path(temp)
-        repos = []
-        for name in SCENARIOS:
+
+        def one(name: str) -> Dict[str, Any]:
             base = root / name
             cwd, env = build_scenario(name, base, source)
-            repos.append(measure_repo(name, cwd, env, base))
+            return measure_repo(name, cwd, env, base, calls_by_scenario[name])
+
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                repos = list(pool.map(one, SCENARIOS))
+        else:
+            repos = [one(name) for name in SCENARIOS]
     return {
         "schema_version": 1,
         "lliki_ref": lliki_ref,
+        "lliki_commit": lliki_commit,
+        "contract": profile["name"],
         "machine_data": {"python": sys.version.split()[0], "platform": sys.platform},
         "note": "Estimated tokens = characters / 4, an estimate and not a tokenizer. No agent ran.",
         "repos": repos,
     }
+
+
+def resolve_ref(ref: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "--verify", "%s^{commit}" % ref],
+        capture_output=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise BenchError("unknown ref: %s" % ref)
+    return result.stdout.decode("utf-8", "replace").strip()
 
 
 def extract_ref(ref: str, dest: Path) -> Path:
@@ -758,24 +951,86 @@ def extract_ref(ref: str, dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     archive = subprocess.run(
         ["git", "-C", str(REPO), "archive", "--format=tar", ref],
-        capture_output=True, check=True,
-    ).stdout
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        capture_output=True,
+    )
+    if archive.returncode != 0:
+        raise BenchError("unknown ref: %s" % ref)
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
         tar.extractall(path=str(dest))
     return dest / "src"
 
 
+TASK_FILE_PATTERN = re.compile(r"^wiki/tasks/(?:TASK|LLIKI)-\d+-.*\.md$")
+DOC_FILE_PATTERN = re.compile(r"^wiki/docs/[^/]+\.md$")
+
+
+def _git_tree(ref: str, path: str) -> List[str]:
+    result = subprocess.run(
+        ["git", "-C", str(REPO), "ls-tree", "-r", "--name-only", ref, path],
+        capture_output=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise BenchError("cannot read %s at %s" % (path, ref))
+    return [line for line in result.stdout.decode("utf-8", "replace").splitlines() if line]
+
+
+def _git_show(ref: str, path: str) -> bytes:
+    result = subprocess.run(
+        ["git", "-C", str(REPO), "show", "%s:%s" % (ref, path)],
+        capture_output=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise BenchError("cannot read %s at %s" % (path, ref))
+    return result.stdout
+
+
+def measure_sizes(ref: str, label: Optional[str] = None) -> Dict[str, Any]:
+    """Sizes of one commit: top-level task and doc files, plus decisions.md."""
+    commit = resolve_ref(ref)
+    tasks = [path for path in _git_tree(commit, "wiki/tasks") if TASK_FILE_PATTERN.match(path)]
+    task_sizes = sorted(len(_git_show(commit, path)) for path in tasks)
+    p75 = task_sizes[math.ceil(0.75 * len(task_sizes)) - 1] if task_sizes else 0
+    docs = [path for path in _git_tree(commit, "wiki/docs") if DOC_FILE_PATTERN.match(path)]
+    doc_sizes = sorted(len(_git_show(commit, path)) for path in docs)
+    median = statistics.median(doc_sizes) if doc_sizes else 0
+    if median == int(median):
+        median = int(median)
+    decisions = _git_show(commit, "wiki/decisions.md")
+    headings = len(re.findall(rb"^## DEC-\d+", decisions, re.M))
+    return {
+        "ref": label or ref,
+        "commit": commit,
+        "tasks": {
+            "files": len(tasks),
+            "p75_bytes": p75,
+            "rule": "top-level wiki/tasks/TASK-*.md and LLIKI-*.md; subfolders not counted",
+        },
+        "decisions": {
+            "bytes": len(decisions),
+            "headings": headings,
+            "rule": "wiki/decisions.md; ^## DEC-nnn headings, including one commented template",
+        },
+        "docs": {
+            "files": len(docs),
+            "bytes": sum(doc_sizes),
+            "median_bytes": median,
+            "rule": "top-level wiki/docs/*.md; subfolders not counted",
+        },
+    }
+
+
 def format_report(result: Dict[str, Any]) -> str:
-    headers = ["repository", "calls", "bytes", "tokens(~)"] + [FACT_LABELS[name] for name, _ in FACTS]
+    headers = ["repository", "calls (asked+assumed)", "bytes", "tokens(~)"] + [FACT_LABELS[name] for name, _ in FACTS]
     rows = [headers]
     for repo in result["repos"]:
-        row = [repo["repository"], str(repo["call_count"]), str(repo["bytes"]), str(repo["estimated_tokens"])]
+        calls = "%d (%d+%d)" % (repo["call_count"], repo["asked_calls"], repo["assumed_calls"])
+        row = [repo["repository"], calls, str(repo["bytes"]), str(repo["estimated_tokens"])]
         row += [repo["facts"][name] for name, _ in FACTS]
         rows.append(row)
     widths = [max(len(row[index]) for row in rows) for index in range(len(headers))]
     lines = ["  ".join(value.ljust(widths[index]) for index, value in enumerate(row)).rstrip() for row in rows]
     lines.append("")
-    lines.append("tokens(~) = characters / 4, an estimate and not a tokenizer. No agent ran.")
+    lines.append("calls = asked + assumed. tokens(~) = characters / 4, an estimate and not a tokenizer. No agent ran.")
     return "\n".join(lines)
 
 
@@ -783,7 +1038,8 @@ def format_calls(result: Dict[str, Any]) -> str:
     lines = ["repository  call  chars"]
     for repo in result["repos"]:
         for call in repo["calls"]:
-            lines.append("%s  %s  %d" % (repo["repository"], call["label"], call["chars"]))
+            lines.append("%s  %s%s  %d" % (repo["repository"], call["label"],
+                                          " (assumed)" if call["assumed"] else "", call["chars"]))
     return "\n".join(lines)
 
 
@@ -791,18 +1047,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--ref", default="",
                         help="lliki commit to measure (extracted with git archive; default: working tree)")
+    parser.add_argument("--sizes", metavar="REF", default="",
+                        help="print the sizes read from a commit and exit")
     parser.add_argument("--json", dest="json_path", help="write the full result as JSON")
     parser.add_argument("--calls", action="store_true", help="also print the characters of every call")
     args = parser.parse_args(argv)
 
-    with tempfile.TemporaryDirectory(prefix="lliki-handover-source-") as source_temp:
-        if args.ref:
-            source = extract_ref(args.ref, Path(source_temp))
-            label = args.ref
-        else:
-            source = REPO / "src"
-            label = "working-tree"
-        result = measure_all(source, label)
+    try:
+        if args.sizes:
+            print(json.dumps(measure_sizes(args.sizes, label=args.sizes), indent=2, sort_keys=True))
+            return 0
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-source-") as source_temp:
+            if args.ref:
+                commit = resolve_ref(args.ref)
+                source = extract_ref(commit, Path(source_temp))
+                label = args.ref
+            else:
+                commit = resolve_ref("HEAD")
+                source = REPO / "src"
+                label = "working-tree"
+            result = measure_all(source, commit, label)
+    except BenchError as exc:
+        print("lliki: %s" % exc, file=sys.stderr)
+        return 2
 
     print(format_report(result))
     if args.calls:

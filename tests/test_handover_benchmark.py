@@ -1,10 +1,13 @@
 """TASK-135: tests for the handover benchmark (no agent runs, no network)."""
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import runpy
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
@@ -21,7 +24,8 @@ class HandoverBenchmarkTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="lliki-handover-test-")
         cls.addClassCleanup(temporary.cleanup)
         cls.temp = Path(temporary.name)
-        cls.result = B.measure_all(B.REPO / "src", "working-tree", cls.temp)
+        cls.commit = B.resolve_ref("HEAD")
+        cls.result = B.measure_all(B.REPO / "src", cls.commit, "working-tree", cls.temp, workers=4)
 
     def _repo(self, name):
         return next(repo for repo in self.result["repos"] if repo["repository"] == name)
@@ -35,9 +39,13 @@ class HandoverBenchmarkTests(unittest.TestCase):
             calls = B.CALLS_BY_SCENARIO[name]
             self.assertTrue(calls, name)
             for call in calls:
-                self.assertTrue(call["instruction"].strip(), call)
                 self.assertEqual(call["source"], "CLAUDE.md", call)
                 self.assertIn(call["kind"], {"read", "command"}, call)
+                if call.get("assumed"):
+                    self.assertEqual(call["instruction"], "", call)
+                    self.assertTrue(call["assumed_reason"].strip(), call)
+                else:
+                    self.assertTrue(call["instruction"].strip(), call)
                 if call["kind"] == "read":
                     self.assertNotIn("argv", call)
                     self.assertTrue(call["path"], call)
@@ -45,30 +53,57 @@ class HandoverBenchmarkTests(unittest.TestCase):
                     self.assertNotIn("path", call)
                     self.assertTrue(call["argv"], call)
 
+    def test_new_work_and_review_use_new_work_sentences_and_mark_assumed_calls(self):
+        for name in ("linked-worktree", "clone-other-machine", "review-finished-task"):
+            calls = B.CALLS_BY_SCENARIO[name]
+            self.assertTrue(calls[0]["instruction"].startswith("For new work,"), name)
+            assumed = [call for call in calls if call.get("assumed")]
+            self.assertEqual([call["label"] for call in assumed], ["git log", "git status"], name)
+        self.assertEqual([call["label"] for call in B.CALLS_BY_SCENARIO["linked-worktree"]],
+                         ["read the contract", "read the wiki index", "read the tasks index", "read the task",
+                          "read the focus doc", "git log", "git status", "check status"])
+        self.assertNotIn("read the scratchpad", [call["label"] for call in B.CALLS_BY_SCENARIO["review-finished-task"]])
+        self.assertIn("review-finished-task", B.SCENARIO_NOTES)
+        self.assertIn("scratchpad", B.SCENARIO_NOTES["review-finished-task"].lower())
+        self.assertIn("indexes", B.SCENARIO_NOTES["review-finished-task"].lower())
+
     def test_a_fact_is_present_only_when_its_fixed_value_is_in_the_output(self):
-        combined = "\n".join(marker for _, marker in B.FACTS)
+        lines = []
+        for name, marker in B.FACTS:
+            if name in B.CHECK_STATES:
+                lines.append("%s %s" % (B.CHECK_STATES[name], marker))
+            else:
+                lines.append(marker)
+        combined = "\n".join(lines)
         self.assertEqual(set(B.evaluate_facts([combined]).values()), {"present"})
         for name, marker in B.FACTS:
             without = combined.replace(marker, "")
             self.assertEqual(B.evaluate_facts([without])[name], "missing", name)
 
+    def test_check_facts_need_marker_and_state_on_the_same_line(self):
+        not_a_check = ("- Files changed: `src/OUTDATED-135-KILO.py` @ abc\n"
+                       "abc123 src/OUTDATED-135-KILO.py\n"
+                       "- path FAILED-CHECK-135-GOLF with no state\n")
+        facts = B.evaluate_facts([not_a_check])
+        self.assertEqual(facts["outdated_checks"], "missing")
+        self.assertEqual(facts["failed_checks"], "missing")
+        verdict = ("1  outdated  python -c \"print('check passed')\"  [passed; changed since: "
+                   "src/OUTDATED-135-KILO.py]\n"
+                   "2  failed    python -c \"print('FAILED-CHECK-135-GOLF')\"  [failed]\n")
+        facts = B.evaluate_facts([verdict])
+        self.assertEqual(facts["outdated_checks"], "present")
+        self.assertEqual(facts["failed_checks"], "present")
+
     def test_baseline_scenarios_report_expected_facts(self):
         # These are the 1.4.0 instruction outcomes; update them with the calls
         # when the agent contract changes (TASK-138).
-        normal = self._repo("normal-handover")["facts"]
-        for name in ("goal", "open_criteria", "next_action", "blocker", "commits",
-                     "uncommitted_files", "failed_checks", "outdated_checks"):
-            self.assertEqual(normal[name], "present", name)
-        self.assertEqual(normal["last_failed_command"], "missing")
-
-        large_repo = self._repo("large-handover")
-        large = large_repo["facts"]
-        for name in ("goal", "open_criteria", "next_action", "blocker", "commits",
-                     "uncommitted_files", "failed_checks", "outdated_checks"):
-            self.assertEqual(large[name], "present", name)
-        self.assertEqual(large["last_failed_command"], "missing")
-        self.assertEqual(large_repo["call_count"], self._repo("normal-handover")["call_count"])
-        self.assertGreater(large_repo["bytes"], self._repo("normal-handover")["bytes"])
+        for name in ("normal-handover", "large-handover"):
+            facts = self._repo(name)["facts"]
+            for fact in ("goal", "open_criteria", "next_action", "blocker", "commits",
+                         "uncommitted_files", "failed_checks", "outdated_checks"):
+                self.assertEqual(facts[fact], "present", (name, fact))
+            self.assertEqual(facts["last_failed_command"], "missing", name)
+        self.assertGreater(self._repo("large-handover")["bytes"], self._repo("normal-handover")["bytes"])
 
         stopped = self._repo("stopped-before-note")["facts"]
         self.assertEqual(stopped["next_action"], "missing")
@@ -76,28 +111,28 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(stopped["commits"], "present")
         self.assertEqual(stopped["uncommitted_files"], "present")
 
-        linked = self._repo("linked-worktree")["facts"]
-        self.assertEqual(linked["next_action"], "missing")
-        self.assertEqual(linked["blocker"], "missing")
-        self.assertEqual(linked["uncommitted_files"], "missing")
-        self.assertEqual(linked["commits"], "present")
+        linked = self._repo("linked-worktree")
+        self.assertEqual((linked["asked_calls"], linked["assumed_calls"], linked["call_count"]), (6, 2, 8))
+        for fact in ("goal", "open_criteria", "commits", "failed_checks", "outdated_checks"):
+            self.assertEqual(linked["facts"][fact], "present", fact)
+        for fact in ("next_action", "blocker", "uncommitted_files", "last_failed_command"):
+            self.assertEqual(linked["facts"][fact], "missing", fact)
 
-        clone = self._repo("clone-other-machine")["facts"]
-        self.assertEqual(clone["next_action"], "missing")
-        self.assertEqual(clone["blocker"], "missing")
-        self.assertEqual(clone["uncommitted_files"], "missing")
-        self.assertEqual(clone["failed_checks"], "missing")
-        self.assertEqual(clone["outdated_checks"], "missing")
-        self.assertEqual(clone["commits"], "present")
+        clone = self._repo("clone-other-machine")
+        self.assertEqual((clone["asked_calls"], clone["assumed_calls"], clone["call_count"]), (6, 2, 8))
+        for fact in ("goal", "open_criteria", "commits", "failed_checks"):
+            self.assertEqual(clone["facts"][fact], "present", fact)
+        for fact in ("next_action", "blocker", "uncommitted_files", "outdated_checks", "last_failed_command"):
+            self.assertEqual(clone["facts"][fact], "missing", fact)
 
-        review = self._repo("review-finished-task")["facts"]
-        self.assertEqual(review["goal"], "present")
-        self.assertEqual(review["open_criteria"], "present")
-        self.assertEqual(review["next_action"], "missing")
-        self.assertEqual(review["blocker"], "missing")
-        self.assertEqual(review["commits"], "present")
-        self.assertEqual(review["failed_checks"], "present")
-        self.assertEqual(review["outdated_checks"], "present")
+        review = self._repo("review-finished-task")
+        self.assertEqual((review["asked_calls"], review["assumed_calls"], review["call_count"]), (4, 2, 6))
+        for fact in ("goal", "open_criteria", "commits", "failed_checks", "outdated_checks"):
+            self.assertEqual(review["facts"][fact], "present", fact)
+        for fact in ("next_action", "blocker", "uncommitted_files"):
+            self.assertEqual(review["facts"][fact], "not applicable", fact)
+        self.assertEqual(review["facts"]["last_failed_command"], "missing")
+        self.assertIn("note", review)
 
     # -- report --------------------------------------------------------------
 
@@ -105,9 +140,10 @@ class HandoverBenchmarkTests(unittest.TestCase):
         report = B.format_report(self.result)
         self.assertIn("No agent ran", report)
         self.assertIn("characters / 4", report)
+        self.assertIn("asked + assumed", report)
         lines = report.splitlines()
         header = lines[0]
-        for word in ("repository", "calls", "bytes", "tokens(~)"):
+        for word in ("repository", "calls (asked+assumed)", "bytes", "tokens(~)"):
             self.assertIn(word, header)
         for label in B.FACT_LABELS.values():
             self.assertIn(label, header)
@@ -116,24 +152,28 @@ class HandoverBenchmarkTests(unittest.TestCase):
         for index, repo in enumerate(repos):
             row = lines[1 + index]
             self.assertTrue(row.startswith(repo["repository"] + " "), row)
-            self.assertRegex(row, r"\b%d\b" % repo["call_count"])
+            calls = "%d (%d+%d)" % (repo["call_count"], repo["asked_calls"], repo["assumed_calls"])
+            self.assertIn(calls, row)
             self.assertIn(str(repo["bytes"]), row)
             self.assertIn(str(repo["estimated_tokens"]), row)
-            for state in ("present", "missing"):
-                self.assertIn(state, row)
             for name, _ in B.FACTS:
-                self.assertIn(repo["facts"][name], ("present", "missing"), name)
+                self.assertIn(repo["facts"][name], ("present", "missing", "not applicable"), name)
 
-    def test_json_result_names_machine_data_and_carries_call_lists(self):
+    def test_json_result_names_machine_data_commit_and_call_lists(self):
         self.assertIn("machine_data", self.result)
         self.assertEqual(set(self.result["machine_data"]), {"python", "platform"})
+        self.assertEqual(self.result["lliki_commit"], self.commit)
+        self.assertEqual(self.result["lliki_ref"], "working-tree")
+        self.assertEqual(self.result["contract"], "1.4.0")
         self.assertIn("No agent", self.result["note"])
         for repo in self.result["repos"]:
             self.assertEqual(len(repo["calls"]), repo["call_count"])
+            self.assertEqual(repo["asked_calls"] + repo["assumed_calls"], repo["call_count"])
             self.assertGreater(repo["call_count"], 0)
             for index, call in enumerate(repo["calls"]):
                 self.assertEqual(call["instruction"],
                                  B.CALLS_BY_SCENARIO[repo["repository"]][index]["instruction"])
+                self.assertIn("assumed", call)
                 self.assertIn("bytes", call)
                 self.assertIsInstance(call["chars"], int)
                 self.assertGreaterEqual(call["chars"], 0)
@@ -145,9 +185,44 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertTrue(text.startswith("repository  call  chars"))
         for repo in self.result["repos"]:
             for call in repo["calls"]:
-                self.assertIn("%s  %s  %d" % (repo["repository"], call["label"], call["chars"]), text)
+                label = call["label"] + (" (assumed)" if call["assumed"] else "")
+                self.assertIn("%s  %s  %d" % (repo["repository"], label, call["chars"]), text)
 
-    # -- repeatability and isolation ----------------------------------------
+    # -- sizes, validation and repeatability --------------------------------
+
+    def test_sizes_at_8c7993e_match_the_large_fixture_constants(self):
+        sizes = B.measure_sizes("8c7993e")
+        self.assertTrue(sizes["commit"].startswith("8c7993e"))
+        self.assertEqual(sizes["tasks"]["files"], 72)
+        self.assertEqual(sizes["tasks"]["p75_bytes"], B.LARGE_TASK_BYTES)
+        self.assertEqual(sizes["docs"]["files"], B.LARGE_DOCS_FILES)
+        self.assertEqual(sizes["docs"]["bytes"], B.LARGE_DOCS_BYTES)
+        self.assertEqual(sizes["docs"]["median_bytes"], B.LARGE_DOCS_MEDIAN_BYTES)
+        self.assertEqual(sizes["decisions"]["bytes"], B.LARGE_DECISIONS_BYTES)
+        self.assertEqual(sizes["decisions"]["headings"], B.LARGE_DECISIONS_ENTRIES)
+
+    def test_validation_stops_on_an_unknown_command_or_a_missing_sentence(self):
+        source = B.REPO / "src"
+        with self.assertRaises(B.BenchError):
+            B._validate_command(["lliki", "task", "verfy", "status", "TASK-001"], source)
+        with self.assertRaises(B.BenchError):
+            B._validate_command(["git", "stat", "--short"], source)
+        contract = B.contract_text(source)
+        with self.assertRaises(B.BenchError):
+            B.validate_profile(B.CALL_PROFILES[0],
+                               contract.replace("summarise a change for its reviewer", "summarise a change"),
+                               source)
+        with self.assertRaises(B.BenchError):
+            B.choose_profile("no known contract sentences here")
+
+    def test_unknown_ref_is_one_line_without_a_traceback(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = B.main(["--ref", "no-such-ref-for-bench-135"])
+        self.assertEqual(code, 2)
+        lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("unknown ref", lines[0])
+        self.assertNotIn("Traceback", err.getvalue())
 
     def test_two_builds_give_the_same_result_byte_for_byte(self):
         with tempfile.TemporaryDirectory(prefix="lliki-handover-repeat-") as temp:
@@ -218,37 +293,33 @@ class HandoverBenchmarkTests(unittest.TestCase):
 
     def test_ref_extraction_returns_another_commit_source(self):
         with tempfile.TemporaryDirectory(prefix="lliki-handover-ref-") as temp:
-            source = B.extract_ref("HEAD", Path(temp) / "extract")
+            source = B.extract_ref(self.commit, Path(temp) / "extract")
             self.assertTrue((source / "lliki" / "__init__.py").is_file())
             self.assertTrue((source / "lliki" / "cli.py").is_file())
 
-    def test_each_fact_text_is_unique_and_comes_from_its_own_source(self):
-        capture_call = {
-            "kind": "command", "label": "capture list", "argv": ["lliki", "capture", "list"],
-            "instruction": "test only: the source of the captured failure", "source": "test",
-        }
-
-        def texts_for(base, omit_fact=None):
-            cwd, env = B.build_scenario("normal-handover", base, B.REPO / "src", omit_fact=omit_fact)
-            calls = list(B.CALLS_BY_SCENARIO["normal-handover"]) + [capture_call]
-            readings = B.collect_readings(cwd, env, base, calls)
-            return {record["label"]: output for record, output in readings}
-
+    def test_each_fact_source_removed_on_every_repository(self):
+        baseline = {repo["repository"]: repo["facts"] for repo in self.result["repos"]}
+        jobs = [(name, fact) for name in B.SCENARIOS for fact, _ in B.FACTS
+                if baseline[name][fact] == "present"]
+        self.assertEqual({name for name, _ in jobs}, set(B.SCENARIOS))
         with tempfile.TemporaryDirectory(prefix="lliki-handover-source-") as temp:
             root = Path(temp)
-            baseline = texts_for(root / "all")
-            combined = "\n".join(baseline.values())
-            for fact, marker in B.FACTS:
-                self.assertEqual(combined.count(marker), 1, "%s is not unique to one source" % fact)
 
-            for fact, marker in B.FACTS:
-                texts = texts_for(root / ("omit-" + fact), omit_fact=fact)
-                facts = B.evaluate_facts(list(texts.values()))
-                self.assertEqual(facts[fact], "missing", "removing the %s source left it present" % fact)
-                for other, _ in B.FACTS:
-                    if other != fact:
-                        self.assertEqual(facts[other], "present",
-                                         "removing the %s source removed %s too" % (fact, other))
+            def run(job):
+                name, fact = job
+                base = root / ("omit-%s-%s" % (name, fact))
+                cwd, env = B.build_scenario(name, base, B.REPO / "src", omit_fact=fact)
+                measured = B.measure_repo(name, cwd, env, base)
+                return job, measured["facts"]
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(run, jobs))
+        for (name, fact), facts in results:
+            self.assertEqual(facts[fact], "missing", "removing the %s source of %s left it present" % (fact, name))
+            for other, _ in B.FACTS:
+                if other != fact:
+                    self.assertEqual(facts[other], baseline[name][other],
+                                     "removing the %s source of %s changed %s" % (fact, name, other))
 
 
 if __name__ == "__main__":
