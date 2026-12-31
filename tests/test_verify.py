@@ -2,6 +2,7 @@
 that nothing runs a stored command except ``verify run`` and ``verify rerun``."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import runpy
@@ -337,7 +338,8 @@ class SafetyTests(VerifyCase):
             self.lliki("task", "show", "TASK-001")
             self.lliki("task", "start", "TASK-001")
             for event in ("claude-session-start", "claude-task-completed", "claude-stop"):
-                run("integration", "hook", event, "--root", str(self.root))
+                with mock.patch("sys.stdin", io.StringIO()):  # the hook reads it to the end
+                    run("integration", "hook", event, "--root", str(self.root))
             out = self.lliki("task", "complete", "TASK-001")
         self.assertIn("recorded checks: 0 failed, 1 outdated", out)
 

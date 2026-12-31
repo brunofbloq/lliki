@@ -22,13 +22,6 @@ matter because it is not a task.
 - **Workaround:** What to do until it is fixed, or TBD
 -->
 
-## KI-003: `lliki init --agent claude` does not install the Claude skill
-
-- **Found in:** [[tasks/TASK-112-baseline-of-the-first-use-experience]] (2026-12-31)
-- **Impact:** Claude Code can connect through `CLAUDE.md` and `.claude/skills/lliki/`. The setup wizard and `--integrate claude` create both; `--agent claude` creates only `CLAUDE.md`, and nothing says that the skill is missing.
-- **Reproduce:** In an empty Git repository: `lliki init --yes --agent claude`, then `ls .claude` fails.
-- **Workaround:** Use `lliki init --yes --integrate claude`.
-
 ## KI-004: A FIFO in place of the scratchpad or a task file blocks several commands
 
 - **Found in:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]] (2026-12-31)
@@ -39,14 +32,6 @@ matter because it is not a task.
 ## KI-005: Some supersession sentences are missed or credited to the wrong decision
 
 - **Found in:** [[tasks/TASK-115-handover-snapshots-and-doctor-checks-from-the-overdue-review]] (2026-12-31)
-- **Impact:** `decision-supersession-unmarked` is a text heuristic. It misses a target after `e.g.`, on the next line, or in a sentence that holds an unrelated "no" or "not", and it credits "DEC-003 supersedes DEC-001" to the entry that contains the sentence.
+- **Impact:** `decision-supersession-unmarked` is a text heuristic. It does not recognise "Replaces DEC-001", and misses a target after `e.g.`, on the next line, or in a sentence that holds an unrelated "no" or "not", and it credits "DEC-003 supersedes DEC-001" to the entry that contains the sentence.
 - **Reproduce:** Give DEC-002 the decision text "Supersedes parts (e.g. the limit) of DEC-001." while DEC-001 is Accepted: `lliki doctor` does not warn. With "Supersedes parts of DEC-001." it does.
 - **Workaround:** Write "Supersedes DEC-nnn" as its own sentence in the superseding entry.
-
-
-## KI-009: One recorded-check test waits forever when standard input stays open
-
-- **Found in:** [[tasks/TASK-124-five-minute-demo-and-release-check]] (2026-12-31)
-- **Impact:** `tests/test_verify.py` calls `lliki integration hook` in the test process, and the hook reads standard input to its end. Started from a tool or CI runner that keeps standard input open without sending anything, the test suite never ends. The installed hooks are not affected: their caller closes the input.
-- **Reproduce:** `sleep 60 | PYTHONPATH=src python3 -m unittest tests.test_verify.SafetyTests.test_nothing_but_run_and_rerun_starts_a_command` ends only when `sleep` does.
-- **Workaround:** Run the tests with `</dev/null`.

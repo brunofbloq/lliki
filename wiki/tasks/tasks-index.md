@@ -86,6 +86,7 @@
 - [[tasks/TASK-130-only-notes-and-raw-material-can-be-private|TASK-130]]
 - [[tasks/TASK-132-recorded-checks-do-not-pass-when-the-test-summary-says|TASK-132]]
 - [[tasks/TASK-133-release-documentation-for-1-4-0|TASK-133]]
+- [[tasks/TASK-134-name-the-missing-claude-skill-after-init-and-keep-tests-off|TASK-134]]
 
 ## Current Task
 
