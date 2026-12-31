@@ -66,6 +66,7 @@
 - [[tasks/TASK-109-capture-commands-that-failed|TASK-109]]
 - [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110]]
 - [[tasks/TASK-111-warn-when-a-command-finds-no-wiki|TASK-111]]
+- [[tasks/TASK-112-baseline-of-the-first-use-experience|TASK-112]]
 
 ## Current Task
 
