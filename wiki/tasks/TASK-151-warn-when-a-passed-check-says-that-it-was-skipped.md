@@ -59,9 +59,9 @@ A recorded check whose output says that it was skipped, while its exit code is 0
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 133 tests at `2a0faa3cafb4` (2026-12-31)
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3.9 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 133 tests at `2a0faa3cafb4` (2026-12-31)
-- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1574 tests at `2a0faa3cafb4` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 133 tests at `9fba50218d43` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3.9 -m unittest tests.test_skip_warning tests.test_hidden_failures tests.test_verify tests.test_completion_evidence tests.test_change_summary tests.test_wp07_contract`: passed, 133 tests at `9fba50218d43` (2026-12-31)
+- `env -u LLIKI_NO_INPUT PYTHONPATH=src python3 -m unittest discover -s tests`: passed, 1574 tests at `9fba50218d43` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -108,3 +108,15 @@ A recorded check whose output says that it was skipped, while its exit code is 0
 - `task show` and the `lliki context` checks summary say `(1 says skipped)`; the merged TASK-136 view adds `1 says skipped` (JSON `checks.skipped` only when one exists) and is byte-for-byte unchanged without such a check. Context-view benchmark: 2182.2 / 4775.8 / 2155.5 / 2250.0 / 2153.0, the same as before.
 - Checks at `2a0faa3`: affected 133 tests pass on Python 3.14 and 3.9; `tests.test_takeover_view` passes on both; full suite 1574 tests in 76 modules by module and by discover (4 skips, 5 expected failures, no failure); templates validate; clean-clone `lliki check --strict` exits 0.
 - Still a miss, not a wrong hint: Cargo `ignored`, Jest counts, a verbose Go run that skips everything, skip lines far in a long log, other runner forms. A sentence starting with the word still hints, as the brief allows. A miss is preferred to a wrong hint.
+
+## Last review correction
+
+- A line that begins with the skip word is never proof that something ran, and a negated count
+  (`12 checks not run`, `16 not started`) does not count as a pass; `SKIPPED: TEST_SERVER is not
+  set, 12 checks not run` and `SKIPPED: postgres 16 not started` give the hint again. Mocha's
+  `5 passing` and `12 ok` are proof that something ran (commit `9fba502`).
+- The view of TASK-136 says `valid (need no rerun; not a review), 1 says skipped`; the second part
+  stays. Context-view benchmark numbers are unchanged: 2182.2 / 4775.8 / 2155.5 / 2250.0 / 2153.0.
+- Checks at `9fba502`: affected 133 tests pass on Python 3.14 and 3.9; `tests.test_takeover_view`
+  passes on both; full discover 1574 tests; templates validate; clean-clone `lliki check --strict`
+  exits 0.
