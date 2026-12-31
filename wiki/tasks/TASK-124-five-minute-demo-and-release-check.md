@@ -34,7 +34,7 @@ README first use, the minimal-repo example, `assets/demo.tape`, a first-use guid
 - `wiki/docs/FIRST_USE.md`: one guide that a newcomer agent can follow alone, with prerequisites, output, success rule and a list of what to report.
 - The README "Get started" and the demo use the ID that `task -n --json` returns. The second agent needs no ID: `lliki context --format markdown --include-private` uses the active task.
 - The 90-second script is in `wiki/docs/lliki-demo-cheatsheet.md`; `assets/demo.tape` types the same commands; its typing speed and pauses add up to about 77 seconds. **Missing: the recording `assets/demo.gif`, because VHS is not installed here.** The tape was never run in VHS; its commands were.
-- `tests/test_first_use_guide.py` runs the commands of all three texts in Bash and compares the output they show. Its PowerShell test runs only where PowerShell is installed.
+- `tests/test_first_use_guide.py` runs the commands of all three texts in Bash and compares the output they show. It runs the guide in one shell and again with a new shell for each block, with the line the guide gives for that. The install line is checked as text only. The two PowerShell tests run only where PowerShell is installed, so they have never run.
 - `tests/bench_cli.py` keeps the single timings of a comparison in its JSON output.
 
 ## Mismatches from TASK-112
@@ -66,6 +66,8 @@ Built from commit `fdeefb0` in a new virtual environment outside the repository 
 | public 1.3.0 from PyPI | version aliases and import 1.3.0, `templates validate` passed, still `3 - Alpha`, help 1626 bytes |
 
 The guide was followed in a new folder for each package, in Bash with an empty environment, by a script that ran every block. This is computer time, not the time a reader or an agent needs.
+
+After the review the guide was followed once more from the same wheel, with a new shell for each block: every step exited 0, 5.23 s in total with two test suites running beside it.
 
 | Package | Install | Steps 2 to 5 | Total | Next action shown |
 | --- | --- | --- | --- | --- |
@@ -126,7 +128,9 @@ version
 
 # Validation
 
-- Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1325 tests, 3 skipped, no failure on Python 3.14.10 and on 3.9. In one process with discovery, as hosted CI does it, on 3.14.10: the same total, no failure, 169 s.
+- Every test module as its own process with no `LLIKI_*` variable set: 66 modules, 1328 tests, 4 skipped, no failure on Python 3.14.10 and on 3.9. In one process with discovery, as hosted CI does it, on 3.14.10: no failure in 169 s, before the review added three tests.
+- Review corrections: the guide failed with a new shell per command, because the advised line entered a folder that did not exist yet and the task ID was lost; the KI-006 workaround missed `GIT_COMMON_DIR` (now checked for `init` and `update`, with one and with both variables set); the demo said that nothing leaves the computer, although a command on a terminal can ask PyPI for a newer version; and the demo test compared no output, because it cut the expected text at a heading inside it.
+- The guide test fails on the earlier guide, and on a lost ID, a wrong folder, missing or wrong expected output and a changed install line.
 - A first run was invalid. Its shell exported `LLIKI_NO_INPUT`, `LLIKI_HOME` and `LLIKI_NO_UPDATE_CHECK`, which makes tests of those settings fail (reproduced: 40 failures, 4 errors), and kept standard input open, which stops one test forever (KI-009, also on the base commit).
 - Not run: VHS and the recording, PowerShell, `pipx`, Windows, macOS and hosted CI.
 
