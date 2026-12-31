@@ -67,10 +67,10 @@ Plain `lliki context` answers "what do I need to continue?" in one call.
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 29 tests at `0e1a1de2f769` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `0e1a1de2f769` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `0e1a1de2f769` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `0e1a1de2f769` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp05_context.py`: passed, 21 tests at `5d18cb684e28` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 23 tests at `5d18cb684e28` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `5d18cb684e28` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `5d18cb684e28` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -81,31 +81,33 @@ Measured with the script of TASK-135, with the task file counted: five take-over
 
 The first review found six faults, among them the reason of a private task and the names of deleted private files in the output. All are corrected, each with a test. A test also runs every command that the view prints.
 
+The second review found three false statements (an empty goal marked as cut, the wrong file to repair, a doubled part of `BENCHMARKS.md`) and one leak (a file renamed out of a private place). They are corrected, with tests for the view. Commit subjects and check commands are shown as written, which is accepted and documented.
+
 Known limits: failed checks are not merged with captures (TASK-137). `--from-worktree` refuses the main checkout, so the view prints standby and resume for it.
 
-Validated: the full suite by module on Python 3.14 in a clean clone (75 modules), 12 affected modules on 3.9, and the templates. 36 exports on the six repositories have the same bytes as at f979094, and the JSON has the same keys, values and order apart from the two new ones.
+Validated: the full suite by module on Python 3.14 in a clean clone (75 modules) and the templates, before the second correction; after it the 12 affected modules on 3.14 and 3.9. 36 exports on the six repositories have the same bytes as at f979094, and the JSON has the same keys, values and order apart from the two new ones.
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `f979094b5264` to `0e1a1de2f769`
-- Files changed: 16, fingerprint `2372e544a777`
+- Commits: `f979094b5264` to `5d18cb684e28`
+- Files changed: 16, fingerprint `624411ca7259`
   - `CHANGELOG.md` @ `92a0daccedfd`
   - `EXTENSIONS.md` @ `9b7113e6bf22`
   - `README.md` @ `fa69b1ac76c3`
   - `src/lliki/__init__.py` @ `9904396e9cb7`
   - `src/lliki/cli.py` @ `19740d68d615`
-  - `src/lliki/core/takeover.py` @ `20c2bf3e6ec5`
+  - `src/lliki/core/takeover.py` @ `cc368c6289fd`
   - `tests/bench_handover.py` @ `505be10a9332`
   - `tests/test_handover_benchmark.py` @ `80bab7b1d325`
-  - `tests/test_takeover_view.py` @ `15f12eacc263`
+  - `tests/test_takeover_view.py` @ `19d189e125c3`
   - `tests/test_wp05_lifecycle.py` @ `c765d85774a9`
   - `tests/test_wp07_contract.py` @ `558cbd52cdde`
-  - `wiki/docs/BENCHMARKS.md` @ `475d2a470f65`
+  - `wiki/docs/BENCHMARKS.md` @ `738bec12d1f2`
   - `wiki/docs/COMMANDS.md` @ `a1c652749e50`
   - `wiki/docs/CONFIGURATION.md` @ `cd3f9b967988`
   - `wiki/docs/INTEGRATIONS.md` @ `049e95d7414c`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `39dab723691c`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `472124a08c30`
 - Checks: 4 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI. No agent ran, tokens are characters / 4
 <!-- lliki:managed:end id=task-completion -->
