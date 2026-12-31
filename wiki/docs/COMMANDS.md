@@ -2,6 +2,10 @@
 
 Every `lliki` command, grouped as in `lliki --help --all`, with the forms and flags used most. Back to the [README](../../README.md).
 
+- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki lessons sync` and `lliki task evidence refresh` also work as
+  `lliki learning sync` and `lliki task evidence capture`.
+
 ## Command groups
 
 Run `lliki` for the active task and the next command, `lliki --help` for the
@@ -28,7 +32,7 @@ Use `init --root PATH` to choose another target. Global commands such as
 | `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`, `--json`) |
 | `lliki update` | Safely update an existing wiki to the installed lliki model |
 | `lliki doctor` | Structural wiki health checks (`--strict`, `--stale`, `--json`) |
-| `lliki check` | Read-only combined validation: runs `doctor` and `index --check` (`--strict`, `--json`) |
+| `lliki check` | Read-only unless `--fix` refreshes folder indexes first. Combined validation: runs `doctor` and `index --check` (`--strict`, `--json`) |
 | `lliki cleanup` | Remove expired lliki-owned backups and abandoned temporary files (`--dry-run`, `--backups`, `--temporary`, `--retention-days`, `--json`) |
 
 ### Knowledge
@@ -595,10 +599,11 @@ appends the hint after the existing line.
 ### Combined read-only validation
 
 `lliki check` runs `lliki doctor` and `lliki index --check` together for CI
-and agents that want one command and one exit code. It is strictly read-only:
+and agents that want one command and one exit code. Without `--fix` it is strictly read-only:
 no file, index, cache or state write and no lock.
 
 ```bash
+lliki check --fix           # refresh folder indexes, then report remaining problems
 lliki check                 # doctor plus index --check
 lliki check --strict        # doctor warnings fail too
 lliki check --json          # one combined structured result

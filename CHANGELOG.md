@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki lessons sync` and `lliki task evidence refresh` also work as
+  `lliki learning sync` and `lliki task evidence capture`.
+
 - Plain `lliki` shows the active task, the recorded checks that failed or are outdated,
   and the next command, instead of a logo and a command list. It writes nothing, stays
   offline and works without a wiki, Git or commits. Of a private task it shows only the

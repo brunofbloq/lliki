@@ -529,13 +529,23 @@ def command_doctor(args: argparse.Namespace) -> int:
 
 
 def command_check(args: argparse.Namespace) -> int:
-    """Read-only combined validation: ``doctor`` plus ``index --check``.
+    """Combined validation: ``doctor`` plus ``index --check``.
 
-    Writes nothing and takes no locks. The nested ``doctor`` and ``index``
+    Only --fix writes indexes or takes locks. The nested ``doctor`` and ``index``
     reports keep the shapes of the standalone commands with one combined ``ok``
     and exit code: doctor failures exit 2, index failures exit 1.
     """
     root = _root(args.root)
+    if args.fix:
+        from .core.fsutil import check_no_symlink_components
+        from .core.indexing import index_path, iter_wiki_dirs
+
+        wiki = root / "wiki"
+        check_no_symlink_components(root, wiki)
+        for folder in iter_wiki_dirs(wiki):
+            check_no_symlink_components(root, index_path(folder, wiki))
+        refresh_indexes(root, dry_run=True)  # validate all generated regions before writing
+        refresh_indexes(root)
     report = run_doctor(root)
     apply_issue_hints(report["issues"])
     if args.strict:
@@ -1153,7 +1163,7 @@ def _evidence(args: argparse.Namespace) -> int:
     root = _root(args.root)
     record = find_task(root, args.task)
     action = args.evidence_command
-    if action == "capture":
+    if action in {"capture", "refresh"}:
         result = completion.record_evidence(root, record, base=args.base, commit=args.commit,
                                             not_verified=args.not_verified, dry_run=args.dry_run)
         if args.json:
@@ -2439,6 +2449,14 @@ class _GroupedHelpParser(_StrictParser):
         return "\n".join(lines) + "\n"
 
 
+def _add_learning_sync(commands) -> None:
+    sync = commands.add_parser("sync", help="Reconcile the complete shared snapshot")
+    sync.add_argument("--root", default=argparse.SUPPRESS)
+    sync.add_argument("--dry-run", action="store_true", help="Skip all shared folder access")
+    sync.add_argument("--json", action="store_true")
+    sync.set_defaults(func=command_learning)
+
+
 def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKind) -> None:
     """``lliki decisions`` / ``lliki lessons`` (aliases ``decision`` / ``lesson``)."""
     noun, file_label = kind.name, kind.path
@@ -2457,6 +2475,8 @@ def _add_records_parser(sub: argparse._SubParsersAction, kind: records.RecordKin
     parser.add_argument("--brief", action="store_true", help=f"Without a subcommand: compact {'id, date, status and title' if kind.has_status else 'id, date and title'} list")
     parser.set_defaults(func=command_records, record_kind=kind.name)
     commands = parser.add_subparsers(dest="records_command")
+    if kind is records.LESSON:
+        _add_learning_sync(commands)
 
     listing = commands.add_parser("list", help=f"List the {noun} entries (also what the bare command does)",
                                   description=f"List every entry of {file_label}, ascending by numeric id. Read-only.")
@@ -2751,9 +2771,10 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--stale", action="store_true", help="Also report documents flagged stale or revision-needed (explicit metadata only)")
     doctor.set_defaults(func=command_doctor)
 
-    check = sub.add_parser("check", help="Read-only combined validation: doctor plus index --check")
+    check = sub.add_parser("check", help="Combined validation: doctor plus index --check")
     check.add_argument("--root", default=argparse.SUPPRESS)
     check.add_argument("--json", action="store_true")
+    check.add_argument("--fix", action="store_true", help="Refresh folder indexes before validation")
     check.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
     check.set_defaults(func=command_check)
 
@@ -2927,7 +2948,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (("add", "Link an existing file"), ("list", "List references and detect missing files"),
                        ("remove", "Drop a reference (the file is kept)"),
                        ("capture", "Write the completion evidence again: commits, changed files with hashes, checks")):
-        ev = evidence_sub.add_parser(name, help=text)
+        ev = evidence_sub.add_parser(name, aliases=["refresh"] if name == "capture" else [], help=text)
         ev.add_argument("task", help="Task id")
         if name == "capture":
             ev.add_argument("--base", metavar="REF", help="First commit of the work (default: the commit saved by `task start`)")
@@ -3064,11 +3085,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     learning = sub.add_parser("learning", help="Sync approved lessons to the configured local folder")
     learning.add_argument("--json", action="store_true")
-    sync = learning.add_subparsers(required=True).add_parser("sync", help="Reconcile the complete shared snapshot")
-    sync.add_argument("--root", default=argparse.SUPPRESS)
-    sync.add_argument("--dry-run", action="store_true", help="Skip all shared folder access")
-    sync.add_argument("--json", action="store_true")
-    sync.set_defaults(func=command_learning)
+    _add_learning_sync(learning.add_subparsers(required=True))
 
     search = sub.add_parser(
         "search",
@@ -3342,6 +3359,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     non_interactive = bool(getattr(args, "non_interactive", False))
     if (
         args.command not in {None, "version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue", "capture"}
+        and args.func is not command_learning
         and not bare_list
         and not _json_enabled(args)
         and not interaction.guard_active(non_interactive)  # LLIKI_NO_INPUT=1, LLIKI_AGENT=1 or --non-interactive

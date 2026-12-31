@@ -34,6 +34,23 @@ class CombinedCheckTests(IsolatedHome):
         self.assertIn(code, (0, 1, 2), err)
         return code, json.loads(out), err
 
+    def test_fix_refreshes_once_and_reports_remaining_links(self):
+        put(self.root, "wiki/docs/new.md", "# New\n\n[[missing-page]]\n")
+        code, data, _ = self.check("--fix", "--strict")
+        self.assertEqual(code, 2)
+        self.assertFalse(data["index"]["stale"])
+        self.assertTrue(data["index"]["broken_links"])
+        before = snapshot(self.root)
+        self.check("--fix")
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_sync_and_refresh_aliases(self):
+        for old, new in [(("learning", "sync"), ("lessons", "sync")),
+                         (("task", "evidence", "capture", "TASK-999"),
+                          ("task", "evidence", "refresh", "TASK-999"))]:
+            self.assertEqual(self.make(*old, "--dry-run", "--json"),
+                             self.make(*new, "--dry-run", "--json"))
+
     def home_snapshot(self):
         return snapshot(self.home) if self.home.exists() else None
 

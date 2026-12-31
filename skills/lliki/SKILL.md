@@ -12,6 +12,10 @@ The repository's own instruction file (`AGENTS.md`, `CLAUDE.md` or the one your 
 reads) is the contract; this skill shows which command does each step. Where they
 differ, follow the instruction file.
 
+- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki lessons sync` and `lliki task evidence refresh` also work as
+  `lliki learning sync` and `lliki task evidence capture`.
+
 ## Before the first command
 
 - `lliki version` fails: lliki is not installed. Ask the user before you install it

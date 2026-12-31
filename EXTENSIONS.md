@@ -404,7 +404,7 @@ state is explicit metadata set by a person or by a tool acting for them.
   structured results below) keeps that document unchanged; the stderr error
   object describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
-- Read-only commands (`search`, `index --check`, `doctor`, `check`, `context`,
+- Read-only commands (`search`, `index --check`, `doctor`, `check` without `--fix`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
@@ -498,6 +498,9 @@ fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
 convention: one `{code, path, hint, fix_command?}` object per missing
 (`missing-index`) or stale (`stale-index`) index and per broken link
 (`broken-link`, manual).
+
+`check --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
+`lessons sync` and `task evidence refresh` share the contracts of `learning sync` and `task evidence capture`.
 
 `lliki check --json` composes both reports read-only: top-level
 `schema_version`, `root` and `ok`, nested `doctor` (`ok`, `issues`, `summary`,

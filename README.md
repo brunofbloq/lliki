@@ -19,6 +19,10 @@ A local, human-readable wiki plus CLI that lets coding agents pick up where they
 
 <!-- TODO: record assets/demo.tape with `vhs assets/demo.tape`, then embed: ![lliki demo](https://raw.githubusercontent.com/brunofbloq/lliki/main/assets/demo.gif) -->
 
+- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki lessons sync` and `lliki task evidence refresh` also work as
+  `lliki learning sync` and `lliki task evidence capture`.
+
 ## Get started
 
 ```bash
