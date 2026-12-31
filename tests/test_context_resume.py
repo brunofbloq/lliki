@@ -129,11 +129,11 @@ class ScratchpadResumeTests(ResumeBase):
         self.write_scratchpad(self.task_rel, summary="OTHER_LOCAL_STATE", next_action="OTHER_LOCAL_ACTION")
         self.assertEqual(json.dumps(self.export()), text)
         markdown = self.export(fmt="markdown")
-        self.assertNotIn("PRIVATE_LOCAL_STATE", markdown)
-        # Markdown is unchanged even with --include-private: resume is JSON-only.
+        self.assertNotIn("OTHER_LOCAL_STATE", markdown)
+        self.assertNotIn("OTHER_LOCAL_ACTION", markdown)
         gated_markdown = self.export("--include-private", fmt="markdown")
-        self.assertEqual(gated_markdown, markdown)
-        self.assertNotIn("PRIVATE_LOCAL_ACTION", gated_markdown)
+        self.assertIn("OTHER_LOCAL_STATE", gated_markdown)
+        self.assertIn("OTHER_LOCAL_ACTION", gated_markdown)
 
     def test_private_task_still_requires_include_private(self):
         path = self.root / self.task_rel
@@ -162,6 +162,9 @@ class HandoverResumeTests(ResumeBase):
 
     def test_saved_handover_summary_when_task_is_not_active(self):
         data = self.export("--include-private")
+        markdown = self.export("--include-private", fmt="markdown")
+        self.assertIn("Finish the refactor.", markdown)
+        self.assertIn("HANDOVER_STATE", markdown)
         self.assertEqual(data["resume"], {
             "source": "handover",
             "saved_status": "standby",

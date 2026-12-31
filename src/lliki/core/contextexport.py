@@ -959,6 +959,14 @@ def render_markdown(data: Dict[str, Any]) -> str:
         )
     else:
         lines.append("- Private content is excluded unless `--include-private` was given; stale documents unless requested.")
+    resume = data.get("resume")
+    if resume:
+        lines.extend(["", "## Resume (private)", ""])
+        for key, value in resume.items():
+            label = {"summary": "Current State", "next_action": "Next Action"}.get(
+                key, key.replace("_", " ").capitalize())
+            lines.append(f"- **{label}:** {value}")
+        lines.append("")
     for warning in data["warnings"]:
         lines.append(f"- WARNING: {warning}")
     lines.append("")

@@ -35,6 +35,9 @@ Then capture work and hand it to an agent:
 lliki task -n "Implement API"
 lliki context --task TASK-001
 ```
+To see the current state and next action from a local scratchpad or saved handover,
+run `lliki context --task TASK-001 --include-private`. Keep that output private.
+
 
 > [!NOTE]
 > lliki never calls an LLM, needs no API credentials, and transmits no repository content by default. It performs local file mechanics; you or your coding agent still own the engineering decisions.
