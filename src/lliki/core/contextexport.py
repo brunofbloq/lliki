@@ -66,7 +66,7 @@ from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
 from .indexing import is_private_document
 from .knowledge import KnowledgeDocument, discover, selection_policy
-from .paths import scratchpad_path
+from .paths import missing_wiki_warnings, scratchpad_path
 from .search import fold, tokenize
 from .tasks import TaskRecord, canonical_status, find_task
 
@@ -535,7 +535,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     if options.session is not None:
         session_item = _session(options.session, options.session_start, root)
     routes = context_routes(root)
-    warnings: List[str] = []
+    warnings: List[str] = missing_wiki_warnings(root)
     omitted: List[Dict[str, Any]] = []
     private_omitted = 0
 

@@ -86,6 +86,10 @@ class TaskLookupError(ValueError):
     """The task reference matches no task, or more than one."""
 
 
+def _no_wiki_note(root: Path) -> str:
+    return "" if (root / "wiki").is_dir() else " (no wiki folder found here; run `lliki init`, or use --root)"
+
+
 def find_task(root: Path, reference: str) -> TaskRecord:
     """Resolve a task by id (case-insensitive), file stem or repository path.
 
@@ -98,7 +102,7 @@ def find_task(root: Path, reference: str) -> TaskRecord:
         for record in load_tasks(root):
             if record.path.relative_to(root).as_posix() == ref:
                 return record
-        raise TaskLookupError(f"No such task path: {reference}")
+        raise TaskLookupError(f"No such task path: {reference}{_no_wiki_note(root)}")
     wanted = ref.lower()
     if wanted.endswith(".md"):
         wanted = wanted[:-3]
@@ -107,7 +111,7 @@ def find_task(root: Path, reference: str) -> TaskRecord:
         if record.task_id.lower() == wanted or record.path.stem.lower() == wanted
     ]
     if not matches:
-        raise TaskLookupError(f"No such task: {reference}")
+        raise TaskLookupError(f"No such task: {reference}{_no_wiki_note(root)}")
     if len(matches) > 1:
         paths = ", ".join(sorted(m.path.relative_to(root).as_posix() for m in matches))
         raise TaskLookupError(f"Task id {reference} is ambiguous ({paths}); use the file name")

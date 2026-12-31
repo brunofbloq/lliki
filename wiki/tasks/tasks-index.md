@@ -65,6 +65,7 @@
 - [[tasks/TASK-108-recorded-checks-notice-files-opened-by-compiled-code|TASK-108]]
 - [[tasks/TASK-109-capture-commands-that-failed|TASK-109]]
 - [[tasks/TASK-110-one-importable-skill-for-every-agent|TASK-110]]
+- [[tasks/TASK-111-warn-when-a-command-finds-no-wiki|TASK-111]]
 
 ## Current Task
 

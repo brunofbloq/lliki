@@ -21,6 +21,7 @@ from .knowledge import (
     normalize_scopes,
     selection_policy,
 )
+from .paths import missing_wiki_warnings
 
 SCHEMA_VERSION = 1
 DEFAULT_LIMIT = 20
@@ -200,6 +201,7 @@ def search(root: Path, options: SearchOptions) -> Dict[str, object]:
         raise KnowledgeError("--limit must be 0 (unlimited) or positive")
     phrase = " ".join(tokens)
     documents, warnings = discover(root, scopes, include_private=options.include_private)
+    warnings = missing_wiki_warnings(root) + warnings
 
     hits: List[Dict[str, object]] = []
     for doc in documents:

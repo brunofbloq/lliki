@@ -555,6 +555,12 @@ matter without touching content or other metadata; documents without those
 fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
 `wiki/docs/KNOWLEDGE_SEARCH.md`.
 
+Without a wiki, `lliki search`, `context`, `task list` and `task counter` still
+exit 0 but warn that nothing was read: on stderr, and in `warnings` with
+`--json`. The plain `lliki context` view has no `warnings` key, so its notice is
+always on stderr. `task list` and `task counter` also warn when only
+`wiki/tasks` is missing.
+
 ### Validation hints
 
 `lliki doctor --json` adds an actionable `hint` to every reported issue and,

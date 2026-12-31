@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import List
 
 SCRATCHPAD_RELATIVE_PATH = "wiki/tasks/scratchpad.md"
 LEGACY_SCRATCHPAD_RELATIVE_PATH = "wiki/scratchpad.md"
@@ -27,6 +28,18 @@ LEGACY_PATHS = {
     LEGACY_DOCS_INDEX_RELATIVE_PATH: DOCS_INDEX_RELATIVE_PATH,
     LEGACY_EXPLORATORY_INDEX_RELATIVE_PATH: EXPLORATORY_INDEX_RELATIVE_PATH,
 }
+
+
+def missing_wiki_warnings(root: Path, folder: str = "wiki") -> List[str]:
+    """One warning when ``folder`` does not exist, so an empty result is not read as "nothing recorded"."""
+    if (root / folder).is_dir():
+        return []
+    missing = folder if (root / "wiki").is_dir() else "wiki"
+    fix = "update" if missing != "wiki" else "init"
+    return [
+        f"no {missing} folder found here, so nothing was read; an empty result does not mean that nothing "
+        f"is recorded. Run `lliki {fix}`, or use --root for another repository."
+    ]
 
 
 def scratchpad_path(root: Path) -> Path:
