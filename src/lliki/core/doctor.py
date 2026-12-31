@@ -438,19 +438,76 @@ def _link_path(base: Optional[str], target: str) -> Optional[str]:
     return joined
 
 
-def _ignored_paths(root: Path, paths: "List[str]") -> "Set[str]":
-    """The subset of ``paths`` that Git ignores. One call for all of them, and no
-    call when there is nothing to ask or Git is not available."""
-    asked = sorted(set(paths))
-    if not asked or gitinfo.git_info(root) is None:
+def _submodule_paths(root: Path) -> "Set[str]":
+    """Paths of the submodules (Git index entries of mode 160000), in NFC."""
+    completed = gitinfo.run_git(root, "ls-files", "-z", "--stage", timeout=30)
+    if completed is None or completed.returncode != 0:
         return set()
+    found: Set[str] = set()
+    for entry in completed.stdout.decode("utf-8", "surrogateescape").split("\0"):
+        meta, sep, name = entry.partition("\t")
+        if sep and meta.startswith("160000 "):
+            found.add(_normal(name))
+    return found
+
+
+def _inside_submodule(relative: str, submodules: "Set[str]") -> bool:
+    relative = _normal(relative)
+    return any(relative == path or relative.startswith(path + "/") for path in submodules)
+
+
+def _inside_nested_repo(root: Path, relative: str) -> bool:
+    """True when a parent folder of ``relative`` holds a ``.git`` entry: a path inside
+    a nested repository or submodule, which ``git check-ignore`` refuses to answer."""
+    current = root
+    for part in relative.split("/")[:-1]:
+        current = current / part
+        if os.path.lexists(current / ".git"):
+            return True
+    return False
+
+
+def _check_ignore(root: Path, names: "List[str]") -> "Optional[Set[str]]":
+    """One ``git check-ignore`` call for ``names``, or ``None`` when it failed."""
     completed = gitinfo.run_git(
         root, "check-ignore", "-z", "--stdin", timeout=30,
-        input="\0".join(asked).encode("utf-8", "surrogateescape"),
+        input="\0".join(names).encode("utf-8", "surrogateescape"),
     )
-    if completed is None:
-        return set()
+    if completed is None or completed.returncode not in (0, 1):
+        return None
     return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+
+
+def _ignore_answers(root: Path, questions: "List[str]") -> "Set[str]":
+    """Ignored names for ``questions``. One call normally; if Git fails, split the
+    question so one refused path does not lose the answers for the others."""
+    answers = _check_ignore(root, questions)
+    if answers is not None:
+        return answers
+    if len(questions) <= 1:
+        return set()
+    middle = len(questions) // 2
+    return _ignore_answers(root, questions[:middle]) | _ignore_answers(root, questions[middle:])
+
+
+def _ignored_paths(root: Path, paths: "List[str]") -> "Set[str]":
+    """The subset of ``paths`` that Git ignores. One call for all of them (asking also
+    for ``<path>/any`` so an ignored folder counts), paths inside a submodule left out,
+    and no call when there is nothing to ask or Git is not available."""
+    wanted = sorted(set(paths))
+    if not wanted or gitinfo.git_info(root) is None:
+        return set()
+    submodules = _submodule_paths(root)
+    owners: "Dict[str, List[str]]" = {}
+    for target in wanted:
+        if _inside_submodule(target, submodules) or _inside_nested_repo(root, target):
+            continue
+        for question in (target, target + "/any"):
+            owners.setdefault(question, []).append(target)
+    if not owners:
+        return set()
+    answers = _ignore_answers(root, sorted(owners))
+    return {target for question in answers for target in owners.get(question, ())}
 
 
 def run_doctor(root: Path) -> Dict[str, Any]:
@@ -789,14 +846,16 @@ def _fold(text: str) -> str:
 
 
 def _scrub_detail(issue: Dict[str, str], name: str, private: str) -> None:
-    """Replace a path in ``issue``'s detail that can name ``private`` with ``a private file``."""
+    """Replace a path in ``issue``'s detail that can name ``private`` with ``a private file``,
+    also when the name is written in another case or Unicode form."""
     detail = issue.get("detail")
     if not detail or _fold(name) not in _fold(detail):
         return
+    normalized = unicodedata.normalize("NFC", detail)
     issue["detail"] = re.sub(
-        r"\S*" + re.escape(name),
+        r"\S*" + re.escape(unicodedata.normalize("NFC", name)),
         lambda match: "a private file" if _may_name(match.group(), private) else match.group(),
-        detail,
+        normalized,
         flags=re.IGNORECASE,
     )
 

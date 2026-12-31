@@ -336,6 +336,60 @@ class RelativeLinkDoctorTests(IsolatedHome):
         self.write_doc("# Links\n\n[out](../../build/o.html).\n")
         self.assertEqual(self.link_issues(), [])
 
+    def test_a_missing_ignored_folder_is_silent(self):
+        (self.root / ".gitignore").write_text(
+            (self.root / ".gitignore").read_text(encoding="utf-8") + "\nbuild/\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[out](../../build/).\n")
+        self.assertEqual(self.link_issues(), [])
+
+    def test_a_path_inside_a_submodule_is_left_out_of_the_git_question(self):
+        from unittest import mock
+
+        from lliki.core import gitinfo
+
+        git(self.root, "add", "-A")
+        self.assertEqual(git(self.root, "commit", "-qm", "init").returncode, 0)
+        head = git(self.root, "rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(
+            git(self.root, "update-index", "--add", "--cacheinfo", f"160000,{head},sub").returncode, 0)
+        (self.root / ".gitignore").write_text(
+            (self.root / ".gitignore").read_text(encoding="utf-8") + "\nbuild/\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[sub](../../sub/gone.md), [build](../../build/o.html).\n")
+        original = gitinfo.run_git
+        asked = []
+
+        def counting(root, *args, **kwargs):
+            if args and args[0] == "check-ignore":
+                asked.append((kwargs.get("input") or b"").decode("utf-8", "surrogateescape"))
+            return original(root, *args, **kwargs)
+
+        with mock.patch.object(gitinfo, "run_git", side_effect=counting):
+            issues = self.link_issues()
+        self.assertEqual(issues, [("doc-missing-link", "wiki/docs/links.md", "../../sub/gone.md")])
+        self.assertEqual(len(asked), 1)
+        self.assertNotIn("sub/gone.md", asked[0])
+        self.assertIn("build/o.html/any", asked[0])
+
+    def test_a_failed_check_ignore_keeps_the_other_answers(self):
+        import subprocess
+        from unittest import mock
+
+        from lliki.core import gitinfo
+
+        (self.root / ".gitignore").write_text(
+            (self.root / ".gitignore").read_text(encoding="utf-8") + "\nbuild/\n", encoding="utf-8")
+        self.write_doc("# Links\n\n[build](../../build/o.html), [gone](gone.md).\n")
+        original = gitinfo.run_git
+
+        def failing(root, *args, **kwargs):
+            if args and args[0] == "check-ignore" and b"\0" in (kwargs.get("input") or b""):
+                return subprocess.CompletedProcess([], 128, b"", b"fatal")
+            return original(root, *args, **kwargs)
+
+        with mock.patch.object(gitinfo, "run_git", side_effect=failing):
+            issues = self.link_issues()
+        self.assertEqual(issues, [("doc-missing-link", "wiki/docs/links.md", "gone.md")])
+
     def test_git_ignore_is_asked_once_and_not_when_nothing_is_missing(self):
         from unittest import mock
 
@@ -415,6 +469,23 @@ class RelativeLinkDoctorTests(IsolatedHome):
         self.assertEqual(self.link_issues(data),
                          [("doc-missing-link", "wiki/docs/public.md", "a private file")])
         self.assertNotIn("secret-note", json.dumps(data["issues"]).lower())
+
+    def test_a_private_note_name_written_in_nfd_is_hidden_like_the_nfc_one(self):
+        import unicodedata
+
+        nfc = unicodedata.normalize("NFC", "caf\u00e9-note.md")
+        nfd = unicodedata.normalize("NFD", "caf\u00e9-note.md")
+        self.assertNotEqual(nfc, nfd)
+        (self.root / "wiki" / "notes" / nfc).write_text(
+            "---\nprivate: true\n---\n# Private note\n", encoding="utf-8")
+        self.write_doc(f"# Links\n\n[nfd](notes/{nfd}), [nfc](notes/{nfc}).\n", "public.md")
+        data = json.loads(self.make("doctor", "--json")[1])
+        self.assertEqual(self.link_issues(data),
+                         [("doc-missing-link", "wiki/docs/public.md", "a private file"),
+                          ("doc-missing-link", "wiki/docs/public.md", "a private file")])
+        blob = json.dumps(data["issues"], ensure_ascii=False).lower()
+        self.assertNotIn(nfc.lower(), blob)
+        self.assertNotIn(nfd.lower(), blob)
 
     def test_a_target_in_wiki_notes_or_wiki_raw_is_silent(self):
         self.write_doc("# Links\n\n[note](../notes/gone-note.md), [raw](../raw/tests/results.log).\n")
