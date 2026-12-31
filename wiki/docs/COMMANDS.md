@@ -680,7 +680,9 @@ is the `## Current State` section and `next_action` the `## Next Action`
 section of that source, each present only when non-empty and not `None.`. The
 key is absent without `--include-private`, for an inactive scratchpad, or for
 another task's scratchpad. In Markdown, `lliki context --task TASK-001 --include-private`
-shows the same fields under Resume (private). Scratchpad and
+shows the same fields under Resume (private). Resume text is outside the item
+budget. Markdown reports its estimated size separately, as does JSON in
+`budget.resume_tokens_outside_budget`. Scratchpad and
 handover text are local content and must not be shared.
 
 `lliki task complete --result/--result-file` and

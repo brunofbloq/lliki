@@ -954,6 +954,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         "approximation": TOKEN_APPROXIMATION,
         "truncated": truncated_any,
     }
+    if resume_info:
+        data["budget"]["resume_tokens_outside_budget"] = estimate_tokens(_resume_text(resume_info))
     data["items"] = [i.as_dict() for i in included]
     data["references"] = {"files": reference_files, "evidence": references}
     if checks is not None:
@@ -964,6 +966,12 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- render
+
+def _resume_text(resume: Dict[str, Any]) -> str:
+    labels = {"summary": "Current State", "next_action": "Next Action"}
+    return "\n".join(f"{labels.get(key, key.replace('_', ' ').capitalize())}: {value}"
+                     for key, value in resume.items())
+
 
 def _fence_for(text: str) -> str:
     longest = max((len(m.group(0)) for m in re.finditer(r"~+", text)), default=0)
@@ -1000,17 +1008,16 @@ def render_markdown(data: Dict[str, Any]) -> str:
         )
     else:
         lines.append("- Private content is excluded unless `--include-private` was given; stale documents unless requested.")
-    resume = data.get("resume")
-    if resume:
-        lines.extend(["", "## Resume (private)", ""])
-        for key, value in resume.items():
-            label = {"summary": "Current State", "next_action": "Next Action"}.get(
-                key, key.replace("_", " ").capitalize())
-            lines.append(f"- **{label}:** {value}")
-        lines.append("")
     for warning in data["warnings"]:
         lines.append(f"- WARNING: {warning}")
     lines.append("")
+    resume = data.get("resume")
+    if resume:
+        content = _resume_text(resume)
+        fence = _fence_for(content)
+        size = budget["resume_tokens_outside_budget"]
+        lines.extend(["## Resume (private)", "", f"About {size} estimated tokens outside the item budget.",
+                      "", f"{fence}markdown", content, fence, ""])
     for item in data["items"]:
         lines.append(f"## [{item['kind']}] {item['title']}")
         lines.append("")
