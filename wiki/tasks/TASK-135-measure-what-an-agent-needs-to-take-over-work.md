@@ -69,9 +69,9 @@ Run 2026-12-31 (Linux, Python 3.14.10 and 3.9.25, Git 2.56.1):
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python -m unittest tests.test_handover_benchmark`: passed, 17 tests at `bf9b8c69e396` (2026-12-31)
-- `python3.9 -m unittest tests.test_handover_benchmark`: passed, 17 tests at `bf9b8c69e396` (2026-12-31)
-- `python -m lliki templates validate`: passed at `bf9b8c69e396` (2026-12-31)
+- `python -m unittest tests.test_handover_benchmark`: passed, 17 tests at `d211873a52b3` (2026-12-31)
+- `python3.9 -m unittest tests.test_handover_benchmark`: passed, 17 tests at `d211873a52b3` (2026-12-31)
+- `python -m lliki templates validate`: passed at `d211873a52b3` (2026-12-31)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -85,12 +85,12 @@ The 8,000-token target is replaced (in TASK-136, TASK-138 and TASK-142, by lliki
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `f395d0eab55f` to `bf9b8c69e396`
-- Files changed: 5, fingerprint `4e6f48569fec`
+- Commits: `f395d0eab55f` to `d211873a52b3`
+- Files changed: 5, fingerprint `2803ea69fd80`
   - `CHANGELOG.md` @ `c30021283f25`
   - `tests/bench_handover.py` @ `cde049d63600`
   - `tests/test_handover_benchmark.py` @ `1a40993d0963`
-  - `wiki/docs/BENCHMARKS.md` @ `6d0f5dae876c`
+  - `wiki/docs/BENCHMARKS.md` @ `b4d2d9d52633`
   - `wiki/docs/development-workflow.md` @ `4ad70cb77e61`
 - Checks: 3 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI
