@@ -4,6 +4,7 @@ The shared fixture, probes and verdicts live in ``tests/bench_retrieval.py``
 (not collected by discovery). This module builds the fixture once per process
 and asserts the recorded retrieval facts through the same verdict functions the
 recorder uses, so a result can never disagree with the recorded outcomes.
+``tests/isolation.py`` runs at import, before anything else from ``tests/``.
 
 Honesty rule (DEC-068): a case that fails today is kept as
 ``expectedFailure`` asserting exactly one behaviour, never hidden and never
@@ -14,12 +15,15 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))
 
 try:
     import bench_retrieval as B

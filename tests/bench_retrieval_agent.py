@@ -26,7 +26,8 @@ directory by default); only the aggregate table is printed and no general claim
 is made from a few runs. Every failure (missing binary, auth problem, timeout)
 is recorded, not dropped.
 
-Environment: the fixture itself is built with all inherited ``GIT_*`` and
+Environment: ``tests/isolation.py`` runs at import, before anything else from
+``tests/``. The fixture itself is built with all inherited ``GIT_*`` and
 ``LLIKI_*`` variables removed and ``HOME``, ``LLIKI_HOME``, ``TMPDIR``,
 ``GIT_CONFIG_GLOBAL`` and ``GIT_CONFIG_SYSTEM`` redirected into the temporary
 base (see ``env_for`` in ``tests/bench_retrieval.py``). The agent process
@@ -51,6 +52,7 @@ import argparse
 import json
 import os
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -58,6 +60,8 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))
 
 try:
     from bench_retrieval import Fixture, build_fixture, env_for

@@ -35,7 +35,8 @@ commit and removed by `git revert`, a meter note marked stale by `lliki doc
 stale` beside a current one) plus a second folder with no wiki at all. It
 records, per case, the expected source, what `context --task --format json`,
 `search --json` and `check --json` return, and a separate outcome for each of
-the three commands. Every inherited `GIT_*` and `LLIKI_*` variable is stripped
+the three commands. `tests/isolation.py` runs at import, before anything else
+from `tests/`. Every inherited `GIT_*` and `LLIKI_*` variable is then stripped
 from each child environment (a caller's `GIT_DIR`, as set inside hooks,
 therefore cannot redirect fixture commits), then `GIT_CONFIG_GLOBAL` and
 `GIT_CONFIG_SYSTEM` point at `/dev/null` (a nonexistent file on Windows) and
@@ -54,7 +55,8 @@ repository ends unchanged.
 
 Layer B: `tests/bench_retrieval_agent.py` rebuilds the fixture and asks each
 configured headless agent CLI (built-in launchers for claude, codex, opencode;
-`--add name:'cmd {prompt}'` for others) the four questions. The prompt demands
+`--add name:'cmd {prompt}'` for others) the four questions. `tests/isolation.py`
+runs at import here too, before importing layer A. The prompt demands
 a fixed `VALUE:` / `SOURCE:` / `STATUS:` format; the graders require VALUE to
 be only the current path or number (compared after trimming quotes, backticks
 and a final stop, with parenthetical asides and negation clauses removed),
@@ -74,8 +76,9 @@ repository like a user would.
 # Validation
 
 - `python3 tests/bench_retrieval.py --twice --json ...`:
-  `repeatable: yes` at both baselines — digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`
-  at `9eada62` and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a` after the rebase on `75e3846`.
+  `repeatable: yes` at all three baselines — digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`
+  at `9eada62`, and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a`
+  on the rebased code (`75e3846`, re-recorded identical on `0b5a339`).
 - `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 25 tests, OK (expected failures=6); same on python3.9.
 - Agent graders: unit-tested with every right and wrong example from both reviews, including the real run-1 Codex conflict answer and the Claude JSON envelope; all wrong examples rejected, all right examples accepted.
 - Stored transcripts re-graded with the final graders: run 1 = 11/12 (one recorded failure), run 2 = 12/12.
@@ -83,10 +86,13 @@ repository like a user would.
 
 # Result
 
-## Layer A — deterministic record at `75e3846` after rebase (2026-12-31, Linux, Python 3.14)
+## Layer A — deterministic record on the rebased code (2026-12-31, Linux, Python 3.14)
 
-The original record at `9eada62` is kept below in "Relationship to L02"; this
-is the re-run on the rebased code. Per-command outcomes; the case outcome is
+Recorded on `75e3846` after the first rebase and re-recorded on `0b5a339`
+after the test-isolation and TASK-121 merge (the `AGENTS.md` line that changed
+there falls outside the 120-character heads the probes capture, so the record
+is byte-identical on both). The original record at `9eada62` is kept below in
+"Relationship to L02". Per-command outcomes; the case outcome is
 the worst of the three (`n/a` marks a command that has no contract for this
 case; `error` marks a probe that did not run cleanly and is guarded by a
 separate test). Each verdict grades exactly one behaviour for one command:
@@ -109,7 +115,10 @@ Repeatability: two independent builds produced identical normalized records
 (`--twice`, digest above); probes are read-only and re-running them on one
 fixture also matches (unittest case). Environment isolation: building with
 `GIT_DIR` set to a throwaway repository leaves it with no new commit, no file
-change and no config change (unittest case reproducing the review finding).
+change and no config change (unittest case reproducing the review finding);
+the shared `tests/isolation.py` (TASK-120) scrubs the process environment at
+import of each of the three benchmark files, and `tests/test_isolation.py`
+passes on this branch.
 
 ## Gaps found and proposals (no src/ change in this task)
 

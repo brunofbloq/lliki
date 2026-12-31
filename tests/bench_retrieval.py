@@ -7,7 +7,8 @@ the plan names, plus a second folder with no wiki at all, then records what
 against a named expected source. Failing cases are recorded as failures;
 nothing here adjusts or hides a result.
 
-Safety: every inherited ``GIT_*`` and ``LLIKI_*`` variable is removed from
+Safety: ``tests/isolation.py`` is executed at import (before anything else
+from ``tests/``), then every inherited ``GIT_*`` and ``LLIKI_*`` variable is removed from
 each child environment (a caller's ``GIT_DIR`` — set inside Git hooks, for
 example — can otherwise redirect fixture commits into the caller's
 repository), and ``GIT_CONFIG_GLOBAL`` and ``GIT_CONFIG_SYSTEM`` then point at
@@ -49,12 +50,15 @@ import argparse
 import hashlib
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))
 
 REPO = Path(__file__).resolve().parents[1]
 
