@@ -17,7 +17,7 @@ _SPAN = re.compile(r"`([^`\n]+)`")
 _CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
 # Lines that end a paragraph before them, and with it an open code span.
 _BLOCK_START = re.compile(r"^[ \t]*(?:$|[-*+][ \t]|\d+[.)][ \t]|#{1,6}[ \t]|\||<!--)")
-_ONE_LINE_BLOCK = re.compile(r"^[ \t]*(?:$|#{1,6}[ \t]|<!--.*-->)")
+_ONE_LINE_BLOCK = re.compile(r"^[ \t]*(?:$|#{1,6}[ \t]|<!--.*-->)", re.DOTALL)  # matched against single lines
 _LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^\"']*[\"'])?\s*\)")
 # A line that presents a path as an example or as history is not a claim about the
 # current repository.

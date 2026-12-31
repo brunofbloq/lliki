@@ -11,7 +11,10 @@ with the fix.
 from __future__ import annotations
 
 import json
+import os
 import runpy
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -172,6 +175,17 @@ class SearchSupersededTests(IsolatedHome):
             "**Superseded by:** DEC-003"), ["DEC-003"])
         self.assertEqual(knowledge_search.named_replacements(
             "Superseded by the team; now DEC-003"), [])
+
+    def test_unclosed_link_target_is_read_in_linear_time(self):
+        # Exponential before the fix: 24 repetitions took seconds, 200 never ended.
+        # In a process of its own, so that a regression fails instead of hanging the suite.
+        code = ("from lliki.core.search import named_replacements as names\n"
+                "assert names('Superseded by [](' + '\\\\(' * 200) == []\n"
+                "assert names(r'Superseded by [DEC-003](a\\(b.md), DEC-004') == ['DEC-003', 'DEC-004']\n")
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+        result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_double_underscore_and_backtick_emphasis(self):
         # Review B3-2: __Superseded__ counts like ** and _; backticks too.

@@ -13,7 +13,7 @@ except ImportError:
     from tests.wp03_support import IsolatedHome, git, mark_private, snapshot
 
 KINDS = (("task", "tasks"), ("doc", "docs"), ("explore", "exploratory"))
-SECRET = "---\nprivate: true\n---\n# Zebra\n\nText\n"
+PRIVATE_TEXT = "---\nprivate: true\n---\n# Zebra\n\nText\n"
 
 
 class Refusal(IsolatedHome):
@@ -52,20 +52,20 @@ class Refusal(IsolatedHome):
             self.assertEqual(self.make(kind, "-n", "Yak")[0], 0)
 
     def test_file_and_stdin(self):
-        source = self.root.parent / "secret.md"
+        source = self.root.parent / "source.md"
         for kind, _ in KINDS:
             for value in ("true", "yes", "'true'", "true  # for now", ""):
-                source.write_text(SECRET.replace("true", value), encoding="utf-8")
+                source.write_text(PRIVATE_TEXT.replace("true", value), encoding="utf-8")
                 self.refused(kind, "-n", "--file", str(source), reason="the text has")
             before = snapshot(self.root)
-            with mock.patch("sys.stdin", io.StringIO(SECRET)):
+            with mock.patch("sys.stdin", io.StringIO(PRIVATE_TEXT)):
                 self.assertEqual(self.make(kind, "-n", "--stdin")[0], 2)
-            self.assertEqual(self.make(kind, "-n", SECRET)[0], 2)
+            self.assertEqual(self.make(kind, "-n", PRIVATE_TEXT)[0], 2)
             self.assertEqual(snapshot(self.root), before)
-            code, out, err = self.make(kind, "-n", SECRET, "--public", "--json")
+            code, out, err = self.make(kind, "-n", PRIVATE_TEXT, "--public", "--json")
             self.assertEqual(code, 0, err)
             self.assertNotIn("private: true", self.read(json.loads(out)["path"]))
-            source.write_text(SECRET.replace("true", "false").replace("Zebra", "Yak"), encoding="utf-8")
+            source.write_text(PRIVATE_TEXT.replace("true", "false").replace("Zebra", "Yak"), encoding="utf-8")
             self.assertEqual(self.make(kind, "-n", "--file", str(source))[0], 0)
 
     def test_template(self):
@@ -80,7 +80,7 @@ class Refusal(IsolatedHome):
             self.assertEqual(self.make(kind, "-n", "Zebra", "--template", "open")[0], 0)
         # Front matter that only appears in the finished file.
         (self.root / "wiki/templates/docs/bare.md").write_text("{body}\n", encoding="utf-8")
-        self.refused("doc", "-n", "---\ntags: []\n---\n" + SECRET, "--title", "T", "--template", "bare",
+        self.refused("doc", "-n", "---\ntags: []\n---\n" + PRIVATE_TEXT, "--title", "T", "--template", "bare",
                      reason="the new file would have")
 
     def test_notes_do_not_change(self):
@@ -92,7 +92,7 @@ class Refusal(IsolatedHome):
         self.assertEqual(git(self.root, "check-ignore", data["path"]).returncode, 0)
         self.assertEqual(self.make("note", "-n", "# Second", "--private")[0], 0)
         self.assertEqual(self.make("note", "-n", "# Third", "--private", "--index")[0], 2)
-        self.assertEqual(self.make("note", "-n", SECRET)[0], 0)
+        self.assertEqual(self.make("note", "-n", PRIVATE_TEXT)[0], 0)
         self.assertNotIn("private-not-a-note", self.make("doctor")[1])
 
 

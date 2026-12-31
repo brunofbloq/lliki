@@ -304,3 +304,7 @@ come from identical fixtures.
 - Checks: 5 valid, 1 outdated; 6 recorded privately, without `--shared`
 - Not verified: Windows and macOS: nothing is pushed (local-only card). Hosted CI: not run. Notice timings on other machines or under parallel load: only the single-machine medians. Layer B (agent runs) of TASK-114 was not re-run.
 <!-- lliki:managed:end id=task-completion -->
+
+## Correction after the hosted scan
+
+The code scan of pull request 14 found that the pattern for a `[text](target)` in a replacement list needed exponential time on an unclosed target with many `\(`: 2.4 s for 24 of them. A Status line written that way could stall `search`, `decisions search` and `context`. The simpler pattern takes linear time and matched the same text on 488,281 generated inputs. `test_unclosed_link_target_is_read_in_linear_time` fails on the old code.

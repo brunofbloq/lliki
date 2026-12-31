@@ -61,7 +61,7 @@ _PARTIAL = re.compile(r"\b(?:in part|partly|partially)\b", re.IGNORECASE)
 # names one.
 _ID_ITEM = re.compile(
     r"\s*(?:(?:\[\[(?:[^\]|\n]*[/|#])?(?P<wiki>DEC|LL)-(?P<wnum>\d{1,4})(?:[^\]\n]*)?\]\])"
-    r"|\[(?P<text>[^\]\n]*)\]\((?:[^)\n]|\\.)*\)"
+    r"|\[(?P<text>[^\]\n]*)\]\([^)\n]*\)"
     r"|(?P<plain>\b(?:DEC|LL)-\d{1,4}\b))",
     re.IGNORECASE,
 )
