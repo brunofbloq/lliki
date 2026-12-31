@@ -152,11 +152,10 @@ accept `--json`; see
 ## Examples and CI
 
 - [`wiki/docs/examples/minimal-repo`](examples/minimal-repo): a tiny initialized
-  repository to try `lliki init --non-interactive`, `lliki doctor --strict`
-  and `lliki index --check`.
+  repository to try `lliki init --non-interactive` and `lliki check --strict`.
 - [`wiki/docs/examples/github-actions/lliki-validate.yml`](examples/github-actions/lliki-validate.yml):
   a copyable GitHub Actions workflow that validates a wiki read-only with
-  `lliki doctor --strict` and `lliki index --check`.
+  `lliki check --strict`.
 
 ## Token-free commands
 
@@ -201,8 +200,7 @@ lliki decisions new --title "..."                # decision; also: lliki lessons
 lliki append TASK-... --heading Result --file result.md   # concise task result
 lliki task complete --json                       # complete, and write the completion evidence
 lliki task complete --result "Fixed the parser." --validation "Ran the unit tests." --json
-lliki doctor --strict --json                     # structural validation
-lliki index --check --json                       # index and link validation
+lliki check --strict --json                      # structural, index and link validation
 ```
 
 `task complete` can record the concise `Result` and `Validation` summaries in

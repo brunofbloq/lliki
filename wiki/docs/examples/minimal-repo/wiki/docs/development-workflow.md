@@ -25,5 +25,5 @@ python app.py
 
 ## Validation Evidence
 
-Wiki health: `lliki doctor --strict` and `lliki index --check`. Record other
+Wiki health: `lliki check --strict`. Record other
 results in the active task file.

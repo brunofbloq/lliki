@@ -20,6 +20,6 @@ for IDs, records, locks, indexes and validation.
 8. Summarise a change for its reviewer: `lliki task summary <id>`.
 9. Complete the task: `lliki task complete --json --not-verified "..."`; it writes the
    evidence (commits, file hashes, checks), so do not write that by hand.
-10. Validate: `lliki doctor --strict --json`, `lliki index --check --json`.
+10. Validate: `lliki check --strict --json`.
 11. Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
     output is compact.

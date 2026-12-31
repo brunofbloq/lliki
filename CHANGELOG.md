@@ -23,6 +23,12 @@
   advised `task standby` in the source worktree overwrote the newer text saved by the
   other one. Different texts are now both kept, `resume` restores the newer one,
   and the output names the file with the other. See DEC-067.
+- Agent instructions validate with one call: the managed contracts, the shipped
+  skill, the maintenance-loop prompt, the examples, the README and the command
+  recipes use `lliki check --strict` (`--json` where relevant) instead of the
+  pair `lliki doctor --strict` plus `lliki index --check`. Same verdict and
+  exit codes as the pair; `doctor` and `index --check` are unchanged and keep
+  their reference sections. Template pack 0.14.0.
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no
   wiki instead of looking like an empty one. Exit codes stay the same. With `--json`
   the notice is in `warnings`; the plain `context` view keeps its document and prints

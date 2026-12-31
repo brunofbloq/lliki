@@ -79,7 +79,7 @@ sequenceDiagram
     L-->>B: task + linked decisions + lessons (ranked, within 4k tokens)
     B->>B: verify with git, open only the focused files
     B->>W: complete task, append lessons_learned.md
-    Note over L,W: CI runs lliki doctor --strict and index --check
+    Note over L,W: CI runs lliki check --strict
 ```
 
 The wiki is plain Markdown. This is this repository's own `wiki/` rendered with the companion `lliki-graph` viewer:

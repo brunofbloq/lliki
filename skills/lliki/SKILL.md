@@ -56,7 +56,7 @@ output to the wiki, or put a secret in a recorded command.
 2. `lliki task complete <id> --json --not-verified "what was not checked"`. It writes the
    evidence (commits, file hashes, checks), so do not write that by hand. Read its notes.
 3. `lliki task summary <id>` prints a summary for the reviewer.
-4. `lliki doctor --strict --json` and `lliki index --check --json`.
+4. `lliki check --strict --json`.
 
 Never report a check that did not run. Work that stops before it is finished:
 `lliki task standby <id>` saves the handover.

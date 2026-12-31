@@ -11,7 +11,7 @@ This is the authoritative location for project-specific modification boundaries.
 ## Modification Procedures
 
 Keep changes small. Refresh generated indexes with `lliki index` after wiki
-changes and validate with `lliki doctor --strict`.
+changes and validate with `lliki check --strict`.
 
 ## Repository Structure and Ownership
 
