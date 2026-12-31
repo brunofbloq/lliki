@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import runpy
+import shlex
 import unittest
 from pathlib import Path
 
@@ -133,6 +134,94 @@ class ContextNotesNoticeTests(IsolatedHome):
             sorted(data),
             ["budget", "items", "omitted", "options", "references", "schema_version", "task", "warnings"],
         )
+
+
+    def test_body_only_and_path_words_are_not_matches(self):
+        # Review B 3: "Release notes layout" matched a note titled "Coffee"
+        # because every note path contains wiki/notes/. Only title, tags and
+        # headings may match, so neither the folder nor body text triggers.
+        self.new_note("Coffee", "--index")
+        task = self.new_task("Release notes layout")
+        self.assertEqual(self.notices(self.context(task)), [])
+        note = self.new_note("Zebra habits", "--index")
+        path = self.root / note
+        path.write_text(
+            path.read_text(encoding="utf-8")
+            + "\nOnly issues appear after each feed, and the meter drifts too.\n",
+            encoding="utf-8",
+        )
+        task = self.new_task("Only issues after each meter drift check")
+        self.assertEqual(self.notices(self.context(task)), [])
+
+    def test_common_tag_words_do_not_match_every_note(self):
+        # Task tags go through the common-word list: a task tagged wiki and
+        # notes must not match notes whose title holds only those words.
+        self.new_note("Wiki notes overview", "--index")
+        code, out, err = self.make("task", "-n", "Deploy page refresh", "--tag", "wiki,notes", "--json")
+        self.assertEqual(code, 0, err)
+        task = json.loads(out)["id"]
+        self.assertEqual(self.notices(self.context(task)), [])
+
+    def run_printed(self, command: str) -> str:
+        argv = shlex.split(command)
+        self.assertEqual(argv[0], "lliki")
+        code, out, err = self.make(*argv[1:])
+        self.assertEqual(code, 0, f"{command}\n{err}")
+        return out
+
+    def test_printed_commands_work_as_printed(self):
+        # Review B 4: both commands in the notice, copied exactly as printed,
+        # reach every note the notice names.
+        self.new_note("Meter drift is 3 percent at cold start", "--index")
+        self.new_note("Drift of the meter after warm start", "--index")
+        task = self.new_task("Meter drift calibration study")
+        notice = self.notices(self.context(task))[0]
+        named = re.findall(r"wiki/notes/[\w.-]+\.md", notice.split(":")[1].split("Find")[0])
+        self.assertTrue(named)
+        search_cmd = re.search(r'lliki search "[^"]+" --scope notes\b[^;]*', notice).group(0)
+        out = self.run_printed(search_cmd)
+        for path in named:
+            self.assertIn(path, out, search_cmd)
+        export_cmd = notice[notice.index("lliki context"):]
+        markdown = self.run_printed(export_cmd)
+        for path in named:
+            self.assertIn(path, markdown, export_cmd)
+
+    def test_no_search_command_when_notes_share_no_terms(self):
+        # Two notes match on disjoint task words: one search cannot find both,
+        # so the notice names the files and gives only the export command.
+        self.new_note("Meter drift is 3 percent", "--index")
+        self.new_note("Calibration study worksheet", "--index")
+        task = self.new_task("Meter drift calibration study")
+        notice = self.notices(self.context(task))[0]
+        self.assertNotIn("Find them with", notice)
+        self.assertIn("Export them with", notice)
+        paths = re.findall(r'--include "(wiki/notes/[^"]+)"', notice)
+        self.assertEqual(len(paths), 2)
+        markdown = self.run_printed(notice[notice.index("lliki context"):])
+        for path in paths:
+            self.assertIn(path, markdown)
+
+    def test_include_private_carries_the_flag_in_both_commands(self):
+        self.new_note("Private meter drift calibration diary", "--private")
+        task = self.new_task("Meter drift calibration study")
+        notice = self.notices(self.context(task, "--include-private"))[0]
+        self.assertIn("--include-private", notice)
+        search_cmd = re.search(r'lliki search "[^"]+" --scope notes --include-private', notice).group(0)
+        out = self.run_printed(search_cmd)
+        self.assertIn("private-meter-drift", out)
+        export_cmd = notice[notice.index("lliki context"):]
+        self.assertIn("--include-private", export_cmd)
+        markdown = self.run_printed(export_cmd)
+        self.assertIn("wiki/notes/2026-12-31-private-meter-drift-calibration-diary.md", markdown)
+
+    def test_stale_note_is_labelled_in_the_notice(self):
+        note = self.new_note("Meter drift was 9 percent", "--index")
+        code, _, err = self.make("doc", "stale", note, "--reason", "Recalibrated since", "--json")
+        self.assertEqual(code, 0, err)
+        task = self.new_task("Meter drift calibration study")
+        notice = self.notices(self.context(task))[0]
+        self.assertIn(f"{note} (stale)", notice)
 
 
 if __name__ == "__main__":

@@ -171,5 +171,79 @@ class SearchSupersededTests(IsolatedHome):
         self.assertEqual(hit["warnings"], [])
 
 
+    def test_weaker_in_force_match_cannot_hide_the_replaced_entry(self):
+        # Every word of the query is in the replaced entry; an unrelated
+        # in-force entry holds one of them. The replaced entry must be quoted
+        # with its marker, not hidden behind the one-word line (review B 1).
+        path = self.root / "wiki" / "decisions.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            text.replace("Nightly rotation of the ledger.", "Zebra postgres database rotation nightly.")
+            + decision(6, "Cache the dashboard", "Accepted", "Only the postgres schema is cached."),
+            encoding="utf-8",
+        )
+        data = self.search_json("zebra postgres database")
+        hit = data["results"][0]
+        self.assertEqual(hit["snippet"]["entry"], "DEC-004")
+        self.assertEqual(hit["snippet"]["superseded_by"], "")  # damaged Status names none
+        code, text, err = self.make("search", "zebra postgres database", "--scope", "decisions")
+        self.assertEqual(code, 0, err)
+        self.assertIn("SUPERSEDED: DEC-004", text)
+
+    def test_status_rules_one_helper(self):
+        # Review B 2 table, through the single helper shared by search,
+        # decisions search and the context export.
+        from lliki.core import search as knowledge_search
+
+        self.assertTrue(knowledge_search.is_replaced_status("Superseded by DEC-003"))
+        self.assertTrue(knowledge_search.is_replaced_status("**Superseded** by DEC-003"))
+        self.assertFalse(knowledge_search.is_replaced_status("Superseded in part by DEC-003"))
+        self.assertFalse(knowledge_search.is_replaced_status("Superseded partly by DEC-003"))
+        self.assertFalse(knowledge_search.is_replaced_status("Superseded partially by DEC-003"))
+        self.assertFalse(knowledge_search.is_replaced_status("Accepted; partly superseded by DEC-002"))
+        self.assertEqual(knowledge_search.named_replacements("Superseded (see LL-003) by DEC-003"), ["DEC-003"])
+        self.assertEqual(knowledge_search.named_replacements("Superseded; it replaced DEC-001, now DEC-003"), [])
+        self.assertEqual(knowledge_search.named_replacements("Superseded by DEC-003 and DEC-004"), ["DEC-003", "DEC-004"])
+        self.assertEqual(knowledge_search.named_replacements("Superseded by DEC-12", "DEC-012"), [])
+        self.assertEqual(knowledge_search.named_replacements("Superseded by"), [])
+        self.assertEqual(knowledge_search.named_replacements("**Superseded** by dec-3"), ["DEC-003"])
+
+    def test_chain_marks_a_replacement_that_is_itself_replaced(self):
+        path = self.root / "wiki" / "decisions.md"
+        path.write_text(
+            "# Architecture Decision Log\n"
+            + decision(1, "Zebra cache in memory", "Superseded by DEC-002", "The zebra cache lives in RAM only.")
+            + decision(2, "Zebra uploads on disk", "Superseded by DEC-003", "Zebra uploads move to disk.")
+            + decision(3, "Zebra object store", "Accepted", "Zebras graze in the object store."),
+            encoding="utf-8",
+        )
+        data = self.search_json("zebra RAM")
+        hit = data["results"][0]
+        # DEC-001 matches two words (replaced tier); the only in-force match is
+        # one word, so DEC-001 is quoted and its replacement DEC-002 is itself
+        # replaced - the chain must be said.
+        self.assertEqual(hit["snippet"]["entry"], "DEC-001")
+        self.assertEqual(hit["snippet"]["superseded_by"], "DEC-002")
+        self.assertTrue(hit["snippet"]["superseded_target_replaced"])
+        code, text, err = self.make("search", "zebra RAM", "--scope", "decisions")
+        self.assertEqual(code, 0, err)
+        self.assertIn("replaced by DEC-002, itself replaced", text)
+
+    def test_decisions_search_names_several_replacements(self):
+        path = self.root / "wiki" / "decisions.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            text.replace("Superseded by DEC-999", "Superseded by DEC-002 and DEC-003"),
+            encoding="utf-8",
+        )
+        code, out, err = self.make("decisions", "search", "spill", "--json")
+        self.assertEqual(code, 0, err)
+        hit = next(r for r in json.loads(out)["results"] if r["id"] == "DEC-005")
+        self.assertEqual(hit["superseded_by"], "DEC-002, DEC-003")
+        code, text, err = self.make("decisions", "search", "spill")
+        self.assertEqual(code, 0, err)
+        self.assertIn("[superseded by DEC-002, DEC-003]", text)
+
+
 if __name__ == "__main__":
     unittest.main()

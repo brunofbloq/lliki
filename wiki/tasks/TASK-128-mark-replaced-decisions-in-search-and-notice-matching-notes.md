@@ -98,6 +98,40 @@ design (the counter is `DEC-071` here at the base card; card A owns that number,
 so this entry carries the reserved `DEC-072`). TASK-114 gained a follow-up entry
 with the re-recorded digest; its earlier records are untouched.
 
+## Repair round (review `review-add-b-1.md`, on top of `0771ad1`)
+
+Four must-fix points, all in the two files above:
+
+1. Search: the in-force tier wins only while its best line matches at least as
+   many search words as the replaced tier's; a replaced entry matching strictly
+   more is quoted with its marker, so a one-word match in an unrelated
+   in-force entry cannot hide the decision the query is about.
+2. One Status rule everywhere (`search.is_replaced_status`,
+   `search.named_replacements`, used by search, `decisions search` and
+   `contextexport._is_replaced`): replaced means Status beginning with
+   `Superseded` (emphasis `**` ignored) without `in part`/`partly`/`partially`;
+   replacements are only the ids after the word `by`, all of them, an id equal
+   to the entry's own dropped; a Status without `by` or whose ids are all
+   self-references names no replacement. A replacement that is itself replaced
+   adds `superseded_target_replaced` and is said in text.
+3. Notice: notes match only on their title, tags and headings - never body,
+   path or folder (every path contains `wiki/notes/`); task tags go through the
+   common-word list plus the scope words (`notes`, `docs`, ...). On this
+   repository the notice fired for 34 of 49 task files before this round and
+   6 after (all six on one real architecture note; per-case judgement in
+   Result).
+4. The notice ends with the commands themselves, copied exactly as printed: a
+   single search that finds every named note - or no search when the named
+   notes share no matching words - and the export with their real `--include`
+   paths; `--include-private` carries into both. A stale or revision-needed
+   note is labelled in the list.
+
+New tests in this round: the word-count hide case, the Status table, the chain
+marker, several replacements in `decisions search`, body/path non-matches, the
+scope-word tag, running the printed commands (with `--include-private` too),
+the disjoint-terms case without a search command, the stale label, and the
+`in part` rule through the context export.
+
 # Validation
 
 - `python3 -m unittest tests.test_search_superseded tests.test_context_notes_notice`:

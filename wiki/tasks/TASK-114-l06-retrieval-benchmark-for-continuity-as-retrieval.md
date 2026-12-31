@@ -165,30 +165,40 @@ passes on this branch.
 ## Follow-up: the KI-007 and KI-008 fixes (TASK-128, 2026-12-31)
 
 Two of the proposals above landed on branch `v140/add-search-context`
-(`85dd937`, `8fddef7`), and the record was re-run on that code. This is a
-follow-up entry only: nothing recorded above at `9eada62`, `75e3846`,
-`0b5a339` or `dc7f316` changes.
+(`85dd937`, `8fddef7`), and the record was re-run on that code. The review
+(repair round) then corrected four points on the same branch (search word-count
+preference, one shared Status rule, notice matching, self-consistent printed
+commands); the record was re-run on the corrected code. This is a follow-up
+entry only: nothing recorded above at `9eada62`, `75e3846`, `0b5a339` or
+`dc7f316` changes.
 
 - Proposal 2 (search snippets): a snippet in the decisions or lessons log
-  anchors on an entry still in force when one matches; a quote that can only
-  come from a `Superseded by DEC-nnn` entry stays there but is marked
-  (`SUPERSEDED` line in text; added `snippet.entry`, `snippet.entry_status`
-  and `snippet.superseded_by` in JSON; `decisions search` adds
-  `superseded_by`). Scores and ordering are unchanged. The
-  superseded-decision search case now passes: its `expectedFailure` pin was
-  turned into a passing test per DEC-068 (the record names the fix commit).
-  The conflicting-decisions search pin stays a recorded failure - neither
-  entry there is marked superseded, so no preference or marker applies.
+  anchors on an entry still in force only when its best line matches at least
+  as many search words; a replaced entry matching strictly more is quoted with
+  its marker (`SUPERSEDED` line in text; added `snippet.entry`,
+  `snippet.entry_status`, `snippet.superseded_by` and
+  `snippet.superseded_target_replaced` in JSON; `decisions search` adds
+  `superseded_by`). Replaced means a Status beginning with `Superseded` without
+  `in part`/`partly`/`partially` - one rule shared by search, decisions search
+  and the context export; replacements are the ids after `by`, self-references
+  dropped. Scores and ordering are unchanged. The superseded-decision search
+  case now passes: its `expectedFailure` pin was turned into a passing test per
+  DEC-068 (the record names the fix commit). The conflicting-decisions search
+  pin stays a recorded failure - neither entry there is marked superseded, so
+  no preference or marker applies.
 - Proposal 3 (notes in context): the default export now says when notes match
-  the task but were not considered: one `warnings` notice names the visible
-  matches (up to three, the rest counted) with the `lliki search --scope
-  notes` command that finds them (DEC-072). A notice only: no note is
-  exported and no ranking changes, so the stale-note default-context pin
-  stays an expectedFailure - the current note is still neither in `items` nor
-  in `omitted`. The recorder's stale-note note text says what the export
-  really does now, and the context facts of that probe carry the notice.
-- Re-recorded on the rebased branch (Linux, Python 3.14): digest
-  `ada510bf237115315964121be04a7fa02bc1e796bbef5f25a2062f50a4eecf7c`, two
+  the task but were not considered: one `warnings` notice names up to three
+  matching notes (stale labelled), counts the rest, and ends with commands that
+  reach them exactly as printed (DEC-072, corrected after the review: match on
+  note title, tags and headings only - never body, path or folder - task tags
+  through the common-word list, and no search printed when one query cannot
+  find all named notes). A notice only: no note is exported and no ranking
+  changes, so the stale-note default-context pin stays an expectedFailure - the
+  current note is still neither in `items` nor in `omitted`. The recorder's
+  stale-note note text says what the export really does now, and the context
+  facts of that probe carry the notice.
+- Re-recorded on the corrected rebased branch (Linux, Python 3.14): digest
+  `bc24a1eb1807741dde5abf5762789a0b79ba8cb1be2cf59c2d64a32dea08dad3`, two
   independent builds identical, 27 unittest cases OK with five expected
   failures: conflict-in-context, conflict-in-search, renamed-file context,
   renamed-file markdown link in check, and stale-note default context. The

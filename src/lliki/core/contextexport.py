@@ -28,16 +28,22 @@ budget, later ones are reported as omitted):
 6. ranked decisions and lessons, then ranked docs: lexical match of the task
    title and tags (fixed weights, see :func:`_rank`), top few per kind.
 
-A decision whose Status starts with ``Superseded`` is never ranked. When the
-task names it, one line with its Status is exported instead of the entry
-(``compact`` in JSON), so replaced text is not presented as current (DEC-057).
+A fully replaced decision (see :func:`lliki.core.search.is_replaced_status`:
+a Status that begins with ``Superseded`` without ``in part`` or ``partly``) is
+never ranked. When the task names it, one line with its Status is exported
+instead of the entry (``compact`` in JSON), so replaced text is not presented
+as current (DEC-057).
 
 Ranked selection walks the ``docs`` scope, never ``wiki/notes``. When notes
 match the task terms and were not considered, one ``warnings`` notice names the
-visible ones and the ``lliki search --scope notes`` command that finds them: a
-notice only — no note is exported and no ranking changes (KI-008). Without
-``--include-private`` a private note is never revealed by the notice, not by
-title, path or a count that includes it.
+visible ones and the commands that reach them: a notice only — no note is
+exported and no ranking changes (KI-008). A note matches only on its title,
+tags and headings, never its body, path or folder, and task tags go through the
+common-word list. Every command in the notice works when copied as printed:
+one search finds every named note, or no search is printed and the export
+command names the files; with ``--include-private`` both commands carry the
+flag. Without ``--include-private`` a private note is never revealed by the
+notice, not by title, path or a count that includes it.
 
 Revision state follows :func:`lliki.core.knowledge.selection_policy`.
 Private documents (``private: true``) and ``wiki/raw`` are never included by
@@ -74,10 +80,10 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
 from .indexing import is_private_document
-from .knowledge import KnowledgeDocument, discover, selection_policy
+from .knowledge import SCOPES, KnowledgeDocument, discover, selection_policy
 from .links import WIKI_LINK, resolve_wiki_link, visible_text
 from .paths import missing_wiki_warnings, scratchpad_path
-from .search import fold, tokenize
+from .search import fold, is_replaced_status, tokenize
 from .tasks import TaskRecord, canonical_status, find_task, shown_id
 
 SCHEMA_VERSION = 1
@@ -122,6 +128,9 @@ _STOPWORDS = {
     "wp06", "wp07", "and", "the", "for", "not", "are", "all", "development", "implementation", "feature",
     "support", "command", "commands", "lliki", "wiki", "update", "project", "knowledge",
 }
+# Words that name a knowledge scope: as task tags they would match every note
+# in the folder they name, so the notes notice ignores them too (KI-008).
+_SCOPE_WORDS = frozenset(SCOPES) | {"note", "notes", "doc", "docs", "task", "tasks"}
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SECTION_HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _RESUME_NONE = {"", "none", "none.", "- none", "- none."}
@@ -243,8 +252,11 @@ def _entries(doc: KnowledgeDocument) -> List[Tuple[str, str, str, str]]:
 
 
 def _is_replaced(status: str) -> bool:
-    """True for a fully replaced decision; ``Accepted; partly superseded by ...`` is still in force."""
-    return status.casefold().startswith("superseded")
+    """True for a fully replaced decision. One rule with search (KI-007):
+    ``Accepted; partly superseded by ...``, ``Superseded in part by ...`` and
+    the ``partly``/``partially`` wording all stay in force; ``**Superseded**``
+    with emphasis counts. See :func:`lliki.core.search.is_replaced_status`."""
+    return is_replaced_status(status)
 
 
 def _sort_key(item: "Item") -> Tuple[int, int, str, str]:
@@ -273,13 +285,6 @@ def _rank(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
     path 5, headings 4) plus one per body occurrence up to 5. A candidate needs
     at least two distinct matching terms, or one matching task tag, to qualify.
     """
-    return _rank_match(title, tags, rel, headings, body, title_terms, tag_terms)[0]
-
-
-def _rank_match(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
-                title_terms: List[str], tag_terms: List[str]) -> Tuple[int, List[str]]:
-    """``(_rank score, matched terms in task order)``; the score is 0 unless the
-    candidate qualifies, so a matched term list is never non-empty alone."""
     fields = {"title": fold(title), "tags": fold(" ".join(tags)), "path": fold(rel), "headings": fold(headings)}
     weights = {"title": 10, "tags": 6, "path": 5, "headings": 4}
     folded_body = fold(body)
@@ -301,12 +306,27 @@ def _rank_match(title: str, tags: Sequence[str], rel: str, headings: str, body: 
             if term in tag_terms:
                 tag_hit = True
     if len(matched) >= 2 or tag_hit:
-        ordered: List[str] = []
-        for term in title_terms + tag_terms:  # task order, no repeats
-            if term in matched and term not in ordered:
-                ordered.append(term)
-        return score, ordered
-    return 0, []
+        return score
+    return 0
+
+
+def _note_match_terms(doc: KnowledgeDocument, title_terms: List[str], tag_terms: List[str]) -> List[str]:
+    """Task terms found in a note's title, tags or headings — never its body,
+    path or folder (KI-008): ``wiki/notes/`` is in every path, so matching on
+    the path made every task with such a word match every note. Two distinct
+    terms qualify, or one matching task tag; task tags are already filtered
+    with the ranking's common-word list by the caller."""
+    headings = " ".join(
+        m.group(1) for m in re.finditer(r"^#{1,6}\s+(.+?)\s*#*\s*$", _strip_fences(_body(doc)), re.MULTILINE)
+    )
+    fields = (fold(doc.title), fold(" ".join(doc.tags)), fold(headings))
+    matched: List[str] = []
+    for term in title_terms + [t for t in tag_terms if t not in title_terms]:
+        if term not in matched and any(term in value for value in fields):
+            matched.append(term)
+    if len(matched) >= 2 or any(term in tag_terms for term in matched):
+        return matched
+    return []
 
 
 def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, KnowledgeDocument],
@@ -854,35 +874,50 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                 taken += 1
 
     # Notes take no part in the ranked selection (it walks the docs scope). When
-    # one matches the task terms and the selection never considered it, say so
-    # and name the command that finds it: a notice only — no note is exported
-    # and no ranking changes (KI-008). Private notes are not among `documents`
-    # without --include-private, so the notice can never reveal their title,
-    # path or a count that includes them; notes already linked or included were
+    # a note matches the task terms and the selection never considered it, say
+    # so and name the commands that reach it: a notice only — no note is
+    # exported and no ranking changes (KI-008). A note matches only on its own
+    # title, tags and headings — never the body, path or folder, and task tags
+    # go through the same common-word list — so no everyday wording triggers a
+    # notice for every note. Private notes are not among `documents` without
+    # --include-private, so the notice cannot reveal their title, path or a
+    # count that includes them; notes already linked or included were
     # considered and do not count.
-    if record is not None and (title_terms or tag_terms):
+    notice_tag_terms = [t for t in tag_terms if t not in _STOPWORDS and t not in _SCOPE_WORDS]
+    if record is not None and (title_terms or notice_tag_terms):
         reported = set(items) | {str(entry.get("path") or "") for entry in omitted}
-        note_matches: List[Tuple[int, str, List[str]]] = []
+        note_matches: List[Tuple[int, KnowledgeDocument, List[str]]] = []
         for doc in documents:
             if doc.scope != "notes" or doc.rel in reported:
                 continue
-            body = _body(doc)
-            headings = " ".join(
-                m.group(1) for m in re.finditer(r"^#{1,6}\s+(.+?)\s*#*\s*$", _strip_fences(body), re.MULTILINE)
-            )
-            score, terms = _rank_match(doc.title, doc.tags, doc.rel, headings, body, title_terms, tag_terms)
-            if score:
-                note_matches.append((score, doc.rel, terms))
+            terms = _note_match_terms(doc, title_terms, notice_tag_terms)
+            if terms:
+                note_matches.append((len(terms), doc, terms))
         if note_matches:
-            note_matches.sort(key=lambda m: (-m[0], m[1]))
-            named = ", ".join(rel for _, rel, _ in note_matches[:3])
+            note_matches.sort(key=lambda m: (-m[0], m[1].rel))
+            named = note_matches[:3]
+            labels = []
+            for _, doc, _ in named:
+                state = doc.revision.status
+                label = doc.rel + (f" ({state})" if state in {"stale", "revision-needed"} else "")
+                labels.append(label)
             more = f" and {len(note_matches) - 3} more" if len(note_matches) > 3 else ""
-            query = " ".join(note_matches[0][2][:3])
-            warnings.append(
-                f"{len(note_matches)} note(s) in wiki/notes match the task but were not considered: {named}{more}. "
-                f'Find them with: lliki search "{query}" --scope notes; export one with: '
-                f"lliki context --task {record.task_id} --include wiki/notes/<file>.md"
-            )
+            flag = " --include-private" if options.include_private else ""
+            parts = [
+                f"{len(note_matches)} note(s) in wiki/notes match the task but were not considered: "
+                + ", ".join(labels) + more + "."
+            ]
+            common = set(named[0][2])
+            for _, _, terms in named[1:]:
+                common &= set(terms)
+            shared = [t for t in named[0][2] if t in common][:3]
+            if shared:  # one printed search must find every named note, or it is not printed
+                parts.append(f'Find them with: lliki search "{" ".join(shared)}" --scope notes{flag};')
+            includes = " ".join(f'--include "{doc.rel}"' for _, doc, _ in named)
+            verb = "export" if len(parts) > 1 else "Export"
+            # The notice ends with the command so a copy of the line is exact.
+            parts.append(f"{verb} them with: lliki context --task {record.task_id} {includes}{flag}")
+            warnings.append(" ".join(parts))
 
     # repository instructions
     for name in ("AGENTS.md", "CLAUDE.md"):

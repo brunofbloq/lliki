@@ -127,6 +127,24 @@ class ReplacedDecisionTests(EntryBase):
         self.assertIn("PARTLY-TEXT", items["DEC-003"]["content"])  # partly superseded is still in force
         self.assertNotIn("compact", items["DEC-003"])
 
+    def test_in_part_supersession_is_in_force_in_context_too(self):
+        # One rule with search (KI-007/DEC-057): "Superseded in part by ..."
+        # stays in force, and "**Superseded** by ..." with emphasis does not.
+        with (self.wiki / "decisions.md").open("a", encoding="utf-8") as handle:
+            handle.write(
+                "\n## DEC-004: Retry window\n\n- **Status:** Superseded in part by DEC-002\n"
+                "- **Decision:** IN-PART-TEXT retry for ten minutes.\n\n"
+                "## DEC-005: Audit depth\n\n- **Status:** **Superseded** by DEC-004\n"
+                "- **Decision:** BOLD-TEXT audit every call.\n"
+            )
+        self.task("Apply DEC-004 and DEC-005.")
+        items = {i["id"]: i for i in self.export()["items"] if i["kind"] == "decision"}
+        self.assertIn("IN-PART-TEXT", items["DEC-004"]["content"])
+        self.assertNotIn("compact", items["DEC-004"])
+        self.assertNotIn("BOLD-TEXT", items["DEC-005"]["content"])
+        self.assertTrue(items["DEC-005"]["compact"])
+        self.assertIn("no longer in force", items["DEC-005"]["content"])
+
     def test_replaced_decision_sorts_after_current_ones(self):
         self.task("Apply DEC-001, KI-001 and DEC-002.")
         self.assertEqual([i["id"] for i in self.export()["items"] if i["selection"] == ["linked"]],

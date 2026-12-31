@@ -50,6 +50,9 @@ _TOKEN = re.compile(r"\w+", re.UNICODE)
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
 _STATUS_ID = re.compile(r"\b(DEC|LL)-(\d{1,4})\b", re.IGNORECASE)
+_BY_WORD = re.compile(r"\bby\b", re.IGNORECASE)
+# A Status naming one of these leaves the entry in force (DEC-057).
+_PARTIAL_WORDS = ("in part", "partly", "partially")
 # Prefix of the structured quote warning (KI-007); format_text renders it as a
 # dedicated SUPERSEDED line instead of repeating it.
 QUOTE_WARNING = "quoted line is from"
@@ -82,18 +85,47 @@ class SearchOptions:
     limit: int = DEFAULT_LIMIT  # 0 = unlimited
 
 
+def _plain_status(status: str) -> str:
+    """Status text without Markdown emphasis, so ``**Superseded** by DEC-003``
+    reads like ``Superseded by DEC-003``."""
+    return status.replace("*", "").strip()
+
+
 def is_replaced_status(status: str) -> bool:
-    """True for an entry Status that is fully replaced (``Superseded by DEC-002``).
-    ``Accepted; partly superseded by DEC-002`` is still in force, the same rule
-    the context export uses (DEC-057)."""
-    return status.strip().casefold().startswith("superseded")
+    """True for one entry Status with a single meaning: the entry is fully
+    replaced. The line must begin with ``Superseded`` (emphasis ignored), and
+    ``Accepted; partly superseded by DEC-002``, ``Superseded in part by
+    DEC-002``, ``partly`` and ``partially`` all leave it in force (DEC-057).
+    One rule for search, ``decisions search`` and the context export."""
+    plain = _plain_status(status).casefold()
+    if not plain.startswith("superseded"):
+        return False
+    return not any(word in plain for word in _PARTIAL_WORDS)
 
 
-def named_replacement(status: str) -> str:
-    """The replacement id a ``Superseded ...`` Status names (``DEC-002``), or ``""``
-    when the line is damaged or names none; nothing is invented."""
-    match = _STATUS_ID.search(status)
-    return f"{match.group(1).upper()}-{int(match.group(2)):03d}" if match else ""
+def named_replacements(status: str, self_id: str = "") -> List[str]:
+    """The replacement ids a superseding Status names, in the order written.
+
+    Only ids after the word ``by`` count, so ``Superseded (see LL-003) by
+    DEC-003`` names DEC-003 and ``Superseded; it replaced DEC-001, now
+    DEC-003`` names none. ``Superseded by DEC-003 and DEC-004`` names both. An
+    id equal to ``self_id`` is dropped, so a self-reference names none; nothing
+    is invented."""
+    body = _plain_status(status)
+    match = _BY_WORD.search(body)
+    if match is None:
+        return []
+    found: List[str] = []
+    for ident in _STATUS_ID.finditer(body, match.end()):
+        name = f"{ident.group(1).upper()}-{int(ident.group(2)):03d}"
+        if name.upper() != str(self_id).upper() and name not in found:
+            found.append(name)
+    return found
+
+
+def named_replacement(status: str, self_id: str = "") -> str:
+    """``named_replacements`` as one comma-separated string (``""`` when none)."""
+    return ", ".join(named_replacements(status, self_id))
 
 
 def _entry_spans(doc: KnowledgeDocument) -> List[Tuple[int, int, str, str]]:
@@ -147,11 +179,13 @@ def _snippet(
     tokens: List[str],
     spans: Sequence[Tuple[int, int, str, str]] = (),
 ) -> Optional[Dict[str, object]]:
-    # (distinct tokens, line, text); first best line wins. A hit in an entry
-    # still in force beats a hit on a replaced entry, which in turn beats a hit
-    # outside any entry (KI-007): the replaced line is only used when no
-    # in-force entry line matches, and then it is marked. A line outside any
-    # entry (the template preamble) anchors worse than a replaced entry.
+    # (distinct tokens, line, text); first best line wins. Tiers (KI-007): a
+    # line in an entry still in force is preferred, then a line in a replaced
+    # entry, then a line outside any entry (template prose anchors worse than
+    # the replaced entry the query is really about). A tier never wins on tier
+    # alone when the replaced entry matches strictly more search words: then
+    # the replaced line is quoted and marked, and the weaker in-force match
+    # cannot hide it.
     entry_best: Optional[Tuple[int, int, str]] = None
     plain_best: Optional[Tuple[int, int, str]] = None
     replaced_best: Optional[Tuple[int, int, str]] = None
@@ -173,6 +207,11 @@ def _snippet(
             if entry_best is None or hits > entry_best[0]:
                 entry_best = (hits, number, line)
     best = entry_best or replaced_best or plain_best
+    if (entry_best is not None and replaced_best is not None
+            and replaced_best[0] > entry_best[0]):
+        # The replaced entry matches strictly more words: no in-force line may
+        # hide it, so quote the replaced entry with its marker.
+        best = replaced_best
     if best is None:
         return None
     _, number, line = best
@@ -195,7 +234,10 @@ def _snippet(
         # Added keys only (KI-007): the quote comes from a replaced entry.
         snippet["entry"] = span[0]
         snippet["entry_status"] = span[1]
-        snippet["superseded_by"] = named_replacement(span[1])
+        snippet["superseded_by"] = named_replacement(span[1], span[0])
+        first = snippet["superseded_by"].split(",")[0].strip()
+        if first and any(s[2] == first and is_replaced_status(s[3]) for s in spans):
+            snippet["superseded_target_replaced"] = True  # a replacement chain
     return snippet
 
 
@@ -247,10 +289,11 @@ def _result(doc: KnowledgeDocument, score: int, matched: List[str], snippet: Opt
         warnings.append(f"unrecognised revision_status {doc.revision.invalid!r}; treated as unspecified")
     if snippet is not None and snippet.get("entry_status"):
         # KI-007: the quote comes from a replaced entry; say so and name the
-        # replacement the Status records (if any).
+        # replacements the Status records after "by" (none invented).
         ident = str(snippet["entry"])
         by = str(snippet["superseded_by"])
-        detail = f"replaced by {by}" if by else "no replacement is named in its Status"
+        chain = ", itself replaced" if snippet.get("superseded_target_replaced") else ""
+        detail = f"replaced by {by}{chain}" if by else "no replacement is named in its Status"
         warnings.append(
             f"{QUOTE_WARNING} {ident}, whose Status is {str(snippet['entry_status'])!r}: {ident} is no longer in force ({detail})"
         )
@@ -347,7 +390,8 @@ def format_text(result: Dict[str, object]) -> str:
                 # warnings loop below skips the structured note so the text
                 # says it once.
                 by = str(snippet["superseded_by"])
-                detail = f"replaced by {by}" if by else "no replacement named in the Status"
+                chain = ", itself replaced" if snippet.get("superseded_target_replaced") else ""
+                detail = f"replaced by {by}{chain}" if by else "no replacement named in the Status"
                 lines.append(
                     f"  SUPERSEDED: {snippet['entry']} is no longer in force ({detail}); "
                     "the quote above is from the replaced entry"

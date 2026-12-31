@@ -495,9 +495,11 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   entries are never rewritten and no index is refreshed. `--dry-run` shows the
   exact entry and the id that would be assigned.
 - `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
-- In `search`, an entry whose Status begins with `Superseded` is marked: the text
-  adds `[superseded by DEC-nnn]` to its heading, and the JSON keeps `status` and
-  adds `superseded_by` (empty when the Status names no id).
+- In `search`, an entry whose Status begins with `Superseded` without `in part`,
+  `partly` or `partially` is marked: the text adds `[superseded by DEC-nnn]` to its
+  heading, and the JSON keeps `status` and adds `superseded_by` with every id named
+  after `by` (self-references dropped; empty when none survive, e.g. a Status that
+  names no id after `by`). The same rule decides ranking in `context`.
 - `lliki doctor` warns about repeated numeric IDs within each log and lists
   the file and heading lines. It ignores commented and fenced examples. Empty
   logs are valid. Unclosed comments or code fences make the scan incomplete.
@@ -762,14 +764,18 @@ It skips ambiguous targets, code examples and external links.
 
 When notes in `wiki/notes` match the task but the ranked selection (which walks
 the `docs` scope) never considered them, one `warnings` notice says so: it names
-up to three of the highest-ranked visible notes with the rest counted, gives the
-`lliki search "<task terms>" --scope notes` command that finds them and the
-`--include` path that exports one. No note is exported by the notice and no
-ranking changes. A notice appears only for a real match — the same gate the
-ranking uses (two distinct title terms, or one task tag), so common words alone
-never trigger it — and notes already linked or included do not count. Without
-`--include-private` a private note is never revealed: not by title, path or a
-count that includes it.
+up to three matching notes (a `stale` or `revision-needed` note carries that
+label), counts the rest, and ends with the commands that reach them. A note
+matches only on its own title, tags and headings — never its body, path or
+folder, so nothing about the folder name can match every note — and task tags
+go through the same common-word list as the title, so everyday words alone
+never trigger it. Notes already linked or included do not count. The commands
+work when copied exactly as printed: one search that finds every named note and
+the export with their real `--include` paths; when no single search can find
+them all, only the export command is printed, and with `--include-private` both
+commands carry the flag. No note is exported by the notice and no ranking
+changes. Without `--include-private` a private note is never revealed: not by
+title, path or a count that includes it.
 
 For resuming a task, `--include-private` adds a JSON `resume` object for the
 selected task: `source` is `scratchpad` when the active scratchpad names that
