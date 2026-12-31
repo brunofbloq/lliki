@@ -44,7 +44,15 @@ from .gitinfo import linked_worktrees, uncommitted_paths
 from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
-from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks, shown_id
+from .tasks import (
+    CANONICAL_STATUSES,
+    TaskRecord,
+    canonical_status,
+    find_task,
+    load_tasks,
+    shown_id,
+    shown_path,
+)
 
 SCHEMA_VERSION = 1
 # Largest task file read from another linked worktree (only its status is needed).
@@ -868,6 +876,8 @@ def transition(
             raise LifecycleError("A pending task only supports a start preview")
         record = find_task(root, pending[0].task_id, candidate=pending[0])
     rel = record.path.relative_to(root).as_posix()
+    for _field, _title, content in summary_entries:
+        docappend.refuse_private(content, read_text_exact(record.path), rel)
     before = canonical_status(record.status)
     if before not in CANONICAL_STATUSES:
         raise Refused(
@@ -897,15 +907,16 @@ def transition(
             )
         takeover = takeover_source(root, rel, from_worktree)
     result = _result(record, rel, command, before, final, reason=reason, dry_run=dry_run, idempotent=already)
-    result["scratchpad"]["active_task"] = active_rel
+    # Another task is named as in plain `lliki`: only the id of a private one.
+    result["scratchpad"]["active_task"] = shown_path(root, active_rel) if active_rel and not owns else active_rel
 
     other = find_task(root, Path(active_rel).stem) if activating and active_rel and not owns else None
     if other is not None and not standby_current:
         raise Refused(
-            f"{other.task_id} is the active task in the scratchpad: run `lliki task standby` first, "
+            f"{shown_id(other)} is the active task in the scratchpad: run `lliki task standby` first, "
             f"or pass --standby-current to suspend it and continue with {record.task_id}",
             _result(record, rel, command, before, before, ok=False, error="another-task-active",
-                    active_task={"id": other.task_id, "path": active_rel}),
+                    active_task={"id": shown_id(other), "path": shown_path(root, active_rel)}),
         )
 
     # Preflight every file this call will write, before the first effect.
@@ -937,7 +948,7 @@ def transition(
     switched: Optional[Dict[str, Any]] = None
     if other is not None:
         switched = transition(root, "standby", other.task_id, reason=reason or f"Switched to {shown_id(record)}", dry_run=dry_run)
-        result["switched"] = {"standby": other.task_id}
+        result["switched"] = {"standby": shown_id(other)}
         result["handover"]["saved"] = True
         result["handover"]["kept"] = switched["handover"]["kept"]
         result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"])
@@ -1173,6 +1184,8 @@ def completion_advisories(root: Path) -> List[str]:
         try:
             text = read_text_exact(doc)
         except (OSError, ValueError):
+            continue
+        if frontmatter.is_private(text):
             continue
         rel = doc.relative_to(root).as_posix()
         if changed:

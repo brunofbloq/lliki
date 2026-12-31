@@ -177,7 +177,7 @@ understood.
 | `title` | string | Display title. |
 | `created`, `updated` | `YYYY-MM-DD` | `updated` changes with content edits only, never with revision management. |
 | `tags` | list of strings | `[]` when empty. Used by `search --tag` and context ranking. |
-| `private` | boolean | `true` marks a private document (section 9). Absent = shared. lliki sets it only for notes; read it in every document. |
+| `private` | boolean | `true` marks a private document (section 9). Absent, or `false`, `no`, `off` or `0` (any case, optional quotes or comment) = shared. Read every other value as private. lliki sets it only for notes; read it in every document. |
 
 ### 4.2 Task documents (`wiki/tasks/ID-slug.md`)
 
@@ -430,7 +430,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
 | `lliki check --json` | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}` | section 6.4 |
-| `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
+| `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes`; `active_task` is a path, or only the id for a private task | section 8 |
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `checks` when the task has recorded checks, + optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
 | `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `active_in_other_worktrees`, `evidence`, `checks` (one line, or null) | same |
@@ -613,7 +613,8 @@ Free-form content outside managed regions (for example your own document under
   generated indexes, search, doctor stale listing, link checks and context
   export unless `--include-private`. An integration MUST treat `private: true`
   as "do not copy, publish, summarize remotely or index into a shared store".
-  Notes are private by default.
+  Notes are private by default. Appending text with private front matter to a
+  shared document exits `2`.
 - **`wiki/raw/`** holds unprocessed evidence (imported sessions) that may
   contain secrets. It is excluded from indexes, search, doctor and exports.
   Integrations must not read it unless the user pointed them at a file, and

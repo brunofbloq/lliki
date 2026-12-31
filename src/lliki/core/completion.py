@@ -106,7 +106,8 @@ def capture(root: Path, record: TaskRecord, text: str, *, base: Optional[str] = 
         hashes = verify.Files(root)._as_git_stores(names)
         found = {item.path: hashes.get(item.path, DELETED) for item in changes}
         dirty = change.uncommitted(root)
-    kept = [(path, value) for path, value in sorted(found.items()) if not path.startswith(change.RECORD_FILES)]
+    kept = [(path, value) for path, value in sorted(found.items()) if not path.startswith(change.RECORD_FILES)
+            and not change.hidden(root, path)]
     return Captured(start, end, dirty, note, kept)
 
 

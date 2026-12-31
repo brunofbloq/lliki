@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
 from . import frontmatter
-from .indexing import refresh_indexes
+from .indexing import is_private_document, refresh_indexes
 from .knowledge import iter_markdown
 from .links import WIKI_LINK, resolve_wiki_link, visible_text
 
@@ -82,9 +82,10 @@ def broken_links(root: Path, folders: Optional[List[str]] = None) -> tuple:
         try:
             text = path.read_bytes().decode("utf-8")
         except (UnicodeDecodeError, OSError):
-            skipped.append(relative)
+            if not is_private_document(path):
+                skipped.append(relative)
             continue
-        if frontmatter.scalar(frontmatter.parse(text.lstrip("\ufeff")), "private").strip().lower() in {"true", "yes", "1"}:
+        if frontmatter.is_private(text):
             continue  # private documents are local only; their links are not part of shared knowledge
         seen = set()
         for match in WIKI_LINK.finditer(visible_text(text)):

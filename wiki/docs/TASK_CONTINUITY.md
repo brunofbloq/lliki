@@ -386,7 +386,8 @@ repository-relative `/` path. Symlinks, paths outside the repository and
   (`<git-common-dir>/lliki/evidence/<task>.json`), keyed by task id, never in a
   tracked file, omitted from default exports.
 - **Shared** (`--shared`): a Markdown link relative to the task file in the
-  managed section below; a private task cannot have shared references. A
+  managed section below; a private task cannot have shared references, and a
+  private wiki document cannot be one. A
   warning is printed when the file is not tracked by Git.
 
 ```markdown

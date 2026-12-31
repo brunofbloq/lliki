@@ -421,7 +421,12 @@ def _task_links(root: Path, refs: Sequence[str]) -> str:
         if not ref:
             continue
         if ref.startswith("[["):
-            parts.append(ref)
+            named = re.fullmatch(r"\[\[(?:tasks/)?([^\]|#]+)[^\]]*\]\]", ref)
+            try:
+                record = find_task(root, named.group(1)) if named else None
+            except TaskLookupError:
+                record = None
+            parts.append(shared_link(record) if record is not None and record.private else ref)
             continue
         try:
             parts.append(shared_link(find_task(root, ref)))

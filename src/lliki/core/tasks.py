@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .frontmatter import legacy_block
+from .frontmatter import is_private, legacy_block
 from .fsutil import PathSafetyError, move_no_clobber
 
 SUPPORTED_STATUSES = {
@@ -82,7 +82,7 @@ def parse_task_text(path: Path, text: str) -> Optional[TaskRecord]:
         status=status,
         priority=data.get("priority", "normal").lower(),
         updated=data.get("updated", ""),
-        private=data.get("private", "").lower() in {"true", "yes", "1"},
+        private=is_private(text),
     )
 
 
@@ -179,41 +179,34 @@ def active_task_record(root: Path) -> Optional[TaskRecord]:
     return parse_frontmatter(root / active_target)
 
 
-def shows_as_private(record: TaskRecord) -> bool:
-    """True unless the front matter clearly says that the task is public.
-
-    For output that nobody asked to see private text in: a value such as
-    ``true  # note``, ``'false`` or an empty one, or an unreadable file, counts as private."""
-    try:
-        block = legacy_block(record.path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return True
-    return record.private or marks_private(block or "")
-
-
-def marks_private(front: str) -> bool:
-    """Whether front matter has a ``private`` key that is not clearly false."""
-    pairs = (line.partition(":") for line in front.splitlines())
-    values = [value.strip().lower() for key, _, value in pairs if key.strip().strip("\"'").lower() == "private"]
-    return any(not re.fullmatch(r"""(["']?)(false|no|off|0)\1""", value) for value in values)
-
-
 def shown_id(record: TaskRecord) -> str:
     """The task id. A private task without one is known by its file name, which repeats the title."""
-    if record.task_id != record.path.stem or not shows_as_private(record):
+    if record.task_id != record.path.stem or not record.private:
         return record.task_id
     match = re.match(r"[A-Za-z]+-\d+(?![A-Za-z0-9])", record.task_id)
     return match.group(0) if match else "TASK"
 
 
+def shown_path(root: Path, relative: str) -> str:
+    """The path of a task file, or only the id of a private one."""
+    try:
+        record = parse_frontmatter(root / relative)
+    except (OSError, ValueError):
+        record = None
+    if record is None:  # not readable as a task: the name says nothing about its privacy
+        match = re.match(r"[A-Za-z]+-\d+(?![A-Za-z0-9])", Path(relative).stem)
+        return match.group(0) if match else "TASK"
+    return shown_id(record) if record.private else relative
+
+
 def shared_link(record: TaskRecord) -> str:
     """How a shared file names the task: a link, or only the id of a private one (DEC-074)."""
-    return shown_id(record) if shows_as_private(record) else f"[[tasks/{record.path.stem}]]"
+    return shown_id(record) if record.private else f"[[tasks/{record.path.stem}]]"
 
 
 def task_label(record: TaskRecord) -> str:
     """``TASK-042  Title``, or ``TASK-042  [private]``."""
-    return f"{shown_id(record)}  " + ("[private]" if shows_as_private(record) else record.title)
+    return f"{shown_id(record)}  " + ("[private]" if record.private else record.title)
 
 
 def active_task_ids(root: Path, limit: int = 10) -> str:

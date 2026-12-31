@@ -19,10 +19,10 @@ from . import config as cfg
 from . import doctemplates as dtpl
 from . import interaction, issues, lifecycle
 from . import taskids
+from .frontmatter import is_private
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
 from .indexing import refresh_folder
-from .tasks import marks_private
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 
@@ -166,7 +166,7 @@ def capture_input(
         )
         return read_stdin_text(stdin), None
     if options.text:
-        return options.text.replace("\r\n", "\n").replace("\r", "\n"), None
+        return options.text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n"), None
     interaction.refuse_prompt(
         f"{options.kind} content",
         "Pass the content as inline text, with --file or with --stdin instead.",
@@ -472,7 +472,7 @@ def create(
     if problems:
         raise ValueError(f"Template {template.name!r} ({template.source}) is invalid: " + "; ".join(problems))
 
-    if kind != "note" and marks_private(dtpl.split_frontmatter(template.text)[0].replace("{private}", "false")):
+    if kind != "note" and is_private(template.text.replace("{private}", "false")):
         _refuse_private(kind, f"template {template.name!r} ({template.source}) has a `private` key that is not false")
 
     warnings: List[str] = []
@@ -497,9 +497,12 @@ def create(
             options, stdin=stdin, interactive=interactive, non_interactive=non_interactive
         )
     front, body = split_body_frontmatter(content)
-    if kind != "note" and options.private is None and marks_private(content[:len(content) - len(body)]):
-        _refuse_private(kind, "the text has a `private` key that is not false in its front matter "
-                              "(remove it, or pass --public)")
+    asked = options.private
+    if asked is None and is_private(content):
+        if kind != "note":
+            _refuse_private(kind, "the text has a `private` key that is not false in its front matter "
+                                  "(remove it, or pass --public)")
+        asked = True  # a note stays private, also when the configuration shares notes
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))
     forced_name = validate_filename(options.filename) if options.filename else None
@@ -508,11 +511,12 @@ def create(
     explicit_title = options.title if (options.title and options.title.strip()) else prompted_title
     title = resolve_title(body, explicit_title, forced_stem or source_stem, front.get("title"), kind, now)
 
-    private = settings["private"] if options.private is None else options.private
+    private = settings["private"] if asked is None else asked
     index = settings["auto_index"] if options.index is None else options.index
     if private and options.index:
-        if options.private:
-            raise ValueError("A private document cannot be indexed (indexes are tracked); drop --private or --index")
+        if asked:
+            raise ValueError("A private document cannot be indexed (indexes are tracked); drop --index, or "
+                             "--private and any `private` key in the text")
         private = False  # an explicit --index beats the configured privacy default
         warnings.append("indexed documents are shared, so this one is not private")
     elif private:
@@ -551,7 +555,7 @@ def create(
             text = _set_frontmatter_key(text, "private", "true", replace=True)
         if priority:
             text = _set_frontmatter_key(text, "priority", priority, replace=True)
-        if kind != "note" and marks_private(dtpl.split_frontmatter(text)[0]):
+        if kind != "note" and is_private(text):
             _refuse_private(kind, "the new file would have a `private` key that is not false")
         return folder / name, ident or Path(name).stem, text
 

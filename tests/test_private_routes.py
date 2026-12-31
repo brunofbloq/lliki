@@ -1,0 +1,248 @@
+"""One reader for the private flag, and no command that publishes an old private file (DEC-074)."""
+import io
+import json
+import os
+import re
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+from unittest import TestCase, mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
+import lliki
+from lliki.core import config
+from lliki.core.frontmatter import is_private
+
+try:
+    from wp03_support import IsolatedHome, git, run, snapshot
+except ImportError:
+    from tests.wp03_support import IsolatedHome, git, run, snapshot
+
+FILES = {"zebra": "wiki/tasks/TASK-001-zebra.md", "yucca": "wiki/docs/yucca.md", "xenon": "wiki/exploratory/xenon.md"}
+OPEN = "TASK-002"
+
+
+class Reader(TestCase):
+    def test_forms(self):
+        private = ("private: true", "private: True", "private: yes", "private: on", "private: 1", "private: 'true'",
+                   'private: "yes"', "private: true  # note", "private: 'true' # note", "private:", "private: maybe",
+                   "private: 'false", "Private: true", '"private": true', "  private: true", "private : true",
+                   "private: false\nprivate: true")
+        shared = ("private: false", "private: False", "private: no", "private: off", "private: 0", "private: 'false'",
+                  "private: false  # note", "tags: [private]", "title: private", "privateer: true")
+        for flags, expected in ((private, True), (shared, False)):
+            for flag in flags:
+                for start, end in (("", "\n"), ("\ufeff", "\n"), ("", "\r\n"), ("\ufeff", "\r\n"), ("", "\r"), ("\n", "\n")):
+                    text = start + end.join(["---", "id: X", *flag.split("\n"), "---", "", "# T", ""])
+                    self.assertEqual(is_private(text), expected, repr(text))
+        self.assertTrue(is_private("---\nprivate: true"))  # never closed
+        self.assertTrue(is_private("---\nprivate: true\n...\n"))
+        for text in ("", "# T\n\nprivate: true\n", "---\nid: X\n---\nprivate: true\n", "---\n\nprivate: true\n",
+                     "---- \nprivate: true\n---\n"):
+            self.assertFalse(is_private(text), repr(text))
+
+
+class Append(IsolatedHome):
+    use_git = True
+
+    def test_private_text_is_not_appended_to_a_shared_file(self):
+        names = {}
+        for kind in ("task", "doc", "explore"):
+            code, out, err = self.make(kind, "-n", f"# Open {kind}", "--json")
+            self.assertEqual(code, 0, err)
+            names[kind] = json.loads(out)["path"]
+        self.assertEqual(self.make("note", "-n", "# Open note", "--index", "--filename", "open.md")[0], 0)
+        self.assertEqual(self.make("note", "-n", "# Hidden note", "--filename", "hidden.md")[0], 0)
+        source = self.root.parent / "secret.md"
+        routes = [(kind, "append", "TASK-001" if kind == "task" else Path(path).stem) for kind, path in names.items()]
+        routes += [("append", path) for path in names.values()] + [("notes", "append", "open"), ("append", "wiki/notes/open.md")]
+        routes += [("append", "decision"), ("append", "wiki/decisions.md"), ("append", "wiki/lessons_learned.md")]
+        for flag in ("private: true", "private: true  # note", "Private: 'yes'"):
+            for text in (f"---\n{flag}\n---\nZebra\n", f"\ufeff---\r\n{flag}\r\n---\r\nZebra\r\n"):
+                source.write_bytes(text.encode("utf-8"))
+                before = snapshot(self.root)
+                for route in routes:
+                    code, _, err = self.make(*route, "--file", str(source))
+                    self.assertEqual(code, 2, route)
+                    self.assertIn("Remove that front matter to share the text on purpose", err)
+                    self.assertEqual(self.make(*route, "--file", str(source), "--heading", "More")[0], 2, route)
+                    piped = ("--file", "-") if route[0] == "notes" else ("--stdin",)
+                    with mock.patch("sys.stdin", io.TextIOWrapper(io.BytesIO(text.encode("utf-8")), encoding="utf-8")):
+                        self.assertEqual(self.make(*route, *piped)[0], 2, route)
+                self.assertEqual(self.make("append", names["doc"], text)[0], 2)
+                self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(self.make("task", "start", "TASK-001")[0], 0)
+        before = self.read(names["task"])
+        for option in ("--result-file", "--validation-file"):
+            self.assertEqual(self.make("task", "complete", "TASK-001", option, str(source))[0], 2)
+        self.assertEqual(self.read(names["task"]), before)
+        for route in (("notes", "append", "hidden"), ("append", "wiki/notes/hidden.md")):
+            self.assertEqual(self.make(*route, "--file", str(source))[0], 0)
+        self.assertIn("Zebra", self.read("wiki/notes/hidden.md"))
+        source.write_text("---\nprivate: false  # shared\n---\nOpen\n", encoding="utf-8")
+        self.assertEqual(self.make("append", names["doc"], "--file", str(source))[0], 0)
+
+
+class Creation(IsolatedHome):
+    use_git = True
+
+    def test_a_byte_order_mark_in_an_argument(self):
+        for kind in ("task", "doc", "explore"):
+            before = snapshot(self.root)
+            self.assertEqual(self.make(kind, "-n", "\ufeff---\nprivate: true\n---\n# Secret\n")[0], 2)
+            self.assertEqual(snapshot(self.root), before)
+
+    def test_the_advice_of_doctor_keeps_the_text_private(self):
+        config.set_value("documents.notes.private", False)
+        path = self.root / FILES["yucca"]
+        path.write_text("---\nprivate: true\n---\n# Yucca\n", encoding="utf-8")
+        issues = json.loads(self.make("doctor", "--json")[1])["issues"]
+        hint = next(item["hint"] for item in issues if item["code"] == "private-not-a-note")
+        command = re.search(r"`lliki (note [^`]+)`", hint).group(1).replace("FILE", str(path)).split()
+        code, out, err = self.make(*command, "--json")
+        self.assertEqual(code, 0, err)
+        note = json.loads(out)["path"]
+        self.assertEqual(git(self.root, "check-ignore", note).returncode, 0)
+        # Without --private the front matter of the text decides, not the configuration.
+        code, out, err = self.make("note", "-n", "--file", str(path), "--title", "Again", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(git(self.root, "check-ignore", json.loads(out)["path"]).returncode, 0)
+        self.assertEqual(self.make("note", "-n", "--file", str(path), "--title", "Third", "--index")[0], 2)
+
+
+class Routes(IsolatedHome):
+    """The private files are not in .git/info/exclude, as after a flag that was written by hand."""
+
+    use_git = True
+
+    def setUp(self):
+        super().setUp()
+        self.shared = self.root.parent / "shared"
+        config.set_value("shared_learning", {"directory": str(self.shared), "projects": {str(self.root): "p"}})
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+
+    def files(self, flag, ident='id: "TASK-001"\n'):
+        for word, path in FILES.items():
+            head = f'{ident}type: task\nstatus: planned\n' if word == "zebra" else ""
+            (self.root / path).write_text(
+                f'---\n{head}title: "{word} plan"\n{flag}\nrevision_status: stale\n---\n\n# {word} plan\n\n'
+                f"- [ ] {word} [[tasks/missing-{word}]]\n", encoding="utf-8")
+        (self.root / "wiki/docs/latin.md").write_bytes(f"---\n{flag}\n---\n# yucca \xe9\n".encode("latin-1"))
+        self.run_step("task", "new", "# Open work")
+        git(self.root, "add", "--", ".", *(f":!{path}" for path in (*FILES.values(), "wiki/docs/latin.md")))
+        self.assertEqual(git(self.root, "commit", "-qm", "x").returncode, 0)
+        git(self.root, "branch", "-M", "main")
+        (self.root / "code.py").write_text("x = 1\n", encoding="utf-8")
+
+    def run_step(self, *args, code=0, output=True, stdin=""):
+        with mock.patch("sys.stdin", io.TextIOWrapper(io.BytesIO(stdin.encode("utf-8")), encoding="utf-8")):
+            if args[:2] == ("capture", "--"):  # copies bytes to the real output stream
+                ran = subprocess.run([sys.executable, "-m", "lliki", *args], capture_output=True, text=True,
+                                     env={**os.environ, "PYTHONPATH": str(Path(lliki.__file__).parents[1])})
+                got, out, err = ran.returncode, ran.stdout, ran.stderr
+            else:
+                got, out, err = run(*args)  # in the folder: --root cannot follow `--`
+        self.assertEqual(got, code, (args, out, err))
+        if output:
+            for word in (*FILES, "latin"):
+                self.assertNotIn(word, (out + err).lower(), args)
+        listed = git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0")
+        paths = [self.root / name for name in listed if name and name not in (*FILES.values(), "wiki/docs/latin.md")]
+        for path in {*paths, *self.shared.rglob("*")}:
+            if path.is_file():
+                text = path.as_posix().rsplit("/repo/", 1)[-1] + path.read_text(encoding="utf-8")
+                for word in FILES:
+                    self.assertNotIn(word, text.lower(), (args, path.name))
+        return out
+
+    def journey(self, task):
+        step, python = self.run_step, sys.executable
+        text = self.root.parent / "text.md"
+        text.write_text("Text", encoding="utf-8")
+        named = task == "TASK-001"  # otherwise the argument is the file name itself
+        step("init", "--yes")
+        step("task", "start", task)
+        for args in ((), ("index",), ("index", "--check"), ("check",), ("check", "--fix"), ("doctor",),
+                     ("doctor", "--json"), ("doctor", "--stale"), ("context",), ("context", "--json"),
+                     ("search", "plan"), ("search", "plan", "--json"), ("update",), ("update", "--json"),
+                     ("readme", "update"), ("notes",), ("decisions",), ("lessons",), ("issues",)):
+            step(*args)
+        step("context", "--format", "markdown", code=2)
+        step("context", "--format", "json", "--task", OPEN)
+        step("context", "--format", "json", "--task", OPEN, "--include", FILES["yucca"], output=False)
+        step("task", "start", OPEN, code=1)
+        step("task", "start", OPEN, "--json", code=1)
+        step("task", "new", "# Third", "--start", code=2)
+        # Handover and life cycle
+        step("task", "start", OPEN, "--standby-current")
+        step("task", "resume", task, "--standby-current")
+        step("task", "standby")
+        step("task", "block", task, "--reason", "wait")
+        step("task", "resume", task)
+        # Capture, issues and records
+        step("capture", "--", python, "-c", "raise SystemExit(3)", code=3)
+        step("capture", "record", "--command", "make", "--exit-code", "2")
+        step("capture", "list", output=named)
+        step("issues", "new", "--title", "One", "--from-capture", "2")
+        step("issues", "new", "--title", "Two", "--reproduce", "run", "--found-in", task)
+        step("issues", "resolve", "KI-001", "--task", task, output=False)
+        for ref in (task, FILES["zebra"], f"[[tasks/{Path(FILES['zebra']).stem}]]"):
+            step("decisions", "new", "--title", "D", "--task", ref)
+            step("lessons", "new", "--title", "L", "--task", ref, "--share-learning")
+        step("append", "decision", stdin="## Whole entry\n\n- **Status:** Accepted\n")
+        step("learning", "sync")
+        # Checks and evidence, of the private task and of a shared one
+        step("task", "verify", "run", task, "--shared", "--", python, "-c", "pass", output=named)
+        step("task", "verify", "run", OPEN, "--shared", "--", python, "-c", "pass")
+        step("task", "verify", "status", OPEN)
+        step("task", "verify", "rerun", OPEN, "--yes")
+        for path in FILES.values():
+            step("task", "evidence", "add", OPEN, path, "--shared", code=2)
+        step("task", "evidence", "add", OPEN, "code.py", "--shared")
+        step("task", "evidence", "add", task, "code.py", output=named)
+        step("task", "evidence", "capture", OPEN)
+        step("task", "evidence", "remove", OPEN, "code.py")
+        step("task", "summary", OPEN)
+        step("task", "summary", OPEN, "--json")
+        # Documents
+        step("append", FILES["yucca"], "More", output=False)
+        step("doc", "append", "yucca", "--file", str(text), output=False)
+        step("explore", "append", "xenon", "--file", str(text), output=False)
+        step("task", "append", task, "--file", str(text), output=False)
+        for state in ("revision-needed", "reviewed", "stale"):
+            step("doc", state, FILES["yucca"], output=False)
+        for kind in ("doc", "explore", "note"):
+            step(kind, "-n", f"# New {kind}")
+        step("sessions", "import", "--source", str(text))
+        step("templates", "new", "note", "own", "--file", str(text), "--repo")
+        # The end of both tasks
+        step("task", "complete", "--result", "Done", code=1)  # the section already has text
+        step("task", "complete")
+        step("task", "reopen", task)
+        step("task", "cancel", task)
+        step("task", "resume", OPEN)
+        step("task", "complete", OPEN)
+        step("task", "new", "# Fourth", "--start")
+        step("cleanup", "--dry-run", output=False)  # lists local backup files by name
+        step("check", "--fix")
+
+    def test_a_flag_with_a_comment(self):
+        self.files("private: true  # note")
+        self.journey("TASK-001")
+
+    def test_the_usual_flag(self):
+        self.files("private: true")
+        self.journey("TASK-001")
+
+    def test_a_task_without_an_id(self):
+        self.files("private: true", ident="")
+        self.journey(Path(FILES["zebra"]).stem)
+
+
+if __name__ == "__main__":
+    import unittest
+
+    unittest.main()

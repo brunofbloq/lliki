@@ -428,11 +428,17 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
 - Only notes and `wiki/raw/` can be private. Tasks, exploratory documents and
   maintained docs are shared and indexed automatically (`--no-index` skips the
   refresh). For them, `--private`, `private: true` in the configuration, and a
-  `private` key that is not false in the text or template are refused before
+  private front matter in the text or template are refused before
   anything is written; `--public` overrides the configuration and the text.
   Files that an older version made private stay protected: lliki writes at most
   the id of such a task in shared files. `lliki doctor` says how to share the
   file or move its text to a note.
+- A `private` key means shared only with the value `false`, `no`, `off` or `0`, in any
+  case, with or without quotes or a comment. Every other value, also an empty one, is
+  private. All commands read it in this way.
+- Text whose front matter is private is not appended to a shared file: every append
+  command exits 2 and writes nothing. Remove that front matter to share the text on
+  purpose. A note created from such text stays private, whatever the configuration says.
 - Maintained docs go in `wiki/docs/`. Configure `documents.docs` or add
   templates in `wiki/templates/docs/`. The default template leaves review
   status unspecified. `--private --index` is refused for notes too.

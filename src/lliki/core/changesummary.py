@@ -55,6 +55,7 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None)
     state = verify.status(root, record)
     checks = state["checks"]
     for check in checks:
+        check["changed"] = [name for name in check["changed"] if not change.hidden(root, name)]
         if check.get("contrast"):
             holds = contrast.still_holds(root, check["contrast"])
             check["contrast"] = {**check["contrast"], "holds": holds}

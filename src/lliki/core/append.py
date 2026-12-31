@@ -189,6 +189,7 @@ def append_text(
     take entries through the record logic (automatic ids)."""
     path = resolve_target(root, target)
     rel = check_appendable(root, path)
+    docappend.refuse_private(content, _read_checked(path, rel), rel)
     block = compose_block(content, heading, level)
     kind = RECORD_PATHS.get(rel)
     if kind is not None and block.startswith("## "):

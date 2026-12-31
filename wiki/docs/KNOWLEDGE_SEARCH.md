@@ -29,7 +29,8 @@ lliki search --revision-status stale
   10 (title) / 3 (body). Order: score descending, then path. `--limit`
   defaults to 20 (`0` = all).
 - Never searched: `wiki/raw/`, `wiki/templates/`, backups, the scratchpad and
-  private documents (`private: true`) unless `--include-private`.
+  private documents (`private: true`) unless `--include-private`. Warnings about
+  unreadable files do not name private ones.
 - Documents in every revision state are returned, labelled; stale and
   revision-needed results carry a warning.
 

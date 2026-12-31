@@ -26,7 +26,6 @@ def notes_dir(root: Path) -> Path:
 _BACKUP = re.compile(r"\.bak(?:\.|$)", re.IGNORECASE)  # name.bak.<stamp>.md, name.BAK.md, ...
 _H1 = re.compile(r"^#[ \t]+(.+?)[ \t#]*$")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_PRIVATE_VALUES = {"true", "yes", "1"}
 
 
 def is_note_file(path: Path) -> bool:
@@ -73,7 +72,7 @@ def _describe_note(root: Path, path: Path) -> dict:
         "created": match.group(0) if match else None,
         "updated": updated.group(0) if updated else None,
         "tags": frontmatter.tag_list(data),
-        "private": frontmatter.scalar(data, "private").strip().lower() in _PRIVATE_VALUES,
+        "private": frontmatter.is_private(text),
     }
 
 
@@ -184,6 +183,7 @@ def _append_locked(path: Path, content: str, heading: Optional[str]) -> None:
     """The note-specific shaping of the text (a heading section, or bullets for
     plain text); the write itself is the shared byte-preserving append."""
     existing = read_text_exact(path)
+    docappend.refuse_private(content, existing, path.name)
     if heading:
         title = heading.strip()
         block = f"## {title}\n\n{content}" if f"## {title}" not in existing else content

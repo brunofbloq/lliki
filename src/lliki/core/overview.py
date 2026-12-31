@@ -22,7 +22,6 @@ from .tasks import (
     canonical_status,
     require_active_task,
     shown_id,
-    shows_as_private,
     task_label,
 )
 
@@ -59,7 +58,7 @@ def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[
         lines.append(f"Checks: {len(checks)} recorded, all valid")
         return "lliki task complete", "Only when the acceptance criteria are met."
     lines.append(f"Checks: {len(checks)} recorded, {len(attention)} failed or outdated")
-    private = shows_as_private(record)
+    private = record.private
     for check in attention[:MAX_CHECKS]:
         command = "" if private else f"  {_short(check['command_text'])}"
         lines.append(f"  {check['number']}  {check['state']:<8}{command}".rstrip())

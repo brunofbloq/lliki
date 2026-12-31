@@ -44,6 +44,7 @@ from .core.resources import (
     validate_template_pack,
 )
 from .core import config as cfg
+from .core import docappend
 from .core import interaction
 from .core import profile as agent_profile
 from .core import taskids
@@ -56,6 +57,7 @@ from .core.tasks import (
     find_task,
     require_active_task,
     shown_id,
+    shown_path,
     task_label,
 )
 from .core.indexcheck import check_indexes
@@ -1114,6 +1116,15 @@ def _print_task_list(data: dict, brief: bool = False) -> None:
         print(f"WARNING: {warning}", file=sys.stderr)
 
 
+def _without_private_name(root: Path, result: dict, message: str) -> str:
+    """The file name of a private task repeats its title: show only the id, as plain ``lliki`` does."""
+    task = result.get("task") or {}
+    shown = shown_path(root, task["path"]) if task.get("path") else None
+    if shown is None or shown == task["path"]:
+        return message
+    return message.replace(task["path"], shown).replace(task["id"], shown)
+
+
 def _lifecycle(args: argparse.Namespace) -> int:
     """``lliki task list|show|start|standby|block|resume|complete|reopen|cancel``.
 
@@ -1166,12 +1177,12 @@ def _lifecycle(args: argparse.Namespace) -> int:
                 hint = "Edit the task's Result/Validation section by hand, or omit the conflicting summary option."
             _emit_json_error(args, str(data.get("error") or "refused"), str(refused), hint=hint)
         else:
-            print(f"REFUSED: {refused}", file=sys.stderr)
+            print(f"REFUSED: {_without_private_name(root, refused.result, str(refused))}", file=sys.stderr)
         return 1
     if args.json:
         _print_json(result, args)
     else:
-        print(lifecycle.format_result(result))
+        print(_without_private_name(root, result, lifecycle.format_result(result)))
     return 0
 
 
@@ -2136,6 +2147,8 @@ def command_context(args: argparse.Namespace) -> int:
     if not export:  # routing view, unchanged
         root = _root(args.root)
         data = context_routes(root)
+        if data["active_task"]:  # the file name repeats the title
+            data["active_task"] = shown_path(root, data["active_task"])
         if args.json:
             _print_json(data, args)
         else:
@@ -2280,7 +2293,9 @@ def command_append(args: argparse.Namespace) -> int:
     kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
     if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
         kind = records.KINDS[kind_name]
-        block = compose_block(_append_input(args, stdin_default=True), args.heading, args.level)
+        content = _append_input(args, stdin_default=True)
+        docappend.refuse_private(content, "", kind.path)
+        block = compose_block(content, args.heading, args.level)
         result = records.append_entry_text(root, kind, block, dry_run=args.dry_run)
         if args.json:
             _print_json(result, args)

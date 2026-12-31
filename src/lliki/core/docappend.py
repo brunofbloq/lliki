@@ -23,6 +23,15 @@ class AppendRefused(ValueError):
     """The document cannot be appended to safely; nothing was changed."""
 
 
+def refuse_private(content: str, target: str, label: str) -> None:
+    """Refuse ``content`` whose own front matter says private, unless the text ``target`` is private too."""
+    if frontmatter.is_private(content) and not frontmatter.is_private(target):
+        raise AppendRefused(
+            f"Nothing was written: the text has a `private` key that is not false in its front matter, but {label} "
+            "is shared. Remove that front matter to share the text on purpose"
+        )
+
+
 def check_regions(text: str, label: str = "the file") -> None:
     """Refuse a document whose end lies inside a ``lliki:managed``/``lliki:generated``
     region, or whose markers are unbalanced. Markers quoted in fenced code are not

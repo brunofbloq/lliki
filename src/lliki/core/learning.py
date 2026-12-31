@@ -71,13 +71,9 @@ _LINK_ERROR = (
 def select_lessons(text: str) -> list:
     """Return normalized records in numeric order, or reject the entire source."""
     front, body = frontmatter.split(text)
-    if front:
-        for line in front.lines:
-            name, _, value = line.partition(":")
-            private = name.strip().strip("\"'").casefold() == "private"
-            if private and value.strip().strip("\"'").lower() not in ("false", "no", "0"):
-                raise ValueError("Cannot share a private lesson log")
-    elif text.lstrip("\ufeff").startswith("---"):
+    if frontmatter.is_private(text):
+        raise ValueError("Cannot share a private lesson log")
+    if not front and text.lstrip("\ufeff").startswith("---"):
         raise ValueError("Invalid lesson front matter")
     scanned = records.scan(body)
     if scanned.ends_in_comment or scanned.ends_in_fence:

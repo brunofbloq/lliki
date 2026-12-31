@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 from .backups import safe_update
-from .frontmatter import legacy_block
+from .frontmatter import is_private, legacy_block
 from .fsutil import atomic_write, file_lock
 from .patching import extract_section, replace_section
 from .paths import index_name_for
@@ -134,14 +134,17 @@ def _label_from_text(text: str) -> Optional[str]:
 label_from_text = _label_from_text  # public: the label a document gets in its folder index
 
 
-def _is_private_text(text: str) -> bool:
-    value = frontmatter_value(text, "private")
-    return value is not None and value.lower() in {"true", "yes", "1"}
-
-
 def is_private_document(path: Path) -> bool:
-    """True when the document's front matter says ``private: true``."""
-    return _is_private_text(_read_text(path))
+    """:func:`frontmatter.is_private` of a file, also of one that is not valid UTF-8.
+    A file that exists and cannot be read counts as private."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+    return is_private(data.decode(encoding, errors="replace"))
 
 
 def revision_suffix(path: Path) -> str:
@@ -244,7 +247,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         has_public = False
         for path in documents:
             text = _read_text(path)
-            if _is_private_text(text):
+            if is_private(text) or not text and is_private_document(path):
                 continue  # private documents never appear in tracked indexes
             has_public = True
             target_rel = f"{prefix}{path.stem}"

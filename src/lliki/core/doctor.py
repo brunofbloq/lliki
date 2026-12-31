@@ -105,7 +105,7 @@ _STATIC_HINTS: Dict[str, tuple] = {
     ),
     "private-not-a-note": (
         "To share such a file, remove `private` from its front matter and its line from .git/info/exclude. "
-        "To keep it private, move its text to a note (`lliki note -n --file FILE`) and delete the file.",
+        "To keep it private, move its text to a note (`lliki note -n --private --file FILE`) and delete the file.",
         None,
     ),
     "task-evidence-missing": (
@@ -534,6 +534,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         _check_issue_references(root, issues)
         _check_orphans(root, wiki, issues)
         _check_tracked_private(root, issues)
+        _hide_private_names(root, wiki, issues)
     apply_issue_hints(issues)
     return {
         "root": str(root),
@@ -661,6 +662,24 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
 
 
 _PRIVATE_LISTS = {"tasks": "lliki task list", "docs": "lliki doc list", "exploratory": "lliki explore list"}
+
+
+def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
+    """Report an issue of a private file that is not a note under its folder, without its name or text.
+    A file that Git already tracks keeps its name in ``private-document-tracked``: the advice needs it."""
+    if not issues:
+        return
+    hidden = {path.name: f"wiki/{folder}" for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
+              if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
+    for issue in issues if hidden else ():
+        if issue["code"] == "private-document-tracked":
+            continue
+        base = issue["path"].rsplit("/", 1)[-1]  # also a backup or temporary file of the document
+        for name, folder in hidden.items():
+            if base == name or base.startswith((f"{name}.", f".{name}.")):
+                issue.update(path=folder, detail="in a private file")
+            elif name in (issue.get("detail") or ""):
+                issue["detail"] = re.sub(r"\S*" + re.escape(name), "a private file", issue["detail"])
 
 
 def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:

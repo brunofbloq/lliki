@@ -121,7 +121,7 @@ EXPECTED = {
         'indexing': {'ok': True, 'value': {'id': 'TASK-904', 'title': 'Block list', 'status': 'planned', 'priority': None, 'updated': None, 'private': None, 'tags': '', 'type': None}},
     },
     'inline-comments': {
-        'tasks': {'ok': True, 'value': {'task_id': 'inline-comments', 'title': 'Quoted # not comment', 'status': 'active # trailing comment', 'priority': 'normal', 'updated': '', 'private': False}},
+        'tasks': {'ok': True, 'value': {'task_id': 'inline-comments', 'title': 'Quoted # not comment', 'status': 'active # trailing comment', 'priority': 'normal', 'updated': '', 'private': True}},
         'doctor': {'ok': True, 'value': {'status': 'active # trailing comment', 'title': 'Quoted # not comment', 'tags': '[alpha] # list comment', 'private': 'true # yes'}},
         'indexing': {'ok': True, 'value': {'id': None, 'title': 'Quoted # not comment', 'status': 'active # trailing comment', 'priority': None, 'updated': None, 'private': 'true # yes', 'tags': '[alpha] # list comment', 'type': None}},
     },
@@ -161,7 +161,7 @@ EXPECTED = {
         'indexing': {'ok': True, 'value': {'id': None, 'title': None, 'status': None, 'priority': None, 'updated': None, 'private': None, 'tags': None, 'type': None}},
     },
     'empty-values': {
-        'tasks': {'ok': True, 'value': {'task_id': '', 'title': '', 'status': '', 'priority': 'normal', 'updated': '', 'private': False}},
+        'tasks': {'ok': True, 'value': {'task_id': '', 'title': '', 'status': '', 'priority': 'normal', 'updated': '', 'private': True}},
         'doctor': {'ok': True, 'value': {'id': '', 'title': '', 'status': '', 'private': '', 'tags': '[]'}},
         'indexing': {'ok': True, 'value': {'id': '', 'title': '', 'status': '', 'priority': None, 'updated': None, 'private': '', 'tags': '[]', 'type': None}},
     },

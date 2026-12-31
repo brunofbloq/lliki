@@ -71,7 +71,7 @@ from .knowledge import KnowledgeDocument, discover, selection_policy
 from .links import WIKI_LINK, resolve_wiki_link, visible_text
 from .paths import missing_wiki_warnings, scratchpad_path
 from .search import fold, tokenize
-from .tasks import TaskRecord, canonical_status, find_task
+from .tasks import TaskRecord, canonical_status, find_task, shown_id
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_TOKENS = 6000
@@ -614,7 +614,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         selected_by = "scratchpad" if record else "none"
     if record is not None and record.private and not options.include_private:
         raise ContextError(
-            f"{record.task_id} is a private task; pass --include-private to export it (local use only)"
+            f"{shown_id(record)} is a private task; pass --include-private to export it (local use only)"
         )
     if record is None:
         warnings.append("no task selected and no active task in the scratchpad: repository-level context only")
@@ -631,7 +631,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     # One discovery pass serves both roles: private documents are loaded with
     # the rest, then either kept selectable (--include-private) or restricted
     # to the hidden count, where they are counted but never named.
-    discovered, discovery_warnings = discover(root, include_private=True)
+    discovered, discovery_warnings = discover(root, include_private=True, name_private=options.include_private)
     warnings.extend(discovery_warnings)
     hidden: Set[str] = set()
     if options.include_private:
