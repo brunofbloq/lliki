@@ -90,7 +90,8 @@ Raw transcripts stay outside the repository. Claude runs in
   `repeatable: yes` at all three baselines — the final script gives digest
   `139ae918158bb97a81a3b9e9917cddf6ac5cbaff1416bb547549a0470586aca0`
   at `9eada62` and `634255a91458b6d1bbb300917307e445b3abf5c8986876c9d586e6c361deba1a`
-  on the rebased code (`75e3846`, re-recorded identical on `0b5a339`). The
+  on the rebased code (`75e3846`, re-recorded identical on `0b5a339` and
+  `dc7f316`). The
   `3a214c7d…` value published earlier for `9eada62` came from an intermediate
   version of the script and was replaced by this re-measurement.
 - `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 24 tests, OK (expected failures=6); same on python3.9.
@@ -102,10 +103,12 @@ Raw transcripts stay outside the repository. Claude runs in
 
 ## Layer A — deterministic record on the rebased code (2026-12-31, Linux, Python 3.14)
 
-Recorded on `75e3846` after the first rebase and re-recorded on `0b5a339`
-after the test-isolation and TASK-121 merge (the `AGENTS.md` line that changed
-there falls outside the 120-character heads the probes capture, so the record
-is byte-identical on both). The original record at `9eada62` is kept below in
+Recorded on `75e3846` after the first rebase, re-recorded on `0b5a339`
+(test isolation + TASK-121) and again on `dc7f316` (L05 step 2, TASK-122) —
+all three byte-identical: the instruction-template lines that changed sit
+outside the 120-character heads the probes capture, and every probe names
+its task explicitly, so the new default-task behavior does not apply. The
+original record at `9eada62` is kept below in
 "Relationship to L02". Per-command outcomes; the case outcome is
 the worst of the three (`n/a` marks a command that has no contract for this
 case; `error` marks a probe that did not run cleanly and is guarded by a
@@ -177,13 +180,15 @@ context) remain recorded failures on the rebased code — each an
 
 ## Decisions
 
-DEC-068 (recorded after the rebase, as the one allowed entry): known-failing
+DEC-068 (recorded after the first rebase, as the one allowed entry): known-failing
 benchmark cases stay pinned as `expectedFailure` asserting the correct
 behaviour, so a real fix fails the suite loudly. Where results live (this task
 file rather than a maintained doc) and how the agent runner handles `HOME`
 versus git fences are recorded in this file and the script headers, not as
-separate decisions. The rebase resolved the numbering: the earlier
-DEC-066/067/068 draft entries were dropped and only this rule was kept.
+separate decisions. The three draft entries made before the first rebase were
+dropped; only this rule was kept, and it took the number DEC-068. After the
+rebase on `dc7f316` the log holds both decisions in number order: DEC-068
+(this one, kept) and DEC-069 (TASK-122, merged upstream).
 
 ## Layer B — agent runs (2026-12-31, one Linux machine, few runs, no general claim)
 
