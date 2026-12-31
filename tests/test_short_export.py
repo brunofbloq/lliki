@@ -170,6 +170,8 @@ class InstructionFileTests(ShortExportBase):
             self.assertNotIn(marker, text)
         markdown = self.export(fmt="markdown")
         self.assertNotIn("AGENTS-INSTRUCTION-MARKER", markdown)
+        self.assertIn("## [instructions] AGENTS.md", markdown)
+        self.assertIn("## [instructions] CLAUDE.md", markdown)
         for item in instructions:
             self.assertFalse(item["text_included"])
             self.assertEqual(item["full_text_command"],
@@ -210,6 +212,10 @@ class ShortDecisionTests(ShortExportBase):
         out = self.run_printed(item["full_text_command"])
         self.assertIn("CONTEXT-DETAIL", out)
         self.assertIn("CONSEQUENCE-DETAIL", out)
+        markdown = self.export(fmt="markdown")
+        self.assertIn("DEC-002 [Accepted] Short-lived tokens", markdown)
+        self.assertIn("lliki decisions show DEC-002", markdown)
+        self.assertNotIn("CONTEXT-DETAIL", markdown)
 
     def test_long_decision_sentence_is_cut_and_marked(self):
         self.write_decisions(DECISIONS + "\n## DEC-003: Long choice\n\n- **Status:** Accepted\n"

@@ -319,6 +319,45 @@ temporary folder, sets `HOME`, `LLIKI_HOME`, `GIT_CONFIG_GLOBAL` and
 `GIT_CONFIG_SYSTEM` away from the user's values, and passes Git identity per
 call with `-c`.
 
+### Shorter task export (TASK-140)
+
+Measured with `lliki context --task ID` (Markdown, default budget 6000, characters / 4)
+in clean clones, before (`0754fff`) and after (the TASK-140 commit), so neither side has
+local check records. Over the 88 task files of this repository the median export goes
+from **5952.0 to 5893.0** estimated tokens: the budget is fixed, so the saving buys more
+documents (document text 621,478 to 1,310,387 characters, two times as much) instead of
+more output. The text of the instruction files falls from 385,833 to 21,471 characters
+(20.4% to 1.2% of exported content) and decision text from 471,035 to 120,256 (25.0% to
+6.5%). The median number of items left out falls from **6.5 to 3.0** (total 631 to 471):
+decisions 202 to 102, documents 363 to 314, instructions 56 to 47, lessons 8 to 6,
+private 2 to 2; by reason token-budget 609 to 449, record-log 20 to 20, private 2 to 2.
+Seven history sections in three tasks are skipped and named.
+
+| Repository (TASK-135 fixtures, export call only) | Bytes before | Bytes after | Tokens (~) before | Tokens (~) after |
+| --- | ---: | ---: | ---: | ---: |
+| `normal-handover` | 10989 | 2021 | 2748 | 506 |
+| `large-handover` | 23006 | 12942 | 5752 | 3236 |
+| `stopped-before-note` | 10989 | 2021 | 2748 | 506 |
+| `linked-worktree` | 10989 | 2021 | 2748 | 506 |
+| `clone-other-machine` | 10909 | 1941 | 2728 | 486 |
+| `review-finished-task` | 11202 | 2234 | 2801 | 559 |
+
+The nine facts are the same before and after in every repository: goal, open criteria and
+failed checks present, the other six missing or not applicable as at `0754fff`. Three
+real tasks of this repository, same clones and default budget:
+
+| Task | Bytes before | Bytes after | Tokens (~) before | Tokens (~) after | Left out before | Left out after | Skipped sections |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `TASK-112` | 23222 | 17088 | 5806 | 4272 | 0 | 0 | 0 |
+| `TASK-128` | 26188 | 25062 | 6547 | 6265 | 21 | 12 | 5 |
+| `TASK-132` | 24166 | 23451 | 6038 | 5860 | 8 | 3 | 1 |
+
+What is no longer in the export, all named there: the text of `AGENTS.md` and `CLAUDE.md`
+(`--include-instructions`); for a decision, its Date, Context, Options considered,
+Consequences, Evidence and Related tasks fields and the part of the Decision field after
+200 characters (`--include-decision-text`, or `lliki decisions show DEC-nnn`); the body of
+a history-only task section (`--include-history`).
+
 ### Limitations
 
 - One Linux machine, fixed synthetic repositories and fixed fact markers; real
