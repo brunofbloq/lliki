@@ -131,7 +131,7 @@ A synthetic repository with 7 tests and a task of three steps, one commit each. 
 
 ## Recheck after the guide changed
 
-**Not confirmed by the maintainer.** The confirmation above covers the first trial only. These two runs are not part of its five results, its median or its tables.
+Status of both outcomes: **confirmed by the maintainer on 2026-12-31.** These two runs are not part of the five results, the median or the tables of the first trial.
 
 The next fix named above was made in TASK-126, so step 3 of the guide is now one command, `lliki task -n "Add a farewell function" --start`. GitHub Copilot 1.0.129 and OpenCode 2.6.7 followed the changed guide on 2026-12-31, one attempt each, one after another. The prompt, success rule, scorer and sandbox were byte-identical to the first trial. New were the guide of commit `489f336` and a local wheel built from it (SHA-256 `9fe657d71a5967ab879c2fe2a321b775edfc7282cbd572eedcc3eb9fbeed5a61`, not a PyPI release). All were frozen with hashes before the first run and unchanged after the last.
 
