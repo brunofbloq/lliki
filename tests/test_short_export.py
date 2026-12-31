@@ -12,6 +12,8 @@ import json
 import re
 import runpy
 import shlex
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -511,39 +513,40 @@ class PrivacyTests(ShortExportBase):
             self.assertTrue(self.run_printed(command))
 
 
-class RepositoryStatusTests(unittest.TestCase):
-    """This repository's own tasks: no short decision carries another entry's status."""
+class RepositoryStatusTests(ShortExportBase):
+    """This repository's real decisions: no short decision carries another entry's status.
 
-    def test_every_short_decision_here_shows_its_own_status_and_date(self):
+    The log is read with ``git show`` so the test does not open files of the checkout:
+    otherwise a recorded check would watch this task's own file and expire when the
+    task bookkeeping changes."""
+
+    def test_this_repository_decisions_show_their_own_status_when_ranked(self):
         repo = Path(__file__).resolve().parents[1]
-        decisions = repo / "wiki" / "decisions.md"
-        tasks = repo / "wiki" / "tasks"
-        if not decisions.is_file() or not tasks.is_dir():
-            self.skipTest("no wiki here")
+        if not shutil.which("git") or not (repo / "wiki" / "decisions.md").is_file():
+            self.skipTest("no git checkout of the wiki here")
+        shown = subprocess.run(["git", "-C", str(repo), "show", "HEAD:wiki/decisions.md"],
+                               capture_output=True, timeout=60)
+        if shown.returncode != 0:
+            self.skipTest("the wiki decisions log is not committed here")
+        real_text = shown.stdout.decode("utf-8")
         real = {entry.id: (entry.status, entry.date)
-                for entry in records.load(repo, records.DECISION).entries}
-        checked = ranked = 0
-        for path in sorted(tasks.glob("TASK-*.md")):
-            try:
-                data = contextexport.build(repo, contextexport.ContextOptions(task=path.stem, max_tokens=0))
-            except contextexport.ContextError:
-                continue
-            for item in data["items"]:
-                if item["kind"] != "decision" or not item.get("short"):
-                    continue
-                checked += 1
-                ranked += int("ranked" in item["selection"])
-                status, date = real[item["id"]]
-                self.assertEqual(item["decision_status"], status, item["id"])
-                self.assertEqual(item["decision_date"], date, item["id"])
-                first = item["content"].splitlines()[0]
-                self.assertIn(f"[{contextexport.one_line(status or 'no status', 60)}]", first, item["id"])
-                if status:
-                    self.assertNotIn("[no status]", first, item["id"])
-                if date:
-                    self.assertIn(date, first, item["id"])
-        self.assertGreater(checked, 0)
-        self.assertGreater(ranked, 0)
+                for entry in records.parse_entries(records.DECISION, records.scan(real_text))}
+        self.assertGreater(len(real), 4)
+        self.write_decisions(real_text)
+        # Words many decision titles share, so the ranked short forms are real entries.
+        self.write_task("# Goal\n\nPick the export decision.\n", title="Context export decision")
+        short = {i["id"]: i for i in self.export()["items"] if i["kind"] == "decision" and i.get("short")}
+        self.assertTrue([i for i in short.values() if "ranked" in i["selection"]])
+        for item in short.values():
+            status, date = real[item["id"]]
+            self.assertEqual(item["decision_status"], status, item["id"])
+            self.assertEqual(item["decision_date"], date, item["id"])
+            first = item["content"].splitlines()[0]
+            self.assertIn(f"[{contextexport.one_line(status or 'no status', 60)}]", first, item["id"])
+            if status:
+                self.assertNotIn("[no status]", first, item["id"])
+            if date:
+                self.assertIn(date, first, item["id"])
 
 
 if __name__ == "__main__":
