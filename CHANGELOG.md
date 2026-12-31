@@ -109,8 +109,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   a revert, squash or amend that leaves the same content, reads brackets in a path literally, and sees a
   difference when that commit is on another branch. A `backed-by` marker inside inline code is ignored.
 - Brackets in task titles no longer break links in the tasks index.
-- The README and `wiki/docs/INTEGRATIONS.md` say that `--agent claude` does not install the Claude skill;
-  `--integrate claude` does.
+- `lliki init --agent claude` creates `CLAUDE.md` but not the Claude skill, and did not say so. It now names
+  the command that adds it, `lliki integration install claude`. `--integrate claude` installs both.
 
 ## 1.3.0 - 2026-12-28
 

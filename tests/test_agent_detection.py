@@ -215,6 +215,30 @@ class ConservativeSelectionTests(unittest.TestCase):
             self.assertIn(b"gemini-agent-contract", (root / "GEMINI.md").read_bytes())
             self.assertTrue(untouched(root, original, skip=("CLAUDE.md", "GEMINI.md")))
 
+    def test_claude_without_the_skill_gets_one_hint(self):
+        hint = "lliki integration install claude"
+        skill = ".claude/skills/lliki/SKILL.md"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            code, out, _ = init(root, "--agent", "claude", "--dry-run")
+            self.assertEqual((code, out.count(hint)), (0, 1))
+            self.assertEqual(snapshot(root), {})
+            for extra in ((), ("--agent", "gemini"), ("--agent", "none"), ("--agent", "auto")):
+                self.assertNotIn(hint, init(root, *extra)[1], extra)  # Claude Code is not set up
+            code, out, _ = init(root, "--agent", "claude")
+            self.assertEqual((code, out.count(hint)), (0, 1))
+            self.assertFalse((root / skill).exists())  # said, not done
+            self.assertEqual(init(root, "--agent", "auto")[1].count(hint), 1)
+            self.assertNotIn(hint, init(root)[1])
+            code, out, _ = init(root, "--agent", "claude", "--json")
+            self.assertEqual((code, [hint in line for line in json.loads(out)["warnings"]]), (0, [True]))
+            self.assertEqual(run(*hint.split()[1:], "--root", str(root))[0], 0)
+            self.assertTrue((root / skill).is_file())
+            self.assertNotIn(hint, init(root, "--agent", "claude")[1])
+        with tempfile.TemporaryDirectory() as temp:
+            for extra in (("--dry-run",), ()):
+                self.assertNotIn(hint, init(Path(temp), "--agent", "claude", "--integrate", "claude", *extra)[1])
+
     def test_explicit_none_takes_precedence_over_established_auto(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

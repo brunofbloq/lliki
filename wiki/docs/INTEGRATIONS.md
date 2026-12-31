@@ -36,7 +36,7 @@ natively and need no extra files, so they are not menu entries.
 `lliki update` also refreshes the managed text of an already-installed Claude skill.
 
 Scripts keep the non-interactive flags. `--integrate claude` creates `CLAUDE.md` and the
-skill; `--agent claude` creates only `CLAUDE.md` (KI-003):
+skill; `--agent claude` creates only `CLAUDE.md` and prints the command that adds the skill:
 
 ```bash
 lliki init --custom --integrate generic,claude,hermes --yes

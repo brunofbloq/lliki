@@ -6,7 +6,7 @@ from typing import Callable, Iterable, Optional
 from lliki.integrations.install import install_selected
 
 from . import interaction
-from .agents import CONTRACTS, agent_proposals, resolve_agents
+from .agents import CLAUDE_SKILL, CONTRACTS, agent_proposals, resolve_agents
 from .gitignore import ensure_scratchpad_ignored
 from .gitinfo import exclude_locally
 from .indexing import refresh_indexes
@@ -240,6 +240,14 @@ def initialize_repository(
         result.updated.append(gitignore.path)
     else:
         result.preserved.append(gitignore.path)
+
+    # `--agent claude` manages CLAUDE.md only; `--integrate claude` also installs the skill.
+    if config.agents is not None and "claude" in agents and "claude" not in config.integrations \
+            and not (root / CLAUDE_SKILL).is_file():
+        result.warnings.append(
+            f"The lliki skill for Claude Code is not installed ({CLAUDE_SKILL}). "
+            "To add it, run `lliki integration install claude`."
+        )
 
     prompts = load_prompts()
     prompt_outputs = [format_prompt(prompts["initialize-project"])]
