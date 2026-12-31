@@ -713,8 +713,9 @@ def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
         "search": search, "context": ctx, "context_explicit": ctx_explicit,
         "check": check,
         "outcomes": outcomes, "outcome": _worst(outcomes),
-        "note": _note("default context returns no note at all: ranked automatic selection covers the docs "
-                      "scope only and the omission is not recorded (see context facts)",
+        "note": _note("default context returns no note: ranked automatic selection covers the docs "
+                      "scope only; the matching notes are named only in a warnings notice, and the "
+                      "omission is not recorded in omitted (see context facts)",
                       "explicit --include: current note included and stale note carried its warning: %s"
                       % (outcomes["context_explicit"] == "pass"),
                       "check has no staleness contract (doctor --stale reports it)"),

@@ -760,6 +760,17 @@ any coding agent gets the same selection from the same repository.
 Task context reports missing local file links in Markdown and JSON `warnings`.
 It skips ambiguous targets, code examples and external links.
 
+When notes in `wiki/notes` match the task but the ranked selection (which walks
+the `docs` scope) never considered them, one `warnings` notice says so: it names
+up to three of the highest-ranked visible notes with the rest counted, gives the
+`lliki search "<task terms>" --scope notes` command that finds them and the
+`--include` path that exports one. No note is exported by the notice and no
+ranking changes. A notice appears only for a real match — the same gate the
+ranking uses (two distinct title terms, or one task tag), so common words alone
+never trigger it — and notes already linked or included do not count. Without
+`--include-private` a private note is never revealed: not by title, path or a
+count that includes it.
+
 For resuming a task, `--include-private` adds a JSON `resume` object for the
 selected task: `source` is `scratchpad` when the active scratchpad names that
 task (with `path` and `active_task`), else `handover` when a saved local

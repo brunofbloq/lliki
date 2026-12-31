@@ -39,6 +39,10 @@
   force, and a quote that can only come from a `Superseded by DEC-nnn` entry is marked
   `SUPERSEDED` in text and gains `entry`, `entry_status` and `superseded_by` in `--json`.
   `decisions search` marks replaced entries too. Scores and order are unchanged. Fixes KI-007.
+- `lliki context` now says when notes in `wiki/notes` match the task but the ranked selection left
+  them out: one warning names the visible matching notes and the `lliki search ... --scope notes`
+  command that finds them, in Markdown and JSON alike. Notes are still not exported automatically
+  and ranking does not change; a private note is not revealed without `--include-private`. Fixes KI-008.
 
 - Plain `lliki` shows the active task, the recorded checks that failed or are outdated,
   and the next command, instead of a logo and a command list. It writes nothing, stays

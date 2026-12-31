@@ -32,6 +32,13 @@ A decision whose Status starts with ``Superseded`` is never ranked. When the
 task names it, one line with its Status is exported instead of the entry
 (``compact`` in JSON), so replaced text is not presented as current (DEC-057).
 
+Ranked selection walks the ``docs`` scope, never ``wiki/notes``. When notes
+match the task terms and were not considered, one ``warnings`` notice names the
+visible ones and the ``lliki search --scope notes`` command that finds them: a
+notice only — no note is exported and no ranking changes (KI-008). Without
+``--include-private`` a private note is never revealed by the notice, not by
+title, path or a count that includes it.
+
 Revision state follows :func:`lliki.core.knowledge.selection_policy`.
 Private documents (``private: true``) and ``wiki/raw`` are never included by
 default and are reported only as a count, never by name.
@@ -266,6 +273,13 @@ def _rank(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
     path 5, headings 4) plus one per body occurrence up to 5. A candidate needs
     at least two distinct matching terms, or one matching task tag, to qualify.
     """
+    return _rank_match(title, tags, rel, headings, body, title_terms, tag_terms)[0]
+
+
+def _rank_match(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
+                title_terms: List[str], tag_terms: List[str]) -> Tuple[int, List[str]]:
+    """``(_rank score, matched terms in task order)``; the score is 0 unless the
+    candidate qualifies, so a matched term list is never non-empty alone."""
     fields = {"title": fold(title), "tags": fold(" ".join(tags)), "path": fold(rel), "headings": fold(headings)}
     weights = {"title": 10, "tags": 6, "path": 5, "headings": 4}
     folded_body = fold(body)
@@ -287,8 +301,9 @@ def _rank(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
             if term in tag_terms:
                 tag_hit = True
     if len(matched) >= 2 or tag_hit:
-        return score
-    return 0
+        ordered = [term for term in title_terms + tag_terms if term in matched]
+        return score, ordered
+    return 0, []
 
 
 def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, KnowledgeDocument],
@@ -834,6 +849,37 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if consider(doc, ["ranked"], PRIORITY["ranked"], explicit_all):
                 items[rel].score = score
                 taken += 1
+
+    # Notes take no part in the ranked selection (it walks the docs scope). When
+    # one matches the task terms and the selection never considered it, say so
+    # and name the command that finds it: a notice only — no note is exported
+    # and no ranking changes (KI-008). Private notes are not among `documents`
+    # without --include-private, so the notice can never reveal their title,
+    # path or a count that includes them; notes already linked or included were
+    # considered and do not count.
+    if record is not None and (title_terms or tag_terms):
+        reported = set(items) | {str(entry.get("path") or "") for entry in omitted}
+        note_matches: List[Tuple[int, str, List[str]]] = []
+        for doc in documents:
+            if doc.scope != "notes" or doc.rel in reported:
+                continue
+            body = _body(doc)
+            headings = " ".join(
+                m.group(1) for m in re.finditer(r"^#{1,6}\s+(.+?)\s*#*\s*$", _strip_fences(body), re.MULTILINE)
+            )
+            score, terms = _rank_match(doc.title, doc.tags, doc.rel, headings, body, title_terms, tag_terms)
+            if score:
+                note_matches.append((score, doc.rel, terms))
+        if note_matches:
+            note_matches.sort(key=lambda m: (-m[0], m[1]))
+            named = ", ".join(rel for _, rel, _ in note_matches[:3])
+            more = f" and {len(note_matches) - 3} more" if len(note_matches) > 3 else ""
+            query = " ".join(note_matches[0][2][:3])
+            warnings.append(
+                f"{len(note_matches)} note(s) in wiki/notes match the task but were not considered: {named}{more}. "
+                f'Find them with: lliki search "{query}" --scope notes; export one with: '
+                f"lliki context --task {record.task_id} --include wiki/notes/<file>.md"
+            )
 
     # repository instructions
     for name in ("AGENTS.md", "CLAUDE.md"):
