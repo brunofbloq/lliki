@@ -2151,15 +2151,14 @@ def command_context(args: argparse.Namespace) -> int:
 
         root = _root(args.root)
         data = context_routes(root)
-        state = takeover.collect(root, data["active_task"])
+        state = takeover.collect(root, data["active_task"], _root(None))
         if data["active_task"]:  # the file name repeats the title
             data["active_task"] = shown_path(root, data["active_task"])
         if args.json:
-            work = takeover.public(state)
-            _print_json({**data, "work": work} if work else data, args)
+            _print_json({**data, **takeover.public(state)}, args)
         else:
             print(takeover.render(data["mode"], state))
-        # The routing document has no key for warnings, so the notice goes to stderr.
+        # These two go to stderr, as before: `warnings` of the document is about the task state only.
         for warning in missing_wiki_warnings(root):
             print(f"WARNING: {warning}", file=sys.stderr)
         _warn_scratchpad(root)

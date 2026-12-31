@@ -15,7 +15,8 @@ in one call (DEC-076). It writes nothing and runs no recorded check. It shows:
 - the goal and the open acceptance criteria: list items without a ticked box;
 - the next action and the blocker from the local scratchpad, marked private;
 - the commits since the start commit that `task start` saved, and the names of
-  uncommitted files. Private wiki files are counted, not named;
+  uncommitted files. Files in `wiki/notes/` and `wiki/raw/` and Markdown files
+  with the private mark are counted, not named, also when they are deleted;
 - each failed or outdated check, and how many are valid. "valid" means that the
   check can be skipped, not that anybody reviewed the work;
 - the newest command that `lliki capture` kept in this worktree and that did not
@@ -27,17 +28,26 @@ The state belongs to the task that the scratchpad names. Without one, the view
 uses the task that is active in exactly one other worktree of the clone and
 prints the commands that take it over, or else the only task whose file says
 `active`, as in a fresh clone. It says which case it is and changes nothing.
-With several candidates it lists them. A shared check line of the task file
-counts when this machine has no record of that command. Of a private task only
-the id, its notes and counts are shown.
+With several candidates it says so and lists them. When the scratchpad cannot be
+read, names several tasks or names a file that is not a task directly in
+`wiki/tasks/`, a warning says why, and no task is presented as the active one. A
+shared check line of the task file counts when this machine has no record of that
+command. Of a private task only the id, its notes and counts are shown.
 
-A list that is cut says how many entries are missing and which command shows
-them; `[cut]` marks a shortened line. Missing Git, commits, wiki or records are
-named, and the exit code stays 0.
+A next action that is still the text of `task start` is "none written". A list
+that is cut says how many entries are missing and which command shows them;
+`[cut]` marks shortened text, and one line says where it is in full. Every command
+between backticks runs as printed in the folder where the view was printed, so it
+carries `--root` when it reads another worktree. Missing Git, commits, wiki or
+records are named, and the exit code stays 0. A line is left out only when no
+failed command was captured or the task names no decision.
 
 `--json` keeps the routing keys and adds `work` when there is such a task. It
 says only whether a next action and a blocker are written, never their text;
-`private_notes_command` names the call that shows them.
+`private_notes_command` names the call that shows them. `work.worktree` is only the
+folder name of the other worktree; the text view prints its path, which the
+take-over needs. `warnings` is a list and exists only when there is something to
+say, for example an unreadable scratchpad or two active tasks.
 
 ## Context export (F10)
 

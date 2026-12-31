@@ -657,8 +657,8 @@ fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:
 
 Without a wiki, `lliki search`, `context`, `task list` and `task counter` still
 exit 0 but warn that nothing was read: on stderr, and in `warnings` with
-`--json`. The plain `lliki context` view has no `warnings` key, so its notice is
-always on stderr. `task list` and `task counter` also warn when only
+`--json`. For the plain `lliki context` view this notice is always on
+stderr; its `warnings` key is about the state of the task only. `task list` and `task counter` also warn when only
 `wiki/tasks` is missing.
 
 ### Validation hints

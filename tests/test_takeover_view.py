@@ -2,7 +2,10 @@
 import io
 import json
 import os
+import re
 import runpy
+import stat
+import subprocess
 import sys
 import time
 import unittest
@@ -11,6 +14,7 @@ from unittest import mock
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
+import lliki
 from lliki.cli import main
 from lliki.core import takeover
 
@@ -70,10 +74,34 @@ class View(IsolatedHome):
         self.write("loose.txt", "x\n")
 
     def view(self, *extra, root=None):
-        code, out, err = run("context", *extra, "--root", str(root or self.root))
+        """The output of ``lliki context`` started in ``root``, as an agent does."""
+        before = os.getcwd()
+        os.chdir(root or self.root)
+        try:
+            code, out, err = run("context", *extra)
+        finally:
+            os.chdir(before)
         self.assertEqual(code, 0, out + err)
         self.assertTrue(out.strip())
         return out
+
+    def json(self, root=None):
+        return json.loads(self.view("--json", root=root))
+
+    def run_printed(self, out, cwd):
+        """Every command between backticks runs in ``cwd`` as it is printed. Returns the commands."""
+        env = dict(os.environ, PYTHONPATH=str(Path(lliki.__file__).resolve().parents[1]), GIT_PAGER="cat")
+        commands = re.findall(r"`((?:lliki|git) [^`]+)`", out)
+        for command in commands:
+            typed = re.sub(r"\Alliki", lambda _: '"%s" -m lliki' % sys.executable, command)
+            done = subprocess.run(typed, shell=True, cwd=str(cwd), env=env, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+            self.assertEqual(done.returncode, 0, command + "\n" + done.stdout + done.stderr)
+        return commands
+
+    def flag(self, relative, *lines):
+        """Front matter lines added to a document, as older versions or an editor wrote them."""
+        self.write(relative, self.read(relative).replace("\n---\n", "\n" + "\n".join(lines) + "\n---\n", 1))
 
     def check(self, *command, shared=False):
         extra = ("--shared",) if shared else ()
@@ -93,20 +121,19 @@ class View(IsolatedHome):
         before = snapshot(self.root)
         out = self.view()
         self.assertEqual(snapshot(self.root), before, "the view wrote something")
-        for text in ("TASK-001 Carry on  [active]", "Goal: GOAL-TEXT of the work.\n", "Open criteria: 2 of 3",
+        for text in ("TASK-001 Carry on [active]", "Goal: GOAL-TEXT of the work. [cut]\n", "Open criteria: 2 of 3",
                      "- CRITERION-OPEN stays on two lines.", "- CRITERION-PLAIN has no box.",
-                     "Next action (private, local note): NEXT-TEXT now.", "Blocker (private, local note): BLOCKER-TEXT here.",
-                     " COMMIT-TEXT", "loose.txt", "Checks: 1 failed; 1 outdated", "- failed: git no-such-command",
-                     "- outdated: git --version (changed: src/a.py)", "make CAPTURED (`lliki capture show 1`)",
+                     "Next action (private, local): NEXT-TEXT now.", "Blocker (private, local): BLOCKER-TEXT here.",
+                     " COMMIT-TEXT", "loose.txt", "Checks: 1 failed, 1 outdated", "- failed: git no-such-command",
+                     "- outdated: git --version (changed: src/a.py)", "`lliki capture show 1`): make CAPTURED",
                      "- DEC-001 [Accepted] Keep it", "- DEC-999: not found in wiki/decisions.md",
-                     "wiki/docs/focus.md (~103 tokens)", "`lliki decisions --brief`"):
+                     "wiki/docs/focus.md (~103)", "`lliki decisions --brief`"):
             self.assertIn(text, out)
-        self.assertRegex(out, r"Commits since the start commit [0-9a-f]{7}: 1\n")
-        self.assertRegex(out, r"Last failed command \(exit 3, \d{4}-\d\d-\d\d \d\d:\d\d UTC\)")
+        self.assertRegex(out, r"Commits since the start [0-9a-f]{7}: 1\n")
+        self.assertRegex(out, r"Last failed command \(exit 3, \d{4}-\d\d-\d\d \d\d:\d\d UTC, ")
         self.assertNotIn("CRITERION-DONE", out)
         self.assertNotIn(" 0 failed", out)
         self.assertNotIn("reviewed", out)
-        self.assertNotIn("[cut]", out)
         self.assertLess(len(out) / 4, 1000)
 
     def test_a_valid_check_is_not_called_reviewed(self):
@@ -116,14 +143,14 @@ class View(IsolatedHome):
 
     def test_a_capture_is_shown_until_it_passes(self):
         self.begin()
-        self.assertIn("Last failed command: none captured", self.view())
+        self.assertNotIn("Last failed command", self.view())
         self.assertEqual(self.make("capture", "record", "--exit-code", "4", "--command", "make older")[0], 0)
         flag = self.root.parent / "pass"
         script = "import os, sys; print('OUTPUT-TEXT'); sys.exit(0 if os.path.exists(%r) else 3)" % str(flag)
         self.assertEqual(self.capture(sys.executable, "-c", script), 3)
         out = self.view()
         self.assertIn("Last failed command (exit 3, ", out)
-        self.assertIn("1 more: `lliki capture list`", out)
+        self.assertIn("- 1 more: `lliki capture list`", out)
         self.assertNotIn("\nOUTPUT-TEXT", out)
         flag.write_bytes(b"")
         self.assertEqual(self.capture(sys.executable, "-c", script), 0)
@@ -146,7 +173,7 @@ class View(IsolatedHome):
         self.assertIn("more: `git status --short`", out)
         blocker = next(line for line in out.split("\n") if line.startswith("Blocker"))
         self.assertTrue(blocker.endswith(" [cut]"), blocker)
-        self.assertIn(f"[cut] marks shortened text. In full: `lliki context --task TASK-001` (task), {SCRATCHPAD} (notes)", out)
+        self.assertIn(f"[cut] in full: task `lliki context --task TASK-001`, notes {SCRATCHPAD}", out)
         self.assertLess(len(out) / 4, 2000)
 
     def test_exports_and_json_hold_no_private_note(self):
@@ -177,7 +204,7 @@ class View(IsolatedHome):
             self.assertIn("TASK-001", out)
             for text in ("Carry on", "carry-on", "HIDDEN"):
                 self.assertNotIn(text, out)
-        self.assertIn("1 private file(s)", self.view())
+        self.assertIn("Uncommitted: 2 file(s)", self.view())
         self.assertIn("- failed: (command not shown: private task)", self.view())
 
     def test_the_task_of_another_worktree(self):
@@ -186,7 +213,7 @@ class View(IsolatedHome):
         other = self.root.parent / "other tree"
         self.assertEqual(git(self.root, "worktree", "add", "-q", "-b", "side", str(other)).returncode, 0)
         out = self.view(root=other)
-        for text in ("Active in another worktree: ", "NEXT-TEXT", "BLOCKER-TEXT", "loose.txt", "make CAPTURED", " COMMIT-TEXT",
+        for text in ("Active in another worktree, ", "NEXT-TEXT", "BLOCKER-TEXT", "loose.txt", "make CAPTURED", " COMMIT-TEXT",
                      "`lliki task standby TASK-001 --root "):  # the main checkout is no source for --from-worktree
             self.assertIn(text, out)
         data = json.loads(self.view("--json", root=other))
@@ -203,7 +230,7 @@ class View(IsolatedHome):
         self.assertEqual(self.make("task", "resume", "TASK-001", "--from-worktree", str(other))[0], 0)
         out = self.view()
         self.assertIn("NEXT-TEXT", out)
-        self.assertIn("This task is also active in another worktree: ", out)
+        self.assertIn("Also active in another worktree: ", out)
 
     def test_a_clone_shows_the_shared_checks_and_what_is_missing(self):
         self.begin()
@@ -213,9 +240,9 @@ class View(IsolatedHome):
         clone = self.root.parent / "clone"
         self.assertEqual(git(self.root, "clone", "-q", str(self.root), str(clone)).returncode, 0)
         out = self.view(root=clone)
-        for text in ("This is the only task marked active", "local notes do not travel", "none recorded on this machine",
-                     "1 passed there and may be outdated", "- failed: git no-such-command (from the task file)",
-                     "Last failed command: none captured in this worktree on this machine"):
+        for text in ("this is the only one marked active", "local notes and records do not travel", "none recorded on this machine",
+                     "1 passed elsewhere by the task file and may be outdated", "- failed: git no-such-command (from the task file)",
+                     "blocker, last failed command: unknown"):
             self.assertIn(text, out)
 
     def test_open_tasks_are_named_without_an_active_one(self):
@@ -223,14 +250,14 @@ class View(IsolatedHome):
         self.assertEqual(self.make("task", "standby")[0], 0)
         out = self.view()
         self.assertIn("No active task in this worktree", out)
-        self.assertIn("- TASK-001 Carry on  [standby]", out)
+        self.assertIn("- TASK-001 Carry on [standby]", out)
 
     def test_an_unreadable_task_file_is_reported(self):
         self.begin()
         self.write(REL, "no front matter\n")
-        self.assertIn("names a task whose file cannot be read", self.view())
+        self.assertIn("names a file that cannot be read as a task", self.view())
         (self.root / REL).write_bytes(b"\xff\xfe\x00")
-        self.assertIn("names a task whose file cannot be read", self.view())
+        self.assertIn("names a file that cannot be read as a task", self.view())
         self.view("--json")
 
     def test_without_commits_and_without_git(self):
@@ -241,12 +268,212 @@ class View(IsolatedHome):
         with mock.patch.dict(os.environ, {"PATH": str(self.root.parent / "empty")}):
             out = self.view()
         self.assertIn("Commits: unknown (not a Git repository, or Git does not answer)", out)
-        self.assertIn("Uncommitted files: unknown", out)
+        self.assertIn("Uncommitted: unknown", out)
 
     def test_control_characters_do_not_reach_the_terminal(self):
         self.begin("\n# Goal\n\nA\x1b[31mB\x07\n")
         self.write(SCRATCHPAD, NOTE.replace("NEXT-TEXT", "NEXT\x1b]0;x"))
         self.assertNotIn("\x1b", self.view())
+
+
+    # ---------------------------------------------------- corrections of the first review
+
+    def test_a_private_task_shows_no_reason_and_only_counts(self):
+        self.begin()
+        self.flag(REL, "private: true", 'status_reason: "HIDDEN-REASON"')
+        self.make("capture", "record", "--exit-code", "3", "--command", "make HIDDEN-COMMAND")
+        for out in (self.view(), self.view("--json")):
+            for text in ("HIDDEN", "Carry on", "carry-on", "GOAL-TEXT", "COMMIT-TEXT", "loose.txt"):
+                self.assertNotIn(text, out)
+        self.assertIn("NEXT-TEXT", self.view())
+
+    def test_private_paths_are_counted_also_when_deleted(self):
+        self.begin()
+        private = "---\nprivate: true\n---\n# X\n"
+        self.write("wiki/notes/hidden-note.md", "# No mark\n")
+        self.write("wiki/docs/hidden-doc.md", private)
+        self.write("wiki/docs/hidden-index.md", private)
+        self.write("wiki/docs/open-doc.md", "# Open\n")
+        self.assertEqual(git(self.root, "add", "-f", "wiki/notes/hidden-note.md", "wiki/docs").returncode, 0)
+        self.assertEqual(git(self.root, "reset", "-q", "--", "wiki/docs/hidden-index.md").returncode, 0)
+        self.assertEqual(git(self.root, "commit", "-qm", "docs").returncode, 0)
+        self.assertEqual(git(self.root, "add", "-f", "wiki/docs/hidden-index.md").returncode, 0)  # only in the index
+        for name in ("wiki/notes/hidden-note.md", "wiki/docs/hidden-doc.md", "wiki/docs/hidden-index.md", "wiki/docs/open-doc.md"):
+            (self.root / name).unlink()
+        self.write("wiki/notes/hidden-new.md", "# New\n")
+        self.write("wiki/raw/hidden-raw.txt", "x\n")
+        self.assertEqual(git(self.root, "add", "-f", "wiki/raw/hidden-raw.txt").returncode, 0)
+        self.assertEqual(self.json()["work"]["uncommitted"]["private"], 5)
+        for out in (self.view(), self.view("--json")):
+            self.assertNotIn("hidden", out)
+            self.assertIn("wiki/docs/open-doc.md", out)
+        with mock.patch.object(takeover, "run_git", return_value=None):  # Git cannot show the old version
+            self.assertNotIn("open-doc", self.view())
+
+    def test_a_deleted_private_file_of_a_check_is_not_named(self):
+        self.begin()
+        self.write("wiki/docs/hidden-doc.md", "---\nprivate: true\n---\n# X\n")
+        self.assertEqual(git(self.root, "add", "-f", "wiki/docs/hidden-doc.md").returncode, 0)
+        self.commit("doc")
+        self.assertEqual(run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", "wiki/docs", "--",
+                             "git", "--version")[0], 0)
+        (self.root / "wiki/docs/hidden-doc.md").unlink()
+        out = self.view()
+        self.assertIn("- outdated: git --version", out)
+        self.assertNotIn("hidden", out)
+
+    def test_an_unreadable_scratchpad_is_said_and_no_task_is_called_active(self):
+        self.begin()
+        path = self.root / SCRATCHPAD
+
+        def problem(expected):
+            out = self.view()
+            self.assertIn(expected, out)
+            for text in ("GOAL-TEXT", "only one marked active", "No scratchpad names", "No active task"):
+                self.assertNotIn(text, out)
+            self.assertIn("- TASK-001 Carry on [active]", out)
+            data = self.json()
+            self.assertNotIn("work", data)
+            self.assertTrue(any(expected in item for item in data["warnings"]), data)
+
+        path.write_bytes(b"\xff\xfe\x00")
+        problem("scratchpad.md cannot be read")
+        other = "wiki/tasks/TASK-002-other.md"
+        self.assertEqual(self.make("task", "-n", "Other")[0], 0)
+        self.write(SCRATCHPAD, NOTE.replace("- **ID:**", f"- **File:** `{other}`\n- **ID:**"))
+        problem("names more than one task")
+        self.write("wiki/other.md", self.read(REL))
+        self.write(SCRATCHPAD, NOTE.replace(REL, "wiki/tasks/../other.md"))
+        problem("names a file that is not a task here")
+        self.write(SCRATCHPAD, NOTE)
+        if os.name == "posix" and os.geteuid() != 0:
+            path.chmod(0)
+            try:
+                problem("scratchpad.md cannot be read")
+            finally:
+                path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        if hasattr(os, "mkfifo"):
+            path.unlink()
+            os.mkfifo(path)
+            problem("is not a regular file")
+            path.unlink()
+            path.symlink_to("nowhere")
+            problem("scratchpad.md cannot be read")
+
+    def test_two_active_tasks_are_said(self):
+        self.begin()
+        self.assertEqual(self.make("task", "-n", "Second")[0], 0)
+        second = "wiki/tasks/TASK-002-second.md"
+        self.write(second, self.read(second).replace("status: planned", "status: active"))
+        (self.root / SCRATCHPAD).unlink()
+        said = "2 tasks are marked active, none is named in the scratchpad"
+        out = self.view()
+        self.assertIn(said, out)
+        self.assertNotIn("No active task", out)
+        self.assertEqual(self.json()["warnings"], [said])
+        for ident in ("TASK-001", "TASK-002"):  # the user picks one of them
+            line = next(line for line in out.split("\n") if line.startswith(f"- {ident} "))
+            self.assertEqual(self.run_printed(line, self.root), [f"lliki task resume {ident}"])
+            (self.root / SCRATCHPAD).unlink()
+
+    def test_every_printed_command_runs(self):
+        long = "wait " * 300
+        self.begin("\n# Goal\n\n" + "goal " * 200 + "\n\n# Acceptance Criteria\n\n" + "- [ ] one " * 90 + "\n- two" * 9
+                   + "\n\n# Context\n\n" + " ".join(f"DEC-{number:03d}" for number in range(1, 9)) + "\n")
+        self.write(SCRATCHPAD, NOTE.replace("BLOCKER-TEXT", long))
+        for number in range(7):
+            self.check("git", f"no-such-{number}")
+            self.make("capture", "record", "--exit-code", "3", "--command", f"make {number}")
+            self.write(f"src/{number}.py", "x\n")
+            self.commit(f"commit {number}")
+        for number in range(12):
+            self.write(f"new-{number}.txt", "x\n")
+        commands = self.run_printed(self.view(), self.root)
+        for part in ("context --task", "decisions show DEC-001", "decisions --brief", "verify status", "capture show", "capture list",
+                     "log --oneline", "status --short"):
+            self.assertTrue(any(part in command for command in commands), (part, commands))
+        other = self.root.parent / "other tree"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", "-b", "side", str(other)).returncode, 0)
+        out = self.view(root=other)
+        self.assertIn(str(self.root / "wiki" / "tasks" / "scratchpad.md"), out.replace("/", os.sep))  # not the one here
+        self.run_printed(out, other)
+        self.run_printed(self.view(root=other), other)  # taken over
+        # Started elsewhere, the commands name the repository.
+        elsewhere = self.root.parent / "elsewhere"
+        elsewhere.mkdir()
+        before = os.getcwd()
+        os.chdir(elsewhere)
+        try:
+            out = run("context", "--root", str(other))[1]
+        finally:
+            os.chdir(before)
+        self.assertIn("--root", out)
+        self.run_printed(out, elsewhere)
+
+    def test_every_printed_command_runs_for_a_private_task(self):
+        self.begin()
+        self.check("git", "no-such-command")
+        self.make("capture", "record", "--exit-code", "3", "--command", "make x")
+        self.flag(REL, "private: true")
+        self.assertTrue(any("--include-private" in command for command in self.run_printed(self.view(), self.root)))
+        self.write(REL, re.sub(r'\nid: [^\n]*', "", self.read(REL), count=1))  # known by its file name only
+        out = self.view()
+        self.assertNotIn("carry", out.lower())
+        self.run_printed(out, self.root)
+
+    def test_every_printed_command_runs_without_an_active_task(self):
+        self.begin()
+        self.make("task", "standby")
+        self.assertTrue(any("resume TASK-001" in command for command in self.run_printed(self.view(), self.root)))
+
+    def test_the_default_next_action_is_not_written(self):
+        self.assertEqual(self.make("task", "-n", "Carry on", "--start")[0], 0)
+        self.assertIn("Next action (private, local): none written\n", self.view())
+        self.assertIn("Blocker (private, local): none written\n", self.view())
+        self.assertEqual(self.json()["work"]["next_action"], {"written": False})
+
+    def test_a_goal_with_more_paragraphs_is_marked(self):
+        self.begin()
+        out = self.view()
+        self.assertIn("Goal: GOAL-TEXT of the work. [cut]\n", out)
+        self.assertIn("[cut] in full: task `lliki context --task TASK-001`", out)
+
+    def test_duplicate_markers_give_a_view_with_a_warning(self):
+        self.begin()
+        self.check("git", "--version", shared=True)
+        text = self.read(REL)
+        self.write(REL, text + text[text.index("<!-- lliki:managed:task-checks"):] if "<!-- lliki:managed:task-checks" in text
+                   else text + "\n".join(line for line in text.split("\n") if "task-checks" in line) + "\n")
+        out = self.view()
+        self.assertIn("GOAL-TEXT", out)
+        self.assertIn("shared check lines of the task file cannot be read", out)
+        self.assertTrue(any("shared check lines" in item for item in self.json()["warnings"]))
+
+    def test_json_names_the_folder_of_the_other_worktree_only(self):
+        self.begin()
+        other = self.root.parent / "other"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", "-b", "side", str(other)).returncode, 0)
+        data = self.json(root=other)
+        self.assertEqual(data["work"]["worktree"], self.root.name)
+        self.assertNotIn(json.dumps(str(self.root))[1:-1], json.dumps(data))
+        self.assertNotIn("this worktree", self.view(root=other))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no such folder names")
+    def test_a_worktree_with_control_characters_in_its_name(self):
+        self.begin()
+        other = self.root.parent / "od\x1b[31md"
+        self.assertEqual(git(self.root, "worktree", "add", "-q", "-b", "side", str(other)).returncode, 0)
+        self.assertEqual(self.make("task", "standby")[0], 0)
+        self.assertEqual(run("task", "resume", "TASK-001", "--root", str(other))[0], 0)
+        out = self.view()
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("--from-worktree", out)
+        self.assertIn("control characters", out)
+
+    def test_an_unreadable_task_file_is_a_warning_in_json(self):
+        self.begin()
+        self.write(REL, "no front matter\n")
+        self.assertTrue(any("cannot be read as a task" in item for item in self.json()["warnings"]))
 
 
 class Text(unittest.TestCase):

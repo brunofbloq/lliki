@@ -6,7 +6,8 @@ blocker, which are private local notes, and marks them. :func:`public` is the pa
 ``context --json``: it only says whether they are written.
 
 Every list has a limit, and a cut list says how many entries are missing and which command
-shows them. What cannot be read is named as missing, never skipped.
+shows them. What cannot be read is named as missing, never skipped. A command between backticks
+runs as it is printed, in the folder where the view was printed.
 """
 from __future__ import annotations
 
@@ -15,13 +16,13 @@ import re
 import shlex
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import capture, change, changesummary, completion, frontmatter, lifecycle, verify
-from .context import scratchpad_route
+from .context import scratchpad_problem, scratchpad_route
 from .contextexport import estimate_tokens
 from .fsutil import read_regular_text
-from .gitinfo import _git, git_info, linked_worktrees, uncommitted_paths
+from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_paths
 from .indexing import is_private_document
 from .patching import extract_section
 from .paths import SCRATCHPAD_RELATIVE_PATH, TASKS_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, scratchpad_path
@@ -105,9 +106,17 @@ def _criteria(body: str) -> Tuple[List[str], int]:
     return still_open, len(texts)
 
 
-def _note(body: Optional[str]) -> Optional[str]:
-    """A scratchpad section, or ``None`` when nothing is written there."""
-    if body is None or body.strip().lower() in lifecycle._NONE:
+def _goal(body: str) -> str:
+    """The first paragraph, marked when more text follows."""
+    lines = body.split("\n")
+    end = next((number for number, line in enumerate(lines) if not line.strip()), len(lines))
+    first = _line("\n".join(lines[:end]), 400)
+    return first + (" [cut]" if end < len(lines) and not first.endswith("[cut]") else "")
+
+
+def _note(body: Optional[str], default: str = "") -> Optional[str]:
+    """A scratchpad section, or ``None`` when nothing or only the ``default`` text is written there."""
+    if body is None or body.strip().lower() in lifecycle._NONE or body.split() == default.split():
         return None
     return _line(body[2:] if body.startswith("- ") else body, MAX_NOTE)
 
@@ -176,22 +185,53 @@ def _commits(root: Path, record: TaskRecord, text: str) -> Dict[str, Any]:
     return data
 
 
+def _deleted_private(base: Path, names: Sequence[str]) -> Set[str]:
+    """Those of the deleted files ``names`` whose version in the last commit or in the index is
+    private. One that Git cannot show counts as private."""
+    if not names:
+        return set()
+    specs = [(name, f"{where}:./{name}") for name in names if "\n" not in name for where in ("HEAD", "")]
+    done = run_git(base, "cat-file", "--batch", timeout=60, input="".join(spec + "\n" for _, spec in specs).encode("utf-8", "replace"))
+    known: Dict[str, bool] = {}
+    data, position = done.stdout if done is not None else b"", 0
+    for name, _ in specs:
+        end = data.find(b"\n", position)
+        head = data[position:end].split(b" ") if end >= 0 else []
+        position = end + 1
+        if len(head) == 3 and head[1] == b"blob" and head[2].isdigit():
+            content = data[position:position + int(head[2])]
+            position += len(content) + 1
+            encoding = "utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+            known[name] = known.get(name, False) or frontmatter.is_private(content.decode(encoding, "replace"))
+        elif not (head and head[-1] == b"missing"):
+            break  # not the expected answer: what follows stays unknown
+    return {name for name in names if known.get(name, True)}
+
+
+def _private_paths(base: Path, names: Sequence[str]) -> Set[str]:
+    """Those of ``names``, relative to ``base``, that are counted and never named: everything in the
+    notes and raw folders of a wiki, and Markdown files with the private mark."""
+    private, deleted = set(), []
+    for name in names:
+        folded = "/" + name.lower()
+        if "/wiki/notes/" in folded or "/wiki/raw/" in folded:
+            private.add(name)
+        elif folded.endswith(".md"):
+            if not os.path.lexists(base / name):
+                deleted.append(name)
+            elif is_private_document(base / name):
+                private.add(name)
+    return private | _deleted_private(base, deleted)
+
+
 def _uncommitted(root: Path) -> Dict[str, Any]:
     info = git_info(root)
     names = uncommitted_paths(root) if info is not None else None
     if info is None or names is None:
         return {"count": None, "private": 0, "files": []}
-    shown = []
-    for name in names:  # relative to the top level, which can be above the wiki
-        path = info.toplevel / name
-        try:
-            relative = path.relative_to(root.resolve()).as_posix()
-        except ValueError:
-            relative = ""
-        if not (relative.startswith("wiki/raw/") or (
-                relative.startswith("wiki/") and name.endswith(".md") and is_private_document(path))):
-            shown.append(name)
-    return {"count": len(names), "private": len(names) - len(shown), "files": [_line(name) for name in shown[:MAX_FILES]]}
+    private = _private_paths(info.toplevel, names)
+    shown = [_line(name) for name in names if name not in private]
+    return {"count": len(names), "private": len(private), "files": shown[:MAX_FILES]}
 
 
 def _shared_checks(text: str, local: List[str]) -> List[Dict[str, str]]:
@@ -204,7 +244,7 @@ def _shared_checks(text: str, local: List[str]) -> List[Dict[str, str]]:
     return found
 
 
-def _checks(root: Path, record: TaskRecord, text: str) -> Dict[str, Any]:
+def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str]) -> Dict[str, Any]:
     data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0}
     attention = []
     local: List[str] = []
@@ -217,9 +257,15 @@ def _checks(root: Path, record: TaskRecord, text: str) -> Dict[str, Any]:
         local = [check["command_text"] for check in state["checks"]]
         for check in state["checks"]:
             if check["state"] != "valid":
-                changed = [name for name in check["changed"] if not change.hidden(root, name)]
-                attention.append({"state": check["state"], "command_text": check["command_text"], "changed": changed})
-    for item in _shared_checks(text, local):
+                private = _private_paths(root, check["changed"])
+                attention.append({"state": check["state"], "command_text": check["command_text"],
+                                  "changed": [name for name in check["changed"] if name not in private]})
+    try:
+        shared = _shared_checks(text, local)
+    except ValueError:  # duplicate or unbalanced markers
+        shared = []
+        warnings.append("the shared check lines of the task file cannot be read, because their markers are duplicated or damaged")
+    for item in shared:
         if item["result"].startswith("passed"):
             data["shared_passed"] += 1
         else:
@@ -272,14 +318,15 @@ def _open_tasks(root: Path) -> Tuple[List[TaskRecord], bool]:
         return [], False
 
 
-def _describe(root: Path, rel: str, source: str) -> Optional[Dict[str, Any]]:
-    """The state of the task file ``rel`` of the worktree ``root``."""
+def _describe(root: Path, rel: str, source: str, here: Path) -> Optional[Dict[str, Any]]:
+    """The state of the task file ``rel`` of the worktree ``root``. Of a private task only the id,
+    the own notes and counts."""
     try:
         record = parse_frontmatter(root / rel)
         text = read_regular_text(root / rel)
         reason = str(frontmatter.scalar(frontmatter.parse(text), "status_reason") or "")
     except (OSError, ValueError):
-        record, text, reason = None, "", ""
+        return None
     if record is None:
         return None
     body = "" if record.private else text
@@ -291,57 +338,89 @@ def _describe(root: Path, rel: str, source: str) -> Optional[Dict[str, Any]]:
             notes = sections(read_regular_text(scratchpad_path(root)))
         except (OSError, ValueError):
             pass
+    default = sections(lifecycle._fresh_active(record, "", ""))["next action"]
     files, file_count = _files(root, record, rel, body)
-    decisions = short_decisions(root, body)
-    return {
-        "record": record, "root": root, "source": source,
-        "status": canonical_status(record.status),
-        "status_reason": _line(reason, MAX_NOTE),
-        "goal": _line(parts.get("goal", "").split("\n\n", 1)[0], 400),
+    warnings: List[str] = []
+    work = {
+        "record": record, "root": root, "source": source, "option": _option(root, here), "here": here,
+        "status": canonical_status(record.status), "status_reason": "" if record.private else _line(reason, MAX_NOTE),
+        "goal": _goal(parts.get("goal", "")),
         "criteria": {"open": len(criteria), "total": total, "items": criteria[:MAX_ITEMS]},
-        "next_action": _note(notes.get("next action")), "blocker": _note(notes.get("blocker")),
+        "next_action": _note(notes.get("next action"), default), "blocker": _note(notes.get("blocker")),
         "commits": _commits(root, record, text), "uncommitted": _uncommitted(root),
-        "checks": _checks(root, record, text), "last_failed": _last_failed(root),
-        "decisions": decisions, "files": files, "file_count": file_count,
+        "checks": _checks(root, record, text, warnings), "last_failed": _last_failed(root),
+        "decisions": short_decisions(root, body), "files": files, "file_count": file_count, "warnings": warnings,
     }
+    if record.private:
+        work["commits"]["latest"], work["uncommitted"]["files"] = [], []
+    return work
 
 
-def collect(root: Path, active: Optional[str]) -> Dict[str, Any]:
-    """``active``: the task file the scratchpad names, as :func:`context.scratchpad_route` gives it."""
+def _scratchpad_trouble(root: Path) -> Optional[str]:
+    """Why the scratchpad does not say which task is active, or ``None`` when it names one, names
+    none or does not exist."""
+    path = scratchpad_path(root)
+    if not path.exists():
+        return f"{SCRATCHPAD_RELATIVE_PATH} cannot be read" if os.path.lexists(path) else None
+    reason = scratchpad_problem(root)
+    return None if reason is None or reason.endswith("names no task") else reason
+
+
+def collect(root: Path, active: Optional[str], here: Optional[Path] = None) -> Dict[str, Any]:
+    """``active``: the task file the scratchpad names, as :func:`context.scratchpad_route` gives it.
+    ``here``: the root that a command without ``--root`` uses, for the commands to print."""
     root = root.resolve()
-    data: Dict[str, Any] = {"root": root, "work": None, "elsewhere": [], "open": [], "readable": True, "unreadable": None}
+    here = here.resolve() if here else root
+    data: Dict[str, Any] = {"root": root, "here": here, "option": _option(root, here), "work": None, "elsewhere": [],
+                            "open": [], "readable": True, "trouble": None, "warnings": []}
     if not (root / "wiki").is_dir():
         return data
+    warnings = data["warnings"]
     data["elsewhere"] = _elsewhere(root)
-    if active:
-        data["elsewhere"] = [found for found in data["elsewhere"] if found[1] == active]
-        data["work"] = _describe(root, active, HERE)
-        data["unreadable"] = "the scratchpad" if data["work"] is None else None
-        return data
+    data["trouble"] = _scratchpad_trouble(root)
+    if data["trouble"] is None and active:
+        data["work"] = _describe(root, active, HERE, here)
+        if data["work"] is not None:
+            data["elsewhere"] = [found for found in data["elsewhere"] if found[1] == active]
+            warnings += data["work"]["warnings"]
+            return data
+        data["trouble"] = f"{SCRATCHPAD_RELATIVE_PATH} names a file that cannot be read as a task"
     data["open"], data["readable"] = _open_tasks(root)
-    if data["elsewhere"]:
-        if len(data["elsewhere"]) == 1:
-            worktree, rel = data["elsewhere"][0]
-            data["work"] = _describe(worktree.resolve(), rel, ELSEWHERE)
-            data["unreadable"] = "another worktree" if data["work"] is None else None
+    if not data["readable"]:
+        warnings.append("not every task file can be read, so open tasks may be missing")
+    if data["trouble"]:
+        warnings.insert(0, f"the active task is not known: {data['trouble']}")
         return data
     marked = [record for record in data["open"] if canonical_status(record.status) == "active"]
-    if len(marked) == 1:
-        data["work"] = _describe(root, marked[0].path.relative_to(root).as_posix(), MARKED)
+    if len(data["elsewhere"]) == 1:
+        worktree, rel = data["elsewhere"][0]
+        data["work"] = _describe(worktree.resolve(), rel, ELSEWHERE, here)
+        if data["work"] is None:
+            warnings.append("the active task of another worktree cannot be read")
+    elif data["elsewhere"]:
+        warnings.append(f"{len(data['elsewhere'])} other worktrees have an active task, none is named in the scratchpad here")
+    elif len(marked) == 1 and data["readable"]:
+        data["work"] = _describe(root, marked[0].path.relative_to(root).as_posix(), MARKED, here)
+    elif len(marked) > 1:
+        warnings.append(f"{len(marked)} tasks are marked active, none is named in the scratchpad")
+    if data["work"] is not None:
+        warnings += data["work"]["warnings"]
     return data
 
 
-def public(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The ``work`` object of ``context --json``, or ``None`` without a task. It holds no private text."""
+def public(data: Dict[str, Any]) -> Dict[str, Any]:
+    """The keys that ``context --json`` adds: ``work`` with a task to continue, and ``warnings`` when
+    there are some. They hold no private text and no path outside the repository."""
+    found: Dict[str, Any] = {"warnings": data["warnings"]} if data["warnings"] else {}
     work = data["work"]
     if work is None:
-        return None
+        return found
     record, checks, failed = work["record"], work["checks"], work["last_failed"]
-    return {
+    found["work"] = {
         "task": {"id": shown_id(record), "title": None if record.private else record.title, "status": work["status"],
                  "private": record.private},
         "source": work["source"],
-        "worktree": str(work["root"]) if work["source"] == ELSEWHERE else None,
+        "worktree": _line(work["root"].name) if work["source"] == ELSEWHERE else None,
         "goal": work["goal"], "criteria": work["criteria"],
         "next_action": {"written": work["next_action"] is not None}, "blocker": {"written": work["blocker"] is not None},
         "private_notes_command": "lliki context --no-json",
@@ -353,178 +432,236 @@ def public(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "decisions": work["decisions"][:MAX_ITEMS], "decision_count": len(work["decisions"]),
         "files": work["files"], "file_count": work["file_count"],
     }
+    return found
 
 
 # ------------------------------------------------------------------- render
 
+def _clean(path: Path) -> str:
+    """A path to show: control characters replaced, spaces kept."""
+    return "".join(char if char.isprintable() else "?" for char in str(path))
+
+
 def _quoted(path: Path) -> str:
-    return subprocess.list2cmdline([str(path)]) if os.name == "nt" else shlex.quote(str(path))
+    return subprocess.list2cmdline([_clean(path)]) if os.name == "nt" else shlex.quote(_clean(path))
 
 
-def _at(work: Dict[str, Any]) -> str:
-    """The option that makes a command read the worktree the state is from."""
-    return f" --root {_quoted(work['root'])}" if work["source"] == ELSEWHERE else ""
+def _option(root: Path, here: Path) -> str:
+    """`` --root PATH`` when a command without it would read another repository or worktree."""
+    return "" if root.resolve() == here else f" --root {_quoted(root)}"
 
 
-def _takeover_command(root: Path, worktree: Path, record: TaskRecord) -> str:
-    """The commands that take the task over. ``--from-worktree`` accepts linked worktrees only."""
-    ident = shown_id(record)
-    linked = {path.resolve() for path in linked_worktrees(root, include_main=False)}
-    if worktree.resolve() in linked:
-        command = f"`lliki task resume {ident} --from-worktree {_quoted(worktree)}`"
-    else:
-        command = f"`lliki task standby {ident} --root {_quoted(worktree)}`, then `lliki task resume {ident}` here"
+def _known(record: TaskRecord) -> bool:
+    """Whether the shown id finds the task. A private file without an id is known by its name only."""
+    return shown_id(record) == record.task_id
+
+
+def _ident(record: TaskRecord) -> str:
+    return shlex.quote(record.task_id)
+
+
+def _takeover_line(data: Dict[str, Any], worktree: Path, record: TaskRecord) -> str:
+    """How to take the task over. ``--from-worktree`` accepts linked worktrees only."""
+    root = data["root"]
+    if _clean(worktree) != str(worktree):
+        return f"its folder name has control characters, so no command can be printed: {_clean(worktree)}"
+    if not _known(record):
+        return f"it is private and has no id, so use its file name: {_clean(worktree)}"
     if not (root / record.path.relative_to(worktree)).is_file():
-        command += " (first commit the task file there and merge it: this worktree does not have it)"
-    return command
+        return f"its file is not here yet, so commit it there and merge it first: {_clean(worktree)}"
+    resume = f"lliki task resume {_ident(record)}"
+    if worktree.resolve() in {path.resolve() for path in linked_worktrees(root, include_main=False)}:
+        return f"`{resume} --from-worktree {_quoted(worktree)}{data['option']}`"
+    return f"`lliki task standby {_ident(record)}{_option(worktree, data['here'])}`, then `{resume}{data['option']}`"
 
 
 def _more(shown: int, total: int, where: str) -> List[str]:
     return [f"- {total - shown} more: {where}"] if total > shown else []
 
 
+def _export(work: Dict[str, Any]) -> str:
+    record = work["record"]
+    chosen = f"--task {_ident(record)}" if _known(record) else "--format markdown"
+    return f"`lliki context {chosen}{' --include-private' if record.private else ''}{work['option']}`"
+
+
+def _status_command(work: Dict[str, Any]) -> str:
+    if work["source"] == MARKED and not _known(work["record"]):
+        return f"`lliki task list{work['option']}`"
+    ident = f" {_ident(work['record'])}" if _known(work["record"]) else ""  # else the task of that scratchpad
+    return f"`lliki task verify status{ident}{work['option']}`"
+
+
 def _check_lines(work: Dict[str, Any]) -> List[str]:
-    checks, record = work["checks"], work["record"]
-    status_command = f"`lliki task verify status {shown_id(record)}{_at(work)}`"
+    checks, private = work["checks"], work["record"].private
     counts = checks["counts"]
-    shared_failed = sum(1 for item in checks["attention"] if item.get("shared"))
     head = []
     if counts is None:
-        head.append(f"the local records cannot be read ({status_command})")
+        head.append(f"the local records cannot be read, see {_status_command(work)}")
     elif any(counts.values()):
         head += [f"{counts[state]} {state}" + (" (can be skipped; not a review)" if state == "valid" else "")
                  for state in ("failed", "outdated", "valid") if counts[state]]
     else:
         head.append("none recorded on this machine")
-    if shared_failed or checks["shared_passed"]:
-        head.append("the task file has results from elsewhere"
-                    + (f", {checks['shared_passed']} passed there and may be outdated" if checks["shared_passed"] else ""))
-    lines = ["Checks: " + "; ".join(head)]
+    if checks["shared_passed"]:
+        head.append(f"{checks['shared_passed']} passed elsewhere by the task file and may be outdated")
+    lines = ["Checks: " + ", ".join(head)]
     for item in checks["attention"]:
-        command = "(command not shown: private task)" if record.private else _line(item["command_text"], 120)
-        changed = item["changed"][:2] if item["state"] == "outdated" else []
+        command = "(command not shown: private task)" if private else _line(item["command_text"], 120)
+        changed = item["changed"][:2] if item["state"] == "outdated" and not private else []
         extra = f" (changed: {', '.join(_line(name, 80) for name in changed)}" + (
             f" and {len(item['changed']) - 2} more)" if len(item["changed"]) > 2 else ")") if changed else ""
         lines.append(f"- {item['state']}: {command}{extra}" + (" (from the task file)" if item.get("shared") else ""))
     return lines + _more(len(checks["attention"]), checks["attention_count"],
-                         f"failed or outdated, see {status_command} and the task file")
+                         f"failed or outdated, see {_status_command(work)}")
 
 
 def _failed_lines(work: Dict[str, Any]) -> List[str]:
-    failed, at = work["last_failed"], _at(work)
+    failed, option = work["last_failed"], work["option"]
     if not failed["readable"]:
-        return [f"Last failed command: the captures cannot be read (`lliki capture list{at}`)"]
+        return ["Last failed command: unknown, the local captures cannot be read"]
     if not failed["count"]:
-        return ["Last failed command: none captured in this worktree on this machine"]
+        return []
     folder = failed["folder"]
     where = "" if folder == "." else ", outside the repository" if os.path.isabs(folder) else f", in {_line(folder, 80)}"
     other = ", not in this task" if failed["task"] != work["record"].task_id else ""
-    more = f"; {failed['count'] - 1} more: `lliki capture list{at}`" if failed["count"] > 1 else ""
     when = str(failed["time"])[:16].replace("T", " ")
-    return [f"Last failed command (exit {failed['exit_code']}, {when} UTC{where}{other}): {_line(failed['command'], 120)}"
-            f" (`lliki capture show {failed['number']}{at}`{more})"]
+    command = "not shown, private task" if work["record"].private else _line(failed["command"], 120)
+    lines = [f"Last failed command (exit {failed['exit_code']}, {when} UTC{where}{other}, "
+             f"`lliki capture show {failed['number']}{option}`): {command}"]
+    return lines + _more(1, failed["count"], f"`lliki capture list{option}`")
+
+
+def _cut_line(work: Dict[str, Any], git: str) -> List[str]:
+    """Where to read in full what this view marks with ``[cut]``."""
+    def cut(*texts: Optional[str]) -> bool:
+        return any("[cut]" in (text or "") for text in texts)
+
+    places = []
+    if cut(work["goal"], work["status_reason"], *work["criteria"]["items"]):
+        places.append(f"task {_export(work)}")
+    if cut(work["next_action"], work["blocker"]):
+        notes = scratchpad_path(work["root"]) if work["option"] else Path(SCRATCHPAD_RELATIVE_PATH)
+        places.append(f"notes {_clean(notes) if work['option'] else notes.as_posix()}")
+    if cut(*work["commits"]["latest"]):
+        places.append(f"commits `{git} log`")
+    if not work["record"].private and cut(*(_line(item["command_text"], 120) for item in work["checks"]["attention"])):
+        places.append(f"checks {_status_command(work)}")
+    return ["[cut] in full: " + ", ".join(places)] if places else []
 
 
 def _work_lines(data: Dict[str, Any]) -> List[str]:
     work = data["work"]
     record: TaskRecord = work["record"]
-    ident, private = shown_id(record), record.private
-    export = f"`lliki context --task {ident}{_at(work)}`"
-    git = f"git -C {_quoted(work['root'])}" if work["source"] == ELSEWHERE else "git"
-    lines = [f"{_line(task_label(record))}  [{work['status']}]"]
+    option, private = work["option"], record.private
+    git = f"git -C {_quoted(work['root'])}" if option else "git"
+    lines = [f"{_line(task_label(record))} [{work['status']}]"]
     if work["source"] == ELSEWHERE:
-        lines += [f"Active in another worktree: {work['root']} (the state below is from there)",
-                  f"Take over: {_takeover_command(data['root'], work['root'], record)}. Uncommitted files stay there"]
+        lines.append(f"Active in another worktree, this is the state there. Take over (uncommitted files stay there): "
+                     f"{_takeover_line(data, work['root'], record)}")
     elif work["source"] == MARKED:
-        lines += [f"No scratchpad names a task here. This is the only task marked active; continue it with `lliki task resume {ident}`"]
-    elif data["elsewhere"]:
-        lines += [f"This task is also active in another worktree: {path}" for path, _ in data["elsewhere"][:MAX_ITEMS]]
-        lines += _more(MAX_ITEMS, len(data["elsewhere"]), "`git worktree list`")
-    if private:
-        lines.append("Goal, criteria and decisions: not shown, the task is private")
+        lines.append("No scratchpad names a task here, and this is the only one marked active"
+                     + (f". Continue: `lliki task resume {_ident(record)}{option}`" if _known(record) else ""))
     else:
-        lines.append(f"Goal: {work['goal'] or 'not written in the task file'}")
+        lines += [f"Also active in another worktree: {_clean(path)}" for path, _ in data["elsewhere"][:MAX_ITEMS]]
+        lines += _more(MAX_ITEMS, len(data["elsewhere"]), f"`{git} worktree list`")
+    lines += [f"Warning: {item}" for item in data["warnings"]]
+    if private:
+        lines.append("Goal, criteria, decisions and names: not shown, the task is private")
+    else:
+        lines.append(f"Goal: {work['goal'] or 'none written'}")
         criteria = work["criteria"]
-        lines.append(f"Open criteria: {criteria['open']} of {criteria['total']}" if criteria["total"]
-                     else "Open criteria: none listed in the task file")
+        lines.append(f"Open criteria: {criteria['open']} of {criteria['total']}" if criteria["total"] else "Open criteria: none written")
         lines += [f"- {item}" for item in criteria["items"]]
-        lines += _more(len(criteria["items"]), criteria["open"], export)
+        lines += _more(len(criteria["items"]), criteria["open"], _export(work))
     if work["status_reason"]:
         lines.append(f"Reason for the status: {work['status_reason']}")
     if work["source"] == MARKED:
-        lines.append("Next action, blocker: unknown, local notes do not travel between machines")
+        lines.append("Next action, blocker" + ("" if work["last_failed"]["count"] else ", last failed command")
+                     + ": unknown, local notes and records do not travel between machines")
     else:
-        lines.append(f"Next action (private, local note): {work['next_action'] or 'not written'}")
-        lines.append(f"Blocker (private, local note): {work['blocker'] or 'none written'}")
+        lines.append(f"Next action (private, local): {work['next_action'] or 'none written'}")
+        lines.append(f"Blocker (private, local): {work['blocker'] or 'none written'}")
     commits = work["commits"]
-    span = f" since the start commit {commits['since']}" if commits["since"] else ""
+    span = f" since the start {commits['since']}" if commits["since"] else ""
     note = f" ({commits['note']})" if commits["note"] else ""
     lines.append(f"Commits{span}: {'unknown' if commits['count'] is None else commits['count'] or 'none'}{note}")
     lines += [f"- {item}" for item in commits["latest"]]
-    lines += _more(len(commits["latest"]), commits["count"] or 0, f"`{git} log --oneline`")
+    lines += _more(len(commits["latest"]), 0 if private else commits["count"] or 0, f"`{git} log --oneline`")
     files = work["uncommitted"]
     if files["count"] is None:
-        lines.append("Uncommitted files: unknown, Git does not answer here")
+        lines.append("Uncommitted: unknown, Git does not answer here")
+    elif private:
+        lines.append(f"Uncommitted: {files['count'] or 'no'} file(s)")
     else:
         names = list(files["files"]) + ([f"{files['private']} private file(s)"] if files["private"] else [])
         rest = files["count"] - files["private"] - len(files["files"])
-        lines.append(f"Uncommitted files: {', '.join(names) or 'none'}" + (f" and {rest} more: `{git} status --short`" if rest else ""))
+        lines.append(f"Uncommitted: {', '.join(names) or 'none'}" + (f" and {rest} more: `{git} status --short`" if rest else ""))
     lines += _check_lines(work) + _failed_lines(work)
     decisions = work["decisions"]
     if decisions:
-        lines.append("Decisions named in the task (`lliki decisions show ID`):")
+        example = next((f" (`lliki decisions show {item['id']}{option}`)" for item in decisions if item["title"] is not None), "")
+        lines.append(f"Decisions named in the task{example}:")
         lines += [f"- {decision_line(item)}" for item in decisions[:MAX_ITEMS]]
-        lines += _more(MAX_ITEMS, len(decisions), export)
+        lines += _more(MAX_ITEMS, len(decisions), _export(work))
     if work["files"]:
-        lines.append("Read when needed: " + ", ".join(_file(item) for item in work["files"])
+        lines.append("Read: " + _file_list(work["files"])
                      + (f" and {work['file_count'] - len(work['files'])} more linked in the task" if work["file_count"] > len(work["files"]) else ""))
-    if any("[cut]" in line for line in lines):
-        lines.append(f"[cut] marks shortened text. In full: {export} (task), {SCRATCHPAD_RELATIVE_PATH} (notes), "
-                     f"`lliki task verify status {ident}{_at(work)}` (checks), `{git} log` (commits)")
-    lines.append(f"More: {export}, all decisions: `lliki decisions --brief`")
-    return lines
+    lines += _cut_line(work, git)
+    # The task file of this worktree is in the list to read already.
+    more = ([] if work["files"] and not option else [_export(work)]) + _decision_list(work["root"], option)
+    return lines + (["More: " + ", ".join(more)] if more else [])
 
 
-def _file(item: Dict[str, Any]) -> str:
-    size = item["estimated_tokens"]
-    return f"{_line(item['path'], 200)} (" + ("size unknown)" if size is None else f"~{size} tokens)")
+def _decision_list(root: Path, option: str) -> List[str]:
+    return [f"`lliki decisions --brief{option}`"] if (root / "wiki" / "decisions.md").is_file() else []
+
+
+def _file_list(items: List[Dict[str, Any]]) -> str:
+    """``a.md (~210 tokens), b.md (~40)``."""
+    parts = []
+    for number, item in enumerate(items):
+        size = item["estimated_tokens"]
+        parts.append(f"{_line(item['path'], 200)} (" + ("size unknown)" if size is None else f"~{size}{'' if number else ' tokens'})"))
+    return ", ".join(parts)
 
 
 def _no_work_lines(data: Dict[str, Any]) -> List[str]:
-    root = data["root"]
+    root, option = data["root"], data["option"]
     if not (root / "wiki").is_dir():
         return ["No lliki wiki in this folder, so there is no task to continue. Start with `lliki init`"]
-    lines = []
-    if data["unreadable"]:
-        lines.append(f"{data['unreadable'][0].upper()}{data['unreadable'][1:]} names a task whose file cannot be read as a task. "
-                     "See `lliki doctor`")
-    elif not data["elsewhere"]:
+    lines = [f"Warning: {item}" for item in data["warnings"]]
+    if data["trouble"]:  # every command for a task would stop at the scratchpad, so none is printed
+        lines.append("Repair the scratchpad first. None of the tasks below is known to be the active one")
+    elif not data["elsewhere"] and not any(canonical_status(record.status) == "active" for record in data["open"]):
         lines.append("No active task in this worktree")
     if data["elsewhere"]:
-        lines.append("Tasks active in other worktrees:")
+        lines.append("Active in other worktrees:")
         for path, rel in data["elsewhere"][:MAX_ITEMS]:
             try:
                 record = parse_frontmatter(path / rel)
             except (OSError, ValueError):
                 record = None
-            if record is not None:
-                lines.append(f"- {_line(task_label(record))}: {_takeover_command(root, path, record)}")
-        lines += _more(MAX_ITEMS, len(data["elsewhere"]), "`git worktree list`")
-    if not data["readable"]:
-        lines.append("Not every task file can be read, so open tasks may be missing here. See `lliki doctor`")
-    if data["open"]:
-        lines.append("Open tasks (`lliki task resume ID`):")
-        lines += [f"- {_line(task_label(record))}  [{canonical_status(record.status)}]" for record in data["open"][:MAX_ITEMS]]
-        lines += _more(MAX_ITEMS, len(data["open"]), "`lliki task list`")
+            label = _line(task_label(record)) if record is not None else "a task that cannot be read"
+            lines.append(f"- {label}: " + (_clean(path) if data["trouble"] or record is None else _takeover_line(data, path, record)))
+        lines += _more(MAX_ITEMS, len(data["elsewhere"]), f"`git{'' if not option else ' -C ' + _quoted(root)} worktree list`")
+    named = {rel for _, rel in data["elsewhere"]}
+    tasks = [record for record in data["open"] if record.path.relative_to(root).as_posix() not in named]
+    if tasks:
+        lines.append("Open tasks:")
+        for record in tasks[:MAX_ITEMS]:
+            command = "" if data["trouble"] or not _known(record) else f": `lliki task resume {_ident(record)}{option}`"
+            lines.append(f"- {_line(task_label(record))} [{canonical_status(record.status)}]{command}")
+        lines += _more(MAX_ITEMS, len(tasks), f"`lliki task list{option}`" if data["readable"] and not data["trouble"] else "see the task files")
     if git_info(root) is None:
         lines.append("Commits and uncommitted files: unknown, not a Git repository or Git does not answer")
     elif completion.head(root) is None:
         lines.append("Commits: none yet")
     starts = [name for name in (WIKI_INDEX_RELATIVE_PATH, TASKS_INDEX_RELATIVE_PATH) if (root / name).is_file()]
     if starts:
-        lines.append("Start with: " + ", ".join(_file({"path": name, "estimated_tokens": _tokens(root, name)}) for name in starts))
-    lines.append("More: `lliki task list`, all decisions: `lliki decisions --brief`")
-    return lines
+        lines.append("Start with: " + _file_list([{"path": name, "estimated_tokens": _tokens(root, name)} for name in starts]))
+    more = [] if data["trouble"] else ([f"`lliki task list{option}`"] if data["readable"] else []) + _decision_list(root, option)
+    return lines + (["More: " + ", ".join(more)] if more else [])
 
 
 def render(mode: str, data: Dict[str, Any]) -> str:

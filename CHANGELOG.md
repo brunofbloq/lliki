@@ -59,7 +59,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   failed command, the decisions the task names, and files to read with their estimated tokens. When the
   task is active in another worktree it shows the state from there and the commands to take it over. The
   next action and the blocker are private local notes and are marked so; do not paste this text in public.
-  `--json` keeps all its keys and values and gains `work`, without the text of these notes. The exports
+  `--json` keeps all its keys and values and gains `work`, without the text of these notes, and `warnings`
+  when the active task is unclear. Private files, also deleted ones, are counted and not named. The exports
   are unchanged. The extension contract is now 1.2.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
   no evidence was written. An explicit `--base` still requires a commit.

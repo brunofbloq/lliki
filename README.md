@@ -145,7 +145,7 @@ Run `lliki` to see the active task, the checks that need attention and the next 
 - `update` brings an existing wiki up to date.
 - `integration` connects a coding agent to the repository.
 - `tasks` manages the task lifecycle and indexes.
-- `context` shows routing state or exports task context.
+- `context` shows what is needed to continue the active task, or exports task context.
 - `capture` keeps commands that failed until they pass or become a known issue.
 - `search` runs a deterministic lexical search.
 - `check` validates the wiki: health checks and indexes.
