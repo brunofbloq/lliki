@@ -345,7 +345,9 @@ different existing content is refused (`summary-conflict`, exit `1`, nothing
 changed), and missing/invalid files exit `2`; the text is never verified.
 `resume --from-worktree PATH` (DEC-055) copies another linked worktree's unsaved scratchpad
 labelled as unsaved and possibly outdated; the JSON gains a `takeover` object (`from`,
-`uncommitted` names listed but not copied, `local_snapshot_kept`, `unsaved`) only for that
+`uncommitted` names listed but not copied, `local_snapshot_kept`, `unsaved`, and
+`uncommitted_private`, the number of private wiki files left out of `uncommitted`, only when it is
+not `0`) only for that
 call. Refusals: `takeover-not-linked`, `takeover-unsafe-source`, `takeover-not-active` and
 `takeover-owned` (exit `1`, nothing changed); the flag on another command is a usage error
 (exit `2`).
@@ -614,7 +616,7 @@ Free-form content outside managed regions (for example your own document under
   export unless `--include-private`. An integration MUST treat `private: true`
   as "do not copy, publish, summarize remotely or index into a shared store".
   Notes are private by default. Appending text with private front matter to a
-  document that is shared, or that Git tracks or does not ignore, exits `2`.
+  document that is shared, or that Git tracks or is not confirmed to ignore, exits `2`.
 - **`wiki/raw/`** holds unprocessed evidence (imported sessions) that may
   contain secrets. It is excluded from indexes, search, doctor and exports.
   Integrations must not read it unless the user pointed them at a file, and
@@ -722,5 +724,5 @@ search, a web dashboard, and competitor-specific migration adapters.
 
 | Contract version | Change |
 | --- | --- |
-| 1.1 | Ships with lliki 1.4.0. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all JSON keys are unchanged. |
+| 1.1 | Ships with lliki 1.4.0. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all existing JSON keys are unchanged; the `takeover` object gains the optional `uncommitted_private` (section 5). |
 | 1.0 | First published version, shipped with lliki 1.0.0. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. The unpublished `0.9` release candidate had the same shapes and exit codes. |

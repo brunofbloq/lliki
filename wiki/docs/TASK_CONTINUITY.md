@@ -284,7 +284,7 @@ active task into this worktree. It is never automatic and only for a task that i
 on standby or blocked here. The copied text carries a banner: taken over from that
 path, unsaved, possibly outdated and not verified. The source's uncommitted files
 are listed by name (the command output and the JSON `takeover` object) and are not
-copied. The saved handover is not restored; the next save keeps it in its own file.
+copied. Private wiki files are only counted (`uncommitted_private`, absent when there are none). The saved handover is not restored; the next save keeps it in its own file.
 Any unsaved scratchpad content here is preserved as a local snapshot first. The source
 is never changed and still says the task is active, so run `lliki task standby` there
 to hand it over fully. This is safe before or after a standby here: `resume` restores

@@ -109,14 +109,41 @@ class Append(IsolatedHome):
         self.assertIn("is not ignored by Git", err)
         self.assertEqual({k: v for k, v in snapshot(self.root).items() if k.startswith("wiki/")},
                          {k: v for k, v in before.items() if k.startswith("wiki/")})
-        with mock.patch("lliki.core.docappend.git_info", return_value=None):  # without Git the flag decides
-            self.assertEqual(self.make("doc", "append", "loose", "--file", str(source), "--dry-run")[0], 0)
         with exclude.open("a", encoding="utf-8") as handle:
             handle.write("/wiki/docs/loose.md\n")
         self.assertEqual(self.make("doc", "append", "loose", "--file", str(source))[0], 0)
         with mock.patch("lliki.core.docappend.git_info", side_effect=AssertionError), \
                 mock.patch("lliki.core.docappend.run_git", side_effect=AssertionError):
             self.assertEqual(self.make("doc", "append", "tracked", "Open text")[0], 0)
+
+
+    def test_no_answer_from_git_is_not_outside_git(self):
+        page = self.root / "wiki/docs/page.md"
+        page.write_text("---\nprivate: true\n---\n\n# Page\n", encoding="utf-8")
+        git(self.root, "add", "-f", "wiki/docs/page.md")
+        self.assertEqual(git(self.root, "commit", "-qm", "x").returncode, 0)
+        source, empty = self.root.parent / "secret.md", self.root.parent / "empty"
+        source.write_text("---\nprivate: true\n---\nZebra\n", encoding="utf-8")
+        empty.mkdir()
+        before = page.read_bytes()
+        command = ("doc", "append", "page", "--file", str(source))
+
+        def refused():
+            code, _, err = self.make(*command)
+            self.assertEqual(code, 2)
+            self.assertIn("Git could not confirm that wiki/docs/page.md is ignored", err)
+            self.assertEqual(page.read_bytes(), before)
+
+        for name, value in (("GIT_CEILING_DIRECTORIES", self.root), ("PATH", empty)):
+            with self.subTest(name), mock.patch.dict(os.environ, {name: str(value)}):
+                refused()
+        (self.root / ".git").rename(self.root / "git-away")
+        (self.root / ".git").write_text("gitdir: missing\n", encoding="utf-8")
+        with self.subTest("broken .git file"):
+            refused()
+        (self.root / ".git").unlink()
+        self.assertEqual(self.make(*command)[0], 0)
+        self.assertIn(b"Zebra", page.read_bytes())
 
 
 class Takeover(IsolatedHome):
@@ -163,9 +190,19 @@ class Takeover(IsolatedHome):
         (trees[0] / "draft.txt").write_text("x", encoding="utf-8")
         code, out, err = run(*resume)
         self.assertEqual(code, 0, err)
-        self.assertIn("draft.txt", out)
-        self.assertRegex(out, r"\d private wiki file\(s\)")
+        self.assertRegex(out, r"draft\.txt, .*\d private wiki file\(s\)")
+        self.assertRegex((trees[1] / "wiki/tasks/scratchpad.md").read_text(encoding="utf-8"),
+                         r"`draft\.txt`, .*\d private wiki file\(s\)")
         self.assertNotIn("yucca", out + err + (trees[1] / "wiki/tasks/scratchpad.md").read_text(encoding="utf-8"))
+        self.assertEqual(run("task", "standby", "--root", str(trees[1]))[0], 0)
+        code, out, err = run(*resume, "--json")
+        self.assertEqual(code, 0, err)
+        takeover = json.loads(out)["takeover"]
+        self.assertGreater(takeover["uncommitted_private"], 0)
+        self.assertIn("draft.txt", takeover["uncommitted"])
+        for name in takeover["uncommitted"]:
+            self.assertTrue((trees[0] / name).is_file(), name)
+        self.assertNotIn("yucca", out + err)
 
 
 class Creation(IsolatedHome):

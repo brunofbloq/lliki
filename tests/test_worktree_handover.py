@@ -189,6 +189,7 @@ class TakeoverTests(IsolatedHome):
         self.assertIn(f"wiki/tasks/TASK-001-first-thing.md", data["takeover"]["uncommitted"])
         self.assertTrue(data["takeover"]["local_snapshot_kept"])
         self.assertTrue(data["takeover"]["unsaved"])
+        self.assertNotIn("uncommitted_private", data["takeover"])
         text_b = self.scratch(self.wt_b).read_text(encoding="utf-8")
         self.assertIn(MARKER, text_b)
         self.assertIn("Taken over from", text_b)

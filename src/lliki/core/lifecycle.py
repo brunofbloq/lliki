@@ -541,10 +541,11 @@ TAKEOVER_LISTED_FILES = 10
 class Takeover:
     """A validated ``--from-worktree`` source: read once, nothing written there."""
 
-    def __init__(self, path: Path, text: str, uncommitted: Optional[List[str]]):
+    def __init__(self, path: Path, text: str, uncommitted: Optional[List[str]], private: int):
         self.path = path
         self.text = text
         self.uncommitted = uncommitted
+        self.private = private  # uncommitted private wiki files, counted and not named
 
 
 def takeover_source(root: Path, rel: str, source: str) -> Takeover:
@@ -587,10 +588,8 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
         raise Refused(f"{scratch} is not valid UTF-8; nothing was copied",
                       _takeover_refusal(rel, "takeover-unsafe-source")) from None
     names = uncommitted_paths(wanted)
-    private = sum(hidden(wanted, name) for name in names or ())
-    if names and private:  # the count stands for the names of private wiki files
-        names = [name for name in names if not hidden(wanted, name)] + [f"{private} private wiki file(s)"]
-    return Takeover(wanted, text, names)
+    shown = None if names is None else [name for name in names if not hidden(wanted, name)]
+    return Takeover(wanted, text, shown, len(names or ()) - len(shown or ()))
 
 
 def _takeover_refusal(rel: str, error: str) -> Dict[str, Any]:
@@ -598,15 +597,21 @@ def _takeover_refusal(rel: str, error: str) -> Dict[str, Any]:
             "task": {"path": rel}, "changed": False}
 
 
+def _private_files(count: int) -> str:
+    return f"{count} private wiki file(s)"
+
+
 def takeover_banner(takeover: Takeover, today: str) -> str:
     if takeover.uncommitted is None:
         listed = "unknown (Git did not answer)"
-    elif not takeover.uncommitted:
+    elif not takeover.uncommitted and not takeover.private:
         listed = "none"
     else:
-        shown = ", ".join(f"`{name}`" for name in takeover.uncommitted[:TAKEOVER_LISTED_FILES])
+        shown = [f"`{name}`" for name in takeover.uncommitted[:TAKEOVER_LISTED_FILES]]
         extra = len(takeover.uncommitted) - TAKEOVER_LISTED_FILES
-        listed = shown + (f" and {extra} more" if extra > 0 else "")
+        if takeover.private:
+            shown.append(_private_files(takeover.private))
+        listed = ", ".join(shown) + (f" and {extra} more" if extra > 0 else "")
     return (f"Taken over from `{takeover.path}` on {today} with `lliki task resume --from-worktree`. This is that "
             "worktree's unsaved scratchpad, possibly outdated and not verified here: check it against the repository "
             f"and the task before acting on it. Uncommitted files there (listed, not copied): {listed}.")
@@ -1051,6 +1056,8 @@ def transition(
                         "local_snapshot_kept": snap is not None,
                         "unsaved": True,
                     }
+                    if takeover.private:
+                        result["takeover"]["uncommitted_private"] = takeover.private
                     if any(str(Path(shown).resolve()) == source for shown in claims):
                         warnings.append(
                             f"{record.task_id} was taken over from {takeover.path}, which still lists it as active and "
@@ -1300,10 +1307,12 @@ def format_result(result: Dict[str, Any]) -> str:
     takeover = result.get("takeover")
     if takeover:
         lines.append(f"  taken over from: {takeover['from']} (unsaved; not verified here)")
+        private = takeover.get("uncommitted_private", 0)
         if takeover["uncommitted"] is None:
             lines.append("  uncommitted there: unknown (Git did not answer); nothing was copied")
-        elif takeover["uncommitted"]:
-            lines.append("  uncommitted there (listed, not copied): " + ", ".join(takeover["uncommitted"]))
+        elif takeover["uncommitted"] or private:
+            names = takeover["uncommitted"] + ([_private_files(private)] if private else [])
+            lines.append("  uncommitted there (listed, not copied): " + ", ".join(names))
         else:
             lines.append("  uncommitted there: none")
         if takeover["local_snapshot_kept"]:

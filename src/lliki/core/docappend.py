@@ -8,6 +8,7 @@ touched.
 """
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -27,21 +28,30 @@ class AppendRefused(ValueError):
 
 def refuse_private(content: str, target: str, label: str, path: Optional[Path] = None) -> None:
     """Refuse ``content`` whose own front matter says private, unless the text ``target`` is private too
-    and Git ignores its file ``path``. Outside Git the flag decides. Other text starts no Git process."""
+    and Git confirms that it ignores the file ``path``. Without any ``.git`` entry at or above the file the
+    flag decides. Other text starts no Git process."""
     if not frontmatter.is_private(content):
         return
-    reason = "is shared"
+    reason = f"{label} is shared"
     if frontmatter.is_private(target):
-        if path is None or git_info(path.parent) is None:
+        if path is None:
+            return
+        folder = path.parent.resolve()
+        # A .git entry counts also when Git cannot use it or cannot run: no answer is not "outside Git".
+        if not any(os.path.lexists(parent / ".git") for parent in (folder, *folder.parents)) and git_info(folder) is None:
             return
         # Git reports a tracked file as not ignored, also when a pattern matches it.
         ignored = run_git(path.parent, "check-ignore", "-q", "--", f"./{path.name}")
         if ignored is not None and ignored.returncode == 0:
             return
-        tracked = run_git(path.parent, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", path.name)
-        reason = "is tracked by Git" if tracked is not None and tracked.returncode == 0 else "is not ignored by Git"
+        if ignored is None or ignored.returncode != 1:
+            reason = f"Git could not confirm that {label} is ignored"
+        else:
+            tracked = run_git(path.parent, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", path.name)
+            known = tracked is not None and tracked.returncode == 0
+            reason = f"{label} is {'tracked' if known else 'not ignored'} by Git"
     raise AppendRefused(
-        f"Nothing was written: the text has a `private` key that is not false in its front matter, but {label} "
+        f"Nothing was written: the text has a `private` key that is not false in its front matter, but "
         f"{reason}. Remove that front matter to share the text on purpose"
     )
 

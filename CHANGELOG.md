@@ -14,7 +14,7 @@
   is shared, with or without quotes or a comment. Any other value is private, for example
   `true  # note`, `on`, or an empty value. Some commands read these as shared before.
 - **Changed:** appending text whose front matter says private exits 2 and writes nothing when
-  the file is shared, or when Git tracks it or does not ignore it. Remove that front matter to share the text on purpose. A new note whose text says private
+  the file is shared, or when Git tracks it, does not ignore it or cannot answer. Remove that front matter to share the text on purpose. A new note whose text says private
   stays private, also when the configuration shares notes, and is refused with `--index`.
 - Fixed: `lliki context --json` shows the ID, not the path, of a private active task. Messages, change
   summaries, completion evidence and `lliki doctor` no longer name private files.

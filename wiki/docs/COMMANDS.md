@@ -438,7 +438,8 @@ lliki append wiki/docs/can-architecture.md "Bus topology"
   private. All commands read it in this way.
 - Text whose front matter is private is appended only to a private file that Git
   ignores. For a shared, tracked or not ignored file, every append command exits 2 and
-  writes nothing. Outside Git, the front matter of the file decides. Remove that front matter to share the text on
+  writes nothing. It does the same when Git cannot answer. Only without
+  any `.git` at or above the file does its front matter decide. Remove that front matter to share the text on
   purpose. A note created from such text stays private, whatever the configuration says.
 - Maintained docs go in `wiki/docs/`. Configure `documents.docs` or add
   templates in `wiki/templates/docs/`. The default template leaves review
