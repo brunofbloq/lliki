@@ -495,6 +495,9 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   entries are never rewritten and no index is refreshed. `--dry-run` shows the
   exact entry and the id that would be assigned.
 - `list`, `search` and `show` are read-only. `list` is sorted by numeric id.
+- In `search`, an entry whose Status begins with `Superseded` is marked: the text
+  adds `[superseded by DEC-nnn]` to its heading, and the JSON keeps `status` and
+  adds `superseded_by` (empty when the Status names no id).
 - `lliki doctor` warns about repeated numeric IDs within each log and lists
   the file and heading lines. It ignores commented and fenced examples. Empty
   logs are valid. Unclosed comments or code fences make the scan incomplete.
@@ -616,7 +619,10 @@ lliki doctor --stale
 
 Search is deterministic and lexical (no AI, no index files): title, id and tag
 matches outrank body matches, and every result shows its snippet and revision
-state. Private documents are hidden unless `--include-private`. `lliki doc`
+state. A snippet in the decisions or lessons log anchors on an entry still in
+force; a quote that can only come from a replaced entry is marked `SUPERSEDED`
+and names its replacement (also in `--json`). Private documents are hidden
+unless `--include-private`. `lliki doc`
 records `revision_status`, `revision_reason` and `last_reviewed` in front
 matter without touching content or other metadata; documents without those
 fields are "unspecified", never "reviewed". Details, exit codes and JSON shapes:

@@ -34,6 +34,11 @@
 - `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
 - `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
   `lliki learning sync` and `lliki task evidence capture TASK-001`.
+- `lliki search` no longer shows a replaced decision as if it were current: a snippet
+  from `wiki/decisions.md` or `wiki/lessons_learned.md` anchors on an entry still in
+  force, and a quote that can only come from a `Superseded by DEC-nnn` entry is marked
+  `SUPERSEDED` in text and gains `entry`, `entry_status` and `superseded_by` in `--json`.
+  `decisions search` marks replaced entries too. Scores and order are unchanged. Fixes KI-007.
 
 - Plain `lliki` shows the active task, the recorded checks that failed or are outdated,
   and the next command, instead of a logo and a command list. It writes nothing, stays

@@ -57,6 +57,15 @@ Exit codes: `0` success (also with no matches), `2` invalid usage or error.
 `snippet` is `null` when only metadata matched. `revision.status` is one of
 `current`, `stale`, `revision-needed`, `unspecified`.
 
+In the decisions and lessons logs the snippet prefers a line inside an entry
+that is still in force: a quote of a `Superseded by DEC-nnn` entry anchors on
+the current entry when one matches. When only a replaced entry matches, the
+quote stays there and is marked: the snippet gains `entry`, `entry_status` and
+`superseded_by` (the id named by the Status, `""` when it names none), the
+result `warnings` explain it, and the text output prints a `SUPERSEDED:` line.
+`lliki decisions search` marks replaced hits the same way in text and adds
+`superseded_by` in JSON. Scores and ordering are unchanged.
+
 ## Index check
 
 ```text
