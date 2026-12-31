@@ -17,7 +17,7 @@ from pathlib import Path
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import contextexport, takeover
+from lliki.core import contextexport, records, takeover
 
 try:
     from wp03_support import IsolatedHome
@@ -194,14 +194,16 @@ class InstructionFileTests(ShortExportBase):
 
 
 class ShortDecisionTests(ShortExportBase):
-    def test_short_decision_has_id_title_status_sentence_and_command(self):
+    def test_short_decision_has_id_status_date_title_sentence_and_command(self):
         data = self.export()
         item = {i["id"]: i for i in data["items"] if i["kind"] == "decision"}["DEC-002"]
-        self.assertEqual(item["content"].splitlines()[0], "DEC-002 [Accepted] Short-lived tokens")
+        self.assertEqual(item["content"].splitlines()[0],
+                         "DEC-002 [Accepted] 2026-01-02 Short-lived tokens")
         self.assertIn("Decision: CURRENT-SENTENCE tokens expire quickly. A second sentence follows.", item["content"])
         self.assertIn("Full text: lliki decisions show DEC-002", item["content"])
         self.assertTrue(item["short"])
         self.assertEqual(item["decision_status"], "Accepted")
+        self.assertEqual(item["decision_date"], "2026-01-02")
         self.assertEqual(item["decision_sentence"],
                          "CURRENT-SENTENCE tokens expire quickly. A second sentence follows.")
         self.assertEqual(item["full_text_command"], "lliki decisions show DEC-002")
@@ -213,18 +215,65 @@ class ShortDecisionTests(ShortExportBase):
         self.assertIn("CONTEXT-DETAIL", out)
         self.assertIn("CONSEQUENCE-DETAIL", out)
         markdown = self.export(fmt="markdown")
-        self.assertIn("DEC-002 [Accepted] Short-lived tokens", markdown)
+        self.assertIn("DEC-002 [Accepted] 2026-01-02 Short-lived tokens", markdown)
         self.assertIn("lliki decisions show DEC-002", markdown)
         self.assertNotIn("CONTEXT-DETAIL", markdown)
 
     def test_long_decision_sentence_is_cut_and_marked(self):
-        self.write_decisions(DECISIONS + "\n## DEC-003: Long choice\n\n- **Status:** Accepted\n"
-                                          "- **Decision:** " + "word " * 100 + "\n")
+        self.write_decisions(DECISIONS + "\n## DEC-003: Long choice\n\n- **Date:** 2026-01-03\n"
+                                          "- **Status:** Accepted\n- **Decision:** " + "word " * 100 + "\n")
         self.write_task("# Goal\n\nApplies DEC-003.\n")
         item = {i["id"]: i for i in self.export()["items"] if i["kind"] == "decision"}["DEC-003"]
+        self.assertEqual(item["content"].splitlines()[0], "DEC-003 [Accepted] 2026-01-03 Long choice")
         self.assertTrue(item["decision_sentence"].endswith(" [cut]"))
         self.assertLessEqual(len(item["decision_sentence"]), len(" [cut]") + contextexport.MAX_DECISION_SENTENCE)
         self.assertIn("Decision: word word", item["content"])
+        self.assertIn("Full text: lliki decisions show DEC-003", item["content"])
+
+    def test_each_decision_shows_its_own_status_whether_linked_or_ranked(self):
+        # TASK-140 review: the ranked loop once showed the status left over from the
+        # linked loop, so a Proposed or Rejected entry appeared as Accepted.
+        self.write_decisions("""# Decision log
+
+## DEC-010: Linked accepted one
+
+- **Date:** 2026-01-01
+- **Status:** Accepted
+- **Decision:** LINKED-ACCEPTED gateway authentication.
+
+## DEC-011: Linked proposed one
+
+- **Date:** 2026-01-02
+- **Status:** Proposed
+- **Decision:** LINKED-PROPOSED gateway authentication.
+
+## DEC-012: Gateway authentication rejected one
+
+- **Date:** 2026-01-03
+- **Status:** Rejected
+- **Decision:** RANKED-REJECTED gateway authentication.
+
+## DEC-013: Gateway authentication proposed one
+
+- **Date:** 2026-01-04
+- **Status:** Proposed
+- **Decision:** RANKED-PROPOSED gateway authentication.
+""")
+        self.write_task("# Goal\n\nApplies DEC-010 and DEC-011.\n")
+        items = {i["id"]: i for i in self.export()["items"] if i["kind"] == "decision"}
+        self.assertEqual(sorted(items), ["DEC-010", "DEC-011", "DEC-012", "DEC-013"])
+        self.assertEqual(items["DEC-010"]["selection"], ["linked"])
+        self.assertEqual(items["DEC-011"]["selection"], ["linked"])
+        self.assertEqual(items["DEC-012"]["selection"], ["ranked"])
+        self.assertEqual(items["DEC-013"]["selection"], ["ranked"])
+        expected = {"DEC-010": ("Accepted", "2026-01-01"), "DEC-011": ("Proposed", "2026-01-02"),
+                    "DEC-012": ("Rejected", "2026-01-03"), "DEC-013": ("Proposed", "2026-01-04")}
+        for ident, (status, date) in expected.items():
+            item = items[ident]
+            self.assertEqual(item["decision_status"], status, ident)
+            self.assertEqual(item["decision_date"], date, ident)
+            first = item["content"].splitlines()[0]
+            self.assertTrue(first.startswith(f"{ident} [{status}] {date} "), first)
 
     def test_full_decision_text_with_the_option(self):
         data = self.export("--include-decision-text")
@@ -256,6 +305,10 @@ class ShortDecisionTests(ShortExportBase):
         self.assertEqual(
             contextexport.decision_line({"id": "DEC-002", "title": "Short-lived tokens", "status": "Accepted"}),
             "DEC-002 [Accepted] Short-lived tokens")
+        self.assertEqual(
+            contextexport.decision_line({"id": "DEC-002", "title": "Short-lived tokens", "status": "Accepted",
+                                         "date": "2026-01-02"}),
+            "DEC-002 [Accepted] 2026-01-02 Short-lived tokens")
         self.assertEqual(contextexport.decision_line({"id": "DEC-999", "title": None, "status": None}),
                          "DEC-999: not found in wiki/decisions.md")
 
@@ -311,17 +364,41 @@ class HistorySectionTests(ShortExportBase):
         self.assertNotIn("HISTORY-MARK", task["content"])
         self.assertEqual(task["skipped_sections"], ["Correction after the hosted scan"])
 
-    def test_the_history_heading_rule(self):
+    def test_the_history_heading_rule_keeps_open_work_and_normal_text(self):
+        # Only headings that name something finished are history (TASK-140 review).
         for title in ("Repair round (review `r1.md`, on top of `abc1234`)", "Second repair round",
-                      "Third review round (`r3.md`)", "Rebase onto the privacy merge",
-                      "Correction after the hosted scan", "Review follow-up", "Recheck after the guide changed",
-                      "1. Review round", "Final correction"):
+                      "Third review round (`r3.md`)", "Review follow-up", "Rebase onto the privacy merge",
+                      "Correction after review 1", "Correction after the hosted scan",
+                      "Recheck after the guide changed", "Review 2", "Last review round",
+                      "History", "Earlier review"):
             self.assertTrue(contextexport._history_heading(title), title)
-        for title in ("Goal", "Acceptance Criteria", "Criteria", "Blocker", "Validation", "Result",
+        for title in ("Next correction", "Correction needed before release", "Rebase strategy",
+                      "Next review", "Review correction", "Last review correction", "Goal",
+                      "Acceptance Criteria", "Criteria", "Blocker", "Validation", "Result",
                       "Context", "Implementation", "Scope", "Layer A — deterministic record on the rebased code",
                       "Relationship to L02 (re-recorded after the rebase)", "Review criteria",
-                      "Repair notes", "Changelog"):
+                      "Repair notes", "Changelog", "Next rebase onto main"):
             self.assertFalse(contextexport._history_heading(title), title)
+
+    def test_a_skipped_part_ends_at_a_template_heading_whatever_its_level(self):
+        # lliki append TASK --heading Result writes '## Result' below '# Correction ...'.
+        body = ("# Goal\n\nGOAL-MARK.\n\n# Correction after review 1\n\nHISTORY-MARK.\n\n"
+                "## Result\n\nRESULT-AFTER-HISTORY.\n\n# Validation\n\nVALIDATION-MARK.\n")
+        self.write_task(body)
+        task = [i for i in self.export()["items"] if i["kind"] == "task"][0]
+        self.assertNotIn("HISTORY-MARK", task["content"])
+        self.assertIn("RESULT-AFTER-HISTORY", task["content"])
+        self.assertIn("VALIDATION-MARK", task["content"])
+        self.assertEqual(task["skipped_sections"], ["Correction after review 1"])
+
+    def test_a_history_section_with_an_open_checkbox_stays(self):
+        body = ("# Goal\n\nGOAL-MARK.\n\n# Correction after review 1\n\n- [ ] OPEN-WORK-MARKER\n\n"
+                "# Validation\n\nVALIDATION-MARK.\n\n# Review follow-up\n\n- [x] DONE-MARK\n")
+        self.write_task(body)
+        task = [i for i in self.export()["items"] if i["kind"] == "task"][0]
+        self.assertIn("OPEN-WORK-MARKER", task["content"])
+        self.assertNotIn("DONE-MARK", task["content"])
+        self.assertEqual(task["skipped_sections"], ["Review follow-up"])
 
     def test_history_inside_code_or_comment_is_not_skipped(self):
         body = ("# Goal\n\nGOAL-MARK.\n\n# Context\n\n```markdown\n## Rebase onto the old base\n\n"
@@ -432,6 +509,41 @@ class PrivacyTests(ShortExportBase):
         self.assertTrue(commands)
         for command in sorted(set(commands)):
             self.assertTrue(self.run_printed(command))
+
+
+class RepositoryStatusTests(unittest.TestCase):
+    """This repository's own tasks: no short decision carries another entry's status."""
+
+    def test_every_short_decision_here_shows_its_own_status_and_date(self):
+        repo = Path(__file__).resolve().parents[1]
+        decisions = repo / "wiki" / "decisions.md"
+        tasks = repo / "wiki" / "tasks"
+        if not decisions.is_file() or not tasks.is_dir():
+            self.skipTest("no wiki here")
+        real = {entry.id: (entry.status, entry.date)
+                for entry in records.load(repo, records.DECISION).entries}
+        checked = ranked = 0
+        for path in sorted(tasks.glob("TASK-*.md")):
+            try:
+                data = contextexport.build(repo, contextexport.ContextOptions(task=path.stem, max_tokens=0))
+            except contextexport.ContextError:
+                continue
+            for item in data["items"]:
+                if item["kind"] != "decision" or not item.get("short"):
+                    continue
+                checked += 1
+                ranked += int("ranked" in item["selection"])
+                status, date = real[item["id"]]
+                self.assertEqual(item["decision_status"], status, item["id"])
+                self.assertEqual(item["decision_date"], date, item["id"])
+                first = item["content"].splitlines()[0]
+                self.assertIn(f"[{contextexport.one_line(status or 'no status', 60)}]", first, item["id"])
+                if status:
+                    self.assertNotIn("[no status]", first, item["id"])
+                if date:
+                    self.assertIn(date, first, item["id"])
+        self.assertGreater(checked, 0)
+        self.assertGreater(ranked, 0)
 
 
 if __name__ == "__main__":

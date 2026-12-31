@@ -790,8 +790,8 @@ It skips ambiguous targets, code examples and external links.
 
 The default export is short and names what it leaves out (DEC-079):
 `AGENTS.md` and `CLAUDE.md` are named, not copied (`--include-instructions`
-copies their text); each current decision is its id, title, status and decision
-sentence with the `lliki decisions show` command for the full text
+copies their text); each current decision is its id, status, date, title and
+decision sentence with the `lliki decisions show` command for the full text
 (`--include-decision-text` exports the whole entry; a replaced decision keeps
 its one-line mark); a history-only section of the task is skipped and named in
 one line and in `skipped_sections` (`--include-history` keeps it). The rule for

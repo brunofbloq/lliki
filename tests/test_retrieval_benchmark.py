@@ -225,15 +225,17 @@ class RetrievalBenchmarkTests(unittest.TestCase):
         record = _case(self.records, "conflicting-decisions")
         self.assertEqual(record["outcomes"]["search"], "pass")
 
-    def test_conflicting_decisions_keep_their_sentences_in_the_export(self):
-        # TASK-140 exports a decision as id, title, status and decision sentence.
-        # The sentence still carries the conflicting values (3 and 5 retries); the
-        # Date line belongs to the full text `lliki decisions show` prints.
+    def test_conflicting_decisions_keep_their_dates_and_sentences_in_the_export(self):
+        # TASK-140 exports a decision as id, status, date, title and decision
+        # sentence. The date tells two conflicting decisions apart; the sentence
+        # carries the conflicting values (3 and 5 retries).
         record = _case(self.records, "conflicting-decisions")
         heads = [item.get("content_head") or "" for item in record["context"].get("items") or []
                  if str(item.get("id", "")).startswith("DEC")]
         self.assertTrue(heads)
         combined = "\n".join(heads)
+        self.assertIn("2026-09-01", combined)
+        self.assertIn("2026-12-01", combined)
         self.assertIn("retry 3 times", combined)
         self.assertIn("retry 5 times", combined)
 

@@ -106,22 +106,31 @@ was made:
 - `AGENTS.md` and `CLAUDE.md` are listed as `instructions` items with their
   paths; the text is not copied. `--include-instructions` includes it.
 - A current decision entry is the short form the take-over view also uses: its
-  id, title and Status on one line (`DEC-012 [Accepted] Title`), then the
-  `Decision` field on one line, cut at 200 characters and marked `[cut]`, then
+  id, Status, date (when the entry has one) and title on one line
+  (`DEC-012 [Accepted] 2026-01-02 Title`; the view keeps `DEC-012 [Accepted] Title`
+  without the date, so its output and numbers are unchanged), then the `Decision`
+  field on one line, cut at 200 characters and marked `[cut]`, then
   `Full text: lliki decisions show DEC-012`. `--include-decision-text` includes
   the whole entry. A replaced decision keeps its one-line "no longer in force"
   mark with the command, with or without the option.
 - A history-only section of the task is skipped and named in one line at the top
   of the task item (`[skipped history section: ... Full text: lliki context
-  --task ID --include-history --max-tokens 0]`). The rule: a heading, ignoring
-  case and punctuation, after an optional ordinal (`first`, `second`, `third`,
-  ... `final`, `last`, `next`, `another`, or a number), starts with `repair
-  round`, `review round`, `review follow-up`, `rebase`, `correction` or
-  `recheck`; its subsections belong to it. Goal, acceptance criteria, criteria,
-  blocker, validation and result are never skipped, headings in fenced code or
-  HTML comments do not count, and a task with no such heading is exported whole.
-  `--include-history` keeps the sections. A skipped section is named in the
-  task item's `skipped_sections` too.
+  --task ID --include-history --max-tokens 0]`). The rule keeps only headings that
+  name something finished: ignoring case and punctuation, after an optional ordinal
+  (`first`, `second`, `third`, ... `final`, `last`, or a number) a heading that
+  starts with `repair round`, `review round`, `review follow-up`, `review` and a
+  number, `correction after`, `recheck after`, `rebase onto` or `rebased onto`, or
+  a heading that starts with `history` or `earlier`. Its subsections belong to
+  it, but the skipped part ends at the next heading of the same or a lower level
+  and at any task section heading whatever its level (Goal, Context, Scope,
+  Acceptance Criteria, Implementation, Validation, Result, Constraints, Allowed
+  Paths, Dependencies, Blocker, Blockers, Recorded checks, Completion Evidence,
+  Evidence); a part with an open checkbox (`- [ ]`) stays. `Next correction`,
+  `Rebase strategy` and headings like them are in doubt and stay in the export; so
+  do goal, acceptance criteria, criteria, blocker, validation and result. Headings
+  in fenced code or HTML comments do not count, and a task with no such heading is
+  exported whole. `--include-history` keeps the sections. A skipped section is
+  named in the task item's `skipped_sections` too.
 
 A task's own text (including anything its author wrote there) is exported as
 written. A history-only heading and the commands above are the only text added
@@ -231,7 +240,7 @@ Additive item keys of the short export (TASK-140, only where relevant):
   list of skipped heading names; absent when nothing was skipped;
 - an `instructions` item has `text_included` (`false` by default) and, when the
   text is not included, `full_text_command`;
-- a short `decision` item has `short: true`, `decision_status`,
+- a short `decision` item has `short: true`, `decision_status`, `decision_date`,
   `decision_sentence` and `full_text_command`; a replaced one keeps `compact`
   and gains `full_text_command`;
 - `options` always carries the three new boolean flags.
