@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -259,17 +258,7 @@ def apply_issue_hints(issues: List[Dict[str, str]]) -> None:
 
 
 def _is_tracked(root: Path, relative_path: str) -> bool:
-    try:
-        result = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", relative_path],
-            cwd=str(root),
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-    except (OSError, ValueError):
-        return False
-    return result.returncode == 0
+    return gitinfo._git(root, "ls-files", "--error-unmatch", relative_path) is not None
 
 
 def _frontmatter_data(path: Path) -> dict[str, str] | None:

@@ -45,7 +45,7 @@ from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence, Se
 from . import change, localstate, verifyhook
 from .evidence import normalize
 from .fsutil import atomic_write, file_lock, read_text_exact
-from .gitinfo import _git, git_info
+from .gitinfo import _git, git_info, run_git
 from .patching import append_block, extract_section, marker_pair, replace_section
 from .tasks import TaskRecord
 
@@ -235,15 +235,9 @@ class Files:
             else:
                 found[name] = _blob(path)
         if plain:
-            try:
-                completed = subprocess.run(
-                    ["git", "-C", str(self.root), "hash-object", "--stdin-paths"],
-                    input="\n".join(plain).encode("utf-8", "surrogateescape"),
-                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=False,
-                )
-                hashes = completed.stdout.decode("ascii", "replace").split()
-            except (OSError, subprocess.SubprocessError):
-                hashes = []
+            completed = run_git(self.root, "hash-object", "--stdin-paths", timeout=60,
+                                input="\n".join(plain).encode("utf-8", "surrogateescape"))
+            hashes = completed.stdout.decode("ascii", "replace").split() if completed is not None else []
             for index, name in enumerate(plain):
                 found[name] = hashes[index] if len(hashes) == len(plain) else _blob(self.root / name)
         return found
@@ -304,12 +298,9 @@ def _ignored(root: Path, names: Iterable[str]) -> Set[str]:
     names = sorted(names)
     if not names or git_info(root) is None:
         return set()
-    try:
-        completed = subprocess.run(
-            ["git", "-C", str(root), "check-ignore", "-z", "--stdin"], input="\0".join(names).encode("utf-8", "surrogateescape"),
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+    completed = run_git(root, "check-ignore", "-z", "--stdin", timeout=30,
+                        input="\0".join(names).encode("utf-8", "surrogateescape"))
+    if completed is None:
         return set()
     return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
 

@@ -31,7 +31,6 @@ import json
 import os
 import re
 import stat
-import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
@@ -58,6 +57,7 @@ from .fsutil import (
     lock_path_for,
     safe_join,
 )
+from .gitinfo import _git
 
 TEMP_MIN_AGE_SECONDS = 3600.0
 # Case-insensitive: ``name.bak.<stamp>``, ``name.BAK`` and ``name.BAK.<x>`` are
@@ -358,16 +358,8 @@ def run_cleanup(
 
 def tracked_operation_files(root: Path) -> List[str]:
     """Git-tracked files that look like lliki operational artifacts (doctor)."""
-    try:
-        result = subprocess.run(
-            ["git", "ls-files", "-z"], cwd=str(root), capture_output=True, text=True, timeout=15, check=False
-        )
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if result.returncode != 0:
-        return []
     tracked: List[str] = []
-    for entry in result.stdout.split("\0"):
+    for entry in (_git(root, "ls-files", "-z") or "").split("\0"):
         if not entry:
             continue
         name = entry.rsplit("/", 1)[-1]

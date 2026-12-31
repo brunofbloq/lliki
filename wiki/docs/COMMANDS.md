@@ -31,6 +31,15 @@ Git boundaries. An explicit `--root` always wins, including `--root .`.
 Use `init --root PATH` to choose another target. Global commands such as
 `version` and `config show` work without a project.
 
+The Git repository is always the one that contains the project root. Inherited
+variables such as `GIT_DIR`, which Git sets in hooks, do not change it. In a hook,
+lliki reads the index of the commit in progress when it belongs to the project's own
+worktree, and otherwise the worktree's normal index. When there is no repository at or
+above the root, lliki uses the one in `GIT_DIR` if its work tree (`GIT_WORK_TREE` or
+`core.worktree`) contains the root, as with a bare "dotfiles" repository; `GIT_DIR`
+alone is not enough. Commands you run through `task verify` and `capture` keep your
+environment.
+
 ### Setup
 
 | Command | Description |

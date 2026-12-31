@@ -40,6 +40,13 @@
 - Fixed: `doc-backing-changed` compares the file with its content in the reviewed commit.
   It no longer warns after a revert, squash or amend that leaves the same content, reads
   brackets in a path literally, and sees a difference when that commit is on another branch.
+- Fixed: with `GIT_DIR` or `GIT_COMMON_DIR` set, as in a Git hook, `lliki init --root B` wrote the
+  `wiki/raw` exclusion to the repository they name, so private files in `B` could be committed,
+  and the task counter and other local state went there too. Every command now uses the repository
+  that contains the project root. To repair `B`, run `lliki update --root B`. A project that Git
+  reaches only through variables needs `GIT_WORK_TREE` (or `core.worktree`) as well as `GIT_DIR`.
+  See DEC-071.
+- Fixed: `lliki task verify contrast` in a pre-commit hook could empty the commit.
 - Fixed: worktrees made with `git worktree add --relative-paths` were not recognised.
 - Fixed: `task resume --from-worktree` and `task show` accepted an unrelated repository
   that sits where a deleted worktree was.

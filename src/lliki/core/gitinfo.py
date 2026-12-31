@@ -3,16 +3,20 @@
 Git is resolved through the ``git`` executable so worktrees and ``.git`` files
 (``gitdir:`` pointers) work; nothing here assumes ``.git`` is a directory.
 Every function degrades to "not a repository" when Git is unavailable.
+
+All of lliki runs Git through :func:`run_git`, so the repository is the one that
+contains the given folder, not the one a Git hook left in ``GIT_DIR`` (DEC-071).
 """
 from __future__ import annotations
 
 import os
 import subprocess
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Set
+from typing import Dict, Iterator, List, Optional, Sequence, Set
 
+from .backups import find_git_dir
 from .fsutil import atomic_write, file_lock, read_text_exact
 
 EXCLUDE_HEADER = "# Lliki private documents (local; not shared)"
@@ -37,20 +41,68 @@ def git_info_cache() -> Iterator[None]:
         _GIT_INFO_CACHE = previous
 
 
-def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
-    try:
-        completed = subprocess.run(
-            ["git", "-C", str(root), *args],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=timeout,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+# Variables that point Git at a repository, or at a part of one. Configuration
+# (``GIT_CONFIG_*``, which can hold ``safe.directory``) and the limits of the search
+# (``GIT_CEILING_DIRECTORIES``) name no repository and stay.
+_REPOSITORY_VARIABLES = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_IMPLICIT_WORK_TREE", "GIT_PREFIX", "GIT_NAMESPACE",
+    "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_REPLACE_REF_BASE",
+)
+# Only these get the index of a commit in progress. ``git worktree add`` would overwrite it.
+_INDEX_READERS = {"ls-files", "status", "diff", "check-ignore"}
+
+
+def _clean_environment() -> Optional[Dict[str, str]]:
+    """The environment without repository variables; ``None`` (inherit) when none is set."""
+    if not any(name in os.environ for name in _REPOSITORY_VARIABLES):
         return None
-    if completed.returncode != 0:
+    return {name: value for name, value in os.environ.items() if name not in _REPOSITORY_VARIABLES}
+
+
+def _environment(root: Path, args: Sequence[str]) -> Optional[Dict[str, str]]:
+    """The environment for ``git -C root args``: the repository that contains ``root``."""
+    env = _clean_environment()
+    index = os.environ.get("GIT_INDEX_FILE") if _INDEX_READERS.intersection(args[:2]) else None
+    if env is None or not (index or os.environ.get("GIT_DIR")):
+        return env
+    info = git_info(root)
+    if info is None:
+        return env
+    if info.declared:
+        env.update(GIT_DIR=str(info.git_dir), GIT_WORK_TREE=str(info.toplevel))
+    if index:
+        # Relative to the folder lliki was started in, which is where a hook runs.
+        path = Path(os.path.abspath(index))
+        if path.parent.resolve() == info.git_dir:
+            env["GIT_INDEX_FILE"] = str(path)
+    return env
+
+
+def _run(root: Path, args: Sequence[str], env: Optional[Dict[str, str]], timeout: float,
+         input: Optional[bytes] = None) -> Optional["subprocess.CompletedProcess[bytes]"]:
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=timeout, check=False, env=env, input=input)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def run_git(root: Path, *args: str, timeout: float = 15.0,
+            input: Optional[bytes] = None) -> Optional["subprocess.CompletedProcess[bytes]"]:
+    """Run ``git -C root args`` in the repository that contains ``root``, whatever
+    repository the inherited environment names. ``None`` when Git cannot run."""
+    return _run(root, args, _environment(root, args), timeout, input)
+
+
+def _text(completed: Optional["subprocess.CompletedProcess[bytes]"]) -> Optional[str]:
+    if completed is None or completed.returncode != 0:
         return None
     return completed.stdout.decode("utf-8", errors="replace").strip("\r\n")
+
+
+def _git(root: Path, *args: str, timeout: float = 15.0) -> Optional[str]:
+    return _text(run_git(root, *args, timeout=timeout))
 
 
 def _points_back(worktree: Path, record: Path) -> bool:
@@ -102,15 +154,8 @@ def uncommitted_paths(worktree: Path) -> Optional[List[str]]:
     """Names of files with uncommitted changes in ``worktree`` (staged, unstaged or
     untracked), sorted. Names only: no file is read or copied. ``None`` when Git
     cannot answer. ``--no-optional-locks`` keeps the other worktree's index untouched."""
-    try:
-        completed = subprocess.run(
-            ["git", "--no-optional-locks", "-C", str(worktree), "status", "--porcelain=v1", "-z",
-             "--untracked-files=all"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15.0, check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if completed.returncode != 0:
+    completed = run_git(worktree, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if completed is None or completed.returncode != 0:
         return None
     names: List[str] = []
     tokens = completed.stdout.decode("utf-8", errors="replace").split("\0")
@@ -143,15 +188,9 @@ def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
         return "unknown-ref"
     if _git(info.toplevel, "cat-file", "-e", f"{ref}:{relative}") is None:
         return "changed"  # `git diff` says nothing about an untracked file
-    try:
-        code = subprocess.run(
-            ["git", "--no-optional-locks", "-C", str(info.toplevel), "diff", "--quiet", "--no-ext-diff",
-             "--no-textconv", ref, "--", f":(literal){relative}"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15.0, check=False,
-        ).returncode
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return {0: "unchanged", 1: "changed"}.get(code)
+    completed = run_git(info.toplevel, "--no-optional-locks", "diff", "--quiet", "--no-ext-diff",
+                        "--no-textconv", ref, "--", f":(literal){relative}")
+    return {0: "unchanged", 1: "changed"}.get(completed.returncode) if completed is not None else None
 
 
 def changed_paths(root: Path) -> Optional[Set[Path]]:
@@ -191,12 +230,57 @@ class GitInfo:
     # The Git directory of this worktree alone: ``worktrees/<name>`` in the common directory
     # for a linked one. It survives a move of the worktree, and Git deletes it with it.
     git_dir: Path
+    # Found only through GIT_DIR, with a work tree that contains the folder ("dotfiles" style).
+    declared: bool = False
+
+
+def _query(root: Path, env: Optional[Dict[str, str]]) -> Optional[GitInfo]:
+    def ask(*args: str) -> Optional[str]:
+        return _text(_run(root, ("rev-parse", *args), env, 15.0))
+
+    output = ask("--show-toplevel", "--git-common-dir", "--git-path", "info/exclude", "--absolute-git-dir")
+    if not output:
+        return None
+    lines: List[Optional[str]] = [line.rstrip("\r") for line in output.split("\n")]
+    if len(lines) != 4 or not all(lines):
+        # A path containing a newline makes the combined output ambiguous;
+        # fall back to the per-path calls.
+        lines = [ask("--show-toplevel"), ask("--git-common-dir"), ask("--git-path", "info/exclude"),
+                 ask("--absolute-git-dir")]
+    paths = [_resolve(root, line) for line in lines if line]
+    return GitInfo(*paths) if len(paths) == 4 else None
+
+
+def _declared_repository(root: Path) -> Optional[GitInfo]:
+    """The repository in ``GIT_DIR`` when its work tree, from ``GIT_WORK_TREE`` or
+    ``core.worktree``, contains ``root``. ``GIT_DIR`` alone does not count: Git then takes
+    any current folder as the work tree, so it says nothing about ``root``."""
+    named, tree = os.environ.get("GIT_DIR"), os.environ.get("GIT_WORK_TREE")
+    if not named:
+        return None
+    git_dir = Path(os.path.realpath(named))
+    env = dict(_clean_environment() or {}, GIT_DIR=str(git_dir))
+    if tree:
+        env["GIT_WORK_TREE"] = os.path.realpath(tree)
+    # Asked from the Git directory, Git answers with that folder when no work tree is set.
+    info = _query(git_dir, env)
+    root = Path(os.path.realpath(root))
+    if info is None or info.toplevel == git_dir or info.toplevel not in (root, *root.parents):
+        return None
+    if any(os.path.lexists(folder / ".git") for folder in (root, *root.parents)):
+        own = find_git_dir(root)  # a repository Git refused (owner, damage) is still not this one
+        if own is None or own.resolve() != git_dir:
+            return None
+    return replace(info, declared=True)
 
 
 def git_info(root: Path) -> Optional[GitInfo]:
     """Repository facts for ``root`` or ``None`` when it is not inside Git.
 
-    One ``git rev-parse`` call resolves all four paths; inside
+    Repository variables in the environment are ignored, except for a folder that only
+    they connect to a repository (:func:`_declared_repository`).
+    One ``git rev-parse`` call resolves all four paths, and a second one runs only when
+    that finds nothing and ``GIT_DIR`` is set; inside
     :func:`git_info_cache` the result is reused for the same directory and for
     its repository top level.
     """
@@ -204,22 +288,7 @@ def git_info(root: Path) -> Optional[GitInfo]:
     key = os.path.realpath(str(root)) if cache is not None else None
     if cache is not None and key in cache:
         return cache[key]
-    output = _git(root, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-path", "info/exclude",
-                  "--absolute-git-dir")
-    info: Optional[GitInfo] = None
-    if output:
-        lines = [line.rstrip("\r") for line in output.split("\n")]
-        if len(lines) == 4 and all(lines):
-            toplevel, common, exclude, own = lines
-        else:
-            # A path containing a newline makes the combined output ambiguous;
-            # fall back to the per-path calls.
-            toplevel = _git(root, "rev-parse", "--show-toplevel")
-            common = _git(root, "rev-parse", "--git-common-dir")
-            exclude = _git(root, "rev-parse", "--git-path", "info/exclude")
-            own = _git(root, "rev-parse", "--absolute-git-dir")
-        if toplevel and common and exclude and own:
-            info = GitInfo(_resolve(root, toplevel), _resolve(root, common), _resolve(root, exclude), _resolve(root, own))
+    info = _query(root, _clean_environment()) or _declared_repository(root)
     if cache is not None and key is not None:
         cache[key] = info
         if info is not None:
