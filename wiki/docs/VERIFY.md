@@ -55,17 +55,27 @@ The reason is in the command output, in `reason` with `--json`, and in the share
 A run whose tests were all skipped passes, because a skip is written in the tests on purpose,
 but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
 
-A passed check whose output has no `unittest` or `pytest` summary and says that it was skipped
-also stays `passed`, with exit code 0, and says so in fixed words:
-`passed (the output says SKIPPED: check that something ran)`. The same text is in `skip_hint`
-with `--json`, `task show`, the shared line, `task summary` and completion evidence. The output
-line itself is never stored or copied. It is stored with the record, so the next agent in a
-worktree of the same repository sees it in `verify status`; in a fresh clone the shared line in
-the task file and the completion evidence carry it. A line gives the hint when it begins with SKIPPED, SKIP or skipped
-(also after a marker such as `[` or `-`), or says `0 checks ran`, `0 tests`, `no tests ran` or
-`nothing to do/check`. It is not given for `3 passed, 1 skipped` of another runner, `0 skipped`,
-`skipped: 0`, a file name or the word skipped inside a sentence. Only the first and last 64 KB
-of output are read, one line at a time, so a skip line far in the middle of a long log is not
+A passed check whose output has no `unittest` or `pytest` summary and shows that checks were
+skipped or none ran stays `passed`, with exit code 0, and says so in fixed words:
+`passed (the output says that checks were skipped or none ran)`. The same text is in `skip_hint`
+with `--json`, the shared line, `task summary` and completion evidence; `task show` and the
+checks summary of `lliki context` add the short `(1 says skipped)`, and plain `lliki context`
+adds `1 says skipped` (JSON only when one exists). The output line itself is never stored or
+copied. It is stored with the record, so the next agent in a worktree of the same repository
+sees it in `verify status`; in a fresh clone the shared line in the task file and the completion
+evidence carry it.
+
+It gives the hint when a line begins with SKIPPED, SKIP or skipped (also after a marker,
+emphasis, warning label or sentence punctuation), or says `0 checks ran`, `0 tests`,
+`no tests ran`, `no tests executed` or `nothing to do/check`. After `0 tests` or `0 checks` only
+the end, punctuation or `ran`, `run`, `executed`, `collected`, `found` count. It gives no hint
+when the output also shows that something passed or was checked (`--- PASS`, `PASS`, `ok pkg`,
+`N passed`, `N tests ... 0 failures`, `test result: ok`, `Passed: N`, JUnit's `N tests
+successful`, `N files checked`), for counts such as `Skipped: 1`, `# skipped 1`,
+`Skipped 4 files`, `skipped: none`, for `3 passed, 1 skipped`, `0 skipped`, `0 tests aborted`,
+`0 check failures`, a file name, or the word skipped inside a sentence. A sentence that starts
+with the word still gives the hint, such as `Skip to main content`. Only the first and last
+64 KB of output are read, one line at a time; a skip line far in the middle of a long log is not
 seen.
 
 `verify run` also warns when the command is a call of `sh`, `bash`, `dash`, `zsh`, `ksh`, `cmd /c` or
@@ -83,7 +93,9 @@ What lliki does not notice:
   `pytest -qq | tail -1` or `python -m unittest 2>/dev/null; true`;
 - the summaries of other test tools, such as Jest, `go test` or Cargo. The exit code decides.
   The skip hint reads a few forms of their output (above), not every form: Cargo's `ignored`,
-  Jest's counts and skip lines in the middle of a long log are not noticed;
+  Jest's counts, a verbose Go run that skips everything (it still prints `ok`), other skip forms
+  and skip lines in the middle of a long log are not noticed, and a hint is left out when the
+  output also says that something passed or was checked;
 - a failed run followed by another run that passed: only the last summary counts, because a
   test can print the summary of a run that it started itself. For example,
   `bash -c "failing; passing"` with two summaries passes with a shell warning;

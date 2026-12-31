@@ -614,16 +614,25 @@ def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
         f"{count} {state}" for state, count in counts.items() if count)
     hinted = sum(1 for check in checks if skip_text(check))
     if hinted:
-        line += f"; {hinted} check{'s' if hinted != 1 else ''} ({testoutput.SKIP_HINT})"
+        line += f" ({skip_count_text(hinted)})"
     return line
 
 
 def skip_text(check: Dict[str, Any]) -> str:
-    """The fixed text when a passed check's output says it was skipped, else ``""`` (TASK-151).
-
-    Readers that show a check later (plain ``lliki context``, criteria) use this or
-    :func:`result_text`; they do not copy wording of their own. Older records have none."""
+    """The fixed text when a passed check's output says checks were skipped or none ran, else
+    ``""`` (TASK-151). Readers that show a check later use this or :func:`result_text`; they do
+    not copy wording of their own. Older records have none."""
     return testoutput.SKIP_HINT if check.get("skip_hint") else ""
+
+
+def skip_count_text(count: int) -> str:
+    """``"1 says skipped"``: the short form used where a full result line does not fit."""
+    return "1 says skipped" if count == 1 else f"{count} say skipped"
+
+
+def result_says_skipped(result: str) -> bool:
+    """Whether the result text of a shared check line carries the fixed skip hint."""
+    return testoutput.SKIP_HINT in result
 
 
 def result_text(check: Dict[str, Any]) -> str:

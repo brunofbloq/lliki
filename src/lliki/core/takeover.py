@@ -267,7 +267,7 @@ def _shared_checks(text: str, local: List[str]) -> List[Dict[str, str]]:
 
 
 def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], renamed: Set[Path]) -> Dict[str, Any]:
-    data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0}
+    data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0, "skipped": 0}
     attention = []
     local: List[str] = []
     try:
@@ -278,6 +278,8 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
         data["counts"] = state["counts"]
         local = [check["command_text"] for check in state["checks"]]
         for check in state["checks"]:
+            if verify.skip_text(check):
+                data["skipped"] += 1
             if check["state"] != "valid":
                 private = _private_paths(root, check["changed"], renamed)
                 attention.append({"state": check["state"], "command_text": check["command_text"],
@@ -288,6 +290,8 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
         shared = []
         warnings.append("the shared check lines of the task file cannot be read, because their markers are duplicated or damaged")
     for item in shared:
+        if verify.result_says_skipped(item["result"]):
+            data["skipped"] += 1
         if item["result"].startswith("passed"):
             data["shared_passed"] += 1
         else:
@@ -457,7 +461,8 @@ def public(data: Dict[str, Any]) -> Dict[str, Any]:
         "commits": work["commits"], "uncommitted": work["uncommitted"],
         "checks": {"counts": checks["counts"], "attention_count": checks["attention_count"], "attention": [
             {"state": item["state"], "shared": bool(item.get("shared")),
-             "command_text": None if record.private else item["command_text"]} for item in checks["attention"]]},
+             "command_text": None if record.private else item["command_text"]} for item in checks["attention"]],
+            **({"skipped": checks["skipped"]} if checks["skipped"] else {})},
         "last_failed": {"number": failed["number"], "exit_code": failed["exit_code"], "time": failed["time"]} if failed["count"] else None,
         "decisions": work["decisions"][:MAX_ITEMS], "decision_count": len(work["decisions"]),
         "files": work["files"], "file_count": work["file_count"],
@@ -533,6 +538,8 @@ def _check_lines(work: Dict[str, Any]) -> List[str]:
                  for state in ("failed", "outdated", "valid") if counts[state]]
     else:
         head.append("none recorded on this machine")
+    if checks["skipped"]:
+        head.append(verify.skip_count_text(checks["skipped"]))
     if checks["shared_passed"]:
         head.append(f"{checks['shared_passed']} passed elsewhere by the task file and may be outdated")
     lines = ["Checks: " + ", ".join(head)]

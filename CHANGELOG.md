@@ -41,12 +41,13 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   files unseen now watches every file, and `verify run` names it; `--watch PATH` narrows it. A SQLite
   database that the check connects to is watched too. Before, such a check could stay `valid` after the
   file had changed. Older records are not corrected: run those checks again. See `wiki/docs/VERIFY.md`.
-- A passed check whose output says that it was skipped now says so in fixed words, without copying the
-  output line: `passed (the output says SKIPPED: check that something ran)`. The result stays `passed`
-  and `lliki task verify run` exits 0; the new `skip_hint` key with `--json`, the shared line,
-  `verify status`, `task show`, `rerun`, `task summary` and completion evidence show it. Only output without a
-  `unittest` or `pytest` summary is read, at most the first and last 64 KB, and other skip forms are
-  still not noticed. See `wiki/docs/VERIFY.md`.
+- A passed check whose output says that checks were skipped or none ran now says so in fixed words,
+  without copying the output line: `passed (the output says that checks were skipped or none ran)`.
+  The result stays `passed` and `lliki task verify run` exits 0; the new `skip_hint` key with
+  `--json`, the shared line, `verify status`, `task show`, `lliki context`, `rerun`, `task summary`
+  and completion evidence show it. A run that also shows a pass or a check, skip counts and zero
+  problem counts get no hint. Only output without a `unittest` or `pytest` summary is read, at most
+  the first and last 64 KB, and other skip forms are still not noticed. See `wiki/docs/VERIFY.md`.
 - The agent instructions validate with one call, `lliki check --strict`, instead of `lliki doctor --strict`
   plus `lliki index --check`. The verdict is the same, but a missing or stale index exits 2, where
   `index --check` exits 1. Both older commands are unchanged. The instructions also name `lliki capture`

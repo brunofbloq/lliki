@@ -51,9 +51,23 @@ class SkipTextTests(unittest.TestCase):
             "--- SKIP: TestFoo (0.00s)\n",
             "  ○ skipped renders the page\n",
             "SKIPPED\n",
+            "⚠ SKIPPED: x\n",
+            "**SKIPPED**\n",
+            "SKIPPED. No server\n",
+            "WARNING: SKIPPED\n",
+            "no tests executed\n",
+            "Skip to main content\n",
+            "- skip the cache when it is stale\n",
             "0 checks ran\n",
             "0 tests\n",
+            "0 tests.\n",
             "running 0 tests\n",
+            "0 tests ran\n",
+            "0 tests run\n",
+            "0 tests executed\n",
+            "0 tests collected\n",
+            "0 tests found\n",
+            "0 tests were found\n",
             "no tests ran\n",
             "No tests were found!!!\n",
             "nothing to do\n",
@@ -88,13 +102,49 @@ class SkipTextTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(testoutput.skip_hint(text), "")
 
+    def test_false_hints_from_normal_runs(self):
+        for text in (
+            # review-151-1.md, must-fix 1 and its fix
+            "test result: ok. 12 passed; 0 failed\nrunning 0 tests\n",
+            "--- SKIP: TestX\n--- PASS: TestY\nPASS\nok pkg 0.1s\n",
+            "✓ passes a case\n○ skipped another case\n",
+            "[ 0 tests aborted ]\n",
+            "make[1]: Nothing to be done for 'all'.\n12 checks passed\n",
+            "Skipped: 1\n",
+            "# skipped 1\n",
+            "Skipped 4 files\n",
+            "skipped: none\n",
+            "0 check failures\n",
+            "0 tests timed out\n",
+            "0 checks need attention\n",
+            # route-151.md
+            "skipped 2 of 14 files, 12 checked\n",
+            "SKIPPED: x\n12 tests, 0 failures\n",
+            "SKIPPED: x\n[ 12 tests successful ]\n",
+            "SKIPPED: x\nPassed: 4\n",
+            "SKIPPED: x\n# pass 12\n",
+            "SKIPPED: x\n100% tests passed, 0 tests failed out of 3\n",
+            "SKIPPED: x\nAll tests passed\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(testoutput.skip_hint(text), "")
+
     def test_reading_is_bounded_and_fast_on_long_lines(self):
         for text in ("x" * 65536, "-" * 65536 + "SKIP", "SKIPPED: " + "x" * 65536,
-                     "0 tests " + "y" * 65536, "no tests ran " + "z" * 65536):
+                     "SKIPPED" + " " * 65536, "SKIPPED" + "\t" * 65536,
+                     "[" * 65536 + "SKIPPED", "\x1b[33mSKIPPED\x1b[0m" + " " * 65536,
+                     "SKIPPED" + "x" * (1024 * 1024),
+                     "0 tests " + "y" * 65536, "0 tests" + " " * 65536,
+                     "no tests ran " + "z" * 65536):
             with self.subTest(start=text[:12]):
                 began = time.monotonic()
                 testoutput.skip_hint(text)
                 self.assertLess(time.monotonic() - began, 0.1)
+
+    def test_spaces_after_skipped_still_give_the_hint(self):
+        self.assertEqual(testoutput.skip_hint("SKIPPED" + " " * 65536), HINT)
+        self.assertEqual(testoutput.skip_hint("SKIPPED" + "\t" * 65536), HINT)
+        self.assertEqual(testoutput.skip_hint("\x1b[33mSKIPPED\x1b[0m" + " " * 65536), HINT)
 
     def test_only_the_first_and_last_windows_are_read(self):
         middle = "a\n" * 40000 + "SKIPPED: far in the middle\n" + "b\n" * 40000
@@ -152,15 +202,29 @@ class RecordedSkipTests(SkipWarningCase):
         self.assertIn(SHOWN, self.lliki("task", "verify", "status", "TASK-001"))
         status = json.loads(self.lliki("task", "verify", "status", "TASK-001", "--json"))
         self.assertEqual(status["checks"][0]["skip_hint"], HINT)
-        self.assertIn(HINT, self.lliki("task", "show", "TASK-001"))
+        self.assertIn("1 says skipped", self.lliki("task", "show", "TASK-001"))
         shown = json.loads(self.lliki("task", "show", "TASK-001", "--json"))
-        self.assertIn(HINT, shown["checks"])
+        self.assertIn("1 recorded check: 1 valid (1 says skipped)", shown["checks"])
+        export = json.loads(self.lliki("context", "--task", "TASK-001", "--format", "json"))
+        self.assertIn("1 says skipped", export["checks"]["summary"])
+        self.assertIn("1 says skipped", self.lliki("context"))
+        routing = json.loads(self.lliki("context", "--json"))
+        self.assertEqual(routing["work"]["checks"]["skipped"], 1)
         self.assertIn(SHOWN, self.lliki("task", "verify", "rerun", "TASK-001", "--all", "--yes"))
         self.assertIn(HINT, self.lliki("task", "summary", "TASK-001", "--base", "HEAD"))
         self.lliki("task", "complete", "TASK-001")
         text = self.task_text()
         self.assertIn("1 check (" + HINT + ")", text)
         self.assertIn(HINT, text)
+
+    def test_the_context_view_is_unchanged_without_such_a_check(self):
+        self.lliki("task", "start", "TASK-001")
+        self.assertIn("Checks: none recorded on this machine\n", self.lliki("context"))
+        self.record("git", "--version")
+        out = self.lliki("context")
+        self.assertIn("Checks: 1 valid (can be skipped; not a review)\n", out)
+        self.assertNotIn("says skipped", out)
+        self.assertNotIn("skipped", json.loads(self.lliki("context", "--json"))["work"]["checks"])
 
     def test_the_shared_warning_survives_a_fresh_clone(self):
         secret = "s3cret-token-value"
