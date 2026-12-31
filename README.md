@@ -83,7 +83,7 @@ sequenceDiagram
     L-->>B: task + linked decisions + lessons (ranked, within 4k tokens)
     B->>B: verify with git, open only the focused files
     B->>W: complete task, append lessons_learned.md
-    Note over L,W: CI runs lliki check --strict
+    Note over L,W: CI runs lliki status --strict
 ```
 
 The wiki is plain Markdown. This is this repository's own `wiki/` rendered with the companion `lliki-graph` viewer:
@@ -134,7 +134,7 @@ Optional, for humans. lliki never depends on them.
 ## Commands at a glance
 
 Try `lliki doc new "API"`, `lliki doc list` and `lliki doc show api`.
-Use `lliki search --scope docs TERM` to search documents and `lliki check --fix`
+Use `lliki search --scope docs TERM` to search documents and `lliki status --fix`
 to refresh indexes before validation. See the command reference for grouped appends and aliases.
 
 Run `lliki` to see the logo in a terminal, the checks that need attention and the next command, then four everyday commands. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
@@ -148,7 +148,7 @@ Run `lliki` to see the logo in a terminal, the checks that need attention and th
 - `context` shows what is needed to continue the active task, or exports task context.
 - `capture` keeps commands that failed until they pass or become a known issue.
 - `search` runs a deterministic lexical search.
-- `check` validates the wiki: health checks and indexes.
+- `status` shows the short status and validates the wiki: health checks and indexes.
 
 **Knowledge**
 

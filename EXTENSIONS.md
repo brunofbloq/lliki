@@ -396,17 +396,17 @@ state is explicit metadata set by a person or by a tool acting for them.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. Also "no matches" and idempotent repeats. |
-| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` or `check` stale/missing index or broken link, `task evidence list --check` missing file, `task verify` check that did not pass (`status --check`: not valid). |
-| `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor` and `check`) errors found / warnings under `--strict`. |
+| `1` | A definite, non-error negative result with nothing damaged: transition refused, import conflicts, `index --check` or `status` stale/missing index or broken link, `task evidence list --check` missing file, `task verify` check that did not pass (`status --check`: not valid). |
+| `2` | Usage or environment error, unsafe path, invalid input, or (for `doctor` and `status`) errors found / warnings under `--strict`. |
 | `130` | Interrupted. |
 
 - A command that still prints its documented document on stdout on a non-zero
-  exit (`doctor --json`, `index --check --json`, `check --json`, a refused task
+  exit (`doctor --json`, `index --check --json`, `status --json`, a refused task
   lifecycle transition with `"ok": false` and an `error` code, and the other
   structured results below) keeps that document unchanged; the stderr error
   object describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
-- Read-only commands (`search`, `index --check`, `doctor`, `check` without `--fix`, `doc list|show`, `explore show`, `context`,
+- Read-only commands (`search`, `index --check`, `doctor`, `status` without `--fix`, `doc list|show`, `explore show`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
@@ -431,7 +431,7 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki search QUERY --json` | 0, 2 | `schema_version`, `query`, `filters`, `total`, `returned`, `truncated`, `results`, `warnings` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
 | `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
-| `lliki check --json` | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}` | section 6.4 |
+| `lliki status --json` (`check` is the older name of the same command) | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}`, `short_status` (the lines of the short status: recorded checks that need attention and `Next:`) | section 6.4 |
 | `lliki context --json` (routing view, **unversioned**, DEC-076) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes`; `active_task` is a path, or only the id for a private task; with a task to continue also `work{task, source, worktree, goal, criteria, next_action{written}, blocker{written}, private_notes_command, commits, uncommitted, checks{counts, attention_count, attention, skipped?}, last_failed, decisions, decision_count, files, file_count}`, where `worktree` is the folder name (not the path) of the other worktree that holds the task, or null, and `checks.skipped` is present only when a check carries the skip hint; `warnings` (list) only when the state of the task is unclear or cannot be read | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `checks` when the task has recorded checks, + optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
@@ -514,17 +514,22 @@ Private items are included and marked by default. Use `--public` to omit them.
 `doc new` uses the `doc -n` contract. The writing commands `task append`, `doc append` and
 `explore append` use the general `append` text options and JSON fields within their respective folders.
 
-`check --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
+`status --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
 `lessons sync` and `task evidence refresh` share the contracts of `learning sync` and `task evidence capture`.
 
-`lliki check --json` composes both reports read-only: top-level
-`schema_version`, `root` and `ok`, nested `doctor` (`ok`, `issues`, `summary`,
+`lliki status --json` composes both reports read-only: top-level
+`schema_version`, `root`, `ok` and `short_status`, nested `doctor` (`ok`, `issues`, `summary`,
 plus `strict` with `--strict`) and nested `index` (the `index --check` keys
-above without their own `schema_version`). Exit codes: `0` when both pass, `1`
-when only the index check fails, `2` when the doctor report fails (errors, or
-warnings under `--strict`; doctor failure takes precedence). Its stderr error
-object keeps the existing `doctor-errors`, `doctor-strict-warnings` or
-`index-stale` codes, and `lliki check` writes nothing and takes no locks.
+above without their own `schema_version`). `short_status` is the list of text lines of the
+short status that plain `lliki` prints (the recorded checks that failed or are outdated, with
+number, state and command, or the passed check that says it was skipped, and `Next:`; never a
+task id, title or the command of a private task). Exit codes speak about the wiki only: `0` when
+both pass, `1` when only the index check fails, `2` when the doctor report fails (errors, or
+warnings under `--strict`; doctor failure takes precedence). A failed or outdated recorded
+check does not change the exit code. Its stderr error object keeps the existing
+`doctor-errors`, `doctor-strict-warnings` or `index-stale` codes, and `lliki status` writes
+nothing and takes no locks. `lliki check` is the older name of the same command, with the same
+options, output and exit codes.
 
 For decision and lesson logs and the known-issues list, `duplicate-record-id` identifies the log in
 `path` and the normalized ID and heading lines in `detail`.
@@ -731,6 +736,6 @@ search, a web dashboard, and competitor-specific migration adapters.
 
 | Contract version | Change |
 | --- | --- |
-| 1.2 | Unreleased. `context --json` gains two optional keys: `work`, the state of the task to continue, and `warnings`. `work` never holds the text of the next action or the blocker. All existing keys and values are unchanged. |
+| 1.2 | Unreleased. `context --json` gains two optional keys: `work`, the state of the task to continue, and `warnings`. `work` never holds the text of the next action or the blocker. `status --json` is new and carries the keys of the former `check --json` plus `short_status`; `lliki check --json` is the same command. All existing keys and values are unchanged. |
 | 1.1 | Ships with lliki 1.4.0. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all existing JSON keys are unchanged; the `takeover` object gains the optional `uncommitted_private` (section 5). |
 | 1.0 | First published version, shipped with lliki 1.0.0. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. The unpublished `0.9` release candidate had the same shapes and exit codes. |

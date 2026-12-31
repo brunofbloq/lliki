@@ -77,7 +77,8 @@ class CombinedCheckTests(IsolatedHome):
         self.assertEqual(data["schema_version"], JSON_SCHEMA_VERSION)
         self.assertEqual(data["root"], str(self.root.resolve()))
         self.assertTrue(data["ok"])
-        self.assertEqual(set(data), {"schema_version", "root", "ok", "doctor", "index"})
+        self.assertEqual(set(data), {"schema_version", "root", "ok", "doctor", "index", "short_status"})
+        self.assertEqual(data["short_status"], ["Next: lliki tasks"])  # the short status of plain lliki
 
         self.assertTrue(data["doctor"]["ok"])
         self.assertEqual(data["doctor"]["summary"]["errors"], 0)
@@ -160,17 +161,22 @@ class CombinedCheckTests(IsolatedHome):
         self.assertTrue(data["ok"])
 
     def test_human_output_combines_doctor_and_index_blocks(self):
-        code, out, err = self.make("check")
+        _, data, _ = self.check()
+        warnings = data["doctor"]["summary"]["warnings"]
+        code, out, err = self.make("status")
         self.assertEqual(code, 0, err)
-        self.assertIn("Errors: 0  Warnings:", out)
-        self.assertIn("needs-context", out)
-        self.assertIn("Indexes are current; no broken knowledge links.", out)
+        # A sound wiki takes one line; the warning count and the command that lists them say the rest.
+        self.assertEqual(out, "Next: lliki tasks\n\n"
+                              f"Wiki: 0 errors, {warnings} warnings (see `lliki doctor`); "
+                              "indexes are current; no broken knowledge links.\n")
+        self.assertNotIn("needs-context", out)
 
         put(self.root, "wiki/docs/linky.md", "# Linky\n\nSee [[docs/does-not-exist]].\n")
         self.assertEqual(self.make("index")[0], 0)
         before = snapshot(self.root)
-        code, out, err = self.make("check")
+        code, out, err = self.make("status")
         self.assertEqual(code, 1, err)
+        self.assertIn("Errors: 0  Warnings:", out)
         self.assertIn("broken-link: wiki/docs/linky.md -> [[docs/does-not-exist]]", out)
         self.assertIn("Fix or remove the broken wiki link", out)
         self.assertEqual(snapshot(self.root), before)

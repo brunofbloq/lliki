@@ -43,7 +43,7 @@ Setup:
   init         Create or repair the wiki
   update       Update an existing wiki
   doctor       Run structural and compatibility checks
-  check        Validate wiki and indexes (--fix refreshes indexes first)
+  status       Show the short status and validate wiki and indexes (--fix refreshes indexes first)
   cleanup      Remove expired backups and temporary files
 
 Knowledge:
@@ -120,12 +120,16 @@ class GroupedHelpTests(unittest.TestCase):
     def test_aliases_are_shown_inline_and_not_as_separate_entries(self):
         subparsers = self.subparsers(build_parser())
         aliases = {name for name in subparsers.choices if name not in {a.dest for a in subparsers._choices_actions}}
-        self.assertEqual(aliases, {"task", "note", "exploratory", "decision", "lesson", "issue"})
+        shown = {"task", "note", "exploratory", "decision", "lesson", "issue"}
+        self.assertEqual(aliases, shown | {"check"})  # check is the older name of status, hidden from help
         text = full_help()
-        for alias in aliases:
+        for alias in shown:
             self.assertEqual(len(re.findall(rf"^  {alias}\s", text, re.MULTILINE)), 0)
             self.assertIn(f"(alias: {alias})", text)
             self.assertEqual(cli(alias, "--help")[0], 0)
+        self.assertEqual(len(re.findall(r"^  check\s", text, re.MULTILINE)), 0)
+        self.assertNotIn("alias: check", text)
+        self.assertEqual(cli("check", "--help")[0], 0)
 
     def test_a_command_missing_from_the_groups_is_still_listed(self):
         parser = _GroupedHelpParser(prog="lliki", usage="lliki COMMAND ...", description="d", add_help=False)

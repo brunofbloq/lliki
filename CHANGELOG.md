@@ -62,8 +62,17 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   commands are `lliki context`, `lliki search TEXT`, `lliki task` and `lliki notes`, always the same.
   It writes nothing, stays offline and works without a wiki, Git or commits.
 - `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`, `tasks`,
-  `context`, `capture`, `search` and `check`. `lliki --help --all` lists all of them, and every command
+  `context`, `capture`, `search` and `status`. `lliki --help --all` lists all of them, and every command
   still works.
+- `lliki status` shows the current state in one call: the short status of plain `lliki` (the
+  recorded checks that failed or are outdated, a check that says it was skipped, and `Next:`), then
+  the wiki and index validation of `lliki check`. Its exit code speaks about the wiki only: a failed
+  or outdated recorded check does not change it, and the text says so when one failed, is outdated
+  or passed with a "skipped" mark. A sound wiki takes one line; a cut list gives the number left
+  out and the command that shows all. `--json` keeps every key of `check --json` and adds
+  `short_status`, the lines of the short status. `lliki check` stays as the older name of the same
+  command, without a warning, and leaves both help lists; `lliki --help` lists `status` in its
+  place.
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no wiki instead of
   looking like an empty one. Exit codes stay the same. With `--json` the notice is in `warnings`; the
   plain `context` view prints it on stderr. "No such task" also says when there is no wiki.

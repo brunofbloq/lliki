@@ -36,7 +36,7 @@ from lliki.core import overview
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src"
-EVERYDAY = ["init", "update", "integration", "tasks", "context", "capture", "search", "check"]
+EVERYDAY = ["init", "update", "integration", "tasks", "context", "capture", "search", "status"]
 SCRATCHPAD = "wiki/tasks/scratchpad.md"
 ACTIVE = "wiki/tasks/TASK-001-parser.md"
 PASS = [sys.executable, "-c", "print('ok')"]

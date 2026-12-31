@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
 
 ## Blocked
 
@@ -21,7 +22,6 @@
 - [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 - [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
 - [[tasks/TASK-149-fold-index-into-status-and-append-into-doc|TASK-149 - Fold index into status and append into doc]]
-- [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
 
 ## Closed
 
@@ -107,6 +107,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150 - Rename check to status and show the short status in it]]
 
 <!-- lliki:generated:end id=folder-index -->

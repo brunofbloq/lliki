@@ -8,7 +8,7 @@ Every `lliki` command, grouped as in `lliki --help --all`, with the forms and fl
   input and always adding a requested heading, even when repeated. Use TEXT,
   `--file PATH` or `--stdin`, with optional `--heading`, `--level`, `--dry-run` and `--json`.
 - Search with `lliki search --scope docs TERM`. Group searches still work.
-- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki status --fix` refreshes folder indexes before validation. Plain `status` stays read-only.
 - `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
   `lliki learning sync` and `lliki task evidence capture TASK-001`.
 
@@ -48,7 +48,7 @@ the old code, without these variables, so its Git commands use that checkout.
 | `lliki init` | Create or repair the wiki (`--default`, `--custom`, `--integrate`, `--agent`, `--readme`, `--dry-run`, `--yes` / `--non-interactive`, `--json`) |
 | `lliki update` | Safely update an existing wiki to the installed lliki model |
 | `lliki doctor` | Structural wiki health checks (`--strict`, `--stale`, `--json`) |
-| `lliki check` | Read-only unless `--fix` refreshes folder indexes first. Combined validation: runs `doctor` and `index --check` (`--strict`, `--json`) |
+| `lliki status` | The short status of plain `lliki`, then validation: runs `doctor` and `index --check`; read-only unless `--fix` refreshes folder indexes first (`--strict`, `--json`) |
 | `lliki cleanup` | Remove expired lliki-owned backups and abandoned temporary files (`--dry-run`, `--backups`, `--temporary`, `--retention-days`, `--json`) |
 
 ### Knowledge
@@ -140,7 +140,7 @@ section questions of `task new --template` and its siblings are questions: an em
 blank and Ctrl+D cancels.
 
 `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`,
-`tasks`, `context`, `capture`, `search` and `check`. `lliki --help --all` lists every
+`tasks`, `context`, `capture`, `search` and `status`. `lliki --help --all` lists every
 command in groups (Setup, Knowledge, Maintain, Config) with its aliases inline, and
 `lliki <command> --help` shows the details of one command.
 
@@ -224,10 +224,10 @@ accept `--json`; see
 ## Examples and CI
 
 - [`wiki/docs/examples/minimal-repo`](examples/minimal-repo): a tiny initialized
-  repository to try `lliki init --non-interactive` and `lliki check --strict`.
+  repository to try `lliki init --non-interactive` and `lliki status --strict`.
 - [`wiki/docs/examples/github-actions/lliki-validate.yml`](examples/github-actions/lliki-validate.yml):
   a copyable GitHub Actions workflow that validates a wiki read-only with
-  `lliki check --strict`.
+  `lliki status --strict`.
 
 ## Token-free commands
 
@@ -285,7 +285,7 @@ lliki decisions new --title "..."                # decision; also: lliki lessons
 lliki append TASK-... --heading Result --file result.md   # concise task result
 lliki task complete --json                       # complete, and write the completion evidence
 lliki task complete --result "Fixed the parser." --validation "Ran the unit tests." --json
-lliki check --strict --json                      # structural, index and link validation
+lliki status --strict --json                     # short status, structural, index and link validation
 ```
 
 `task complete` can record the concise `Result` and `Validation` summaries in
@@ -705,32 +705,45 @@ keys, issue codes, read-only behavior and exit codes are unchanged
 (`doctor --strict` still exits `2` on warnings), and the non-JSON output
 appends the hint after the existing line.
 
-### Combined read-only validation
+### Short status and combined validation
 
-`lliki check` runs `lliki doctor` and `lliki index --check` together for CI
-and agents that want one command and one exit code. Without `--fix` it is strictly read-only:
-no file, index, cache or state write and no lock.
+`lliki status` shows the current state in one call: the short status of plain `lliki` (the
+recorded checks that failed or are outdated with their number, state and command, a passed
+check that says it was skipped, and `Next:`; never the task id or title), then the validation
+of the wiki and its indexes as `lliki doctor` and `lliki index --check` do it. Without `--fix`
+it is strictly read-only: no file, index, cache or state write and no lock. `lliki check` is the
+older name of the same command, without a warning.
+
+The three `status` commands have one job each: `lliki status` validates the wiki and its
+indexes; `lliki task verify status` lists the recorded checks of one task and whether each still
+holds; `lliki integration status` shows the installed agent contract files of this repository.
 
 ```bash
-lliki check --fix           # refresh folder indexes, then report remaining problems
-lliki check                 # doctor plus index --check
-lliki check --strict        # doctor warnings fail too
-lliki check --json          # one combined structured result
+lliki status --fix          # refresh folder indexes, then report remaining problems
+lliki status                # short status, then doctor plus index --check
+lliki status --strict       # doctor warnings fail too
+lliki status --json         # one combined structured result
 ```
 
-`--strict` applies `doctor --strict` semantics. Exit codes: `0` when both pass
+The exit code speaks about the wiki only: `0` when the doctor report and the index check pass
 (doctor warnings alone pass without `--strict`), `1` when only the index check
 fails (missing/stale index or broken knowledge link), `2` when the doctor
 report fails (errors, or warnings under `--strict`; doctor takes precedence)
-or on a usage/environment error. `--json` returns one compact document with
-`schema_version`, `root`, `ok`, `doctor` and `index`. The nested `index` is the
-standalone `index --check --json` report without its `schema_version`; the
-nested `doctor` carries only `ok`, `issues` and `summary` (plus `strict` with
-`--strict`), so the standalone `root`, `schema_version` and `inspection` fields
-are omitted. On failure stderr carries the existing structured
-error object (`doctor-errors`, `doctor-strict-warnings` or `index-stale`), and
-the hints described above are included. The standalone `lliki doctor` and
-`lliki index --check` commands and their exit codes/schemas are unchanged.
+or on a usage/environment error. A recorded check that failed, is outdated or passed with a
+"skipped" mark is listed and does not change the exit code; the text then says that the exit
+code covers only the wiki, because `--strict` in CI is about the wiki and recorded checks exist
+on one machine only. A wiki where both pass takes one line (`Wiki: 0 errors, 0 warnings;
+indexes are current; no broken knowledge links.`), with the number of doctor warnings and
+`lliki doctor` to list them; when a list is cut, a line gives the number left out and the
+command that shows all (`lliki doctor`, `lliki index --check`). `--json` returns one compact
+document with `schema_version`, `root`, `ok`, `doctor`, `index` and `short_status` (the text
+lines of the short status). The nested `index` is the standalone `index --check --json` report
+without its `schema_version`; the nested `doctor` carries only `ok`, `issues` and `summary`
+(plus `strict` with `--strict`), so the standalone `root`, `schema_version` and `inspection`
+fields are omitted. On failure stderr carries the existing structured error object
+(`doctor-errors`, `doctor-strict-warnings` or `index-stale`), and the hints described above are
+included. The standalone `lliki doctor` and `lliki index --check` commands and their exit
+codes/schemas are unchanged.
 
 ## Continue interrupted work: context, lifecycle and evidence
 

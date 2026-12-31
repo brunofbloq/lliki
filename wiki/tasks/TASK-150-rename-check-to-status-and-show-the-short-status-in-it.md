@@ -2,11 +2,12 @@
 id: "TASK-150"
 type: task
 title: "Rename check to status and show the short status in it"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "ec69602c26a5"
 ---
 
 # Goal

@@ -7,7 +7,7 @@ import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Iterable, Optional, Sequence, Tuple
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION
 from .core.agents import (
@@ -531,12 +531,71 @@ def command_doctor(args: argparse.Namespace) -> int:
     return 2
 
 
-def command_check(args: argparse.Namespace) -> int:
-    """Combined validation: ``doctor`` plus ``index --check``.
+STATUS_MAX_LINES = 5
+
+
+def _status_index_lines(result: dict) -> List[str]:
+    """The index findings for `lliki status` text; long lists are cut with the command that shows all."""
+    created_hints = result["hints"][: len(result["created"])]
+    refreshed_hints = result["hints"][len(result["created"]) : len(result["created"]) + len(result["refreshed"])]
+    broken_hints = result["hints"][len(result["created"]) + len(result["refreshed"]) :]
+    items: List[str] = []
+    for path, hint in zip(result["created"], created_hints):
+        items.append(f"missing: {path} ({hint['hint']})")
+    for path, hint in zip(result["refreshed"], refreshed_hints):
+        items.append(f"stale: {path} ({hint['hint']})")
+    for item, hint in zip(result["broken_links"], broken_hints):
+        items.append(f"broken-link: {item['source']} -> [[{item['target']}]] ({hint['hint']})")
+    lines = items[:STATUS_MAX_LINES]
+    if len(items) > STATUS_MAX_LINES:
+        lines.append(f"and {len(items) - STATUS_MAX_LINES} more (`lliki index --check`)")
+    return lines
+
+
+def _status_wiki_lines(report: dict, index_result: dict) -> Tuple[List[str], List[str]]:
+    """The wiki validation lines of `lliki status` text, as (stdout lines, stderr lines).
+
+    A sound wiki (doctor and indexes pass) takes one line; the numbers of the doctor issues and
+    the command that lists them say what was left out. Otherwise the issue and index lists are
+    shown, at most ``STATUS_MAX_LINES`` each, cut with a line that gives the number left out and
+    the command that shows all."""
+    errors, warnings, issues = report["summary"]["errors"], report["summary"]["warnings"], report["issues"]
+    stderr: List[str] = [f"WARNING: {warning}" for warning in index_result["warnings"]]
+    stderr += [f"skipped (not readable as UTF-8): {path}" for path in index_result["skipped"]]
+    if report["ok"] and index_result["ok"]:
+        line = f"Wiki: {errors} error{'s' if errors != 1 else ''}, {warnings} warning{'s' if warnings != 1 else ''}"
+        if issues:
+            line += " (see `lliki doctor`)"
+        line += "; indexes are current; no broken knowledge links"
+        skipped = len(index_result["skipped"])
+        if skipped:
+            line += f"; {skipped} file(s) not readable as UTF-8 (`lliki index --check`)"
+        return [line + "."], stderr
+    lines: List[str] = []
+    if issues:
+        lines.append(f"Errors: {errors}  Warnings: {warnings}")
+        for issue in issues[:STATUS_MAX_LINES]:
+            detail = f" ({issue['detail']})" if issue.get("detail") else ""
+            hint = f" — {issue['hint']}" if issue.get("hint") else ""
+            lines.append(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}{hint}")
+        if len(issues) > STATUS_MAX_LINES:
+            lines.append(f"and {len(issues) - STATUS_MAX_LINES} more (`lliki doctor`)")
+    if index_result["ok"]:
+        lines.append("Indexes are current; no broken knowledge links.")
+    else:
+        lines.extend(_status_index_lines(index_result))
+    return lines, stderr
+
+
+def command_status(args: argparse.Namespace) -> int:
+    """``lliki status``: the short status of plain ``lliki``, then the wiki validation that
+    ``doctor`` and ``index --check`` do together. ``lliki check`` is its older name.
 
     Only --fix writes indexes or takes locks. The nested ``doctor`` and ``index``
     reports keep the shapes of the standalone commands with one combined ``ok``
-    and exit code: doctor failures exit 2, index failures exit 1.
+    and exit code: doctor failures exit 2, index failures exit 1. The exit code
+    speaks about the wiki only; a recorded check that failed, is outdated or
+    passed with a skipped mark does not change it, and the text says so.
     """
     root = _root(args.root)
     if args.fix:
@@ -565,6 +624,7 @@ def command_check(args: argparse.Namespace) -> int:
         if report["summary"]["warnings"]:
             report["ok"] = False
     index_result = check_indexes(root)
+    short_lines, checks_need_note = overview.status_lines(root)
     doctor_doc = {"ok": report["ok"], "issues": report["issues"], "summary": report["summary"]}
     if args.strict:
         doctor_doc["strict"] = True
@@ -574,12 +634,20 @@ def command_check(args: argparse.Namespace) -> int:
         "ok": bool(report["ok"] and index_result["ok"]),
         "doctor": doctor_doc,
         "index": {key: value for key, value in index_result.items() if key != "schema_version"},
+        "short_status": short_lines,
     }
     if args.json:
         _print_json(combined, args)
     else:
-        _print_doctor_issues(report)
-        _print_index_check(index_result)
+        print("\n".join(short_lines))
+        if checks_need_note:
+            print(f"\n{overview.WIKI_ONLY_NOTE}")
+        lines, err_lines = _status_wiki_lines(report, index_result)
+        print()
+        if lines:
+            print("\n".join(lines))
+        for line in err_lines:
+            print(line, file=sys.stderr)
     if not report["ok"]:
         if args.json:
             errors, warnings = report["summary"]["errors"], report["summary"]["warnings"]
@@ -588,16 +656,16 @@ def command_check(args: argparse.Namespace) -> int:
                 args,
                 "doctor-errors" if errors else "doctor-strict-warnings",
                 f"{errors} error(s), {warnings} warning(s) found{index_note}",
-                hint="Fix the reported issues and run `lliki check` again.",
+                hint="Fix the reported issues and run `lliki status` again.",
             )
         return 2
     if not index_result["ok"]:
         if args.json:
             _emit_json_error(
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
-                hint=("Fix the broken knowledge links, then re-run `lliki check`."
+                hint=("Fix the broken knowledge links, then re-run `lliki status`."
                       if index_result["broken_links"] and not index_result["stale"]
-                      else "Run `lliki index` to refresh them, then re-run `lliki check`."),
+                      else "Run `lliki index` to refresh them, then re-run `lliki status`."),
             )
         return 1
     return 0
@@ -2394,7 +2462,7 @@ COMMAND_GROUPS = (
         ("init", "Create or repair the wiki"),
         ("update", "Update an existing wiki"),
         ("doctor", "Run structural and compatibility checks"),
-        ("check", "Validate wiki and indexes (--fix refreshes indexes first)"),
+        ("status", "Show the short status and validate wiki and indexes (--fix refreshes indexes first)"),
         ("cleanup", "Remove expired backups and temporary files"),
     )),
     ("Knowledge", (
@@ -2428,8 +2496,10 @@ COMMAND_GROUPS = (
 EVERYDAY_GROUPS = (
     ("Setup", ("init", "update", "integration")),
     ("Work", ("tasks", "context", "capture")),
-    ("Find and check", ("search", "check")),
+    ("Find and check", ("search", "status")),
 )
+# Older command names that still work but stay out of both help lists (DEC-080).
+HIDDEN_ALIASES = frozenset({"check"})
 EVERYDAY_POINTER = (
     "Run `lliki` for the short status and the four everyday commands, `lliki COMMAND --help`\n"
     "for the options of one command, and `lliki --help --all` for every command."
@@ -2506,7 +2576,7 @@ class _GroupedHelpParser(_StrictParser):
                 aliases.setdefault(id(command_parser), []).append(name)
         entries = {}
         for name in summaries:
-            alias = aliases.get(id(subparsers.choices[name]), [])
+            alias = [alias for alias in aliases.get(id(subparsers.choices[name]), []) if alias not in HIDDEN_ALIASES]
             entries[name] = summaries[name] + (f" (alias: {', '.join(alias)})" if alias else "")
         grouped = [(header, [name for name, _ in members if name in entries]) for header, members in self.command_groups]
         listed = {name for _, names in grouped for name in names}
@@ -2898,12 +2968,19 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--stale", action="store_true", help="Also report documents flagged stale or revision-needed (explicit metadata only)")
     doctor.set_defaults(func=command_doctor)
 
-    check = sub.add_parser("check", help="Combined validation: doctor plus index --check")
-    check.add_argument("--root", default=argparse.SUPPRESS)
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--fix", action="store_true", help="Refresh folder indexes before validation")
-    check.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
-    check.set_defaults(func=command_check)
+    status = sub.add_parser(
+        "status", aliases=["check"],
+        help="Show the short status and validate wiki and indexes (--fix refreshes indexes first)",
+        description="Show the short status of plain `lliki` (recorded checks that need attention, then Next), "
+        "then validate the wiki with doctor and the folder indexes as `index --check` does. The exit code "
+        "speaks about the wiki only. `lliki check` is the older name of the same command. "
+        "Exit codes: 0 sound, 1 an index or knowledge link, 2 a doctor error or a warning with --strict.",
+    )
+    status.add_argument("--root", default=argparse.SUPPRESS)
+    status.add_argument("--json", action="store_true")
+    status.add_argument("--fix", action="store_true", help="Refresh folder indexes before validation")
+    status.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
+    status.set_defaults(func=command_status)
 
     prompt = sub.add_parser("prompt", help="Print recommended LLM prompts and token estimates")
     prompt.add_argument("--json", action="store_true")
@@ -3480,7 +3557,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     non_interactive = bool(getattr(args, "non_interactive", False))
     if (
-        args.command not in {None, "version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue", "capture"}
+        args.command not in {None, "version", "init", "update", "doctor", "status", "check", "search", "learning",
+                             "issues", "issue", "capture"}
         and args.func is not command_learning
         and not bare_list
         and not _json_enabled(args)
