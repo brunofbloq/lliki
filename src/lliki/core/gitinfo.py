@@ -53,18 +53,17 @@ _REPOSITORY_VARIABLES = (
 _INDEX_READERS = {"ls-files", "status", "diff", "check-ignore"}
 
 
-def _clean_environment() -> Optional[Dict[str, str]]:
-    """The environment without repository variables; ``None`` (inherit) when none is set."""
-    if not any(name in os.environ for name in _REPOSITORY_VARIABLES):
-        return None
+def clean_environment() -> Dict[str, str]:
+    """A copy of the environment without repository variables, so Git finds the repository from
+    its folder. Also for a user's command that runs in another checkout than the user's own."""
     return {name: value for name, value in os.environ.items() if name not in _REPOSITORY_VARIABLES}
 
 
-def _environment(root: Path, args: Sequence[str]) -> Optional[Dict[str, str]]:
+def _environment(root: Path, args: Sequence[str]) -> Dict[str, str]:
     """The environment for ``git -C root args``: the repository that contains ``root``."""
-    env = _clean_environment()
+    env = clean_environment()
     index = os.environ.get("GIT_INDEX_FILE") if _INDEX_READERS.intersection(args[:2]) else None
-    if env is None or not (index or os.environ.get("GIT_DIR")):
+    if not (index or os.environ.get("GIT_DIR")):
         return env
     info = git_info(root)
     if info is None:
@@ -79,7 +78,7 @@ def _environment(root: Path, args: Sequence[str]) -> Optional[Dict[str, str]]:
     return env
 
 
-def _run(root: Path, args: Sequence[str], env: Optional[Dict[str, str]], timeout: float,
+def _run(root: Path, args: Sequence[str], env: Dict[str, str], timeout: float,
          input: Optional[bytes] = None) -> Optional["subprocess.CompletedProcess[bytes]"]:
     try:
         return subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -234,7 +233,7 @@ class GitInfo:
     declared: bool = False
 
 
-def _query(root: Path, env: Optional[Dict[str, str]]) -> Optional[GitInfo]:
+def _query(root: Path, env: Dict[str, str]) -> Optional[GitInfo]:
     def ask(*args: str) -> Optional[str]:
         return _text(_run(root, ("rev-parse", *args), env, 15.0))
 
@@ -259,7 +258,7 @@ def _declared_repository(root: Path) -> Optional[GitInfo]:
     if not named:
         return None
     git_dir = Path(os.path.realpath(named))
-    env = dict(_clean_environment() or {}, GIT_DIR=str(git_dir))
+    env = dict(clean_environment(), GIT_DIR=str(git_dir))
     if tree:
         env["GIT_WORK_TREE"] = os.path.realpath(tree)
     # Asked from the Git directory, Git answers with that folder when no work tree is set.
@@ -288,7 +287,7 @@ def git_info(root: Path) -> Optional[GitInfo]:
     key = os.path.realpath(str(root)) if cache is not None else None
     if cache is not None and key in cache:
         return cache[key]
-    info = _query(root, _clean_environment()) or _declared_repository(root)
+    info = _query(root, clean_environment()) or _declared_repository(root)
     if cache is not None and key is not None:
         cache[key] = info
         if info is not None:

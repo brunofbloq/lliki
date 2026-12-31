@@ -21,7 +21,7 @@ Fixes KI-006. A Git hook sets `GIT_DIR`, and lliki passed it on to every `git` i
 
 # Scope
 
-The places in `src/` that start Git: `gitinfo`, `doctor`, `cleanup` and `verify`. Commands that the user gives to lliki keep their environment.
+The places in `src/` that start Git: `gitinfo`, `doctor`, `cleanup` and `verify`. Commands that the user gives to lliki keep their environment, except in the temporary checkout of `task verify contrast`.
 
 # Acceptance Criteria
 
@@ -34,12 +34,13 @@ The places in `src/` that start Git: `gitinfo`, `doctor`, `cleanup` and `verify`
 
 - `gitinfo.run_git` is the only place that starts Git. The rules and their reasons are in DEC-071.
 - Also found: `git worktree add` with an inherited absolute `GIT_INDEX_FILE` overwrites that index, so `task verify contrast` in a pre-commit hook made an empty commit. The index now goes only to commands that read it.
+- Found in review: the check that `contrast` runs in its temporary checkout got the hook's index too, so a check with `git add` put the old code in the commit. It now runs without the repository variables. No other user command runs outside the user's own folder.
 
 # Validation
 
-- Before, at `42df3af`: 9 of the 14 tests in `tests/test_git_environment.py` fail. The other five guard behaviour that must stay.
+- Before, at `42df3af`: 10 of the 16 tests in `tests/test_git_environment.py` fail. The other six guard behaviour that must stay.
 - After: they pass, and A is byte-identical after `init`, `update`, task creation, a recorded check, standby and `doctor`.
-- Full suite in a clean clone, Python 3.14: 67 modules, 1342 tests, all pass. Python 3.9: 13 affected modules pass.
+- Full suite in a clean clone, Python 3.14: 67 modules, 1344 tests, all pass. Python 3.9: 13 affected modules pass.
 - Time of `doctor`, `task list` and `task show`, median of 25 runs each: 149, 132 and 141 ms before; 156, 132 and 135 ms after.
 
 # Result

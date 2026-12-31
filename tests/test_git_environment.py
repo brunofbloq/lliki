@@ -213,6 +213,29 @@ class HookTests(GitEnvironmentCase):
         self.assertIn("test_value", (self.base / "out").read_text(encoding="utf-8"))  # it did run
         self.assertEqual(self.git(self.root, "show", "--name-only", "--format=", "HEAD").split(), ["code.py", "test_code.py"])
 
+    def test_a_check_on_the_old_code_uses_the_index_of_the_old_checkout(self):
+        for root in (self.root, self.linked):
+            for command in (["add", "code.py"], ["show", ":code.py"]):
+                with self.subTest(root=root.name, command=command[0]):
+                    out, seen = self.base / "out", self.base / "seen"
+                    self.git(root, "checkout", "-q", "-B", f"topic-{root.name}-{command[0]}", "main")
+                    (root / "code.py").write_text("NEW = 1\n", encoding="utf-8")
+                    (root / "test_code.py").write_text(
+                        "import subprocess, unittest\n\n\nclass T(unittest.TestCase):\n    def test_index(self):\n"
+                        f"        done = subprocess.run(['git', *{command!r}], capture_output=True, check=True)\n"
+                        f"        open({str(seen)!r}, 'wb').write(done.stdout)\n", encoding="utf-8")
+                    self.git(root, "add", "test_code.py")
+                    self.lliki("task", "verify", "run", "TASK-001", "--root", str(root), "--",
+                               sys.executable, "-m", "unittest", "test_code")
+                    seen.unlink()
+                    self.hook(self.root / ".git", f"{self.command} task verify contrast TASK-001 --yes > '{out}' 2>&1")
+                    self.git(root, "commit", "-qam", "feature")
+                    self.hook(self.root / ".git")
+                    self.assertIn("test_index", out.read_text(encoding="utf-8"))
+                    self.assertEqual(seen.read_text(encoding="utf-8"), "a\n" if command[0] == "show" else "")
+                    self.assertEqual(self.git(root, "show", "HEAD:code.py"), "NEW = 1\n")
+                    self.assertEqual(self.git(root, "status", "--short", "-uno"), "")
+
 
 class DeclaredRepositoryTests(GitEnvironmentCase):
     """A bare repository with a separate work tree, known only through the environment."""
@@ -246,6 +269,22 @@ class DeclaredRepositoryTests(GitEnvironmentCase):
         self.git(self.bare, "config", "core.worktree", str(self.home))
         self.lliki("init", "--yes", "--root", str(self.root), GIT_DIR=str(self.bare))
         self.assertIn("/project/wiki/raw\n", self.excluded(self.bare))
+
+    def test_contrast_checks_out_the_old_code_of_the_declared_repository(self):
+        names = self.env_names
+        self.identity(self.bare)
+        self.lliki("init", "--yes", "--root", str(self.root), **names)
+        self.lliki("task", "-n", "First", "--root", str(self.root), **names)
+        (self.root / "code.py").write_text("OLD = 1\n", encoding="utf-8")
+        self.git(self.home, "add", "project", **names)
+        self.git(self.home, "commit", "-qm", "start", **names)
+        (self.root / "code.py").write_text("NEW = 1\n", encoding="utf-8")
+        (self.root / "test_code.py").write_text("import unittest, code\n\n\nclass T(unittest.TestCase):\n"
+                                                "    def test_new(self):\n        code.NEW\n", encoding="utf-8")
+        self.lliki("task", "verify", "run", "TASK-001", "--root", str(self.root), "--",
+                   sys.executable, "-m", "unittest", "test_code", **names)
+        self.assertIn("test_new", self.lliki("task", "verify", "contrast", "TASK-001", "--yes", "--base", "HEAD",
+                                             "--root", str(self.root), **names))
 
     def test_a_repository_at_root_wins(self):
         self.git(self.root, "init", "-q")

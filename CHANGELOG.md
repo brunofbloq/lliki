@@ -46,7 +46,9 @@
   that contains the project root. To repair `B`, run `lliki update --root B`. A project that Git
   reaches only through variables needs `GIT_WORK_TREE` (or `core.worktree`) as well as `GIT_DIR`.
   See DEC-071.
-- Fixed: `lliki task verify contrast` in a pre-commit hook could empty the commit.
+- Fixed: `lliki task verify contrast` in a pre-commit hook could change the commit: it could empty
+  it, and a check that runs `git add` put the old code in it. The check now runs without the
+  hook's Git variables, so its Git commands use the temporary checkout of the old code.
 - Fixed: worktrees made with `git worktree add --relative-paths` were not recognised.
 - Fixed: `task resume --from-worktree` and `task show` accepted an unrelated repository
   that sits where a deleted worktree was.

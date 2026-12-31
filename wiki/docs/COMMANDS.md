@@ -37,8 +37,9 @@ lliki reads the index of the commit in progress when it belongs to the project's
 worktree, and otherwise the worktree's normal index. When there is no repository at or
 above the root, lliki uses the one in `GIT_DIR` if its work tree (`GIT_WORK_TREE` or
 `core.worktree`) contains the root, as with a bare "dotfiles" repository; `GIT_DIR`
-alone is not enough. Commands you run through `task verify` and `capture` keep your
-environment.
+alone is not enough. Commands you run through `task verify run`, `rerun` and `capture`
+keep your environment. `task verify contrast` runs the check in a temporary checkout of
+the old code, without these variables, so its Git commands use that checkout.
 
 ### Setup
 
