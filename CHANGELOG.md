@@ -8,6 +8,8 @@
 - Before the first commit or outside Git, `task complete --not-verified` completes
   with a warning that no evidence was written. An explicit `--base` still requires a commit.
 
+- Fixed: `task resume --from-worktree` followed a linked `wiki/` or `wiki/tasks` in the
+  source worktree. It is now refused, like a linked scratchpad.
 - Fixed: a saved task handover could be lost. After `task resume --from-worktree`, the
   advised `task standby` in the source worktree overwrote the newer text saved by the
   other one. Different texts are now both kept, `resume` restores the one edited last,

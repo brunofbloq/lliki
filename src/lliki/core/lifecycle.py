@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
 from .context import scratchpad_route
-from .fsutil import atomic_write, file_lock, read_text_exact
+from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
 from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
@@ -441,12 +441,22 @@ def _active_rel(root: Path) -> Optional[str]:
     return active if mode == "resume" else None
 
 
+def _linked_part(worktree: Path, relative: str) -> Optional[Path]:
+    """The first link on the way from ``worktree`` to ``relative``, the file included."""
+    current = worktree
+    for part in Path(relative).parts:
+        current = current / part
+        if is_link_like(current):
+            return current
+    return None
+
+
 def other_worktrees_active(root: Path, rel: str) -> List[str]:
     """Other linked worktrees whose own scratchpad names ``rel`` as its active
     task and whose task file says ``active``.
 
-    Read-only, and only to name them: a scratchpad that is a symlink is skipped
-    (never followed), and nothing from it is copied. Scratchpads are per
+    Read-only, and only to name them: a scratchpad that is a symlink, or sits in a
+    linked folder, is skipped (never followed), and nothing from it is copied. Scratchpads are per
     worktree, so this is the only way to see unsaved work elsewhere."""
     here = root.resolve()
     found: List[str] = []
@@ -458,7 +468,7 @@ def other_worktrees_active(root: Path, rel: str) -> List[str]:
         if other == here:
             continue
         scratch = other / SCRATCHPAD_RELATIVE_PATH
-        if scratch.is_symlink() or not scratch.is_file():
+        if _linked_part(other, SCRATCHPAD_RELATIVE_PATH) is not None or not scratch.is_file():
             continue
         mode, active = scratchpad_route(other)
         if mode != "resume" or active != rel:
@@ -532,7 +542,8 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
 
     Only a linked worktree of this repository can be a source, never this one, and
     its scratchpad must be a plain, bounded, UTF-8 file that names ``rel`` as its
-    active task. A symlink or other non-regular file is refused, not followed. The
+    active task. A symlink, also one on a folder above the scratchpad, or another
+    non-regular file is refused, not followed. The
     source's uncommitted files are listed by name only and never copied."""
     try:
         wanted = Path(source).expanduser().resolve()
@@ -546,8 +557,9 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
         raise Refused(f"{wanted} is not a linked worktree of this repository (see `git worktree list`); nothing was copied",
                       _takeover_refusal(rel, "takeover-not-linked"))
     scratch = wanted / SCRATCHPAD_RELATIVE_PATH
-    if scratch.is_symlink():
-        raise Refused(f"{scratch} is a symlink; it is refused and not followed, nothing was copied",
+    link = _linked_part(wanted, SCRATCHPAD_RELATIVE_PATH)
+    if link is not None:
+        raise Refused(f"{link} is a symlink; it is refused and not followed, nothing was copied",
                       _takeover_refusal(rel, "takeover-unsafe-source"))
     if not scratch.is_file():
         raise Refused(f"{scratch} is missing or not a regular file; nothing was copied",

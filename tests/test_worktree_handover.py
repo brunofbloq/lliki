@@ -213,6 +213,26 @@ class TakeoverTests(IsolatedHome):
         self.assertEqual(json.loads(out)["error"], "takeover-unsafe-source")
         self.assertEqual(self.digest(self.scratch(self.wt_b)), b_before)
 
+    def test_a_source_behind_a_linked_folder_is_refused_and_not_listed(self):
+        for folder in ("wiki", "wiki/tasks"):
+            with self.subTest(folder=folder):
+                self.ok(self.wt_a, "start", self.task_id)
+                real = self.outside / folder.replace("/", "-")
+                shutil.move(str(self.wt_a / folder), str(real))
+                os.symlink(real, self.wt_a / folder, target_is_directory=True)
+                self.standby_in_b()
+                b_before = self.digest(self.scratch(self.wt_b))
+                self.assertEqual(self.ok(self.wt_b, "show", self.task_id)["active_in_other_worktrees"], [])
+                code, out, err = self.task(self.wt_b, "resume", self.task_id, "--from-worktree", str(self.wt_a), "--json")
+                self.assertEqual(code, 1, err)
+                self.assertEqual(json.loads(out)["error"], "takeover-unsafe-source")
+                self.assertEqual(self.digest(self.scratch(self.wt_b)), b_before)
+                (self.wt_a / folder).unlink()
+                shutil.move(str(real), str(self.wt_a / folder))
+                self.ok(self.wt_a, "standby", self.task_id)
+                for wt in (self.wt_a, self.wt_b):
+                    self.assertEqual(git(wt, "checkout", "-q", "--", "wiki").returncode, 0)
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files need a POSIX system")
     def test_a_fifo_source_scratchpad_is_refused_without_blocking(self):
         self.assertEqual(self.task(self.wt_a, "start", self.task_id)[0], 0)

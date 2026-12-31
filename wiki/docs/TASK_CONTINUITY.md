@@ -272,7 +272,8 @@ Any unsaved scratchpad content here is preserved as a local snapshot first. The 
 is never changed and still says the task is active, so run `lliki task standby` there
 to hand it over fully. This is safe before or after a standby here: `resume` restores
 the text edited last, and the other one is kept. A PATH that is not a linked worktree of this repository, this
-worktree itself, a symlinked or non-regular source scratchpad, or one that does not
+worktree itself, a source scratchpad that is not a regular file or that sits behind a
+symlink (also a linked `wiki/` or `wiki/tasks`), or one that does not
 name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
 a usage error.
 <!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 13f8eb1 -->
