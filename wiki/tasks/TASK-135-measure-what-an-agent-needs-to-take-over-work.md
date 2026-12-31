@@ -2,11 +2,12 @@
 id: "TASK-135"
 type: task
 title: "Measure what an agent needs to take over work"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2026-12-31"
 tags: []
+base_commit: "1e886e1feb94"
 ---
 
 # Goal
@@ -53,3 +54,11 @@ Run the script twice and compare. Run its tests on Python 3.14 and 3.9, and `lli
 # Dependencies
 
 - None. The other 1.5.0 tasks use its numbers.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python -m unittest tests.test_handover_benchmark`: passed, 10 tests at `1e886e1feb94` with uncommitted changes (2026-12-31)
+- `python3.9 -m unittest tests.test_handover_benchmark`: passed, 10 tests at `1e886e1feb94` with uncommitted changes (2026-12-31)
+- `python -m lliki templates validate`: passed at `1e886e1feb94` with uncommitted changes (2026-12-31)
+<!-- lliki:managed:end id=task-checks -->
