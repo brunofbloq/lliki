@@ -87,6 +87,13 @@ class ReaderTests(IsolatedHome):
             with self.assertRaisesRegex(NotRegularFile, "a device"):
                 open_regular(Path(os.devnull))
 
+    def test_the_message_has_the_path_in_the_repository(self):
+        folder = self.root / "wiki/docs/wiki"
+        for path, shown in ((folder / "x.md", "wiki/docs/wiki/*.md"), (self.root / "wiki/tasks/scratchpad.md", SCRATCHPAD),
+                            (self.root / "AGENTS.md", "AGENTS.md")):
+            text = str(NotRegularFile(path, stat.S_IFIFO))
+            self.assertTrue(text.startswith(f"{shown} is not a regular file but a FIFO"), text)
+
     @needs_fifo
     def test_a_fifo_that_replaces_the_file_after_the_check_does_not_block(self):
         path = self.root / "swapped.md"
@@ -125,12 +132,15 @@ class CommandTests(IsolatedHome):
             return self.make(*argv)
 
     def check(self, commands, name: str) -> None:
-        """``commands``: (expected exit code, arguments). Each names the file and the repair."""
-        for expected, argv in commands:
+        """``commands``: (expected exit code, arguments). Each names the file and the repair, also with ``--json``."""
+        with_json = [(code, (*argv, "--json")) for code, argv in commands if "--json" not in argv and "--format" not in argv]
+        for expected, argv in [*commands, *with_json]:
             with self.subTest(" ".join(argv)):
                 code, out, err = self.timed(*argv)
                 self.assertEqual(code, expected, out + err)
                 self.assertIn(name, out + err)
+                self.assertNotIn(self._tmp.name, out + err)  # no absolute path: this output is shared
+                self.assertNotIn(str(self.root), out + err)
                 self.assertIn("move it aside or delete it", out + err)
 
     def test_a_fifo_scratchpad_blocks_no_command(self):
@@ -145,11 +155,12 @@ class CommandTests(IsolatedHome):
             (2, ("task", "start", "TASK-003")), (2, ("task", "start", "TASK-003", "--standby-current")),
             (2, ("task", "resume", "TASK-001")), (2, ("task", "standby")), (2, ("task", "complete")),
             (0, ("capture", "record", "--exit-code", "1", "--command", "pytest -q")),
-        ], str(path))
+        ], SCRATCHPAD)
         with time_limit("task verify run"):
             code, _, err = self.record_check()
         self.assertEqual(code, 0, err)
-        self.assertIn(str(path), err)
+        self.assertIn(f"WARNING: {SCRATCHPAD} is not a regular file", err)
+        self.assertNotIn(str(self.root), err)
         self.assertTrue(stat.S_ISFIFO(os.lstat(path).st_mode), "the file was replaced")
         self.assertIn("status: planned", self.read(next(
             p.relative_to(self.root).as_posix() for p in (self.root / "wiki/tasks").glob("TASK-003*"))))
@@ -185,11 +196,11 @@ class CommandTests(IsolatedHome):
             self.assertEqual(verify.Files(self.root).hash(SCRATCHPAD), verify.MISSING)
 
     def test_the_bare_command_names_the_file(self):
-        path = self.fifo(SCRATCHPAD)
+        self.fifo(SCRATCHPAD)
         with mock.patch.object(os, "getcwd", return_value=str(self.root)), time_limit("lliki"):
             code, out, _ = run()
         self.assertEqual(code, 0)
-        self.assertIn(f"No active task: {path} is not a regular file but a FIFO", out)
+        self.assertIn(f"No active task: {SCRATCHPAD} is not a regular file but a FIFO", out)
 
     def test_an_active_task_file_that_is_a_fifo_is_named_as_the_reason(self):
         from lliki.core.context import scratchpad_problem
@@ -241,7 +252,8 @@ class FolderTests(IsolatedHome):
         for expected, command in ((2, "doctor"), (0, "context")):
             code, out, err = self.make(command)
             self.assertEqual(code, expected, out + err)
-            self.assertIn(f"{path} is not a regular file but a folder", err)
+            self.assertIn(f": {SCRATCHPAD} is not a regular file but a folder", err)
+            self.assertNotIn(str(self.root), out + err)
         warnings = json.loads(self.make("context", "--format", "json")[1])["warnings"]
         self.assertTrue(any("not a regular file but a folder" in line for line in warnings), warnings)
 

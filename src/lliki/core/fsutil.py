@@ -62,7 +62,7 @@ class NotRegularFile(OSError):
         return self._shown
 
     def __str__(self) -> str:
-        return f"{self.shown} is {self.advice}"
+        return f"{_repository_path(self.shown)} is {self.advice}"
 
 
 class LockTimeout(OSError):
@@ -226,6 +226,23 @@ def display_path(root: Path, path: Path) -> str:
 
 
 # -------------------------------------------------------------------- writes
+
+def _repository_path(path: Path) -> str:
+    """``path`` relative to its repository, for a message that can be shared. The readers do not
+    know the root, so it is the folder above ``wiki/``: the outermost one with an index, because
+    ``wiki/`` can hold a folder of that name. Never the absolute path."""
+    parts = path.parts
+    found = [number for number, part in enumerate(parts[:-1]) if part == "wiki"]
+    if found:
+        start = next((n for n in found if os.path.isfile(Path(*parts[:n + 1], "wiki-index.md"))), found[-1])
+        return PurePosixPath(*parts[start:]).as_posix()
+    from .gitinfo import run_git
+
+    prefix = run_git(path.parent, "rev-parse", "--show-prefix")
+    if prefix is None or prefix.returncode != 0:
+        return path.name
+    return prefix.stdout.decode("utf-8", errors="replace").strip("\r\n") + path.name
+
 
 _FIXED_NAMES = {"scratchpad.md", "resume.md", "dashboard.md", "known-issues.md", "index.md",
                 "decisions.md", "lessons_learned.md", "wiki-rules.md"}
