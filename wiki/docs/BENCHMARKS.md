@@ -325,7 +325,7 @@ Measured with `lliki context --task ID` (Markdown, default budget 6000, characte
 in clean clones, before (`0754fff`) and after (the TASK-140 work), so neither side has
 local check records. Over the 88 task files of this repository the median export goes
 from **5952.0 to 5895.5** estimated tokens: the budget is fixed, so the saving buys more
-documents (document text 621,478 to 1,308,097 characters, two times as much) instead of
+documents (document text 621,478 to about 1,308,000 characters, two times as much) instead of
 more output. The text of the instruction files falls from 385,833 to 21,139 characters
 (20.4% to 1.1% of exported content) and decision text from 471,035 to 119,172 (25.0% to
 6.4%). The median number of items left out falls from **6.5 to 3.0** (total 631 to 484):
