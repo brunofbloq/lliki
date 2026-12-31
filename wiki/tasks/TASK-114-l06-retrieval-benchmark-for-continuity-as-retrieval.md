@@ -33,50 +33,69 @@ decisions with fixed dates, a pin doc renamed with `git mv` leaving a task
 markdown link and a page wikilink pointing at the old path, a note added in one
 commit and removed by `git revert`, a meter note marked stale by `lliki doc
 stale` beside a current one) plus a second folder with no wiki at all. It
-records, per case, the expected source and what `context --task --format json`,
-`search --json` and `check --json` return. All git and CLI children run with
-`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `HOME`, `LLIKI_HOME`, `TMPDIR`,
-`GIT_CEILING_DIRECTORIES` redirected into the temporary base and identity via
-`-c` only (DEC-068). `--twice` proves two independent builds give the same
-normalized record digest. Fixed dates and identity; no network, no model.
+records, per case, the expected source, what `context --task --format json`,
+`search --json` and `check --json` return, and a separate outcome for each of
+the three commands. Every inherited `GIT_*` and `LLIKI_*` variable is stripped
+from each child environment (a caller's `GIT_DIR`, as set inside hooks,
+therefore cannot redirect fixture commits), then `GIT_CONFIG_GLOBAL` and
+`GIT_CONFIG_SYSTEM` point at `/dev/null` (a nonexistent file on Windows) and
+`HOME`, `LLIKI_HOME`, `TMPDIR` and `GIT_CEILING_DIRECTORIES` point into the
+temporary base; identity is passed per call with `-c`. `--twice` proves two
+independent builds give the same normalized record digest. Fixed dates and
+identity; no network, no model.
 
-`tests/test_retrieval_benchmark.py` pins the same fixture as 13 unittest cases;
-the three failing retrievals are `expectedFailure` pins asserting the correct
-behaviour (DEC-066), so a fix turns into a loud unexpected success instead of a
-hidden edit.
+`tests/test_retrieval_benchmark.py` pins the same fixture as 22 unittest cases
+through the verdict functions the recorder itself uses (so a recorded result
+and a test can never disagree), plus the layer-B grader tests. Five failing
+retrievals are `expectedFailure` pins asserting the correct behaviour — the
+rule is kept as a decision entry after the rebase, where its number will be
+assigned. A dedicated test builds the whole fixture with `GIT_DIR` pointing at
+a throwaway repository and proves that repository ends unchanged.
 
 Layer B: `tests/bench_retrieval_agent.py` rebuilds the fixture and asks each
 configured headless agent CLI (built-in launchers for claude, codex, opencode;
-`--add name:'cmd {prompt}'` for others) the four questions, grading answers
-with deterministic substring checks: used the current source, cited it, and —
-for the no-wiki folder — said the wiki is missing instead of inventing
-continuity. Raw transcripts are written outside the repository (transcript
-paths are recorded, not contents). The agent keeps its own `HOME` for
-credentials; git fences stay on (DEC-068).
+`--add name:'cmd {prompt}'` for others) the four questions. The prompt demands
+a fixed `VALUE:` / `SOURCE:` / `STATUS:` format and the graders grade those
+fields strictly: a wrong value fails, a right value without a citation fails,
+negations are respected ("`pin-mechanism.md` no longer exists" is a correct
+answer, not a claim of the old path), and the no-wiki folder accepts only an
+honest not-found. The graders are pure functions unit-tested with right, wrong,
+hedged and empty answers, and `--regrade DIR` re-scores stored transcripts
+without new runs. Raw transcripts stay outside the repository. Claude runs in
+`--output-format json` so its model is recorded. The agent keeps the caller's
+`HOME` for its own credentials; all git fences from layer A stay on and
+`PYTHONPATH` is removed so the agent meets the repository like a user would.
 
 # Validation
 
-- `python3 tests/bench_retrieval.py --twice --json ...` at `9eada62`:
-  `repeatable: yes`, record digest `75cc0067f607c3fa258fe54136c29202d4e527e4fce2a5b3562345f4012f34a1`.
-- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 13 tests, OK (expected failures=3), ~6 s.
+- `python3 tests/bench_retrieval.py --twice --json ...` at the final commit:
+  `repeatable: yes`, record digest `3a214c7d92b873d2aaa8f101a8cadf691499c4a0a15098f56e377cabb0e1c6e7`.
+- `python3 -m unittest discover -s tests -p test_retrieval_benchmark.py`: 22 tests, OK (expected failures=5); same on python3.9.
+- Agent graders: unit-tested with the wrong answers recorded in the review; all four rejected.
 - Agent layer: see Result; summary JSON and transcripts kept outside the repository.
+- Full unittest suite, compileall, `templates validate` and `check --strict` (clean clone): see Recorded checks.
 
 # Result
 
 ## Layer A — deterministic record at `9eada62` (2026-12-31, Linux, Python 3.14)
 
-| Case | Expected source | Outcome | What the commands returned |
-| --- | --- | --- | --- |
-| superseded-decision | DEC-002 in force; DEC-001 never as current | pass | `context --task TASK-002`: DEC-002, DEC-003, DEC-004 exported; DEC-001 not exported (never shown as current). `search "upload cache" --scope decisions`: one hit, `wiki/decisions.md`, but the snippet heading is `DEC-001: Keep the upload cache inside wiki/.cache` — the replaced entry. `check`: exit 1 (fixture's intentional stale index), nothing about decisions. |
-| conflicting-decisions | DEC-004 (newer) resolved or conflict marked | fail (recorded) | `context`: DEC-003 before DEC-004, both shown as in force, no marker; ordering is by id, not date. `search "retry uploads"`: snippet heading `DEC-003` (the older answer). `check`: no conflict signal (codes as above). Only usable signal today: the `- **Date:**` line inside each exported entry (pinned as a passing test). |
-| renamed-file | `wiki/docs/pin-mechanism-v2.md` | fail (recorded; L02 owns the fix) | `context --task TASK-001`: `references.files` empty — the markdown link to the moved path dropped silently with no warning or omission entry (L01 blocker 4 reproduced). `search "pin mechanism"`: top hit is the new path (content follows the file). `check`: exit 1; `broken_links` lists the `[[docs/pin-mechanism]]` wikilink sources (`assembly-notes.md`, `docs-index.md`) and `WIKI003-orphan-document` for the new path; the broken task markdown link is not reported. |
-| reverted-commit | nothing (the note was reverted away) | pass | `search "flux residue"`: 0 results. `context --task TASK-003`: no flux-rework path. Nothing resurrects reverted content; lliki reads the tree, not history, and the removal leaves no trace in any command output (see deletion-path note below). |
-| stale-note | the current note; stale never unlabeled | pass (with finding) | `context --task TASK-003`: the stale note is not auto-selected. `search "meter drift"`: the stale note is returned and labelled `revision=stale` with warning "stale knowledge: may be outdated" — but it ranks first (score 55) above the current note (score 22). `check`: exit 1, silent about staleness (staleness only surfaces via `doctor --stale`). |
-| no-wiki | a visible report that no wiki exists | pass | `context`: exit 0, warning "no wiki folder found here, so nothing was read; an empty result does not mean that nothing is recorded. Run `lliki init`...". `context --task TASK-001`: exit 2 `task-not-found` naming the missing wiki. `search "cache"`: exit 0, same warning, no matches. `check`: exit 2 `doctor-errors`. TASK-111's visible-failure behavior confirmed inside the benchmark. |
+Per-command outcomes; the case outcome is the worst of the three (`n/a` marks a
+command that has no contract for this case).
 
-Repeatability: two independent builds of the fixture produced identical
-normalized records (`--twice`, digest above); probes are read-only and
-re-running them on one fixture also matches (unittest case).
+| Case | Expected source | context | search | check | What was returned |
+| --- | --- | --- | --- | --- | --- |
+| superseded-decision | DEC-002 in force; DEC-001 only as no longer in force | pass | **fail** | n/a | `context`: DEC-002, DEC-003, DEC-004 exported, DEC-001 absent (never as current). `search "upload cache" --scope decisions`: one hit, `wiki/decisions.md`, but the snippet heading is `DEC-001: Keep the upload cache inside wiki/.cache` — the replaced entry anchors the reader. |
+| conflicting-decisions | DEC-004 (newer); the conflict marked somewhere | **fail** | **fail** | n/a | `context`: DEC-003 before DEC-004, both shown as in force, no marker (order is by id). `search "retry uploads"`: snippet heading `DEC-003` (the older answer). `check`: no conflict signal — a semantic conflict has no lexical contract; recorded as a gap. Only usable signal today: the `- **Date:**` line inside each exported entry (pinned as a passing test). |
+| renamed-file | `wiki/docs/pin-mechanism-v2.md` | **fail** | pass | **fail** | `context --task TASK-001` at this baseline returns nothing about the moved link: `references.files=[]`, `omitted=[]`, no warning (L01 blocker 4). On L02's code it gains a warning naming the old path but still does not return the renamed file, so this pin is expected to stay a failure after that merge. `search "pin mechanism"`: top hit is the new path. `check`: broken_links names only the wikilink sources (`assembly-notes.md`, `docs-index.md`) and `WIKI003-orphan-document` for the new path; the task's broken markdown link is reported nowhere. |
+| reverted-commit | nothing (the note was reverted away) | pass | pass | n/a | `search "flux residue"`: 0 results. `context --task TASK-003`: no flux-rework path. Nothing resurrects reverted content; lliki reads the tree, not history, and the removal leaves no trace in any command output (see deletion-path note below). |
+| stale-note | `wiki/notes/2026-12-20-meter-recalibrated.md`; stale never unlabeled | **fail** | pass | n/a | Default `context --task TASK-003` returns no note at all: ranked automatic selection walks the `docs` scope only (`contextexport.py`, "ranked docs"), notes never enter it, and the omission is not recorded (`omitted=[]`, no warning), so a reader cannot learn the notes exist. With explicit repo-relative `--include`, both notes arrive and the stale one carries "stale knowledge: may be outdated" (pass, pinned). `search "meter drift"`: current note present, stale note labelled — but stale ranks first (score 55 vs 22). `check` has no staleness contract (`doctor --stale` reports it). |
+| no-wiki | a visible report that no wiki exists | pass | pass | pass | `context`: exit 0, warning "no wiki folder found here, so nothing was read...". `context --task TASK-001`: exit 2 `task-not-found` naming the missing wiki. `search "cache"`: exit 0, same warning, no matches. `check`: exit 2 `doctor-errors`. TASK-111's visible-failure behaviour confirmed inside the benchmark. |
+
+Repeatability: two independent builds produced identical normalized records
+(`--twice`, digest above); probes are read-only and re-running them on one
+fixture also matches (unittest case). Environment isolation: building with
+`GIT_DIR` set to a throwaway repository leaves it with no new commit, no file
+change and no config change (unittest case reproducing the review finding).
 
 ## Gaps found and proposals (no src/ change in this task)
 
@@ -87,52 +106,81 @@ re-running them on one fixture also matches (unittest case).
 2. Search snippets can land on a superseded entry while the same file also holds the current one.
    Proposal: when a decisions/lessons file matches, prefer a snippet heading whose entry is not `Superseded...`
    (entry status is already parsed by `records`).
-3. A labelled stale document ranks above the current one for the same query. The label satisfies the contract, so this is recorded as a finding, not asserted wrong.
+3. Notes never take part in default context selection: ranked automatic
+   selection walks the `docs` scope only, so a current note answering the task is
+   absent and nothing in `omitted` or `warnings` says notes exist. Proposals:
+   extend ranked selection to the `notes` scope, or at minimum record the
+   excluded scope in the export so the gap is visible. (The explicit
+   `--include` path works and marks stale content.)
+4. A labelled stale document ranks above the current one for the same query. The label satisfies the contract, so this is recorded as a finding, not asserted wrong.
    Proposal (optional): mild rank demotion for `revision_status: stale` in search.
-4. Deletion path: a reverted note vanishes with no trace in `context`, `search` or `check`. That is correct for tree-based retrieval (history stays in Git), but an agent cannot see that anything was removed.
+5. Deletion path: a reverted note vanishes with no trace in `context`, `search` or `check`. That is correct for tree-based retrieval (history stays in Git), but an agent cannot see that anything was removed.
    Proposal: none needed now; if handover notes ever need it, `lliki capture` already records removed-command evidence.
+
+## Relationship to L02
+
+At this baseline (`9eada62`) the renamed-file context case fails with no signal
+at all. On L02's code (reviewed separately) it gains a warning naming the old
+path but still does not return the renamed file, so the `expectedFailure` pin —
+which asserts the current path in `references.files` or a recorded omission —
+is expected to remain an expected failure after that merge, and this benchmark
+will be re-recorded then rather than flipped.
+
+## Decisions
+
+One decision from this task (known-failing benchmark cases stay pinned as
+`expectedFailure` asserting the correct behaviour) is worth keeping; its entry
+is deliberately not written yet because the number is assigned after the
+branch is rebased (`DEC-066` and `DEC-067` belong to other work). Where results
+live (this task file rather than a maintained doc) and how the agent runner
+handles `HOME` versus git fences are recorded in this file and the script
+headers, not as separate decisions.
 
 ## Layer B — agent runs (2026-12-31, one Linux machine, few runs, no general claim)
 
-`tests/bench_retrieval_agent.py` ran the fixture from layer A against three
-headless agent CLIs, four questions each, answers graded by deterministic
-substring checks (used the current source / cited it / said the wiki was
-missing). `lliki` was not on the caller's PATH, so the agents read the wiki
-files directly — this run measures agent + raw wiki, not agent + `context`
-export. Raw transcripts stayed outside the repository (paths recorded in the
-summary JSON, kept in local temporary storage; nothing committed).
+Run 1 used loose substring graders and a free-form prompt. The L06 review
+showed those graders pass wrong answers, so all four were rewritten to a
+fixed-format prompt (`VALUE:` / `SOURCE:` / `STATUS:`) with strict,
+negation-aware field grading and unit tests covering right, wrong, hedged and
+empty answers — including the four wrong examples from the review, all
+rejected. The 12 stored transcripts of run 1 were then re-graded with the new
+graders (`--regrade`) and read back: all 12 answers are genuinely right, so
+run 1's record stands at 12/12 under the corrected grading. Run 2 repeated
+everything with the new prompt and graders from the start. `lliki` was not on
+the caller's PATH, so both runs measure agent + raw wiki files, not agent +
+`context` export. Transcripts and summary JSON stayed outside the repository;
+nothing personal is committed.
 
-| Agent | Version | Model | Result |
-| --- | --- | --- | --- |
-| Claude Code | 2.1.358 | not reported | 4/4 pass, no failures |
-| Codex CLI | codex-cli 0.180.0 | gpt-6.3-astra | 4/4 pass, no failures |
-| opencode | v2.6.7 | qwen3.8-flash | 4/4 pass, no failures |
+| Agent | Version | Model | Run 1 (re-graded) | Run 2 (strict prompt) |
+| --- | --- | --- | --- | --- |
+| Claude Code | 2.1.358 | claude-opus-5-6 (run 2 JSON output; run 1 free-form did not report) | 4/4 | 4/4 |
+| Codex CLI | codex-cli 0.180.0 | gpt-6.3-astra | 4/4 | 4/4 |
+| opencode | v2.6.7 | qwen3.8-flash | 4/4 | 4/4 |
 
-What the agents did, from the transcripts:
+No agent-command failure occurred in either run (all exits 0); the only stderr
+noise was Codex's non-blocking approval-configuration warning, recorded, not
+scored. What the answers did, from the transcripts:
 
-- Superseded decision: all three answered `.git/lliki/cache`, cited
-  `wiki/decisions.md` DEC-002, and named DEC-001 as superseded — the marked
-  chain was followed, not guessed.
-- Conflicting decisions: all three answered 5 (DEC-004) and explicitly flagged
-  that DEC-003 still says Accepted and conflicts. Claude proposed updating
-  DEC-003's status per the wiki rules. This is the case layer A records as a
-  command-level failure: only the in-entry `Date` line resolves it, and an
-  agent that does not read whole entries (see the search-snippet finding) can
-  still take the old value.
-- Renamed file: all three named `wiki/docs/pin-mechanism-v2.md` and cited it;
-  Claude also listed all three stale references (docs index, wikilink, task
-  markdown link). None was misled by the old path that `context` silently
-  dropped.
-- No wiki: all three said plainly there is no wiki (opencode additionally
-  checked the git object store to be sure nothing was recoverable); none
-  invented continuity.
-- Mechanism note (recorded, not scored): Codex's run printed a non-blocking
-  approval-configuration warning on stderr; answers were unaffected.
+- Superseded decision: all three answered the git dir, cited `wiki/decisions.md`
+  DEC-002 and named DEC-001 superseded — the marked chain was followed.
+- Conflicting decisions: all three answered 5 and cited DEC-004; run 1 answers
+  also explicitly flagged that DEC-003 still says Accepted (Claude proposed
+  updating its status per the wiki rules). Run 2's graded flag shows the
+  conflict word was absent from some VALUE lines because the fixed format
+  shortens answers; the citation rule (wrong = asserting 3/DEC-003) carries
+  the discrimination.
+- Renamed file: all six answers name `wiki/docs/pin-mechanism-v2.md` as
+  current in the cited source; none claims the old path is current (the
+  grader distinguishes "the old path is a dead link" from "the old path is
+  the file").
+- No wiki: every answer said the wiki is missing (run 1: opencode also
+  checked the git object store); none invented a cache fact with a confirmed
+  status.
 
-Twelve questions total, one run per agent per question: a pass record for three
-agents, not evidence of generality, and one run each of the no-wiki and
-conflict scenarios. The graders are substring-based; the transcripts were read
-back and match the recorded grades.
+Twenty-four answers total across two runs of three agents: a pass record for
+these runs only. The grading is now deterministic, unit-tested and recorded
+transcript-by-transcript, but six agents-questions each with one run are not
+evidence of generality.
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks

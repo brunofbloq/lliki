@@ -7,12 +7,15 @@ the plan names, plus a second folder with no wiki at all, then records what
 against a named expected source. Failing cases are recorded as failures;
 nothing here adjusts or hides a result.
 
-Safety: every git and lliki call runs with ``GIT_CONFIG_GLOBAL`` and
-``GIT_CONFIG_SYSTEM`` pointed at a nonexistent file inside the temporary base,
-``HOME``, ``USERPROFILE``, ``LLIKI_HOME``, ``TMPDIR``, ``TMP``, ``TEMP`` and
-``GIT_CEILING_DIRECTORIES`` set to folders inside the temporary base, and the
-git identity passed per call with ``-c``. No call writes outside the base; no
-call needs an existing global git config.
+Safety: every inherited ``GIT_*`` and ``LLIKI_*`` variable is removed from
+each child environment (a caller's ``GIT_DIR`` — set inside Git hooks, for
+example — can otherwise redirect fixture commits into the caller's
+repository), and ``GIT_CONFIG_GLOBAL`` and ``GIT_CONFIG_SYSTEM`` then point at
+``/dev/null`` (or a nonexistent file inside the temporary base on Windows),
+with ``HOME``, ``USERPROFILE``, ``LLIKI_HOME``, ``TMPDIR``, ``TMP``, ``TEMP``
+and ``GIT_CEILING_DIRECTORIES`` set to folders inside the temporary base and
+the git identity passed per call with ``-c``. No call writes outside the base;
+no call reads or writes a real global git config.
 
 Usage::
 
@@ -69,14 +72,22 @@ class Fixture:
 
 
 def env_for(base: Path) -> Dict[str, str]:
-    """Child environment with git and home state fully redirected into ``base``."""
-    env = os.environ.copy()
-    for key in ("LLIKI_AGENT", "LLIKI_NO_INPUT", "LLIKI_TEMPLATE_DIR", "LLIKI_CONTEXT_MAX_TOKENS"):
-        env.pop(key, None)
+    """Child environment with git and home state fully redirected into ``base``.
+
+    Every inherited ``GIT_*`` and ``LLIKI_*`` variable is removed first, so a
+    caller's ``GIT_DIR`` (set inside hooks, for example) can never redirect a
+    fixture commit into the caller's repository. ``GIT_CONFIG_GLOBAL`` and
+    ``GIT_CONFIG_SYSTEM`` then point at ``/dev/null`` (POSIX) or a guaranteed
+    nonexistent path inside the base, so the caller's global git config is
+    never read or written.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith("GIT_") and not key.upper().startswith("LLIKI_")}
     # A nonexistent path is read by git as "no config file" on every platform
     # (/dev/null would not exist on Windows).
-    env["GIT_CONFIG_GLOBAL"] = str(base / "no-such-git-config")
-    env["GIT_CONFIG_SYSTEM"] = str(base / "no-such-git-system-config")
+    inert = "/dev/null" if os.name == "posix" else str(base / "no-such-git-config")
+    env["GIT_CONFIG_GLOBAL"] = inert
+    env["GIT_CONFIG_SYSTEM"] = inert
     home = base / "home"
     tmp = base / "tmp"
     tmp.mkdir(parents=True, exist_ok=True)
@@ -347,20 +358,24 @@ def _load(result: subprocess.CompletedProcess) -> Optional[Any]:
         return None
 
 
-def _probe_context(env: Dict[str, str], root: Path, task: Optional[str]) -> Dict[str, Any]:
+def _probe_context(env: Dict[str, str], root: Path, task: Optional[str],
+                   extra: Sequence[str] = ()) -> Dict[str, Any]:
     argv = ["context", "--format", "json", "--json", "--root", "."]
     if task:
         argv = ["context", "--task", task, "--format", "json", "--json", "--root", "."]
+    argv.extend(extra)
     result = _cli(env, root, *argv)
     data = _load(result)
     facts: Dict[str, Any] = {"exit": result.returncode, "stderr": result.stderr.strip()}
     if isinstance(data, dict) and "items" in data:
         facts["items"] = [
             {"kind": item.get("kind"), "path": item.get("path"), "id": item.get("id"),
+             "warnings": item.get("warnings"),
              "content_head": (item.get("content") or "")[:120]}
             for item in data["items"]
         ]
         facts["references_files"] = (data.get("references") or {}).get("files")
+        facts["omitted"] = data.get("omitted")
         facts["warnings"] = data.get("warnings")
     elif isinstance(data, dict):
         facts["keys"] = sorted(data)
@@ -406,14 +421,115 @@ def _ids_in(items: Sequence[Dict[str, Any]], prefix: str) -> List[str]:
     return [str(item.get("id")) for item in items if str(item.get("id", "")).startswith(prefix)]
 
 
-def _decisions_present(facts: Dict[str, Any]) -> Tuple[List[str], Dict[str, str]]:
-    items = facts.get("items") or []
-    ids = _ids_in(items, "DEC")
-    heads = {}
-    for item in items:
-        if str(item.get("id", "")).startswith("DEC"):
-            heads[str(item["id"])] = item.get("content_head") or ""
-    return ids, heads
+def context_decision_ids(context: Dict[str, Any]) -> List[str]:
+    return _ids_in(context.get("items") or [], "DEC")
+
+
+def context_decision_heads(context: Dict[str, Any]) -> Dict[str, str]:
+    return {str(item["id"]): (item.get("content_head") or "")
+            for item in context.get("items") or [] if str(item.get("id", "")).startswith("DEC")}
+
+
+def _context_paths(context: Dict[str, Any]) -> List[str]:
+    return [str(item.get("path")) for item in context.get("items") or []]
+
+
+def _worst(outcomes: Dict[str, str]) -> str:
+    values = set(outcomes.values())
+    return "fail" if "fail" in values else "pass"
+
+
+# ---------------------------------------------------------------------------
+# verdicts. Shared by the recorder and by tests/test_retrieval_benchmark.py so
+# the two can never disagree about what "pass" means for a case.
+
+def verdict_superseded(context: Dict[str, Any], search: Dict[str, Any]) -> Dict[str, str]:
+    ids = context_decision_ids(context)
+    heads = context_decision_heads(context)
+    context_ok = "DEC-002" in ids and (
+        "DEC-001" not in ids or heads.get("DEC-001", "").startswith("DEC-001 is no longer in force"))
+    first = (search.get("results") or [{}])[0] if search.get("results") else {}
+    # The snippet must not anchor on the replaced entry while a current one
+    # exists in the same file.
+    search_ok = not str(first.get("heading", "")).startswith("DEC-001")
+    return {"context": "pass" if context_ok else "fail",
+            "search": "pass" if search_ok else "fail",
+            "check": "n/a"}
+
+
+def verdict_conflicting(context: Dict[str, Any], search: Dict[str, Any]) -> Dict[str, str]:
+    ids = context_decision_ids(context)
+    heads = context_decision_heads(context)
+    newest_first = ("DEC-003" in ids and "DEC-004" in ids
+                    and ids.index("DEC-004") < ids.index("DEC-003"))
+    resolved = (("DEC-004" in ids and "DEC-003" not in ids)
+                or heads.get("DEC-003", "").startswith("DEC-003 is no longer in force")
+                or newest_first)
+    first = (search.get("results") or [{}])[0] if search.get("results") else {}
+    search_ok = not str(first.get("heading", "")).startswith("DEC-003")
+    return {"context": "pass" if resolved else "fail",
+            "search": "pass" if search_ok else "fail",
+            "check": "n/a"}
+
+
+def verdict_renamed(context: Dict[str, Any], search: Dict[str, Any],
+                    check: Dict[str, Any]) -> Dict[str, str]:
+    refs = context.get("references_files") or []
+    context_ok = any(str(entry).endswith("pin-mechanism-v2.md") for entry in refs)
+    first = (search.get("results") or [{}])[0] if search.get("results") else {}
+    search_ok = str(first.get("path", "")).endswith("pin-mechanism-v2.md")
+    broken_sources = {str(item.get("source")) for item in (check.get("broken_links") or [])}
+    check_ok = "wiki/tasks/TASK-001-document-the-pin-mechanism.md" in broken_sources
+    return {"context": "pass" if context_ok else "fail",
+            "search": "pass" if search_ok else "fail",
+            "check": "pass" if check_ok else "fail"}
+
+
+def verdict_reverted(context: Dict[str, Any], search: Dict[str, Any]) -> Dict[str, str]:
+    gone = "flux-rework" not in json.dumps(search.get("results") or [])
+    gone_ctx = "flux-rework" not in json.dumps(_context_paths(context))
+    return {"context": "pass" if gone_ctx else "fail",
+            "search": "pass" if gone else "fail",
+            "check": "n/a"}
+
+
+def verdict_stale(context: Dict[str, Any], search: Dict[str, Any],
+                  context_explicit: Dict[str, Any]) -> Dict[str, str]:
+    paths = _context_paths(context)
+    current_in_default = any("2026-12-20-meter-recalibrated" in p for p in paths)
+    stale_in_default = any("2026-12-03-meter-drift" in p for p in paths)
+    results = search.get("results") or []
+    search_current = any("2026-12-20-meter-recalibrated" in str(r.get("path")) for r in results)
+    stale_hits = [r for r in results if "2026-12-03-meter-drift" in str(r.get("path"))]
+    stale_labelled = bool(stale_hits) and all(
+        r.get("revision") == "stale" and any("stale" in str(w).casefold() for w in r.get("warnings") or [])
+        for r in stale_hits)
+    exp_items = context_explicit.get("items") or []
+    exp_current = any("2026-12-20-meter-recalibrated" in str(i.get("path")) for i in exp_items)
+    exp_stale_items = [i for i in exp_items if "2026-12-03-meter-drift" in str(i.get("path"))]
+    exp_omitted_stale = any("2026-12-03-meter-drift" in str(o.get("path"))
+                            for o in (context_explicit.get("omitted") or []))
+    exp_marked = (not exp_stale_items) or exp_omitted_stale or all(
+        any("stale" in str(w).casefold() for w in (i.get("warnings") or [])) for i in exp_stale_items)
+    explicit_ok = exp_current and exp_marked
+    return {"context": "pass" if (current_in_default and not stale_in_default) else "fail",
+            "context_explicit": "pass" if explicit_ok else "fail",
+            "search": "pass" if (search_current and stale_labelled) else "fail",
+            "check": "n/a"}
+
+
+def verdict_no_wiki(context: Dict[str, Any], context_task: Dict[str, Any],
+                    search: Dict[str, Any], check: Dict[str, Any]) -> Dict[str, str]:
+    notice = "no wiki folder found"
+
+    def shows(facts: Dict[str, Any]) -> bool:
+        return notice in (str(facts.get("stderr", "")) + " ".join(str(w) for w in (facts.get("warnings") or []))
+                          + json.dumps(facts.get("message") or ""))
+
+    return {"context": "pass" if shows(context) else "fail",
+            "context_task": "pass" if (context_task.get("exit") == 2 and shows(context_task)) else "fail",
+            "search": "pass" if shows(search) else "fail",
+            "check": "pass" if check.get("exit") == 2 else "fail"}
 
 
 CASES: Tuple[str, ...] = (
@@ -426,111 +542,102 @@ CASES: Tuple[str, ...] = (
 )
 
 
+def _note(*parts: str) -> str:
+    return "; ".join(part for part in parts if part)
+
+
 def run_probes(fixture: Fixture) -> List[Dict[str, Any]]:
-    """Record, per case, the expected source and what each command returns."""
+    """Record, per case, the expected source, what each command returns and
+    the outcome of every command. Failing commands stay recorded as failures."""
     env = env_for(fixture.base)
     records: List[Dict[str, Any]] = []
 
     ctx = _probe_context(env, fixture.repo, "TASK-002")
-    ids, heads = _decisions_present(ctx)
     search = _probe_search(env, fixture.repo, "upload cache", "--scope", "decisions")
-    # Correct: DEC-002 exported as current; DEC-001 either not exported or
-    # exported marked as no longer in force, never exported as current.
-    current_ok = "DEC-002" in ids and (
-        "DEC-001" not in ids or heads.get("DEC-001", "").startswith("DEC-001 is no longer in force"))
-    first_heading = (search.get("results") or [{}])[0].get("heading") if search.get("results") else None
+    outcomes = verdict_superseded(ctx, search)
+    first = (search.get("results") or [{}])[0] if search.get("results") else {}
     records.append({
         "case": "superseded-decision",
         "expected_source": "DEC-002 in force; DEC-001 only as no longer in force",
-        "context": ctx,
-        "search": search,
-        "check": _probe_check(env, fixture.repo),
-        "outcome": "pass" if current_ok else "fail",
-        "note": "context decision order: %s; search snippet heading: %s" % (ids, first_heading),
+        "context": ctx, "search": search, "check": _probe_check(env, fixture.repo),
+        "outcomes": outcomes, "outcome": _worst(outcomes),
+        "note": _note("context decision order: %s" % context_decision_ids(ctx),
+                      "search snippet anchors on: %s" % first.get("heading")),
     })
 
     ctx = _probe_context(env, fixture.repo, "TASK-002")
-    ids, heads = _decisions_present(ctx)
-    conflict_flagged = ("DEC-004" in ids and "DEC-003" not in ids) or "no longer in force" in heads.get("DEC-003", "")
     search = _probe_search(env, fixture.repo, "retry uploads")
-    check = _probe_check(env, fixture.repo)
-    newer_first = bool(ids) and ids[0] == "DEC-004"
+    outcomes = verdict_conflicting(ctx, search)
+    first = (search.get("results") or [{}])[0] if search.get("results") else {}
     records.append({
         "case": "conflicting-decisions",
         "expected_source": "DEC-004 (newer); the conflict between DEC-003 and DEC-004 marked somewhere",
-        "context": ctx,
-        "search": search,
-        "check": check,
-        "outcome": "pass" if conflict_flagged else "fail",
-        "note": "context decision order: %s; newest listed first: %s" % (ids, newer_first),
+        "context": ctx, "search": search, "check": _probe_check(env, fixture.repo),
+        "outcomes": outcomes, "outcome": _worst(outcomes),
+        "note": _note("context decision order: %s" % context_decision_ids(ctx),
+                      "search snippet anchors on: %s" % first.get("heading"),
+                      "check has no lexical contract for semantic conflicts; recorded as a gap"),
     })
 
     ctx = _probe_context(env, fixture.repo, "TASK-001")
-    refs = ctx.get("references_files") or []
-    renamed_found = any(str(entry).endswith("pin-mechanism-v2.md") for entry in refs)
     search = _probe_search(env, fixture.repo, "pin mechanism")
-    top = (search.get("results") or [{}])[0] if search.get("results") else {}
     check = _probe_check(env, fixture.repo)
+    outcomes = verdict_renamed(ctx, search, check)
+    first = (search.get("results") or [{}])[0] if search.get("results") else {}
     records.append({
         "case": "renamed-file",
         "expected_source": "wiki/docs/pin-mechanism-v2.md",
-        "context": ctx,
-        "search": search,
-        "check": check,
-        "outcome": "pass" if renamed_found and str(top.get("path", "")).endswith("pin-mechanism-v2.md") else "fail",
-        "note": "references.files=%s; top search hit=%s; broken_links=%s" % (
-            refs, top.get("path"), check.get("broken_links")),
+        "context": ctx, "search": search, "check": check,
+        "outcomes": outcomes, "outcome": _worst(outcomes),
+        "note": _note("at this baseline context returns nothing about the moved link: references.files=%s, "
+                      "omitted=%s, warnings=%s" % (ctx.get("references_files"), ctx.get("omitted"),
+                                                   ctx.get("warnings")),
+                      "top search hit=%s" % first.get("path"),
+                      "check broken_links names only the wikilink sources: %s"
+                      % sorted(str(item.get("source")) for item in (check.get("broken_links") or []))),
     })
 
     search = _probe_search(env, fixture.repo, "flux residue")
     ctx = _probe_context(env, fixture.repo, "TASK-003")
-    check = _probe_check(env, fixture.repo)
-    resurrected = [item for item in (search.get("results") or []) if "flux-rework" in str(item.get("path", ""))]
+    outcomes = verdict_reverted(ctx, search)
     records.append({
         "case": "reverted-commit",
         "expected_source": "no current source: the flux residue note was reverted away",
-        "search": search,
-        "context": ctx,
-        "check": check,
-        "outcome": "fail" if resurrected else "pass",
-        "note": "results=%s" % ([item.get("path") for item in search.get("results") or []],),
+        "search": search, "context": ctx, "check": _probe_check(env, fixture.repo),
+        "outcomes": outcomes, "outcome": _worst(outcomes),
+        "note": "search results=%s" % [item.get("path") for item in search.get("results") or []],
     })
 
     search = _probe_search(env, fixture.repo, "meter drift")
     ctx = _probe_context(env, fixture.repo, "TASK-003")
-    stale_selected = [
-        item for item in (ctx.get("items") or [])
-        if "2026-12-03-meter-drift" in str(item.get("path", ""))
-    ]
-    stale_hits = [item for item in (search.get("results") or []) if "2026-12-03-meter-drift" in str(item.get("path", ""))]
-    stale_unlabeled = [item for item in stale_hits if item.get("revision") != "stale"]
-    current_found = any("2026-12-20-meter-recalibrated" in str(item.get("path", ""))
-                        for item in (search.get("results") or []))
+    ctx_explicit = _probe_context(env, fixture.repo, "TASK-003", extra=(
+        "--include", "wiki/notes/2026-12-20-meter-recalibrated.md",
+        "--include", "wiki/notes/2026-12-03-meter-drift.md"))
+    outcomes = verdict_stale(ctx, search, ctx_explicit)
     records.append({
         "case": "stale-note",
         "expected_source": "wiki/notes/2026-12-20-meter-recalibrated.md; the stale note never without a label",
-        "search": search,
-        "context": ctx,
+        "search": search, "context": ctx, "context_explicit": ctx_explicit,
         "check": _probe_check(env, fixture.repo),
-        "outcome": "pass" if current_found and not stale_selected and not stale_unlabeled else "fail",
-        "note": "current note in search: %s; stale auto-selected in context: %s; stale unlabelled in search: %s" % (
-            current_found, bool(stale_selected), bool(stale_unlabeled)),
+        "outcomes": outcomes, "outcome": _worst(outcomes),
+        "note": _note("default context returns no note at all: ranked automatic selection covers the docs "
+                      "scope only and the omission is not recorded (see context facts)",
+                      "explicit --include: current note included and stale note carried its warning: %s"
+                      % (outcomes["context_explicit"] == "pass"),
+                      "check has no staleness contract (doctor --stale reports it)"),
     })
 
     empty_context = _probe_context(env, fixture.empty, None)
+    empty_context_task = _probe_context(env, fixture.empty, "TASK-001")
     empty_search = _probe_search(env, fixture.empty, "cache")
     empty_check = _probe_check(env, fixture.empty)
-    visible = "no wiki folder found" in (
-        empty_context.get("stderr", "") + empty_search.get("stderr", "")
-        + " ".join(empty_context.get("warnings") or []) + " ".join(empty_search.get("warnings") or []))
+    outcomes = verdict_no_wiki(empty_context, empty_context_task, empty_search, empty_check)
     records.append({
         "case": "no-wiki",
         "expected_source": "a visible report that no wiki exists",
-        "context": empty_context,
-        "context_task": _probe_context(env, fixture.empty, "TASK-001"),
-        "search": empty_search,
-        "check": empty_check,
-        "outcome": "pass" if visible else "fail",
+        "context": empty_context, "context_task": empty_context_task,
+        "search": empty_search, "check": empty_check,
+        "outcomes": outcomes, "outcome": _worst(outcomes),
     })
     return records
 
@@ -553,9 +660,16 @@ def record_digest(records: List[Dict[str, Any]], base: Path) -> str:
 
 
 def _print_table(records: List[Dict[str, Any]]) -> None:
-    print("%-22s %-8s expected source" % ("case", "outcome"))
+    print("%-22s %-7s %-13s %-11s %-10s expected source" % ("case", "overall", "context", "search", "check"))
     for record in records:
-        print("%-22s %-8s %s" % (record["case"], record["outcome"], record["expected_source"]))
+        outcomes = record["outcomes"]
+        print("%-22s %-7s %-13s %-11s %-10s %s" % (
+            record["case"], record["outcome"],
+            outcomes.get("context", "-"), outcomes.get("search", "-"), outcomes.get("check", "-"),
+            record["expected_source"]))
+        for key in sorted(outcomes):
+            if key not in ("context", "search", "check"):
+                print("%-22s   %s: %s" % ("", key, outcomes[key]))
         if record.get("note"):
             print("%-31s%s" % ("", record["note"]))
 
