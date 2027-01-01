@@ -2,12 +2,13 @@
 id: "TASK-137"
 type: task
 title: "Derive the state of a task from Git since its last checkpoint"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "39056a38a105"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -66,5 +67,54 @@ Say what happened since the last note, from Git and local records, so that a for
 
 ## Result
 
+`core/checkpoint.py` is the only definition of the last checkpoint (DEC-082): the commit of the last handover save, else the start commit. Plain `lliki context` lists the commits and files since then with totals, counts what a merge, a rebase, a fast forward or main brought in without listing it, and says when Git cannot tell. That also holds on a detached HEAD and during a rebase. A next action that is the default text is "not written"; a note older than a later commit or edit is marked. The last failed command comes from the captures of all worktrees and the checks of the task; a pass in either source counts for the same worktree or the same task.
+
+Also corrected: absolute paths in messages about damaged evidence, capture and check records and unreadable task files; the fixed text for unreadable checks in the Markdown export; deeply nested JSON; a folder in place of a record.
+
+Deliberate limits: a failure of another task in another worktree is only counted. Within one second the capture wins; an edit counts as later than the note after two seconds. Files outside the allowed paths: `fsutil.py`, `evidence.py`, `contextexport.py` (path leaks), `wiki/decisions.md`, `wiki/lessons_learned.md`.
+
+Measured with `tests/bench_handover.py --profile context-view`, tokens as characters / 4, before and after: normal 2182.2 and 2200.5; large 4775.8 and 4794.0; stopped before the note 2155.5 and 2172.0; linked worktree 2250.0 and 2267.5; clone 2153.0 and 2181.8.
+
 - Resolved KI-001: A scratchpad without its `## Task` file line is not recognised as active (standby and block save the note by its ID line or refuse; resume names the file)
 - Resolved KI-011: A failure kept by `lliki capture` is not visible in another worktree (lliki capture lists every worktree of the clone with its folder name)
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 44 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_worktree_handover.py`: passed, 49 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `4597dcf52304` (2027-01-01)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `39056a38a105` to `4597dcf52304`
+- Files changed: 20, fingerprint `867614c41916`
+  - `CHANGELOG.md` @ `37ce64428370`
+  - `EXTENSIONS.md` @ `6e7dc627375b`
+  - `src/lliki/cli.py` @ `03a8c55d9467`
+  - `src/lliki/core/capture.py` @ `3f62b9e4896e`
+  - `src/lliki/core/checkpoint.py` @ `a5bc7e33b339`
+  - `src/lliki/core/contextexport.py` @ `388d438c4b74`
+  - `src/lliki/core/evidence.py` @ `22d60d2ae9cf`
+  - `src/lliki/core/fsutil.py` @ `0c843ecebb6c`
+  - `src/lliki/core/lifecycle.py` @ `341137382148`
+  - `src/lliki/core/localstate.py` @ `a47e6bab2f87`
+  - `src/lliki/core/takeover.py` @ `f10c8c9c0baa`
+  - `src/lliki/core/verify.py` @ `96326e86fc7b`
+  - `tests/test_checkpoint.py` @ `a9b163ed7e3d`
+  - `tests/test_damaged_check_records.py` @ `49c3eb9fc2d6`
+  - `tests/test_regular_files.py` @ `0332259c0bdb`
+  - `tests/test_takeover_view.py` @ `4778b7ad618b`
+  - `wiki/docs/BENCHMARKS.md` @ `e3a2db4fe8f0`
+  - `wiki/docs/CAPTURE.md` @ `275121734ec5`
+  - `wiki/docs/COMMANDS.md` @ `e582f757b6e3`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `c717eebc7226`
+- Checks: 7 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI; no agent session ran with the new view; the full suite ran on Python 3.14 only, 45 affected modules on 3.9.
+<!-- lliki:managed:end id=task-completion -->
