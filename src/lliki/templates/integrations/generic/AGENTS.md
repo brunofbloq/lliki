@@ -3,9 +3,9 @@
 
 This section is the stable repository-wide contract for coding agents.
 
-Take over work with one call: `lliki context --no-json` (text view; `LLIKI_AGENT=1` makes
-it JSON). It names the goal, open criteria, next action, blocker (private notes),
-commits, files, uncommitted files, failed and outdated checks, last failed command,
+Take over: `lliki context --no-json` (the text view; plain `lliki context` is JSON when
+`LLIKI_AGENT=1`). It names the goal, open criteria, next action, blocker (private),
+commits, files, uncommitted files, failed/outdated checks, last failed command,
 named decisions, files to read with size.
 
 Continue from its next action; read the files it names. For other work,

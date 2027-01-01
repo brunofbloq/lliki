@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
 
 ## Blocked
 
@@ -108,6 +109,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
 
 <!-- lliki:generated:end id=folder-index -->

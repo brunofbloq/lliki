@@ -1,6 +1,7 @@
 """The tests never touch the Git repository or configuration of their caller (TASK-120)."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import runpy
@@ -59,6 +60,85 @@ class IsolationTests(unittest.TestCase):
         self.assertLessEqual(left, {*KEEP, "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"})
         self.assertEqual(os.environ["GIT_CONFIG_GLOBAL"], os.devnull)
         self.assertIn("lliki-test-home-", str(Path.home()))
+
+    def test_every_home_config_and_lliki_state_is_inside_the_temp_folder(self):
+        home = Path(os.environ["HOME"])
+        self.assertTrue(home.name.startswith("lliki-test-home-"), str(home))
+        for name in ("USERPROFILE", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "APPDATA",
+                     "LOCALAPPDATA", "LLIKI_HOME"):
+            value = Path(os.environ[name])
+            self.assertTrue(value.is_relative_to(home), (name, os.environ[name]))
+            self.assertTrue(value.is_dir(), (name, os.environ[name]))
+        leaked = sorted(name for name in os.environ
+                        if name.upper().startswith("LLIKI_") and name.upper() != "LLIKI_HOME")
+        self.assertEqual(leaked, [])
+
+    def test_caller_lliki_variables_and_a_made_up_config_are_left_alone(self):
+        # A made-up caller home and config outside the temp folder; never the real config.
+        with tempfile.TemporaryDirectory() as temp:
+            caller = Path(temp) / "caller"
+            (caller / ".config" / "lliki").mkdir(parents=True)
+            (caller / ".config" / "lliki" / "config.json").write_text(
+                json.dumps({"schema_version": 1, "context": {"max_tokens": 4242}}) + "\n",
+                encoding="utf-8")
+            before = files(Path(temp))
+            code = (
+                "import json, os, runpy, subprocess, sys\n"
+                "runpy.run_path(sys.argv[1])\n"
+                "after = {k: os.environ.get(k) for k in ('HOME', 'USERPROFILE', 'XDG_CONFIG_HOME',"
+                " 'APPDATA', 'LOCALAPPDATA', 'LLIKI_HOME')}\n"
+                "leaked = sorted(k for k in os.environ if k.upper().startswith('LLIKI_')"
+                " and k.upper() != 'LLIKI_HOME')\n"
+                "env = dict(os.environ, PYTHONPATH=sys.argv[2])\n"
+                "done = subprocess.run([sys.executable, '-m', 'lliki', 'config', 'set',"
+                " 'context.max_tokens', '77', '--json'], env=env, capture_output=True, text=True)\n"
+                "path = subprocess.run([sys.executable, '-m', 'lliki', 'config', 'path'],"
+                " env=env, capture_output=True, text=True).stdout.strip()\n"
+                "print(json.dumps({'after': after, 'leaked': leaked, 'code': done.returncode,"
+                " 'config': path}))\n"
+            )
+            env = dict(os.environ, HOME=str(caller), USERPROFILE=str(caller),
+                       XDG_CONFIG_HOME=str(caller / ".config"),
+                       APPDATA=str(caller / "roaming"), LOCALAPPDATA=str(caller / "local"),
+                       LLIKI_HOME=str(caller / "lliki-home"), LLIKI_NO_INPUT="1",
+                       LLIKI_AGENT="1", LLIKI_NO_BANNER="1")
+            done = subprocess.run([sys.executable, "-c", code, str(ISOLATION), str(TESTS.parent / "src")],
+                                  env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            data = json.loads(done.stdout.strip().splitlines()[-1])
+            self.assertEqual(data["leaked"], [], "the caller's LLIKI_* variables reached the test run")
+            self.assertEqual(data["code"], 0)
+            home = Path(data["after"]["HOME"])
+            self.assertTrue(home.name.startswith("lliki-test-home-"), str(home))
+            self.assertNotEqual(home.resolve(), caller.resolve())
+            for name in ("USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "LLIKI_HOME"):
+                self.assertTrue(Path(data["after"][name]).resolve().is_relative_to(home.resolve()),
+                                (name, data["after"][name]))
+            self.assertTrue(Path(data["config"]).resolve().is_relative_to(home.resolve()),
+                            data["config"])
+            self.assertEqual(files(Path(temp)), before,
+                             "the made-up caller config or folder was written")
+
+    def test_two_parallel_runs_get_their_own_home_and_lliki_state(self):
+        code = ("import json, os, runpy, sys; runpy.run_path(sys.argv[1]); "
+                "print(json.dumps([os.environ['HOME'], os.environ['LLIKI_HOME']]))")
+        with tempfile.TemporaryDirectory() as temp:
+            caller = Path(temp) / "caller"
+            caller.mkdir()
+            env = dict(os.environ, HOME=str(caller), USERPROFILE=str(caller),
+                       XDG_CONFIG_HOME=str(caller / ".config"), LLIKI_HOME=str(caller / "lliki-home"),
+                       LLIKI_NO_INPUT="1", LLIKI_AGENT="1", LLIKI_NO_BANNER="1")
+            procs = [subprocess.Popen([sys.executable, "-c", code, str(ISOLATION)], env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                     for _ in range(2)]
+            outputs = [proc.communicate(timeout=120) for proc in procs]
+        for out, err in outputs:
+            self.assertEqual(out.count("\n"), 1, err)
+        homes = [json.loads(out) for out, _ in outputs]
+        self.assertNotEqual(homes[0][0], homes[1][0])
+        for home, lliki_home in homes:
+            self.assertTrue(Path(home).name.startswith("lliki-test-home-"), home)
+            self.assertEqual(Path(lliki_home), Path(home) / "lliki-home")
 
     def test_every_file_below_tests_runs_it_first(self):
         self.assertEqual(not_isolated(TESTS), [], "add the `runpy.run_path` line that isolation.py shows")

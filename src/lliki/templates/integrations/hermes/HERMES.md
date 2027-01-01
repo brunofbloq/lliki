@@ -3,8 +3,8 @@
 
 This section is the stable repository-wide contract for Hermes.
 
-Take over work with one call: `lliki context --no-json` (the text view; `LLIKI_AGENT=1`
-makes it JSON). It names the goal, open criteria, next action, blocker (private notes),
+Take over: `lliki context --no-json` (the text view; plain `lliki context` is JSON when
+`LLIKI_AGENT=1`). It names the goal, open criteria, next action, blocker (private),
 commits, files, uncommitted files, failed/outdated checks, last failed command, named
 decisions, files to read with size.
 
@@ -18,8 +18,8 @@ Use `wiki/tasks/scratchpad.md` as the only local handover file; keep it bounded,
 obsolete content, no transcripts or copied specs. Update the next action and what
 failed after each step, and commit half-finished work with a clear message.
 
-Use local `lliki` for inspection, routing, validation or index refresh; the user need
-not run it. From a script or non-interactive agent set `LLIKI_NO_INPUT=1` (or
+Use local `lliki` for inspection, routing, validation or index refresh; the user need not
+run it. From a script or non-interactive agent set `LLIKI_NO_INPUT=1` (or
 `--non-interactive`) so a prompt fails fast; supply text inline, with `--file` or
 `--stdin`. `--json` output is compact.
 
