@@ -165,6 +165,125 @@ class DocAppendRuleTests(AppendBase):
         self.assertIn("wiki/notes/decision-log.md", err)
         self.assertIn("wiki/decisions.md", err)
 
+    def test_an_id_like_name_keeps_the_partial_matches_in_docs(self):
+        task = self.write("wiki/tasks/TASK-001-design.md",
+                          "---\nid: TASK-001\ntitle: Design\nstatus: planned\n---\n# Design\n")
+        doc = self.write("wiki/docs/TASK-001-design.md", "# Doc design\n")
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "TASK-001", "x", expect="Ambiguous target 'TASK-001'")
+        self.assertIn("wiki/docs/TASK-001-design.md", err)
+        self.assertIn("wiki/tasks/TASK-001-design.md", err)
+        self.assertEqual(tree_hash(self.root), before)  # never writes to the task silently
+        # a document that is only in wiki/docs answers an ID-like name, as it did before
+        storage = self.write("wiki/docs/DEC-004-storage.md", "# Storage\n")
+        out = self.ok("doc", "append", "DEC-004", "x")
+        self.assertIn("Appended to wiki/docs/DEC-004-storage.md", out)
+        self.assertTrue(storage.read_text(encoding="utf-8").endswith("x\n"))
+        use = self.write("wiki/docs/ADR-7-use.md", "# Use\n")
+        out = self.ok("doc", "append", "ADR-7", "y")
+        self.assertIn("Appended to wiki/docs/ADR-7-use.md", out)
+        self.assertTrue(use.read_text(encoding="utf-8").endswith("y\n"))
+        # without the docs document the readable task alone resolves by its id
+        doc.unlink()
+        out = self.ok("doc", "append", "TASK-001", "z")
+        self.assertIn("Appended to wiki/tasks/TASK-001-design.md", out)
+        self.assertTrue(task.read_text(encoding="utf-8").endswith("z\n"))
+
+    def test_a_symlinked_doc_is_refused_and_named(self):
+        real = self.write("wiki/docs/guide.md", "# Guide\n")
+        note = self.write("wiki/notes/idea-x.md", "# Note\n")
+        link = self.wiki / "docs" / "idea.md"
+        try:
+            os.symlink(real, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks cannot be created here")
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "idea", "x", expect="symlinked document")
+        self.assertIn("wiki/docs/idea.md", err)
+        self.assertEqual(tree_hash(self.root), before)  # the note is not written either
+        self.assertFalse(note.read_text(encoding="utf-8").endswith("x\n"))
+        self.assertFalse(real.read_text(encoding="utf-8").endswith("x\n"))
+        self.refused("doc", "append", "wiki/docs/idea.md", "x", expect="symlink")
+        self.assertEqual(tree_hash(self.root), before)
+
+    def test_an_unreadable_task_file_blocks_only_an_id_like_name(self):
+        self.write("wiki/tasks/TASK-900-broken.md", b"\xff\xfe broken\n", binary=True)
+        self.write("wiki/tasks/TASK-777-probe.md",
+                   "---\nid: TASK-777\ntitle: Probe\nstatus: planned\n---\n# Probe\n")
+        doc = self.write("wiki/docs/idea.md", "# Idea\n")
+        note = self.write("wiki/notes/note-exact.md", "# Note\n")
+        # clear targets are not blocked by the unrelated unreadable task file
+        out = self.ok("doc", "append", "idea", "x")
+        self.assertIn("Appended to wiki/docs/idea.md", out)
+        self.assertTrue(doc.read_text(encoding="utf-8").endswith("x\n"))
+        out = self.ok("doc", "append", "note-exact", "y")
+        self.assertIn("Appended to wiki/notes/note-exact.md", out)
+        self.assertTrue(note.read_text(encoding="utf-8").endswith("y\n"))
+        out = self.ok("doc", "append", "TASK-777", "z")  # a readable task with that id
+        self.assertIn("Appended to wiki/tasks/TASK-777-probe.md", out)
+        out = self.ok("doc", "append", "wiki/notes/note-exact.md", "by path")
+        self.assertTrue(note.read_text(encoding="utf-8").endswith("by path\n"))
+        # an id that no readable task has names the task file it could not read (relative path)
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "TASK-900", "x", expect="cannot be read")
+        self.assertIn("wiki/tasks/TASK-900-broken.md", err)
+        self.assertNotIn(str(self.root), err)
+        self.assertEqual(tree_hash(self.root), before)
+        self.refused("doc", "append", "no-such-thing", "x", expect="No wiki document matches")
+
+    def test_the_dot_md_forms_of_the_record_words_behave_like_the_words(self):
+        self.assertEqual(self.ok("doc", "append", "decision", "## DEC-005: Probe\n\n- **Decision:** x\n"),
+                         self.ok("doc", "append", "decision.md", "## DEC-006: Probe\n\n- **Decision:** y\n")
+                         .replace("DEC-006", "DEC-005"))
+        log = (self.root / "wiki/decisions.md").read_text(encoding="utf-8")
+        self.assertIn("DEC-005", log)
+        before = log
+        err = self.refused("doc", "append", "decision.md", "loose text", expect="level-2 Markdown heading")
+        self.assertIn("level-2", err)
+        self.assertEqual((self.root / "wiki/decisions.md").read_text(encoding="utf-8"), before)
+        self.refused("doc", "append", "lesson.md", "loose text", expect="level-2 Markdown heading")
+        self.ok("doc", "append", "lesson.md", "## LL-005: Probe\n\n- **Date:** 2026-12-20\n")
+        self.assertIn("LL-005", (self.root / "wiki/lessons_learned.md").read_text(encoding="utf-8"))
+
+    def test_a_refusal_counts_a_private_note_and_does_not_name_it(self):
+        secret = self.write("wiki/notes/idea.md", "---\nprivate: true\n---\n# Secret\n")
+        doc = self.write("wiki/docs/idea-long.md", "# Long\n")
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "idea", "x", expect="Ambiguous target 'idea'")
+        self.assertIn("wiki/docs/idea-long.md", err)
+        self.assertIn("and 1 private note (give its path to write there)", err)
+        self.assertNotIn("wiki/notes/idea.md", err)
+        self.assertNotIn("secret", err.lower())
+        self.assertEqual(tree_hash(self.root), before)
+        # a private note that is exact where a docs document is exact too: still counted, never named
+        exact = self.write("wiki/docs/idea.md", "# Doc idea\n")
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "idea", "x", expect="Ambiguous target 'idea'")
+        self.assertIn("wiki/docs/idea.md", err)
+        self.assertIn("and 1 private note (give its path to write there)", err)
+        self.assertNotIn("wiki/notes/idea.md", err)
+        self.assertEqual(tree_hash(self.root), before)
+        # two private notes: counted in the plural, still unnamed; a visible note is named
+        second = self.write("wiki/notes/topic-two.md", "---\nprivate: true\n---\n# Two\n")
+        third = self.write("wiki/notes/topic-three.md", "---\nprivate: true\n---\n# Three\n")
+        public = self.write("wiki/notes/topic-public.md", "# Public\n")
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "topic", "x", expect="Ambiguous target 'topic'")
+        self.assertIn("wiki/notes/topic-public.md", err)
+        self.assertIn("and 2 private notes (give their paths to write there)", err)
+        self.assertNotIn("wiki/notes/topic-two.md", err)
+        self.assertNotIn("wiki/notes/topic-three.md", err)
+        self.assertEqual(tree_hash(self.root), before)
+        # `append` keeps its own output: it names every candidate of its rule, private or not
+        self.write("wiki/notes/dup-a.md", "---\nprivate: true\n---\n# A\n")
+        self.write("wiki/notes/dup-b.md", "# B\n")
+        err = self.refused("append", "dup", "x", expect="Ambiguous target 'dup'")
+        self.assertIn("wiki/notes/dup-a.md", err)
+        self.assertIn("wiki/notes/dup-b.md", err)
+        self.assertEqual((self.root / "wiki/notes/topic-public.md").read_text(encoding="utf-8"), "# Public\n")
+        for path in (secret, doc, exact, second, third, public):
+            self.assertTrue(path.is_file())
+
     def test_doc_append_accepts_every_target_of_append_with_the_same_result(self):
         self.write("wiki/notes/2026-battery-analysis.md", "# Battery\n")
         self.write("wiki/notes/partial-note.md", "# Partial\n")
@@ -197,6 +316,12 @@ class DocAppendRuleTests(AppendBase):
             self.compare_forms("lesson", "--file", str(source))
         with self.subTest("no match"):
             self.compare_forms("no-such-thing", "x", expect_code=2)
+        with self.subTest("decisions.md, the log's own file name, keeps the path behaviour"):
+            self.compare_forms("decisions.md", "a loose remark", expect_code=0)
+        with self.subTest("decisions.md with a heading builds an entry"):
+            self.compare_forms("decisions.md", "Entry body", "--heading", "Via heading", expect_code=0)
+        with self.subTest("lessons_learned.md by name"):
+            self.compare_forms("lessons_learned.md", "## LL-903: By name\n\nbody\n", expect_code=0)
 
     def test_a_refusal_writes_nothing_and_the_same_refusals_as_append(self):
         self.write("wiki/notes/plain.md", "# Plain\n")
@@ -286,6 +411,33 @@ class IndexFoldTests(IsolatedHome):
         self.assertEqual(set(json.loads(out)), {"schema_version", "ok", "path", "dry_run", "changed", "heading",
                                                 "level", "front_matter_updated", "index_refreshed", "appended"})
 
+    def test_damaged_markers_stop_a_refresh_and_name_the_index_to_repair_first(self):
+        self.assertEqual(self.make("index")[0], 0)
+        damaged = self.root / "wiki/notes/notes-index.md"
+        damaged.write_text("<!-- lliki:generated:start id=folder-index -->\n", encoding="utf-8")
+        self.put("wiki/docs/new.md", "# New\n")
+        before = snapshot(self.root)
+        for argv in (("status", "--fix"), ("status",), ("index", "--check"), ("index", "--check", "--json")):
+            with self.subTest(command=argv):
+                code, out, err = self.make(*argv)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("wiki/notes/notes-index.md", err)
+                self.assertIn("markers", err)
+                self.assertIn("nothing was changed", err)
+                self.assertEqual(snapshot(self.root), before)  # nothing is repaired while the markers are damaged
+        code, out, err = self.make("status", "--json")
+        self.assertEqual(code, 2)
+        self.assertIn("wiki/notes/notes-index.md", json.loads(err)["message"])
+        self.assertEqual(snapshot(self.root), before)
+        code, out, err = self.make("index")  # the older name stops on the same file
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("wiki/notes/notes-index.md", err)
+        # once the markers are repaired, the same command repairs the stale index
+        damaged.write_text("# Notes Index\n", encoding="utf-8")
+        code, out, err = self.make("status", "--fix")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("notes-index.md", out)
+
     def test_index_hints_name_the_new_form_and_fix_commands_keep_their_value_and_repair_it(self):
         self.assertEqual(HIDDEN_COMMANDS, frozenset({"index", "append"}))
         (self.root / "wiki/docs/docs-index.md").unlink()
@@ -370,13 +522,14 @@ class WikiIndexLeftoverTests(IsolatedHome):
         code, out, err = self.make("status", "--json")
         self.assertEqual(code, 2, out + err)
         data = json.loads(out)
-        self.assertEqual(data["short_status"], ["No lliki wiki in this folder.", "Next: lliki update"])
+        self.assertEqual(data["short_status"], ["wiki/wiki-index.md is missing.", "Next: lliki update"])
         issues = {item["code"]: item for item in data["doctor"]["issues"]}
         self.assertEqual(issues["missing-file"]["fix_command"], "lliki update")
         self.assertIn("`lliki update`", issues["missing-file"]["hint"])
         code, out, err = self.make("status")
         self.assertEqual(code, 2, out + err)
-        self.assertIn("Next: lliki update\n", out)
+        self.assertIn("wiki/wiki-index.md is missing.\nNext: lliki update\n", out)
+        self.assertNotIn("No lliki wiki", out)  # the folder is there: never the false line
         self.assertNotIn("lliki init", out)
         self.assertIn("Run `lliki update` to create the missing managed file.", out)
         code, out, err = run("update", "--root", str(self.root))  # the command the text names, without a question

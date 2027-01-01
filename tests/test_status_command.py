@@ -344,18 +344,20 @@ class TextTests(Case):
         self.assertIn("missing-file: wiki/wiki-index.md", out)  # named again, as before TASK-150
         self.assertNotIn("no wiki folder", out)
         self.assertNotIn("Traceback", out + err)
-        # TASK-149: the short status and the doctor hint name the same command, `lliki update`,
-        # which restores the managed file without a question; `lliki init` asks on a terminal.
-        self.assertIn("Next: lliki update\n", out)
+        # TASK-149: the folder is there, so the first line names the missing index file (never the
+        # false "No lliki wiki in this folder."), and the short status and the doctor hint name the
+        # same command, `lliki update`, which restores the managed file without a question.
+        self.assertIn("wiki/wiki-index.md is missing.\nNext: lliki update\n", out)
+        self.assertNotIn("No lliki wiki", out)
         self.assertIn("Run `lliki update` to create the missing managed file.", out)
         self.assertNotIn("Next: lliki init", out)
-        self.assertEqual(self.short_of_plain(root), ["No lliki wiki in this folder.", "Next: lliki update"])
+        self.assertEqual(self.short_of_plain(root), ["wiki/wiki-index.md is missing.", "Next: lliki update"])
         code, data, err = self.make(root, "status", "--json")
         self.assertEqual(code, 2)
         document = json.loads(data)
         self.assertFalse(document["ok"])
         self.assertTrue(any(issue["path"] == "wiki/wiki-index.md" for issue in document["doctor"]["issues"]))
-        self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki update"])
+        self.assertEqual(document["short_status"], ["wiki/wiki-index.md is missing.", "Next: lliki update"])
         self.assertEqual(document["doctor"]["issues"][0]["fix_command"], "lliki update")
 
         # The command the text names really restores the byte-identical file.

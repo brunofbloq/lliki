@@ -2384,8 +2384,13 @@ def command_append(args: argparse.Namespace) -> int:
         from .core.append import resolve_document_target
 
         path = resolve_document_target(root, word)
-        if records.KIND_ALIASES.get(word.lower()) is None:  # `decision`/`lesson` keep the record branch
-            args.target = path.relative_to(root).as_posix()
+        args.target = path.relative_to(root).as_posix()
+        lower = word.lower()
+        alias = records.KIND_ALIASES.get(lower) or records.KIND_ALIASES.get(lower[:-3] if lower.endswith(".md") else lower)
+        # `decision`, `lesson` and their `.md` forms use the record branch, so loose text is refused.
+        # `decisions.md` is the log's own file name and keeps the path behaviour of `append decisions.md`.
+        if alias and path == root / records.KINDS[alias].path and lower != Path(records.KINDS[alias].path).stem + ".md":
+            args.target = alias
     elif folder:
         from .core.notes import find_document
 

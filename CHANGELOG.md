@@ -119,9 +119,14 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   `lliki update`, `lliki doc reviewed <path>`, `git rm --cached <path>`) and still repairs its
   finding. `lliki status --fix` exits 1 or 2 while other problems remain; `lliki index` exits 0
   after a good refresh. With only `wiki/wiki-index.md` missing, the short status of `lliki status`
-  and plain `lliki` says `Next: lliki update`, the same command as the doctor hint, which restores
-  the file without a question (`lliki init` asks on a terminal); a folder without a `wiki/` folder
-  still says `lliki init`.
+  and plain `lliki` says `wiki/wiki-index.md is missing.` and `Next: lliki update` (not the false
+  `No lliki wiki in this folder.`), the same command as the doctor hint, which restores the file
+  without a question (`lliki init` asks on a terminal); a folder without a `wiki/` folder still
+  says `lliki init`. An ID-like name only matches inside `wiki/docs/` by part of a name, a
+  symlinked document there and a damaged generated region (the error names the index file to repair
+  first) are refused and named, an unreadable task file blocks only an ID-like name, and a refusal
+  of `doc append` counts a private note without naming it (`and 1 private note (give its path to
+  write there)`); `lliki append` keeps its output.
 
 ### New
 

@@ -13,7 +13,7 @@ A compact, presenter-ready command sheet for demonstrating lliki's continuity, f
 Suggested demo order: 2 → 3 → 4 → 5 → 6 → 1 → 7.
 
 ```bash
-lliki check --strict
+lliki status --strict
 lliki tasks list --brief
 lliki task -n "Demo: retry login"
 ```

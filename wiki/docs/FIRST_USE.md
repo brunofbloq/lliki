@@ -76,7 +76,7 @@ Setup result
 
 `AGENTS.md` tells coding agents how to use the wiki. The output ends with a prompt that asks an
 agent to describe your project. Skip it here. Until the project pages are filled in,
-`lliki check` reports three `needs-context` warnings and `lliki check --strict` exits with 2.
+`lliki status` reports three `needs-context` warnings and `lliki status --strict` exits with 2.
 
 ## 3. Create and start a task
 

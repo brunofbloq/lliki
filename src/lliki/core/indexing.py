@@ -282,9 +282,19 @@ def region_is_current(root: Path, folder: Path) -> bool:
 
 
 def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Optional[str]:
-    """Ensure and refresh one folder index. Returns 'created'/'refreshed'/None."""
+    """Ensure and refresh one folder index. Returns 'created'/'refreshed'/None. Damaged generated
+    markers raise ValueError that names the index file which has to be repaired first (TASK-149)."""
     wiki = wiki_base(root)
     target = index_path(folder, wiki)
+    try:
+        return _refresh_folder(root, folder, target, dry_run=dry_run)
+    except ValueError as exc:
+        relative = target.relative_to(root).as_posix()
+        raise ValueError(f"{relative}: {exc}") from None
+
+
+def _refresh_folder(root: Path, folder: Path, target: Path, *, dry_run: bool) -> Optional[str]:
+    wiki = wiki_base(root)
     region = render_region(root, folder, _read_text(target))
     if not target.exists():
         if not dry_run:

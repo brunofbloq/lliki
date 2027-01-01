@@ -636,7 +636,16 @@ A short name is resolved by the doc rule, which is stricter than the rule of `ll
 - one partial match in `wiki/docs/` counts when nothing else matches;
 - the words `decision` and `lesson` (and their aliases) count as exact names of the record
   logs: with any document that matches the word, `doc append` refuses it and names the
-  document and the log; with none, it writes the record entry.
+  document and the log; with none, it writes the record entry. `decision.md` and `lesson.md` are
+  treated like those words, so loose text is refused; `decisions.md` is the log's own name and
+  keeps the behaviour of `lliki append decisions.md`;
+- an ID-like name (`TASK-001`, `DEC-004`) only matches inside `wiki/docs/` by part of a name, so
+  a document `DEC-004-storage` in `wiki/docs/` answers `doc append DEC-004`, while the task
+  `TASK-001` with a document `TASK-001-design` in `wiki/docs/` is refused, naming both;
+- a symlink in `wiki/docs/` whose name matches is refused and named; a task file that cannot be
+  read blocks only an ID-like name and is named with its relative path;
+- a refusal does not name a private note: it says `and 1 private note (give its path to write
+  there)` (two or more: `and 2 private notes (give their paths to write there)`).
 
 An unambiguous name that matches only in `wiki/docs/` (whole or in part) writes to the same
 file as before. The existing content is preserved byte for
@@ -764,9 +773,12 @@ indexes are current; no broken knowledge links.`), with the number of doctor war
 command that shows all (`lliki doctor`, `lliki index --check`). In a folder without a wiki folder
 the text gives one instruction, `lliki init` (not the doctor's `lliki update` hints); the exit
 code (2) and the JSON stay. A wiki folder without its index keeps the issue list, which names the
-missing file, and the short status says `Next: lliki update`: the doctor hint says the same, and
-`lliki update` restores the managed file without a question, while `lliki init` asks on a
-terminal. `--json` returns one compact
+missing file, and the short status says `wiki/wiki-index.md is missing.` and `Next: lliki update`:
+the doctor hint says the same, and `lliki update` restores the managed file without a question,
+while `lliki init` asks on a terminal (a folder without a `wiki/` folder still says
+`No lliki wiki in this folder.` and `Next: lliki init`). A generated region with damaged markers
+stops `status`, `status --fix` and `index` with an error that names the index file in it to repair
+first (for example `wiki/notes/notes-index.md`); nothing is changed. `--json` returns one compact
 document with `schema_version`, `root`, `ok`, `doctor`, `index` and `short_status` (the text
 lines of the short status). The nested `index` is the standalone `index --check --json` report
 without its `schema_version`; the nested `doctor` carries only `ok`, `issues` and `summary`
