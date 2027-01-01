@@ -83,40 +83,41 @@ Corrections after the review of eb3f59b: the age of a note survives a save and a
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 44 tests at `4597dcf52304` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_worktree_handover.py`: passed, 49 tests at `4597dcf52304` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `4597dcf52304` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `87ad25eb3a23` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `87ad25eb3a23` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `87ad25eb3a23` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `87ad25eb3a23` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_worktree_handover.py`: passed, 49 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 67 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `416d18d333c0` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `39056a38a105` to `87ad25eb3a23`
-- Files changed: 20, fingerprint `e1d3d7ab7d63`
-  - `CHANGELOG.md` @ `37ce64428370`
+- Commits: `39056a38a105` to `416d18d333c0`
+- Files changed: 21, fingerprint `e504c88b4dc1`
+  - `CHANGELOG.md` @ `356c07789f6e`
   - `EXTENSIONS.md` @ `6e7dc627375b`
-  - `src/lliki/cli.py` @ `03a8c55d9467`
-  - `src/lliki/core/capture.py` @ `3f62b9e4896e`
-  - `src/lliki/core/checkpoint.py` @ `a5bc7e33b339`
+  - `src/lliki/cli.py` @ `9724ad57205e`
+  - `src/lliki/core/capture.py` @ `73c5bcf611ad`
+  - `src/lliki/core/checkpoint.py` @ `22aa3a393bdd`
   - `src/lliki/core/contextexport.py` @ `388d438c4b74`
   - `src/lliki/core/evidence.py` @ `22d60d2ae9cf`
   - `src/lliki/core/fsutil.py` @ `0c843ecebb6c`
-  - `src/lliki/core/lifecycle.py` @ `341137382148`
-  - `src/lliki/core/localstate.py` @ `a47e6bab2f87`
-  - `src/lliki/core/takeover.py` @ `f10c8c9c0baa`
+  - `src/lliki/core/lifecycle.py` @ `e33293a98605`
+  - `src/lliki/core/localstate.py` @ `2490aea09fba`
+  - `src/lliki/core/takeover.py` @ `93d608a1c5c1`
   - `src/lliki/core/verify.py` @ `96326e86fc7b`
-  - `tests/test_checkpoint.py` @ `a9b163ed7e3d`
+  - `tests/test_checkpoint.py` @ `4d7eb295c427`
   - `tests/test_damaged_check_records.py` @ `49c3eb9fc2d6`
   - `tests/test_regular_files.py` @ `0332259c0bdb`
-  - `tests/test_takeover_view.py` @ `4778b7ad618b`
-  - `wiki/docs/BENCHMARKS.md` @ `e3a2db4fe8f0`
-  - `wiki/docs/CAPTURE.md` @ `275121734ec5`
+  - `tests/test_takeover_view.py` @ `3c032014f383`
+  - `tests/test_worktree_handover.py` @ `0806e06d4978`
+  - `wiki/docs/BENCHMARKS.md` @ `49818a61be52`
+  - `wiki/docs/CAPTURE.md` @ `91384d3b1b99`
   - `wiki/docs/COMMANDS.md` @ `e582f757b6e3`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `2e3fa17aaf78`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `85c509f3ad5c`
 - Checks: 7 valid (see Recorded checks)
-- Not verified: Windows, macOS and hosted CI; no agent session ran with the new view; the full suite ran on Python 3.14 only, 45 affected modules on 3.9.
+- Not verified: Windows, macOS and hosted CI; no agent session ran with the new view; the full suite ran on Python 3.14 only, 57 affected modules on 3.9.
 <!-- lliki:managed:end id=task-completion -->
