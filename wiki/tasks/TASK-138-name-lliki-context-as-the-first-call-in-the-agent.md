@@ -65,13 +65,13 @@ Out of scope: new commands and changed output.
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_agent_context_contract.py`: passed, 12 tests at `822e55d2d0d0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 8 tests at `822e55d2d0d0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `822e55d2d0d0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `822e55d2d0d0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 22 tests at `822e55d2d0d0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `822e55d2d0d0` (2027-01-01)
-- `python -m lliki templates validate`: passed at `822e55d2d0d0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_agent_context_contract.py`: passed, 12 tests at `fdb1059e6efd` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 8 tests at `fdb1059e6efd` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `fdb1059e6efd` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `fdb1059e6efd` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 22 tests at `fdb1059e6efd` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `fdb1059e6efd` (2027-01-01)
+- `python -m lliki templates validate`: passed at `fdb1059e6efd` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
