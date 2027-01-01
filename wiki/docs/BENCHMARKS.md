@@ -350,9 +350,9 @@ that was present is missing. In the normal handover the view is 1106 characters 
 summary of TASK-139, so no separate `lliki task verify status` call is needed; the summary
 also gives the last failed command and, since TASK-141, the criterion links.
 
-TASK-152 adds 3.5 tokens to each row except `large-handover`: 2104.5, 4694.5, 2076.0, 2168.5, 2080.2 and
-2246.5, all still below 1.4.0. The output of `lliki context` has the same size. The two shared check lines
-of the task file, which the agent reads too, now name their folder.
+TASK-152 adds 10 tokens to each row except `large-handover`, measured after TASK-154: 2117.2, 4700.8, 2088.8, 2181.2, 2093.0 and
+2259.2, all still below 1.4.0. The output of `lliki context` has the same size. The two shared check lines
+of the task file, which the agent reads too, now name their folder and their id.
 
 `LLIKI_AGENT=1` makes plain `lliki context` print JSON, which is larger, so the contracts
 name `--no-json`. Measured in the same five repositories with the normalized output,
