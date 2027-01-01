@@ -558,7 +558,7 @@ class ChangedDuringTheRunTests(LinkCase):
     def test_only_a_readable_line_is_worth_a_pointer(self):
         record = tasks.find_task(self.root, "TASK-001")
         begin, end = patching.marker_pair(verify.SECTION_ID)
-        for line, words in (("", "none recorded"), ("words", "none recorded"), ("- `x`: passed at `abc` (2001-01-01)", "see Recorded checks")):
+        for line, words in (("", "none recorded"), ("words", "none recorded"), ("- `x`: passed at `abcd1234` (2001-01-01)", "see Recorded checks")):
             text = self.path.read_bytes().decode("utf-8") + f"\n{begin}\n## Recorded checks\n\n{line}\n{end}\n"
             self.assertEqual(completion._checks_line(self.root, record, text), words)
 

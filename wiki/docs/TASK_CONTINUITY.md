@@ -451,7 +451,7 @@ source scratchpad that is not a regular file or sits behind a symlink (also a li
 `wiki/` or `wiki/tasks`), and one that does not name the task are refused (exit `1`,
 nothing changed). A path that another repository has taken over since is not a linked
 worktree. Outside `resume` the flag is a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 416d8bd -->
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: e20ceb3 -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,

@@ -7,7 +7,7 @@ priority: high
 created: "2027-01-01"
 updated: "2027-01-01"
 tags: []
-base_commit: "9cdd1f8"
+base_commit: "a97d1d1"
 completed: "2027-01-01"
 ---
 
@@ -83,7 +83,7 @@ A run reads the task file again after the command, and the links, the private ma
 - `test_criteria_links.BuiltSectionTests` builds random criteria sections together with the criteria that must come out, and edits single characters: 400 in the suite, 20,000 by hand with the final version without a difference. Five planted faults, among them those of the fourth review, were found.
 - `patching.regions` is the one function that says where the sections of lliki are, for all files, readers and writers. A Markdown file with a damaged or misspelled marker is not written at all: the guard is in `fsutil.atomic_write_bytes`, and commands that change several files ask for all of them first; readers show what they find there and name the lines. `tests/test_managed_regions.py` runs the writers on random whole files: 1,500 in the suite, 30,000 more by hand with the final version, and compares the whole repository after each writing command on thirteen forms of damage.
 - Repositories made by 0.2.1 to 1.4.0 with their own code: `update`, `init`, `integration install`, `status --fix` and `check` give the same files and exit codes as before the change. With the markers moved in by one to three spaces the files are the same too, because an end after the same spaces as its start closes a section that ends in a list. One file is refused from two spaces on: `wiki/wiki-index.md`, where a list stands before the start marker, so the start is inside its last item.
-- With TASK-152 on 9cdd1f8: `verify run --shared` takes the place of its section from `patching.regions` too and changes only its own line in it. On a damaged file the check runs and is recorded, and no line is written. The histories of TASK-152 expect that readers still find each failed line there: 12 in the suite, 40 more by hand.
+- With TASK-152 on a97d1d1: `verify run --shared` takes the place of its section from `patching.regions` too and changes only its own line in it. On a damaged file the check runs and is recorded, and no line is written. The histories of TASK-152 expect that readers still find each failed line there: 12 in the suite, 40 more by hand.
 - Left as they are: `records.scan` has its own rule for comments (a template in a log may begin anywhere), three small readers of a goal, allowed paths and a summary remove comments also in code, and block quotes are not followed.
 - A fenced block that is never closed hides the headings after it. `context`, `task summary`, `task complete`, `task verify` and `lliki doctor` name the line where it opens, and `context` still shows the next action and the blocker that stand in it.
 - Full suite on a3fd9df, split by module: 90 modules, 1992 tests, 4 skipped, without a failure on Python 3.14 and 3.9.
