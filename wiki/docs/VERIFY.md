@@ -100,7 +100,7 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
 missing or of the wrong type, a number that two checks have, and a later pass that is not after its
-failure. Keys that only newer versions write stay optional (`reason` from
+failure. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason` from
 1.4.0, `skip_hint` and `started` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
 `verify run --for`), so records of 1.3.0 and 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
@@ -233,13 +233,38 @@ of the same content, leaves a result valid.
   check. `verify run` then says that you can delete it. Without it the completion evidence counts the check and does not show
   its command.
 - A default context export shows only counts; `--include-private` adds the commands.
-- When two runs of one check overlap and one fails, the record stays failed: run it once more.
+- A pass replaces a failure only when its run began in a later second. When the same check failed in this
+  very second, lliki waits for the next one before it starts. When another process records a failure
+  during the run, the record stays failed: run it once more.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
 repository that would hide an edit of the same size made in the same second.
 
 Exit codes: `0` passed, or a successful query; `1` a check did not pass, or
 `status --check` found none or one that is not valid; `2` error.
+
+### What is masked
+
+A command is judged word by word, and the whole name decides. The value is masked up to the end of its word,
+whatever it contains, also when it is the next word.
+
+- **Names of options, variables, headers and JSON keys** that contain `password`, `passwd`, `passphrase`, `passcode`,
+  `secret`, `credential`, `authorization`, `token`, or `key` after `api`, `access`, `auth`, `private`, `encryption`,
+  `signing`, `master`, `account`, `storage`, `shared`, `license`, `ssh` or `deploy`; and names that end in `auth`,
+  `cookie`, `creds`, `jwt`, `pass` or `pwd`. `-`, `_`, `.` and capitals part the words of a name.
+- **Not masked:** `--tokenizer` and other forms of tokenize, names that end in a measure (`--token-count`, also `limit`,
+  `length`, `size`, `type`, `mode`, `timeout`, `ttl`, `usage`, `budget`), and amounts of tokens (`--max-tokens`, also
+  `min`, `num`, `total`, `avg`).
+- **Values in any place:** private keys, the formats of GitHub, GitLab, Slack, PyPI, AWS and `sk-` keys, JSON web tokens,
+  what follows `Bearer` or `Basic`, the name and password in a URL, and the password in `-u NAME:PASSWORD`.
+- **Home folders:** the account folder below `/home`, `/Users` and `C:\Users`, also when its name has spaces, and your own.
+
+A script after `sh -c` and a line that a hook recorded are split into words as a shell does it. Where the end
+of a value is not clear, as in `TOKEN=$(...)`, everything after it is masked. This is no secret detector: a
+short option such as `-pSECRET`, or a value without a name, is not found.
+
+Two commands can look the same once something is replaced. So a failed line of the task file with `[masked]`
+or `~` in it is replaced only by the record that wrote it. In another clone it stays until you delete it.
 
 ## Tests
 

@@ -1567,6 +1567,7 @@ def command_capture(args: argparse.Namespace) -> int:
         if action:
             raise ValueError("Use either `lliki capture -- COMMAND` or a subcommand")
         # With --json the document owns stdout, so the command's output goes to stderr.
+        capture.wait_for_next_second(root, verify.command_text(args.argv_command), capture.folder_of(root, Path.cwd()))
         began = verify.stamp()
         ran = capture.run(args.argv_command, copy_to=(sys.stderr if args.json else sys.stdout).buffer)
         try:

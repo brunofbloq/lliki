@@ -50,11 +50,14 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   the first and last 64 KB, and other skip forms are still not noticed. See `wiki/docs/VERIFY.md`.
 - A failure is hidden less easily. The same command in another folder is another check in the task file
   too: each shared line now ends with its folder. A failed line of 1.4.0, which has none, stays until
-  the same check replaces it. A pass counts for a captured failure only when its run began in a later
-  second, and commands that differ only in a masked part are two commands. An entry of `lliki capture`
+  the same check replaces it. A pass replaces a failure only when its run began in a later second; a quick
+  repeat waits for it, at most one second, and only after a hook you may have to run the command once more.
+  Commands that differ only in a masked part or a home folder are two commands. An entry of `lliki capture`
   from 1.4.0 with a masked part no longer turns into `passed later`: drop it by hand.
 - Stored commands are printed with recognizable secrets masked and home folders as `~` in `task summary`,
   the task file, known issues and exports. `task verify run`, `status` and `rerun` show them as they run.
+  A value is masked up to the end of its word, also with spaces, commas or quotes in it, and the whole name of
+  an option decides: `--tokenizer` and `--max-tokens` are no secrets. The list is in `wiki/docs/VERIFY.md`.
 - When a Git repository is there and Git does not answer, for example because `git` is not installed,
   commands that need the local records stop with exit 2. Before, they used an empty second record in
   `.lliki-state/` and said that nothing was recorded. Projects without Git work as before.

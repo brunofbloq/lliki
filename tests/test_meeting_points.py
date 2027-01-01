@@ -170,6 +170,40 @@ class SharedFolderTests(Case):
         self.assertEqual(len(self.checks()), 2)
 
 
+    def files_of_two_accounts(self, secret=""):
+        """The same shown command twice: the first fails, the second passes."""
+        code = "import sys; sys.exit(0 if 'second' in sys.argv[1] else 1)"
+        return [(sys.executable, "-c", code, f"/home/{name}/file{secret}") for name in ("first", "second one")]
+
+    def test_a_shown_command_with_a_shortened_home_folder_joins_nothing(self):
+        failing, passing = self.files_of_two_accounts()
+        self.assertEqual(capture.shown(failing), capture.shown(passing))
+        self.assertEqual(self.verified(*failing, extra=("--shared",))[0], 1)
+        self.assertEqual(self.verified(*passing, extra=("--shared",))[0], 0)
+        self.assertEqual([": failed" in line for line in self.shared_lines()], [True, False])
+        self.assertNotRegex(self.read(REL), "first|second one")
+        self.forget(1)  # as in another clone: only the line in the task file tells of the failure
+        self.verified(*passing, extra=("--shared",))
+        self.assertEqual([": failed" in line for line in self.shared_lines()], [True, False])
+        self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+        self.assertIn("(from the task file)", self.view())
+
+    def test_a_record_replaces_such_a_line_only_when_it_wrote_it(self):
+        command = self.files_of_two_accounts()[0]
+        self.verified(*command, extra=("--shared",))
+        self.forget(1)
+        self.verified(*command)  # the same words and result, and not written to the file
+        self.verified(*command, extra=("--shared",))
+        self.assertEqual(len(self.shared_lines()), 2)
+        self.verified(*command, extra=("--shared",))
+        self.assertEqual(len(self.shared_lines()), 2)
+
+    def test_what_a_shown_command_can_stand_for(self):
+        for text, lossy in (("cat ~/file", True), ("cat ~", True), ("cat '~/a b'", True), ("run --token=[masked]", True),
+                            ("git diff 'HEAD~1'", False), ("make all", False)):
+            self.assertEqual(capture.lossy(text), lossy, text)
+
+
 @point_tests.without_inherited
 class MaskedIdentityTests(Case):
     def test_a_pass_with_another_secret_hides_nothing(self):
@@ -244,6 +278,74 @@ class OrderTests(Case):
             self.record("make it", 2)
             out = self.record("make it", 0)[1]
         self.assertIn("capture 1 failed or in the same second, so the capture stays failing", out)
+
+    def test_a_check_that_passes_in_the_second_of_its_failure_stays_failed(self):
+        now = verify.stamp()
+        flag = self.root / "flag"
+        command = [sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)"]
+        for began, result in ((now, "failed"), (now, "failed"), ("2020-01-01T00:00:00Z", "failed"), (verify.stamp(now, 1), "passed")):
+            with mock.patch.object(verify, "stamp", lambda *args: began), mock.patch.object(capture.time, "sleep"):
+                found = verify.run(self.root, self.task(), command, watch=["src/a.py"], shared=True)
+            self.assertEqual((found["check"]["result"], found["ok"]), (result, result == "passed"), began)
+            self.assertEqual(len(self.shared_lines()), 1)
+            self.assertIn(f": {result}", self.shared_lines()[0])
+            flag.write_bytes(b"")
+
+    def test_a_quick_repeat_waits_for_the_next_second_and_counts(self):
+        flag = self.root / "flag"
+        command = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)")
+        tools = {"capture": lambda: self.capture(*command), "verify": lambda: self.verified(*command)[0]}
+        before = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, before)
+        for first in tools:
+            for second in tools:
+                with self.subTest(first=first, second=second):
+                    flag.unlink() if flag.exists() else None
+                    self.assertEqual(tools[first](), 1)
+                    flag.write_bytes(b"")
+                    self.assertEqual(tools[second](), 0)
+                    self.assertNotIn("exit 1", self.view().partition("Last failure")[2][:60])
+                    self.make("capture", "drop", "--all")
+                    self.make("task", "verify", "forget", "TASK-001", "1")
+
+    def test_only_a_failure_of_this_second_makes_it_wait(self):
+        self.verified("git", "no-such-command")
+        for now, command, waits in ((self.checks()[0]["recorded"], "git no-such-command", 1), (LATER, "git no-such-command", 0),
+                                    (self.checks()[0]["recorded"], "git other", 0)):
+            with mock.patch.object(verify, "stamp", lambda *args: now), mock.patch.object(capture.time, "sleep") as sleep:
+                capture.wait_for_next_second(self.root, command, ".")
+            self.assertEqual(sleep.call_count, waits, (now, command))
+
+    def test_a_time_is_exact_or_the_record_is_damaged(self):
+        self.verified("git", "no-such-command")
+        self.record("make it", 2)
+        check, entry = self.checks()[0]["recorded"], self.captures()[0]["last"]
+        wrong = ("yesterday", "", "2999", "2999-02-30T00:00:00Z", "2999-01-01 00:00:00", "2999-01-01T00:00:00+00:00", "2999-1-1T0:0:0Z",
+                 "2999-01-01T00:00:00.5Z", "2999-01-01T00:00:00Z\n", 7, True, [])
+        cases = [(verify.VERIFY, {name: value}) for name in ("recorded", "started", "passed_later") for value in wrong]
+        cases += [(verify.VERIFY, {"passed_later": check}), (verify.VERIFY, {"started": LATER}), (verify.VERIFY, {"seconds": -9.0}),
+                  (verify.VERIFY, {"result": "passed", "passed_later": LATER})]
+        passed = {"state": capture.PASSED, "passed": LATER}
+        cases += [(capture.KIND, {**passed, name: value}) for name in ("first", "last", "passed", "began") for value in wrong]
+        cases += [(capture.KIND, {**passed, "began": entry}), (capture.KIND, {**passed, "began": "2999-12-31T00:00:00Z"}),
+                  (capture.KIND, {"id": "x"})]
+        for kind, change in cases:
+            with self.subTest(kind=kind, change=change):
+                path = self.records(kind, "TASK-001" if kind == verify.VERIFY else None)
+                before = path.read_bytes()
+                self.edit(path, lambda data: data["checks" if kind == verify.VERIFY else "captures"][0].update(change))
+                damaged = path.read_bytes()
+                with self.assertRaises(ValueError):
+                    verify._load(self.root, self.task()) if kind == verify.VERIFY else capture._load(self.root)
+                capture.note_pass(self.root, ("git no-such-command", "."), "TASK-001", LATER, LATER)
+                self.assertEqual(path.read_bytes(), damaged)
+                path.write_bytes(before)
+                for other, key in ((verify.VERIFY, "TASK-001"), (capture.KIND, None)):
+                    self.edit(self.records(other, key), lambda data: [item.pop("passed_later", None) for item in data.get("checks", ())])
+        self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][0].update(passed_later="yesterday"))
+        self.assertIn("cannot be read", self.view())
+        self.assertEqual(self.make("task", "verify", "status", "TASK-001")[0], 2)
 
     def test_an_older_failure_does_not_make_a_newer_one_older(self):
         self.record("make it", 2)

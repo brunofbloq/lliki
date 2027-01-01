@@ -401,6 +401,15 @@ def stamp(moment: Optional[str] = None, shift: float = 0.0) -> str:
         return ""
 
 
+def moment(value: Any) -> bool:
+    """Whether ``value`` is a time as :func:`stamp` writes it, with a date that exists. The only reader of
+    the times in both stores: text that merely sorts after another time proves nothing."""
+    try:
+        return isinstance(value, str) and datetime.strptime(value, _STAMP).strftime(_STAMP) == value
+    except ValueError:
+        return False
+
+
 def _has_validation(text: str) -> bool:
     from .lifecycle import _has_validation as has_validation
 
@@ -413,6 +422,10 @@ def _text(value: Any) -> bool:
 
 def _number(value: Any) -> bool:
     return not isinstance(value, bool) and isinstance(value, (int, float))
+
+
+def _duration(value: Any) -> bool:
+    return _number(value) and 0 <= value < 1e9  # a negative one would move the start of the run behind its end
 
 
 def _whole(value: Any) -> bool:
@@ -479,11 +492,11 @@ _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("cwd", _text, True),
     ("result", _text, True),
     ("exit_code", _may_be(_number), True),
-    ("seconds", _number, True),
+    ("seconds", _duration, True),
     ("timeout", _number, True),
     ("commit", _may_be(_text), True),
     ("uncommitted", _flag, True),
-    ("recorded", _text, True),
+    ("recorded", moment, True),
     ("files", _hashes, True),
     ("watch", _paths, True),
     ("everything", _may_be(_text), True),  # the fingerprint of all files, or the unstable mark
@@ -492,8 +505,8 @@ _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("reason", _may_be(_text), False),
     ("skip_hint", _may_be(_text), False),
     ("worktree", _place, False),
-    ("started", _may_be(_text), False),
-    ("passed_later", _may_be(_text), False),
+    ("started", _may_be(moment), False),
+    ("passed_later", _may_be(moment), False),
     ("contrast", _object, False),
     ("criteria", _keys, False),
 )
@@ -566,8 +579,10 @@ def _load_id(root: Path, ident: str) -> List[Dict[str, Any]]:
             problem = _invalid_field(_CONTRAST_FIELDS, item["contrast"])
             if problem:
                 raise damaged(f"{label} contrast: {problem}")
+        if (item.get("started") or item["recorded"]) > item["recorded"]:
+            raise damaged(f"{label}: it began after it ended")
         later = item.get("passed_later")
-        if later is not None and not later > item["recorded"]:
+        if later is not None and not (later > item["recorded"] and item["result"] != "passed"):
             raise damaged(f"{label}: it passed later, but not after it failed")
         if any(item["number"] == other["number"] for other in checks):  # `forget` and `rerun` choose by number
             raise damaged(f"{label} is there twice")
@@ -579,22 +594,15 @@ def _same_check(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     return a["command"] == b["command"] and a.get("cwd") == b.get("cwd")
 
 
-def _result_of(check: Dict[str, Any]) -> Dict[str, Any]:
-    """What its run wrote, without what came to the record later."""
-    return {key: value for key, value in check.items() if key not in ("passed_later", "contrast")}
-
-
-def _store(root: Path, record: TaskRecord, check: Dict[str, Any],
-           seen: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+def _store(root: Path, record: TaskRecord, check: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """Add ``check``, or replace the record of the same command. Its number never changes. Returns what is
-    stored now, and the record that was there. ``seen``: the records when the run began. A failure that came
-    since then stays when this run passed: nobody knows whether the pass saw the same code."""
+    stored now, and the record that was there. A failure stays when this run passed but did not begin in a
+    later second: nobody knows whether the pass saw the same code."""
     key = localstate.task_key(record.task_id)
     with localstate.lock_for(root, VERIFY, key):
         checks = _load(root, record)
         old = next((item for item in checks if _same_check(item, check)), None)
-        if (old and old["result"] != "passed" and check["result"] == "passed"
-                and _result_of(old) not in [_result_of(item) for item in seen]):
+        if old and old["result"] != "passed" and check["result"] == "passed" and check["started"] <= old["recorded"]:
             if check.get("criteria") and check["criteria"] != old.get("criteria"):
                 old["criteria"] = check["criteria"]  # the author's link is about the command, not about this run
                 localstate.write(root, VERIFY, key, {"task_id": record.task_id, "checks": checks}, locked=True)
@@ -609,6 +617,21 @@ def _store(root: Path, record: TaskRecord, check: Dict[str, Any],
     return check, old
 
 
+def failed_at(root: Path, now: str) -> List[Dict[str, Any]]:
+    """The checks of every task that failed in the second ``now``."""
+    found: List[Dict[str, Any]] = []
+    try:
+        for key in localstate.keys(root, VERIFY):
+            try:
+                owner = str((localstate.read(root, VERIFY, key) or {}).get("task_id"))
+                found += [check for check in _load_id(root, owner) if check["result"] != "passed" and check["recorded"] == now]
+            except (OSError, ValueError):
+                continue  # a damaged record: its readers say so
+    except (OSError, localstate.Unavailable):
+        pass
+    return found
+
+
 def note_pass(root: Path, same: Callable[[Dict[str, Any]], bool], task_id: Optional[str],
               now: str, began: str) -> None:
     """A command passed here in the task ``task_id``: say so in each failed check that is the
@@ -620,8 +643,8 @@ def note_pass(root: Path, same: Callable[[Dict[str, Any]], bool], task_id: Optio
     here = capture.worktree_id(root)
 
     def hit(check: Dict[str, Any], owner: str) -> bool:
-        return (check["result"] != "passed" and stamp(check["recorded"]) == check["recorded"] < began and (owner == task_id or (check.get("worktree") or {}).get("id") == here)
-                and same(check))
+        return (check["result"] != "passed" and check["recorded"] < began and same(check)
+                and (owner == task_id or (check.get("worktree") or {}).get("id") == here))
 
     try:
         keys = localstate.keys(root, VERIFY)
@@ -740,7 +763,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
     if not timeout > 0:
         raise VerifyError("--timeout must be a positive number of seconds")
     root = root.resolve()
-    seen_checks = _load(root, record)  # a damaged record stops here, before the command runs or anything is written
+    _load(root, record)  # a damaged record stops here, before the command runs or anything is written
     wanted = criteria.read(read_text_exact(record.path))
     try:
         keys = criteria.choose(wanted, linked, record.task_id) if linked else []
@@ -748,6 +771,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         raise VerifyError(str(exc)) from None
     folder = root if cwd in (None, "", ".") else root / normalize(root, str(cwd), must_exist=True)
     watch = sorted({normalize(root, item, must_exist=True) for item in watch})
+    capture.wait_for_next_second(root, command_text(command), folder.relative_to(root).as_posix())
     before_files = Files(root)
     before = {name: before_files.hash(name) for name in _expand(before_files, watch)}
     before_all = before_files.everything() if git_info(root) is not None else None
@@ -798,7 +822,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "timeout": timeout,
         "commit": _git(root, "rev-parse", "--short=12", "HEAD"),
         "uncommitted": change.uncommitted(root),
-        "recorded": stamp(),
+        "recorded": max(stamp(), began),  # also when the clock was set back
         "started": began,
         "files": hashes,
         "watch": watch,
@@ -810,11 +834,11 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "worktree": {"id": capture.worktree_id(root), "name": capture.label(root)},
         **({"criteria": keys} if keys else {}),
     }
-    check, old = _store(root, record, ran, seen_checks)
+    check, old = _store(root, record, ran)
     kept = check is not ran
     warnings: List[str] = []
     if kept:
-        warnings.append("this run passed, but another run of the same check failed while it was going on, so the record stays "
+        warnings.append("this run passed, but the same check failed in the second in which it began or later, so the record stays "
                         "failed: run it once more")
     if outcome.result == "passed":
         try:
@@ -865,8 +889,8 @@ def _read_line(line: str) -> Optional[SharedLine]:
 
 
 def _speaks_of(line: str, check: Dict[str, Any]) -> bool:
-    """Whether ``line`` is certainly about ``check``. With a masked part, or without a folder, the
-    command alone does not say so: then only the very line that this record wrote, or a pass, which hides nothing."""
+    """Whether ``line`` is certainly about ``check``. When a secret or a home folder was replaced, the
+    command does not say so: then only the very line that this record wrote. Without a folder that, or a pass, which hides nothing."""
     from . import capture
 
     item, text, whole = _read_line(line), capture.shown(check["command"]), command_text(check["command"])
@@ -875,7 +899,7 @@ def _speaks_of(line: str, check: Dict[str, Any]) -> bool:
     if item.cwd is None:
         return item.command in (text, whole) and (item.result.startswith("passed") or line.rstrip("\r") == _line(whole, check))
     return (item.command == text and item.cwd == check["cwd"]
-            and (capture.MASK not in text or line.rstrip("\r") == f"{_line(text, check)} in `{check['cwd']}`"))
+            and (not capture.lossy(text) or check.get("shared") and line.rstrip("\r") == f"{_line(text, check)} in `{check['cwd']}`"))
 
 
 def shared_elsewhere(text: str, checks: Sequence[Dict[str, Any]]) -> List[SharedLine]:
@@ -900,12 +924,12 @@ def _share(record: TaskRecord, check: Dict[str, Any], old: Optional[Dict[str, An
     with file_lock(record.path):
         text = read_text_exact(record.path)
         section = extract_section(text, SECTION_ID)
-        lines, gone, hidden = [], False, capture.MASK in command
+        lines, gone, hidden = [], False, capture.lossy(command)
         for item in [item.rstrip("\r") for item in (section or "").split("\n") if item.startswith("- ")]:
             known = _read_line(item)
             unnamed = known is not None and known.cwd is None
             if (old is not None and _speaks_of(item, old)) or ((unnamed or not hidden) and _speaks_of(item, check)):
-                if unnamed or not (hidden and gone):  # two commands with a masked part can have the same line
+                if unnamed or not (hidden and gone):  # two commands can have the same line
                     gone = gone or not unnamed
                     continue
             unclear = unclear or known is not None and unnamed and known.command in (command, command_text(check["command"]))

@@ -12,7 +12,7 @@ the same task, and also when the other one is a recorded check (:func:`note_pass
 
 Commands are compared as they ran, not as they are shown: two that differ only in a masked part
 are two commands. A capture keeps the masked text and, for such a command, a salted hash of the
-whole one (:func:`identity`, DEC-086). :func:`shown` is the one way to print a stored command.
+whole one (:func:`identity`, DEC-086). :func:`masking.shown` is the one way to print a stored command.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 from functools import lru_cache
 from pathlib import Path, PurePath
 from typing import Any, BinaryIO, Callable, Dict, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
@@ -32,6 +33,7 @@ from .. import JSON_SCHEMA_VERSION
 from . import localstate, testoutput, verify
 from .context import scratchpad_route
 from .gitinfo import git_info, linked_worktrees
+from .masking import MASK, lossy, mask, masked, shown, shown_words  # noqa: F401  (also for the readers of a capture)
 from .tasks import load_tasks, parse_frontmatter
 
 KIND = "capture"
@@ -39,22 +41,6 @@ LIMIT = 50
 COMMAND_CHARS = 2000
 WINDOW = 65536
 FAILING, PASSED = "failing", "passed later"
-MASK = "[masked]"
-
-# Recognizable secrets only: this lowers the risk, it is not a secret detector.
-_SECRETS = tuple(re.compile(pattern, flags) for pattern, flags in (
-    (r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL),
-    (r"\A(?:(?!-----BEGIN).)*-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL),
-    (r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|pypi-)[A-Za-z0-9_-]{12,}", 0),
-    (r"\bAKIA[A-Z0-9]{16}\b", 0),
-    (r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*", 0),
-    (r"(?<=://)[^\s/@]+(?=@)", 0),
-    (r"(?<=\bbearer )[^\s\"']+", re.IGNORECASE),
-    (r"(?<=\bbasic )[A-Za-z0-9+/=]{8,}", re.IGNORECASE),
-))
-_LABELLED = re.compile(  # bounded repeats: output can hold one very long line
-    r"([A-Za-z0-9_-]{0,40}(?:password|passwd|secret|token|credentials?|api[_-]?key|access[_-]?key)[A-Za-z0-9_]{0,40}[\"']?"
-    r"(?:\s*[:=]\s*|\s+(?=\S)))(\"[^\"]*\"|'[^']*'|[^\s\"',;]+)", re.IGNORECASE)
 _ERROR_LINE = re.compile(r"error|exception|fail|fatal|panic|cannot|not found|undefined", re.IGNORECASE)
 
 # Exit code 1 is an answer for these, and the others only look at something.
@@ -70,70 +56,6 @@ class Ran(NamedTuple):
     exit_code: int
     output: str
     summary_failed: bool = False
-
-
-def mask(text: str) -> str:
-    """``text`` with recognizable secrets replaced."""
-    for pattern in _SECRETS:
-        text = pattern.sub(MASK, text)
-
-    def labelled(match: "re.Match[str]") -> str:
-        label = match.group(1)
-        # "token expected" in an error message is not a secret; "--token VALUE" is.
-        if not re.search(r"[:=]\s*$", label) and not label.startswith("--"):
-            return match.group(0)
-        return label + MASK
-
-    return _LABELLED.sub(labelled, text)
-
-
-# Where a path begins: not inside another one (``tests/home/x``), but also directly after an option (``-I/home/x``).
-_PATH_START = r"(?:(?<![\w.~/\\-])|(?<=[\s'\"]-[A-Za-z])|(?<=://))"
-_NAME = r"[^/\\\s'\"`:;,|&<>()]+"
-_HOMES = re.compile(_PATH_START + r"(?:(?:/[a-z])?/(?:home|Users)/|[A-Za-z]:[\\/]{1,2}[Uu]sers[\\/]{1,2})" + _NAME)
-# What stands for a mask and for the home folder while a word is quoted: both need no quotes.
-_PLAIN_MASK, _PLAIN_HOME = "LLIKI0MASKED0LLIKI", "LLIKI0HOME0LLIKI"
-
-
-@lru_cache(maxsize=4)
-def _own_home(home: str) -> "re.Pattern[str]":
-    return re.compile(_PATH_START + re.escape(home) + r"(?![\w.-])", re.IGNORECASE if os.name == "nt" else 0)
-
-
-def _hide(text: str, home_mark: Optional[str]) -> str:
-    text = mask(text)
-    if home_mark is None:
-        return text
-    home = os.path.expanduser("~").rstrip("/\\")
-    if len(home) > 2:  # not "/" or "C:", as in some containers
-        text = _own_home(home).sub(home_mark, text)
-    return _HOMES.sub(home_mark, text)
-
-
-def _hidden_words(command: Sequence[str], home_mark: Optional[str]) -> List[str]:
-    """Each word is masked before it is quoted: a secret with spaces has quotes of its own."""
-    words = []
-    for before, word in zip(["", *command], command):
-        # the value of an option that is a word of its own: --token VALUE
-        words.append(MASK if before and mask(f"{before} x").endswith(f" {MASK}") else _hide(word, home_mark))
-    return words
-
-
-def shown_words(command: Sequence[str]) -> List[str]:
-    """:func:`shown` for each word of ``command``."""
-    return _hidden_words(command, "~")
-
-
-def shown(command: Union[str, Sequence[str]]) -> str:
-    """How a stored command is printed, everywhere except for ``task verify status``, ``run`` and
-    ``rerun``, whose reader has to see what runs: recognizable secrets masked, home folders as ``~``."""
-    if isinstance(command, str):
-        return _hide(command, "~")
-    return _joined(_hidden_words(command, _PLAIN_HOME)).replace(_PLAIN_HOME, "~")
-
-
-def _joined(words: Sequence[str]) -> str:
-    return " ".join(shlex.quote(word.replace(MASK, _PLAIN_MASK)) for word in words).replace(_PLAIN_MASK, MASK)
 
 
 # ----------------------------------------------------------------- which failures count
@@ -200,15 +122,12 @@ def exists(root: Path) -> bool:
     return localstate.present(localstate.state_path(root, KIND, _key(root)))
 
 
-_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
-
-
-def _moment(value: Any) -> bool:
-    return isinstance(value, str) and _TIME.fullmatch(value) is not None
-
-
 def _state(value: Any) -> bool:
     return value in (FAILING, PASSED)
+
+
+def _hash(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) is not None
 
 
 def _list(value: Any) -> bool:
@@ -228,14 +147,14 @@ _FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("cwd", verify._text, True),
     ("state", _state, True),
     ("exit_code", verify._whole, True),
-    ("first", _moment, True),
-    ("last", _moment, True),
-    ("passed", verify._may_be(_moment), True),
+    ("first", verify.moment, True),
+    ("last", verify.moment, True),
+    ("passed", verify._may_be(verify.moment), True),
     ("count", verify._count, True),
     ("output", verify._text, True),
     ("task", verify._may_be(verify._text), True),
-    ("id", verify._text, False),
-    ("began", _moment, False),
+    ("id", _hash, False),
+    ("began", verify.moment, False),
 )
 
 
@@ -267,7 +186,8 @@ def _invalid_entry(entry: Any) -> Optional[str]:
     if problem is None and (entry["state"] == PASSED) != (entry["passed"] is not None):
         problem = "the state of an entry does not fit the time when it passed"
     # 1.4.0 did not look at the order, so there a pass can have the second of the failure.
-    if problem is None and entry["state"] == PASSED and (entry["passed"] < entry["last"] or entry.get("began", "~") <= entry["last"]):
+    if problem is None and entry["state"] == PASSED and not (
+            entry["last"] <= entry["passed"] and ("began" not in entry or entry["last"] < entry["began"] <= entry["passed"])):
         problem = "an entry passed before it failed"
     return problem
 
@@ -366,10 +286,13 @@ def _active_task(root: Path) -> Optional[str]:
 
 def _stored(command: Union[str, Sequence[str]]) -> str:
     """The text that is kept: secrets masked, length bounded."""
-    command = mask(command.strip()) if isinstance(command, str) else _joined(_hidden_words(command, None))
+    command = masked(command.strip() if isinstance(command, str) else command)
     if len(command) > COMMAND_CHARS:  # the hash keeps two long commands apart
         command = f"{command[:COMMAND_CHARS]}… ({hashlib.sha256(command.encode('utf-8', 'replace')).hexdigest()[:8]})"
     return command
+
+
+_CUT = re.compile(r"… \([0-9a-f]{8}\)\Z")
 
 
 def _same(command: str, folder: str) -> Tuple[str, str]:
@@ -405,7 +328,7 @@ def _salt(root: Path, create: bool) -> Optional[str]:
     except (OSError, ValueError):
         return None
     value = (data or {}).get("salt")
-    return value if isinstance(value, str) and value else None
+    return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else None
 
 
 @lru_cache(maxsize=256)
@@ -414,33 +337,40 @@ def _digest(salt: str, command: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", command.encode("utf-8", "surrogatepass"), salt.encode("utf-8"), 50_000, 16).hex()
 
 
-def _has_secret(command: str) -> bool:
-    return MASK in mask(command)
-
-
 def identity(root: Path, command: str, folder: str, *, create: bool = False) -> Tuple[str, str]:
-    """What two records of one command in one folder have in common; ``command`` is the whole text. With
-    a part that is masked it is a hash. ``create``: for a caller that writes, so that there is a salt."""
+    """What two records of one command in one folder have in common; ``command`` is the whole text. When
+    the stored text is not the whole one (a masked part, a long command) it is a hash. ``create``: for a caller that writes, so that there is a salt."""
     command = command.strip()
-    if not _has_secret(command):
-        return _same(_stored(command), folder)
+    if MASK not in command and _stored(command) == command:
+        return _same(command, folder)
     salt, whole = _salt(root, create), _same(command, folder)[0]
     # Without a salt: different for each command and never equal to a stored one.
     return ("\0id " + _digest(salt, whole) if salt else "\0no id " + whole), folder
 
 
 def _entry_identity(entry: Dict[str, Any]) -> Tuple[str, str]:
-    """:func:`identity` of a stored capture. One of 1.4.0 with a masked part equals no other command:
-    nobody can tell what was masked."""
+    """:func:`identity` of a stored capture. One of 1.4.0 with a masked or cut part equals no other command:
+    nobody can tell what was there."""
     if entry.get("id"):
         return "\0id " + entry["id"], entry["cwd"]
-    if MASK in entry["command"]:
+    if MASK in entry["command"] or _CUT.search(entry["command"]):
         return f"\0unknown {id(entry)}", entry["cwd"]
     return _same(entry["command"], entry["cwd"])
 
 
 def check_identity(root: Path, check: Dict[str, Any], *, create: bool = False) -> Tuple[str, str]:
     return identity(root, verify.command_text(check["command"]), check["cwd"], create=create)
+
+
+def wait_for_next_second(root: Path, command: str, folder: str) -> None:
+    """Call it before ``command`` runs. When it failed in this very second, wait for the next one, so that
+    a pass counts (:func:`note_pass`). That is at most a second; else this does not wait."""
+    now = verify.stamp()
+    failed = [_entry_identity(entry) for store in stores(root) for entry in store.captures
+              if entry["state"] == FAILING and entry["last"] == now]
+    failed += [check_identity(root, check) for check in verify.failed_at(root, now)]
+    if failed and identity(root, command, folder) in failed:
+        time.sleep(1.01 - time.time() % 1)
 
 
 def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: str, began: str) -> None:
@@ -462,7 +392,7 @@ def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: st
     verify.note_pass(root, lambda check: check_identity(root, check) == same, task_id, now, began)
 
 
-def _folder(root: Path, cwd: Optional[Path]) -> str:
+def folder_of(root: Path, cwd: Optional[Path]) -> str:
     """The folder relative to the root. Without ``cwd``: the current one, or the root when
     ``--root`` points elsewhere."""
     try:
@@ -480,7 +410,7 @@ def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, outpu
     whole, command = command if isinstance(command, str) else verify.command_text(command), _stored(command)
     if not command or "\0" in command:
         raise CaptureError("Give the command that ran")
-    folder = _folder(root, cwd)
+    folder = folder_of(root, cwd)
     now = verify.stamp()
     key = _key(root)
     same = identity(root, whole, folder, create=True)
@@ -712,14 +642,13 @@ def last_failed(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]
                 "time": entry["last"], "command": shown(entry["command"]), "folder": entry["cwd"], "task": entry["task"],
                 "worktree": None if store.here else store.name})
     for same, check in failed.items():
-        time = check["recorded"] if _moment(check["recorded"]) else ""
-        order = (time, 0, check["number"])
+        order = (check["recorded"], 0, check["number"])
         if same in over or (same in found and found[same][0] > order):
             continue
         place = check.get("worktree") or {}
         found[same] = (order, {
             "source": "check", "number": check["number"], "exit_code": check["exit_code"],
-            "reason": check.get("reason") or check["result"], "time": time or None,
+            "reason": check.get("reason") or check["result"], "time": check["recorded"],
             "command": shown(check["command"]), "folder": check["cwd"], "task": task_id,
             "worktree": None if place.get("id") in (None, _key(root)) else _clean(place["name"])})
     state = {"readable": not unreadable and checks is not None, "unreadable": unreadable, "records": records, "last": None}

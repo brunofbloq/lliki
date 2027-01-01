@@ -1,0 +1,143 @@
+"""How a stored command is shown: which values are masked and where they end (TASK-152, DEC-086)."""
+from __future__ import annotations
+
+import os
+import runpy
+import shlex
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
+from lliki.core import masking
+
+# What a value can contain. Each has the two parts, so that one that stays is seen.
+VALUES = ("alphaBETA", "alpha BETA", "alpha,BETA", "alpha;BETA", "alpha'BETA", 'alpha"BETA', "alpha\nBETA", "alpha=BETA", "alpha:BETA",
+          "alpha|BETA", "alpha&BETA", "alpha\\BETA", "alpha$(x)BETA", "-alpha BETA", " alpha BETA", "alpha [masked] BETA", "'alpha' \"BETA\"")
+SECRET_NAMES = ("--token", "--api-token", "--apiToken", "--API_KEY", "--password", "--db-password", "-password", "--client-secret", "--auth",
+                "--access-key-id", "--private-key", "--credentials", "--passphrase", "--token2", "--authtoken", "--cookie", "--tokens")
+VARIABLES = ("TOKEN", "GITHUB_TOKEN", "PGPASSWORD", "MYSQL_PWD", "AWS_SECRET_ACCESS_KEY", "apiKey", "my.token")
+HARMLESS = ("--tokenizer", "--tokenizer-name", "--tokenize", "--token-count", "--max-tokens", "--max-new-tokens", "--num_tokens", "--token-limit",
+            "--keyboard", "--key", "--sort-key", "--monkey", "--author", "--compass", "--bypass", "--password-length", "--auth-type")
+
+
+class WordTests(unittest.TestCase):
+    def hidden(self, text, *context):
+        self.assertIn("[masked]", text, context)
+        for part in ("alpha", "BETA"):
+            self.assertNotIn(part, text, context)
+
+    def test_a_value_ends_with_its_word(self):
+        for value in VALUES:
+            for name in SECRET_NAMES:
+                self.assertEqual(masking.shown_words(["run", f"{name}={value}", "next"]), ["run", f"{name}={' ' if value[0] == ' ' else ''}[masked]", "next"])
+                self.assertEqual(masking.shown_words(["run", name, value, "next"]), ["run", name, "[masked]", "next"])
+            for name in VARIABLES:
+                for word in (f"{name}={value}", f"--env={name}={value}", f"-D{name}={value}", f"-e{name}={value}", f"A=b {name}={value}",
+                             f"https://example.com/?a=b&{name}={value}", f'{{"{name}": "{value}"}}', f"{name}: {value}"):
+                    self.hidden(masking.shown(["run", word, "next"]), word)
+                    self.assertTrue(masking.shown(["run", word, "next"]).endswith(" next"), word)
+            for word in (f"Authorization: Bearer {value}", f"authorization:{value}", f"X-Api-Key: {value}", f"Bearer {value}", f"Cookie: a={value}"):
+                self.hidden(masking.shown(["curl", "-H", word, "x"]), word)
+
+    def test_values_with_another_form(self):
+        for words in (["curl", "https://user:alpha/BETA@host/x"], ["curl", "https://user:alpha@BETA@host/x"], ["curl", "https://user:alpha BETA@host"],
+                      ["curl", "ssh://alphaBETA@host"], ["curl", "-u", "user:alpha BETA"], ["curl", "--user=user:alpha:BETA"],
+                      ["aws", "configure", "set", "aws_secret_access_key", "alpha BETA"], ["[", "$TOKEN", "=", "alpha BETA", "]"],
+                      ["run", "-----BEGIN PRIVATE KEY-----\nalpha\nBETA"]):
+            self.hidden(masking.shown(words), words)
+        self.assertEqual(masking.shown_words(["curl", "https://user:a@b@host/x", "b"]), ["curl", "https://[masked]@host/x", "b"])
+
+    def test_an_empty_value_and_a_harmless_name(self):
+        for words in (["run", "--token="], ["run", "--token"], ["TOKEN=", "make"][:1], ["run", "--token", ""], ["docker", "-u", "1000:1000"],
+                      ["pytest", "tests/test_token.py::TestToken::test_x"], ["python", "-m", "unittest", "tests.test_token", "tests.test_b"],
+                      ["pytest", "-k", "token", "x"], ["curl", "https://example.com:80/x", "a:b"], ["env", "PWD=/srv"]):
+            self.assertEqual(masking.shown_words(words), words)
+        for name in HARMLESS:
+            for words in (["run", name, "english"], ["run", f"{name}=english"]):
+                self.assertEqual(masking.shown_words(words), words)
+
+    def test_the_script_of_a_shell_is_split_into_words(self):
+        for shell in ("sh", "/bin/bash", "zsh", "bash.exe"):
+            self.assertEqual(masking.shown([shell, "-c", "A=1 TOKEN='alpha BETA' make; ls"]), f"{shell} -c 'A=1 TOKEN=[masked] make; ls'")
+        self.assertEqual(masking.shown(["bash", "-lc", "run --token alpha && ls"]), "bash -lc 'run --token [masked] && ls'")
+        self.hidden(masking.shown(["sh", "-c", 'TOKEN="$(echo "alpha BETA")" make']))
+        self.hidden(masking.shown(["ssh", "host", "TOKEN=alpha BETA make"]))  # the end is not known
+
+
+class TextTests(unittest.TestCase):
+    def test_a_shell_line_is_shown_like_its_words(self):
+        for value in VALUES:
+            for words in (["run", f"--token={value}", "next"], ["run", "--token", value, "next"], ["env", f"A_TOKEN={value}", "next"],
+                          ["curl", "-H", f"Authorization: Bearer {value}", "next"], ["sh", "-c", f"exit 1 # {value}", "_", f"--token={value}"]):
+                line = shlex.join(words)
+                for text in (line, masking.shown(words), masking.masked(words)):  # what runs, and what is stored already
+                    found = masking.shown(text)
+                    self.assertIn("[masked]", found, line)
+                    self.assertNotIn(f"={value}", found)
+                    if words[0] != "sh":
+                        self.assertNotIn("alpha", found, line)
+                        self.assertNotIn("BETA", found, line)
+                self.assertEqual(masking.shown(masking.shown(words)), masking.shown(words))
+
+    def test_the_end_of_a_value_in_text(self):
+        for text, shown in (
+                ("TOKEN='a b' run x", "TOKEN=[masked] run x"), ('TOKEN="a \\" b" run x', "TOKEN=[masked] run x"),
+                (r"TOKEN=a\ b run x", "TOKEN=[masked] run x"), ("TOKEN=a'b c'd run", "TOKEN=[masked] run"), ("run --token=x,y;ls", "run --token=[masked];ls"),
+                ("run --token x && ls", "run --token [masked] && ls"), ("run --token; ls", "run --token; ls"),
+                ("run --token \\\n  x y", "run --token \\\n  [masked] y"), ("a\nTOKEN=x\nb", "a\nTOKEN=[masked]\nb"),
+                # not clear, so to the end
+                ("TOKEN='a b", "TOKEN=[masked]"), ('TOKEN=$(cat "a b") run', "TOKEN=[masked]"), ("TOKEN=`cat a` run", "TOKEN=[masked]"),
+                ('TOKEN="$(echo "a b")" run', "TOKEN=[masked]"), ("TOKEN=(a b) run", "TOKEN=[masked]"), ("TOKEN=${A:-b c} run", "TOKEN=[masked]"),
+                ("TOKEN=$'a\\'b c' run", "TOKEN=[masked]"), ("set TOKEN=a b", "set TOKEN=[masked]"), ('$env:TOKEN = "a b"; c', "$env:TOKEN = [masked]"),
+                ("curl -H Authorization: Bearer a b", "curl -H Authorization: [masked]"), ("cat <<E\ntoken=a b\nE", "cat <<E\ntoken=[masked]"),
+                # nothing to hide, so nothing changes
+                ("echo \"it's\"  'x'  $(ls)", None), ("echo it's", None), ("cat a\\ b > c 2>&1", None), (r"type C:\tools\x", None)):
+            with self.subTest(text=text):
+                self.assertEqual(masking.shown(text), shown or text)
+
+    def test_a_long_line_takes_linear_time(self):
+        size = 200000
+        for part in ("a", "=", "token=", "token: ", "--token ", "://", "https://a:b@", "@", "/home/", "/home/x", " -a/home/", "'", '"', "\\", "$", "<",
+                     "[", " ", "bearer ", "-----BEGIN "):
+            text = part * (size // len(part))
+            started = time.monotonic()
+            for form in (text, [text], ["sh", "-c", text]):
+                masking.shown(form)
+            masking.mask(text)
+            self.assertLess(time.monotonic() - started, 5, part)
+
+    def test_output_is_masked_by_the_whole_name_too(self):
+        self.assertEqual(masking.mask("run --tokenizer english --token abc,def end"), "run --tokenizer english --token [masked] end")
+        self.assertEqual(masking.mask("max_tokens=5 token=abc,def;x end"), "max_tokens=5 token=[masked] end")
+
+
+class HomeTests(unittest.TestCase):
+    def test_the_whole_account_folder_goes(self):
+        for name in ("x", "First Last", "a.b-c", "O'Brien", "semi;colon", "a,b", "jos\u00e9", "(x)"):
+            for base, sep in (("/home/", "/"), ("/Users/", "/"), ("C:\\Users\\", "\\"), ("C:/Users/", "/"), ("c:\\users\\", "\\"), ("/mnt/c/Users/", "/"),
+                              ("/var/home/", "/")):
+                path, short = f"{base}{name}{sep}a b{sep}c", f"~{sep}a b{sep}c"
+                for before in ("", "--out=", "-I", "-isystem", "host:", "file://", "a="):
+                    with self.subTest(path=before + path):
+                        self.assertEqual(masking.shown_words(["run", before + path, "next"]), ["run", before + short, "next"])
+                        found = masking.shown(shlex.join(["run", before + path, "next"]))
+                        self.assertEqual(shlex.split(found.replace("~", "HOME")), ["run", before + short.replace("~", "HOME"), "next"])
+                self.assertEqual(masking.shown_words([base + name]), ["~"])
+        self.assertEqual(masking.shown_words(["/home/a b:/home/c d/e:/srv"]), ["~:~/e:/srv"])
+        self.assertEqual(masking.shown(["sh", "-c", "cat '/Users/First Last/a' /home/x/b"]), "sh -c 'cat ~/a ~/b'")
+
+    def test_the_own_home_folder_in_another_place(self):
+        with mock.patch.dict(os.environ, {"HOME": "/srv/First Last", "USERPROFILE": "/srv/First Last"}):
+            self.assertEqual(masking.shown_words(["/srv/First Last/a b", "--x=/srv/First Last", "/srv/First Last2/a", "/srv/First"]),
+                             ["~/a b", "--x=~", "/srv/First Last2/a", "/srv/First"])
+
+    def test_what_is_no_home_folder(self):
+        for word in ("tests/home/x/y", "https://example.com/home/page", "./home/x", "/srv/home/x", "/homes/x", "/home", "home/x"):
+            self.assertEqual(masking.shown_words([word]), [word])
+
+
+if __name__ == "__main__":
+    unittest.main()
