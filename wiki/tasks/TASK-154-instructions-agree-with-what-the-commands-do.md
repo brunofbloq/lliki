@@ -2,12 +2,13 @@
 id: "TASK-154"
 type: task
 title: "Instructions agree with what the commands do"
-status: active
+status: completed
 priority: normal
 created: "2027-01-01"
 updated: "2027-01-01"
 tags: []
 base_commit: "7b116f9d5d96"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -75,3 +76,31 @@ Out of scope: behaviour changes in `src/lliki/core` (TASK-152 and TASK-153 work 
 The instructions now agree with the commands. Both SKILL.md copies say bare `lliki` prints the short status (failed or outdated checks and the next command) and the active task comes from `lliki context --no-json`; they separate no `wiki/` folder (ask before `lliki init`) from an existing wiki without `wiki/wiki-index.md` (`lliki update`). Finishing instructions use `lliki task complete <id> --no-json --not-verified "..."` in the contracts, skill, prompt and `wiki-rules.md`; no instruction resets the scratchpad before completing, and successful completion clears it (a failed one keeps it), with a manual reset only without the CLI after completing. `prompts/complete-task.md`, `CLAUDE.md`, `wiki-rules.md` (Promotion and Scratchpad workflows), `README.md`, `wiki/docs/OBSIDIAN.md` and `wiki/docs/INTEGRATIONS.md` were corrected; wiki-rules is about 15 KB. `tests/test_agent_context_contract.py` scans every instruction file and wiki doc for a reset before completion (with samples that the old text fails), and checks that a failed completion keeps the scratchpad and a successful one clears it. No change in `src/lliki/core`.
 
 Numbers: normal 2107.2, large 4700.8, stopped 2078.8, linked 2171.2, clone 2083.0, review 2249.2 estimated tokens; all at or below 1.4.0 and no fact lost. CLAUDE.md 6330 bytes, AGENTS.md 2609, HERMES.md 2573, SKILL.md 4352.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `7b116f9d5d96` to `f8c61c1eabc2`
+- Files changed: 19, fingerprint `4e2530db761a`
+  - `CHANGELOG.md` @ `b6b590ed51e7`
+  - `CLAUDE.md` @ `a0148e2651a5`
+  - `README.md` @ `51b4d2fdb717`
+  - `skills/lliki/SKILL.md` @ `77d77bf826da`
+  - `src/lliki/templates/CLAUDE.md` @ `a0148e2651a5`
+  - `src/lliki/templates/integrations/claude/SKILL.md` @ `77d77bf826da`
+  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `d42d69646216`
+  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `bc2c108ead21`
+  - `src/lliki/templates/prompts/complete-task.md` @ `12ad3124e933`
+  - `src/lliki/templates/prompts/maintenance-loop.md` @ `c4aceec3c136`
+  - `src/lliki/templates/wiki/wiki-rules.md` @ `6407d98468ec`
+  - `tests/test_agent_context_contract.py` @ `eb54f29fe916`
+  - `tests/test_maintenance_loop.py` @ `a091fd103809`
+  - `wiki/docs/BENCHMARKS.md` @ `732a7960a527`
+  - `wiki/docs/INTEGRATIONS.md` @ `86683e6a81f8`
+  - `wiki/docs/OBSIDIAN.md` @ `aa7c1825ce39`
+  - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `d42d69646216`
+  - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `6407d98468ec`
+  - `wiki/wiki-rules.md` @ `6407d98468ec`
+- Checks: 7 valid (see Recorded checks)
+- Not verified: Windows, macOS, hosted CI; no agent session ran the new instructions
+<!-- lliki:managed:end id=task-completion -->
