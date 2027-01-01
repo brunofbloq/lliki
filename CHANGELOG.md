@@ -358,6 +358,7 @@ Also in 1.4.0:
 - KI-018: `lliki update` takes over a `wiki/` folder of another tool and renames its `index.md`.
 - KI-021, KI-022: two starts at the same moment can both succeed, and a killed command can leave a lock for an hour.
 - KI-023, KI-024: an issue number can be given twice across worktrees, and an ID with more than 4300 digits stops its list.
+- KI-025: a tasks index that was committed while a task was active is stale in a clone.
 
 ## 1.3.0 - 2026-12-28
 

@@ -106,3 +106,10 @@ matter because it is not a task.
 - **Impact:** Such an ID in a heading of decisions.md, lessons_learned.md or known-issues.md, possible only after an edit by hand, makes the command that lists them exit 2 with a Python message. For decisions and issues `lliki doctor` stops too; `lliki context` still works. Seen on Python 3.14. Also in 1.4.0.
 - **Reproduce:** Add a heading `## DEC-999...: Long` with 5000 digits to wiki/decisions.md and run `lliki decisions`.
 - **Workaround:** Correct the heading.
+
+## KI-025: The tasks index is stale in a clone when it was committed with an active task
+
+- **Found in:** [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release]] (2027-01-01)
+- **Impact:** `wiki/tasks/tasks-index.md` names the current task of the local scratchpad, which does not travel. In a fresh clone `lliki check --strict` then exits 2, for example in CI. Also in 1.4.0.
+- **Reproduce:** Run `lliki task start TASK-001`, commit, clone the repository and run `lliki index --check` in the clone: stale; the refresh changes the Current Task line to None.
+- **Workaround:** Complete the task or put it on standby before the commit that CI checks, or run `lliki status --fix` in the clone.
