@@ -1,8 +1,8 @@
 """How a stored command is shown: recognizable secrets masked, home folders as ``~`` (DEC-086).
 
-This lowers the risk; it is no secret detector. The words of a command are judged one by one, because
-there the end of a value is known: it is the end of the word. A command that exists only as text is
-split into words first. Where the end of a value is not clear in that text, everything after it is masked.
+This lowers the risk; it is no secret detector. Every rule looks at the complete word, with the words before
+it, and says from where to where it would mask. What is masked is the union: no rule switches another one off,
+and none sees a word that was cut already. An exception belongs to one rule and takes away only what that rule says.
 """
 from __future__ import annotations
 
@@ -10,25 +10,44 @@ import os
 import re
 import shlex
 from functools import lru_cache
-from typing import List, NamedTuple, Optional, Sequence, Union
+from typing import Iterator, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 MASK = "[masked]"
+Range = Tuple[int, int]
+
+
+def _replace(text: str, secrets: Sequence[Range], homes: Sequence[Range] = (), home_mark: str = "~") -> str:
+    """``text`` with the union of the ranges replaced. Where a secret and a home folder overlap, it is a secret."""
+    joined: List[Tuple[int, int, str]] = []
+    for start, end, mark in sorted([(*item, MASK) for item in secrets] + [(*item, home_mark) for item in homes]):
+        if joined and start < joined[-1][1] + (mark == joined[-1][2] == MASK):
+            first, last, other = joined.pop()
+            start, end, mark = first, max(last, end), MASK if MASK in (mark, other) else mark
+        joined.append((start, end, mark))
+    parts, position = [], 0
+    for start, end, mark in joined:
+        parts += [text[position:start], mark]
+        position = end
+    return "".join(parts) + text[position:]
+
 
 # ------------------------------------------------------------------ what a secret looks like
 
+_BEGINS = r"(?:\b|(?<=\W-[A-Za-z])|(?<=\A-[A-Za-z]))"  # also directly after an option of one letter
 _SECRETS = tuple(re.compile(pattern, flags) for pattern, flags in (
     (r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL),
     (r"\A(?:(?!-----BEGIN).)*-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL),
-    (r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|pypi-)[A-Za-z0-9_-]{12,}", 0),
-    (r"\bAKIA[A-Z0-9]{16}\b", 0),
-    (r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*", 0),
+    (r"(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|" + _BEGINS + r"(?:sk-|pypi-))[A-Za-z0-9_-]{12,}", 0),
+    (r"AKIA[A-Z0-9]{16,}", 0),
+    (_BEGINS + r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*", 0),
     (r"(?<=://)[^\s/@]+(?=@)", 0),
     (r"(?<=\bbearer )[^\s\"']+", re.IGNORECASE),
     (r"(?<=\bbasic )[A-Za-z0-9+/=]{8,}", re.IGNORECASE),
 ))
-_LABELLED = re.compile(  # for output; bounded repeats, because it can hold one very long line
-    r"([A-Za-z0-9_-]{0,40}(?:password|passwd|secret|token|credentials?|api[_-]?key|access[_-]?key)[A-Za-z0-9_-]{0,40}[\"']?"
-    r"(?:\s*[:=]\s*|\s+(?=\S)))(\"[^\"]*\"|'[^']*'|[^\s\"']+)", re.IGNORECASE)
+_LABEL = re.compile(  # for output; bounded repeats, because it can hold one very long line
+    r"([A-Za-z0-9_-]{0,40}(?:password|passwd|secret|token|credentials?|api[_-]?key|access[_-]?key)[A-Za-z0-9_-]{0,40})[\"']?"
+    r"(\s*[:=]\s*|\s+(?=\S))", re.IGNORECASE)
+_LABELLED = re.compile(r"\"[^\"]*\"|'[^']*'|[^\s\"']+")
 
 _WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 _SECRET_NAME = re.compile(r"password|passwd|passphrase|passcode|secret|credential|authorization|"
@@ -51,25 +70,28 @@ def secret_name(name: str) -> bool:
     return any(_TOKEN.search(word) for word in words) and not _AMOUNTS & set(words)
 
 
+def _formats(text: str, patterns: Sequence["re.Pattern[str]"]) -> List[Range]:
+    return [match.span() for pattern in patterns for match in pattern.finditer(text)]
+
+
 def mask(text: str) -> str:
     """``text``, the output of a command, with recognizable secrets replaced."""
-    for pattern in _SECRETS:
-        text = pattern.sub(MASK, text)
-
-    def labelled(match: "re.Match[str]") -> str:
-        label = match.group(1)
+    found, done = _formats(text, _SECRETS), 0
+    for label in _LABEL.finditer(text):
         # "token expected" in an error message is not a secret; "--token VALUE" is.
-        if not secret_name(label) or not re.search(r"[:=]\s*$", label) and not label.startswith("--"):
-            return match.group(0)
-        return label + MASK
-
-    return _LABELLED.sub(labelled, text)
+        if label.end() >= done and secret_name(label.group(1)) and (label.group(2).strip() or label.group(1).startswith("--")):
+            value = _LABELLED.match(text, label.end())
+            if value:
+                found.append(value.span())
+                done = value.end()
+    return _replace(text, found)
 
 
 # ------------------------------------------------------------------ one word
 
 _NAME_BEFORE = re.compile(r"[A-Za-z0-9_.-]+\Z")
-_SCHEME = re.compile(r"\b(?:bearer\s+|basic\s+(?=[A-Za-z0-9+/=]{8}))(?=\S)", re.IGNORECASE)
+_SCHEME = re.compile(_BEGINS + r"(?:bearer\s+|basic\s+(?=[A-Za-z0-9+/=]{8}))(?=\S)", re.IGNORECASE)
+_NOT_SPACE = re.compile(r"\S")
 
 
 def _name_before(word: str, end: int) -> str:
@@ -78,34 +100,29 @@ def _name_before(word: str, end: int) -> str:
     return found.group(0) if found else ""
 
 
-def _value_start(word: str, header: bool = False) -> int:
-    """Where the first secret value begins in ``word``; its length when there is none. ``test_a.py::test_token::case``
-    is a name of pytest or C++, but in a ``header`` no colon is one."""
-    found = len(word)
-    for sign in re.finditer(r"[=:]", word):
-        end = sign.end()
+def _named(word: str, start: int = 0, header: bool = False) -> int:
+    """Where the value of the first secret name after ``start`` begins; the length of the word when there is none.
+    ``test_a.py::test_token::case`` is a name of pytest or C++, but in a ``header`` no colon is one."""
+    for sign in re.finditer(r"[=:]", word[start:]):
+        end = start + sign.end()
         if sign.group() == ":" and not header and (word[end:end + 1] == ":" or word[end - 2:end - 1] == ":"):
             continue
-        value = word[end:].lstrip()
-        if value and secret_name(_name_before(word, end - 1)):
-            found = len(word) - len(value)
-            break
-        if not value:
-            break
-    scheme = _SCHEME.search(word, 0, found)
-    return scheme.end() if scheme else found
+        if secret_name(_name_before(word[max(start, end - 101):end], min(end - start, 101) - 1)):
+            value = _NOT_SPACE.search(word, end)
+            return value.start() if value else len(word)
+    return len(word)
 
 
-def _without_login(word: str) -> str:
+def _url_login(word: str) -> List[Range]:
     """A name or password in a URL. It can hold any character, so it ends at the last ``@``."""
     last, position = word.rfind("@"), 0
     while True:
         start = word.find("://", position) + 3
         if start < 3 or start > last:
-            return word
+            return []
         stop = re.compile(r"[:@/?#\s]").search(word, start)
         if stop and stop.group() in ":@" and last > start:
-            return word[:start] + MASK + word[last:]
+            return [(start, last)]
         position = start
 
 
@@ -117,22 +134,17 @@ _ACCOUNT_NAME = re.compile(r"(?:[^/\\:]|:(?![/\\]|[A-Za-z]:[/\\]))+")
 _PATH_START = re.compile(r"(?:\A|[^\w.~/\\-]|(?:\A|[^\w.~/:\\-])/+|(?:\A|[\s'\"=])--?[A-Za-z]+|(?<!http)(?<!https)://[^/\s]*)\Z")
 
 
-def _without_homes(word: str, home_mark: str) -> str:
+def _homes(word: str) -> Iterator[Range]:
     home = os.path.expanduser("~").rstrip("/\\")
     for begin in ([_own_home(home)] if len(home) > 2 else []) + [_ACCOUNTS]:  # not "/" or "C:", as in some containers
-        parts, done, position = [], 0, 0
-        while True:
+        match = begin.search(word)
+        while match:
+            name = _ACCOUNT_NAME.match(word, match.end()) if begin is _ACCOUNTS else match
+            position = match.start() + 1
+            if name and _PATH_START.search(word[max(0, match.start() - 60):match.start()]):
+                position = name.end()
+                yield match.start(), position
             match = begin.search(word, position)
-            if match is None:
-                break
-            name = _ACCOUNT_NAME.match(word, match.end())
-            if (name is None and begin is _ACCOUNTS) or not _PATH_START.search(word[max(0, match.start() - 60):match.start()]):
-                position = match.start() + 1
-                continue
-            parts += [word[done:match.start()], home_mark]
-            done = position = name.end() if name else match.end()
-        word = "".join(parts) + word[done:]
-    return word
 
 
 @lru_cache(maxsize=4)
@@ -140,94 +152,96 @@ def _own_home(home: str) -> "re.Pattern[str]":
     return re.compile(re.escape(home) + r"(?![\w.-])", re.IGNORECASE if os.name == "nt" else 0)
 
 
-def _hide_word(word: str, home_mark: Optional[str], start: Optional[int] = None) -> str:
-    """``word`` with its secrets masked. ``start``: where a value begins that the option before it tells of."""
-    start = min(_value_start(word), len(word) if start is None else start)
-    hidden, rest = word[:start], MASK if start < len(word) else ""
-    for pattern in _SECRETS[:5]:  # the others are for running text, where a value ends at a space
-        hidden = pattern.sub(MASK, hidden)
-    hidden = _without_login(hidden)
-    return (_without_homes(hidden, home_mark) if home_mark is not None else hidden) + rest
-
-
 # ------------------------------------------------------------------ the words of a command
 
 _OP = "\0"  # in front of an operator of the shell; no argument can hold it
 _SHELLS = re.compile(r"(?:.*[/\\])?(?:ba|z|da|k|a|fi)?sh(?:\.exe)?\Z", re.IGNORECASE | re.DOTALL)
+_HEADER = re.compile(r"-[A-Za-z]*H|--?(?:[A-Za-z]+-)*[Hh]eaders?")
+_HEADER_IN_WORD = re.compile(r"-[A-Za-z]*?H|--?(?:[A-Za-z]+-)*[Hh]eaders?=")
+_LOGIN = re.compile(r"-[A-Za-z]*[uU]|--(?:proxy-)?user(?:name)?")
+_LOGIN_IN_WORD = re.compile(r"-[#0-9fgGijJkLlnNOpqRsSvV]*[uU]|--(?:proxy-)?user(?:name)?=")
+_CONTAINERS = re.compile(r"(?:.*[/\\])?(?:docker|podman|nerdctl)(?:-compose)?(?:\.exe)?\Z", re.IGNORECASE | re.DOTALL)
+# After any other option the next word can be the image, so what follows belongs to the program in it.
+_WITH_VALUE = re.compile(r"-[cefhlmpuvwH]|--(?:add-host|cap-add|cap-drop|context|cpus|device|entrypoint|env|env-file|file|gpus|host|hostname|ipc|"
+                         r"label|memory|mount|name|net|network|pid|platform|project-name|publish|pull|restart|security-opt|shm-size|tmpfs|"
+                         r"ulimit|user|userns|volume|workdir)")
 
 
 def _is_value(words: Sequence[str], index: int) -> bool:
     """Whether the whole word is the value of a secret: ``--token VALUE``, ``TOKEN = VALUE``, ``set TOKEN VALUE``."""
     before, earlier = words[index - 1] if index else "", words[index - 2] if index > 1 else ""
-    if before.startswith("-"):
-        return secret_name(before) and not re.search(r"[=:\s].", before) or before[-1] in "=:" and secret_name(before)
-    if before in ("=", "==", "!=", ":", ":=", "+="):
-        return secret_name(earlier)
-    if before[-1:] in ("=", ":"):
-        return secret_name(_name_before(before, len(before) - 1))
-    return (before.lower() == "bearer" or before.lower() == "basic" and re.fullmatch(r"[A-Za-z0-9+/=]{8,}", words[index]) is not None
+    return (before.startswith("-") and not re.search(r"[=:\s].", before) and secret_name(before)
+            or before in ("=", "==", "!=", ":", ":=", "+=") and secret_name(earlier)
+            or before[-1:] in ("=", ":") and secret_name(_name_before(before, len(before) - 1))
+            or re.search(r"(?i)\bbearer\Z", before[-10:]) is not None
+            or re.search(r"(?i)\bbasic\Z", before[-10:]) is not None and re.fullmatch(r"[A-Za-z0-9+/=]{8,}", words[index]) is not None
             or earlier == "set" and secret_name(before))
 
 
-_HEADER = re.compile(r"-[A-Za-z]*H|--?(?:[A-Za-z]+-)*[Hh]eaders?")
-_HEADER_IN_WORD = re.compile(r"-[A-Za-z]*?H|--?(?:[A-Za-z]+-)*[Hh]eaders?=")
-_LOGIN = re.compile(r"-[A-Za-z]*[uU]|--(?:proxy-)?user(?:name)?")
-_LOGIN_IN_WORD = re.compile(r"-[#0-9fgGijJkLlnNOpqRsSvV]*[uU]|--(?:proxy-)?user(?:name)?=")
-_CONTAINERS = {"docker", "podman", "nerdctl", "docker-compose", "podman-compose"}
-_RUNS = {"container", "compose", "create", "exec", "run", "up"}
-
-
 def _is_user_id(words: Sequence[str], index: int, value: str) -> bool:
-    """``docker run -u 1000:1000``, before the image: there the option is a user and a group, no login."""
+    """``docker run -u 1000:1000``, before the image: the option is a user and a group, no login."""
     if not re.fullmatch(r"[0-9]+:[0-9]+", value):
         return False
-    for start in range(index - 1, -1, -1):
-        if re.sub(r"(?i)^.*[/\\]|\.exe$", "", words[start]).lower() in _CONTAINERS:
-            between = words[start + 1:index]
-            return all(word.startswith("-") or word in _RUNS or (before.startswith("-") and "=" not in before)
-                       for before, word in zip([""] + list(between), between))
-    return False
+    words = words[max(0, index - 100):index]
+    start = max((place + 1 for place, word in enumerate(words) if word.startswith(_OP)), default=0 if index <= 100 else len(words))
+    while start < len(words) and re.match(r"(?:sudo|env)\Z|[A-Za-z_][A-Za-z0-9_]*=", words[start]):
+        start += 1
+    if start == len(words) or not _CONTAINERS.match(words[start]):
+        return False
+    plain = [word for before, word in zip(words[start:], words[start + 1:]) if not word.startswith("-") and not _WITH_VALUE.fullmatch(before)]
+    return plain in (["run"], ["exec"], ["create"], *(["container", name] for name in ("run", "exec", "create")), ["compose", "run"], ["compose", "exec"])
 
 
-def _told_by_option(words: Sequence[str], index: int) -> Optional[int]:
-    """Where a secret begins in the word because of the option before it or at its start; ``None`` when that
-    says nothing. This comes before every rule for the text of the word."""
+def _secrets(words: Sequence[str], index: int, depth: int = 0) -> List[Range]:
+    """What to mask in the word: what each rule says about the complete word."""
     word, before = words[index], words[index - 1] if index else ""
-    inside = _HEADER_IN_WORD.match(word)
-    if _HEADER.fullmatch(before) or inside:
-        start = inside.end() if inside else 0
-        return min(_value_start(word, True), start + _value_start(word[start:], True))
-    inside = _LOGIN_IN_WORD.match(word)
-    if _LOGIN.fullmatch(before) or inside:
-        start = inside.end() if inside else 0
-        colon = word.find(":", start)
-        if colon < 0 or _is_user_id(words, index, word[start:]):
-            return None
-        return colon + 1 if word[colon + 1:] else start  # a key is often the name, with an empty password
-    return None
+    scheme, starts = _SCHEME.search(word), [_named(word)]  # all of these values end with the word
+    if _is_value(words, index):
+        starts.append(0)
+    if scheme:
+        starts.append(scheme.end())
+    # An option before the word and one at its start are two rules: after ``-u``, ``-Hello:x`` is a login too.
+    for alone, joined, header in ((_HEADER, _HEADER_IN_WORD, True), (_LOGIN, _LOGIN_IN_WORD, False)):
+        inside = joined.match(word)
+        for start in ([0] if alone.fullmatch(before) else []) + ([inside.end()] if inside else []):
+            colon = word.find(":", start)
+            if header:
+                starts += [_named(word, start, True), _named(word, 0, True)]
+            elif colon >= 0 and not _is_user_id(words, index, word[start:]):
+                starts.append(colon + 1 if word[colon + 1:] else start)  # a key is often the name, with an empty password
+    if depth < 3 and re.search(r"\s", word):  # it can be a command for another program, as after ``ssh host``
+        inner = _split(word)
+        plain = [item.text for item in inner]
+        for place, item in enumerate(inner):
+            found = [] if item.text.startswith(_OP) else _secrets(plain, place, depth + 1)
+            if found:  # where it ends is not clear
+                first = min(found)[0]
+                starts.append(item.start + (first if word.startswith(item.text[:first], item.start) else 0))
+                break
+    start = min(starts)
+    return [(start, len(word))] * (start < len(word)) + _formats(word, _SECRETS[:5]) + _url_login(word)
+
+
+def _is_script(words: Sequence[str], index: int) -> bool:
+    """``sh -c WORD``. With an option before the shell its name may be a value (``--name sh -c WORD``), so then it is not certain."""
+    place = index - 1
+    if place < 1 or not re.fullmatch(r"-[A-Za-z]*c", words[place]):
+        return False
+    while place > max(0, index - 20) and (words[place].startswith("-") or words[place - 1] in ("-o", "-O")):
+        place -= 1
+    return _SHELLS.match(words[place]) is not None and not (place and words[place - 1].startswith("-"))
 
 
 def _hide_words(words: Sequence[str], home_mark: Optional[str]) -> List[str]:
-    """Each word with its secrets masked. This is the order of the rules, and the first that knows where a
-    secret begins wins; one that finds an earlier place only hides more:
-
-    1. the word is the value of a secret name before it (``--token VALUE``);
-    2. the option says what the word is: a header, or a name and password (:func:`_told_by_option`);
-    3. it is the script of a shell, so it has words of its own;
-    4. the text of the word: a secret name with ``=`` or ``:``, then known formats, a login in a URL, home folders.
-    """
-    found, shell = [], False
+    """Each word with its secrets masked. The script of a shell is no word but text with words of its own."""
+    found = []
     for index, word in enumerate(words):
-        before = words[index - 1] if index else ""
         if word.startswith(_OP):  # only ``TOKEN=(a b)`` is a value
-            found.append(MASK if word.startswith(_OP + "(") and before[-1:] == "=" and _is_value(words, index) else word)
-        elif word and _is_value(words, index):
-            found.append(MASK)
-        elif shell and re.fullmatch(r"-[A-Za-z]*c", before):
+            found.append(MASK if word.startswith(_OP + "(") and words[max(0, index - 1)][-1:] == "=" and _is_value(words, index) else word)
+        elif _is_script(words, index):
             found.append(_hide_text(word, home_mark))
         else:
-            found.append(_hide_word(word, home_mark, _told_by_option(words, index)))
-        shell = shell or _SHELLS.match(word) is not None
+            found.append(_replace(word, _secrets(words, index), list(_homes(word)) if home_mark is not None else (), home_mark or ""))
     return found
 
 

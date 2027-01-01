@@ -374,7 +374,8 @@ def wait_for_next_second(root: Path, command: str, folder: str) -> None:
     now = verify.stamp()
     failed = [_entry_identity(entry) for store in stores(root) for entry in store.captures
               if entry["state"] == FAILING and entry["last"] == now]
-    failed += [check_identity(root, check) for check in (item for _, item in verify.failures(root) if item["recorded"] == now)]
+    failed += [check_identity(root, check) for _, check in verify.recorded(root)
+               if check["result"] != "passed" and check["recorded"] == now]
     if failed and identity(root, command, folder) in failed:
         _pause(1.01 - time.time() % 1)
 
@@ -398,6 +399,15 @@ def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: st
     verify.note_pass(root, lambda check: check_identity(root, check) == same, task_id, now, began)
 
 
+def failure_time(root: Path, same: Tuple[str, str], now: str) -> str:
+    """The time to record for a failure of ``same``: ``now``, or that of a pass recorded before it with a later
+    time. The clock was set back then, and with its own time the failure would look older than that pass."""
+    passes = [(entry.get("began") or entry["passed"], _entry_identity, entry) for store in stores(root) for entry in store.captures
+              if entry["state"] == PASSED]
+    passes += [(_began(check), lambda item: check_identity(root, item), check) for _, check in verify.recorded(root) if check["result"] == "passed"]
+    return max([now] + [moment for moment, name, item in passes if moment > now and name(item) == same])
+
+
 def from_the_future(root: Path, same: Tuple[str, str], task_id: Optional[str]) -> List[str]:
     """``same`` passed here, but a failure that this pass would close has a time after now, so no pass closes
     it: what to do about each. The clock was wrong once."""
@@ -408,8 +418,8 @@ def from_the_future(root: Path, same: Tuple[str, str], task_id: Optional[str]) -
              if entry["state"] == FAILING and entry["last"] > now and (store.here or task_id is not None and entry["task"] == task_id)
              and _entry_identity(entry) == same]
     found += [(f"check {check['number']} of {owner}", check["recorded"], f"`lliki task verify forget {owner} {check['number']}`, then run "
-               "the check again") for owner, check in verify.failures(root)
-              if check["recorded"] > now and (owner == task_id or (check.get("worktree") or {}).get("id") == here)
+               "the check again") for owner, check in verify.recorded(root)
+              if check["result"] != "passed" and check["recorded"] > now and (owner == task_id or (check.get("worktree") or {}).get("id") == here)
               and check_identity(root, check) == same]
     return [f"it passed, but the failure of {what} has a time in the future ({moment}), so it stays. The clock was probably wrong "
             f"then. Remove it with {command}" for what, moment, command in found]
@@ -455,6 +465,7 @@ def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, outpu
                 notes.append(f"it passed, but this run began before capture {entry['number']} failed or in the same second, so the "
                              "capture stays failing: run the command once more")
         return entry
+    now = failure_time(root, same, now)
     with localstate.lock_for(root, KIND, key):
         data = _load(root)
         entry = next((item for item in data["captures"] if _entry_identity(item) == same), None)

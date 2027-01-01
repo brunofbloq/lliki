@@ -141,6 +141,8 @@ class SharedFolderTests(Case):
         for check in self.checks():
             text = text.replace(f"- `{capture.shown(check['command'])}`: ", f"- `{verify.command_text(check['command'])}`: ")
         self.write(REL, text)
+        self.edit(self.records(verify.VERIFY, "TASK-001"),
+                  lambda data: [check.pop(name, None) for check in data["checks"] for name in ("share", "line", "published")])
 
     def test_a_line_of_1_4_0_stays_while_its_folder_is_not_clear(self):
         self.verified(*self.COMMAND, extra=("--shared", "--cwd", "wiki"))
@@ -213,14 +215,97 @@ class SharedFolderTests(Case):
         flag.write_bytes(b"")
         self.verified(*commands[1], extra=("--shared",))
         self.assertEqual([": failed" in line for line in self.shared_lines()], [True, False])
-        # A merge can bring a line with the id of another one.
+        # The same line twice, as after a merge, and one with its id that says something else.
         line = self.shared_lines()[0]
-        self.write(REL, self.read(REL).replace(line, f"{line}\n{line}"))
+        strange = line.replace("(", "(maybe ", 1)
+        self.write(REL, self.read(REL).replace(line, f"{line}\n{line}\n{strange}"))
+        self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
         code, _, err = self.verified(*commands[0], extra=("--shared",))
         self.assertEqual(code, 0)
-        self.assertIn("keeps 2 failed line(s)", err)
-        self.assertEqual(sum(": failed" in line for line in self.shared_lines()), 2)
-        self.assertIn("2 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+        self.assertIn("edited since, so it stays", err)
+        self.assertEqual([line for line in self.shared_lines() if ": failed" in line], [strange])
+        self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+
+    FLAG = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)")
+
+    def another_clone(self):
+        """From here on as in another clone: the same task file, and no record."""
+        self.records(verify.VERIFY, "TASK-001").unlink()
+
+    def test_a_pass_in_another_clone_replaces_the_failure_it_found(self):
+        self.verified(*self.FLAG, extra=("--shared",))
+        line = self.shared_lines()[0]
+        self.write(REL, self.read(REL).replace(line, f"{line}\n{line}"))  # also when a merge left it twice
+        self.another_clone()
+        self.verified(*self.FLAG, extra=("--shared",))
+        self.assertEqual(len(self.shared_lines()), 3)  # a failure replaces no line of somebody else
+        self.write("flag", "")
+        code, _, err = self.verified(*self.FLAG, extra=("--shared",))
+        self.assertEqual((code, [": passed" in line for line in self.shared_lines()]), (0, [True]))
+        self.assertNotIn("by hand", err)
+
+    def test_an_earlier_pass_does_not_hide_the_failure_of_another_clone(self):
+        self.verified(*self.FLAG, extra=("--shared",))
+        foreign = self.read(REL)
+        self.another_clone()
+        self.write("flag", "")
+        self.verified(*self.FLAG, extra=("--shared",))
+        self.write(REL, foreign)
+        for _ in range(2):  # a pass that is not shared writes nothing, so the line is as it was
+            self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+            self.assertEqual(["failed" in item["result"] for item in json.loads(self.summary("--base", "HEAD", "--json"))["shared_checks"]], [True])
+            self.assertIn("(from the task file)", self.view())
+            self.verified(*self.FLAG)
+
+    def test_a_failure_that_came_while_the_check_ran_stays(self):
+        self.verified(*self.FLAG, extra=("--shared",))
+        line = self.shared_lines()[0]
+        self.write(REL, self.read(REL).replace(line + "\n", ""))
+        self.another_clone()
+        self.write("flag", "")
+        self.verified(*self.FLAG, extra=("--shared",))
+        execute = verify.execute_watched
+
+        def merged(*args, **kwargs):
+            self.write(REL, self.read(REL).replace(self.shared_lines()[0], f"{line}\n{self.shared_lines()[0]}"))
+            return execute(*args, **kwargs)
+
+        with mock.patch.object(verify, "execute_watched", merged):
+            _, _, err = self.verified(*self.FLAG, extra=("--shared",))
+        self.assertIn("keeps 1 failed line(s)", err)
+        self.assertEqual([": failed" in line for line in self.shared_lines()], [True, False])
+
+    def test_a_line_that_somebody_edited_belongs_to_nobody(self):
+        self.write("flag", "")
+        self.verified(*self.FLAG, extra=("--shared",))
+        line, check = self.shared_lines()[0], self.checks()[0]
+        self.assertTrue(verify.belongs(line, check))
+        for old, new in (("'flag'", "'other'"), (": passed", ": failed"), ("in `.`", "in `src`"), (", id ", ", id 0")):
+            self.assertIn(old.replace("'", "'\"'\"'"), line)
+            edited = line.replace(old.replace("'", "'\"'\"'"), new.replace("'", "'\"'\"'"))
+            self.assertFalse(verify.belongs(edited, check) or verify.belongs(edited, check, ever=True), edited)
+        edited = line.replace("flag", "NEW").replace(": passed", ": failed")
+        self.write(REL, self.read(REL).replace(line, edited))
+        self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+        _, _, err = self.verified(*self.FLAG, extra=("--shared",))
+        self.assertRegex(err, r"the line `.*NEW.*: failed.*edited since, so it stays")
+        self.assertNotIn(check["line"], err)
+        self.assertEqual(len(self.shared_lines()), 2)
+        self.assertIn(edited, self.shared_lines())
+
+    def test_a_run_that_is_not_the_latest_any_more_writes_no_line(self):
+        self.write("flag", "")
+        store = verify._store
+
+        def newer(root, record, check):
+            found = store(root, record, check)
+            store(root, record, {**check, "result": "failed", "exit_code": 1})
+            return found
+
+        with mock.patch.object(verify, "_store", newer):
+            _, _, err = self.verified(*self.FLAG, extra=("--shared",))
+        self.assertIn("another run of this check was recorded meanwhile", err)
+        self.assertEqual(self.shared_lines(), [])
 
     def test_the_id_of_a_line_is_in_no_output(self):
         self.verified(*self.files_of_two_accounts()[0], extra=("--shared",))
@@ -232,8 +317,8 @@ class SharedFolderTests(Case):
                 self.assertNotIn(ident, str(text))
             self.make("task", "verify", "forget", "TASK-001", "1")
         self.verified("git", "--version", extra=("--shared",))
-        for wrong in ("x", "ABCDEF12", 7, None):
-            self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][0].update(line=wrong))
+        for name, wrong in (("line", "x"), ("line", "ABCDEF12"), ("line", 7), ("line", None), ("published", []), ("published", "0" * 16), ("published", ["x"])):
+            self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][0].update(line="12345678", published=["0" * 16]) or data["checks"][0].update({name: wrong}))
             self.assertEqual(self.make("task", "verify", "status", "TASK-001")[0], 2, wrong)
 
     def test_what_a_shown_command_can_stand_for(self):

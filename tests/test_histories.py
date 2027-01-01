@@ -1,7 +1,10 @@
 """Random histories of checks, captures and shared lines against a plain model (TASK-152, DEC-086).
 
 No failure may leave the records, the task file, the context or the summary unless a later pass of the same
-check, or an explicit ``forget`` or ``drop``, took it away. Each step compares the records and the task files with the model, every fourth one the pages too.
+check, or an explicit ``forget`` or ``drop``, took it away; "later" is the order in which things happened here,
+also when the clock is set back. Every run has a number, which is its exit code and its count of tests, so each
+view is compared by which run it names. Two worktrees share a record; two other clones have their own. Each step
+compares the records and the task files with the model, every fifth one the pages of two places too.
 ``LLIKI_HISTORIES=200`` plays that many histories, ``LLIKI_HISTORY_SEED`` starts at another one.
 """
 from __future__ import annotations
@@ -9,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import runpy
 import unittest
 from datetime import datetime, timedelta
@@ -19,7 +23,7 @@ from unittest import mock
 HISTORIES, FIRST = int(os.environ.get("LLIKI_HISTORIES", "6")), int(os.environ.get("LLIKI_HISTORY_SEED", "1"))
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import capture, changesummary, verify
+from lliki.core import capture, changesummary, takeover, verify
 from lliki.core.tasks import find_task
 
 try:
@@ -29,8 +33,27 @@ except ImportError:  # run as tests.test_histories
     from tests import test_checkpoint as point_tests
     from tests.test_takeover_view import REL
 
-STEPS = 16
-SECRETS, ACCOUNTS, FOLDERS = ("firstSECRET", "second,SECRET x"), ("annaACCOUNT", "bob ACCOUNT"), (".", "src")
+STEPS = 20
+FOLDERS = (".", "src")
+# Of the first two only the secret and the account differ, of the fourth and fifth only the account: they are shown alike.
+COMMANDS = (["tool", "--token=firstSECRET", "/home/annaACCOUNT/file"], ["tool", "--token=second,SECRET x", "/home/bob ACCOUNT/file"], ["tool", "plain"],
+            ["tool", "/home/annaACCOUNT/file"], ["tool", "/home/bob ACCOUNT/file"],
+            ["tool", "-u", "-Hello:SECRET", "-o", "docker", "-u", "123:98765", "https://bob:TOPsecret=SECRET@host"])
+PLAIN = 2
+BEGIN, END = (f"<!-- lliki:managed:{word} id=task-checks -->" for word in ("start", "end"))
+
+
+class Line:
+    """A line of a task file: which run wrote it, for which check, and what somebody made of it."""
+
+    def __init__(self, run, ident, name, folder, failed):
+        self.run, self.ident, self.now = run, ident, (name, folder, failed)
+        self.written = self.now
+
+    def copy(self):
+        line = Line(self.run, self.ident, *self.written)
+        line.now = self.now
+        return line
 
 
 @point_tests.without_inherited
@@ -38,8 +61,10 @@ class HistoryTests(point_tests.Case):
     def setUp(self):
         super().setUp()
         self.start_on_branch()
-        self.roots = [self.root, self.worktree()]
-        self.same_task = False
+        self.roots = [self.root, self.worktree(), *(self.root.parent / name for name in ("clone", "clone2"))]
+        for root in self.roots[2:]:
+            self.ok("clone", "-q", str(self.root), str(root))
+        self.stores = (0, 0, 1, 2)  # the record that each place uses
         self.clean = [(root / REL).read_bytes() for root in self.roots]
 
     # ------------------------------------------------------------------ the clock and the program that runs
@@ -53,151 +78,230 @@ class HistoryTests(point_tests.Case):
 
     def execute(self, *args, **kwargs):
         self.now += timedelta(seconds=self.lasts)
-        return (verify.Outcome(*self.outcome._replace(result="passed" if self.passes else "failed", exit_code=0 if self.passes else 1)),
-                verify.Seen(True, set(), set(), ""))
+        self.arrives()
+        return (verify.Outcome(*self.outcome._replace(result="passed" if self.passes else "failed", exit_code=0 if self.passes else self.number,
+                                                      tests=self.number)), verify.Seen(True, set(), set(), ""))
 
     # ------------------------------------------------------------------ what happens, in the product and in the model
 
-    def command(self, key):
-        secret, _ = key
-        return ["tool", f"--token={SECRETS[secret]}", f"/home/{ACCOUNTS[secret]}/file"]
+    def near(self, place):
+        return [other for other, store in enumerate(self.stores) if store == self.stores[place]]
 
     def close(self, place, key, began, for_task):
-        """A pass of ``key`` in the worktree ``place``, whose run began at ``began``."""
-        for other, entries in enumerate(self.captures):
-            entry = entries.get(key)
-            if entry and entry["failed"] < began and (other == place or (entry["task"] and for_task)):
-                del entries[key]
+        """A pass of ``key`` in ``place``, whose run began at ``began``."""
+        for other in self.near(place):
+            entry = self.captures[other].get(key)
+            if entry and entry["time"] < began and (other == place or (entry["task"] and for_task)):
+                del self.captures[other][key]
+                self.marks[other][key] = began
 
-    def works(self, place):
-        return place == 0 or self.same_task
+    def latest(self, place, key):
+        """The time of a failure: never before a pass that is recorded already, whatever the clock says."""
+        check = self.checks[self.stores[place]].get(key)
+        return max([self.now, *(self.marks[other][key] for other in self.near(place) if key in self.marks[other])]
+                   + ([check["began"]] if check and check["passes"] else []))
 
     def do_verify(self, place, key, passes, shared):
-        seconds = [item[key]["failed"] for item in (self.checks, *self.captures) if key in item and item[key]["failed"]]
-        began = self.now + timedelta(seconds=1 if self.now in seconds else 0)
-        self.passes = passes
-        root = self.roots[place]
-        found = verify.run(root, find_task(root, "TASK-001"), self.command(key), watch=["src/a.py"], cwd=FOLDERS[key[1]], shared=shared)
-        self.assertEqual(found["ok"], passes)
-        check = self.checks.setdefault(key, {"id": None})
-        check.update(failed=None if passes else self.now, later=False, place=place)
+        store = self.stores[place]
+        checks = self.checks[store]
+        known = [item[key]["time"] for item in (checks, *(self.captures[other] for other in self.near(place))) if key in item and not item[key].get("passes")]
+        began = self.now + timedelta(seconds=1 if self.now in known else 0)
+        there = list(self.lines[place])
+        self.passes, command, root = passes, COMMANDS[key[0]], self.roots[place]
+        found = verify.run(root, find_task(root, "TASK-001"), command, watch=["src/a.py"], cwd=FOLDERS[key[1]], shared=shared)
+        old = checks.get(key)
+        kept = bool(passes and old and not old["passes"] and began <= old["time"])
+        self.assertEqual((found["ok"], found["shared"]), (passes and not kept, shared and not kept))
+        if not kept:
+            check = checks[key] = {"ident": None, "line": None, **(old or {}), "run": self.number, "passes": passes, "later": False, "place": place, "began": began,
+                                   "time": self.now if passes else self.latest(place, key)}
         if passes:  # every check is of the one task
             self.close(place, key, began, True)
-        if shared:
-            check["id"] = check["id"] or object()
-            lines = self.lines[place]
-            once = sum(line[0] is check["id"] for line in lines) == 1
-            self.lines[place] = [line for line in lines if not (line[0] is check["id"] and (once or not line[2]))]
-            self.lines[place].append((check["id"], key[1], not passes))
+        if shared and not kept:
+            check["ident"] = check["ident"] or object()
+            check["line"] = self.number
+            self.lines[place] = [line for line in self.lines[place] if not self.replaces(check["ident"], key, passes, line, there)]
+            self.lines[place].append(Line(self.number, check["ident"], capture.shown(command), key[1], not passes))
+
+    def replaces(self, ident, key, passes, line, there):
+        name, folder, failed = line.now
+        if line.ident is ident:
+            return line.now == line.written
+        if name != capture.shown(COMMANDS[key[0]]):
+            return False
+        return not failed if folder is None else passes and failed and folder == key[1] and key[0] == PLAIN and line in there
 
     def do_hook(self, place, key, passes):
-        folder = self.roots[place] / FOLDERS[key[1]]
-        capture.record(self.roots[place], verify.command_text(self.command(key)), 0 if passes else 1, cwd=folder)
+        works = self.works[place]
+        capture.record(self.roots[place], verify.command_text(COMMANDS[key[0]]), 0 if passes else self.number, cwd=self.roots[place] / FOLDERS[key[1]])
+        store = self.stores[place]
         if passes:
-            self.close(place, key, self.now, self.works(place))
-            check = self.checks.get(key)
-            if check and check["failed"] and check["failed"] < self.now and (self.works(place) or check.get("place") == place):
+            self.close(place, key, self.now, works)
+            check = self.checks[store].get(key)
+            if check and not check["passes"] and check["time"] < self.now and (works or check["place"] == place):
                 check["later"] = True
         else:
-            self.captures[place][key] = {"failed": self.now, "task": self.works(place)}
+            old = self.captures[place].get(key)
+            self.captures[place][key] = {"run": self.number, "task": works, "time": max(self.latest(place, key), old["time"] if old else self.now)}
+            self.marks[place].pop(key, None)
 
-    def do_forget(self, key):
-        if key in self.checks:
-            number = next(item["number"] for item in self.stored() if self.key_of(item) == key)
-            verify.forget(self.root, find_task(self.root, "TASK-001"), number)
-            del self.checks[key]
+    def do_forget(self, place, key):
+        checks, root = self.checks[self.stores[place]], self.roots[place]
+        if key in checks:
+            verify.forget(root, find_task(root, "TASK-001"), next(item["number"] for item in self.stored(place) if self.key_of(item) == key))
+            del checks[key]
 
     def do_drop(self, place, key):
-        if key in self.captures[place]:
-            found = [item["number"] for item in capture._load(self.roots[place])["captures"] if item["state"] == capture.FAILING]
-            capture.drop(self.roots[place], found)
-            self.captures[place].clear()
+        root = self.roots[place]
+        for item in capture._load(root)["captures"]:
+            if item["state"] == capture.FAILING and item["exit_code"] == self.captures[place].get(key, {}).get("run"):
+                capture.drop(root, [item["number"]])
+                del self.captures[place][key]
+
+    def rewrite(self, place, texts, lines):
+        """The task file as a merge or a person leaves it."""
+        path = self.roots[place] / REL
+        body = path.read_text(encoding="utf-8")
+        if BEGIN not in body:
+            body += f"\n{BEGIN}\n## Recorded checks\n\n{END}\n"
+        before, _, rest = body.partition(BEGIN)
+        rest = rest.partition(END)[2]
+        path.write_text("\n".join([before + BEGIN, "## Recorded checks", "", *texts, END]) + rest, encoding="utf-8")
+        self.lines[place] = lines
 
     def do_merge(self, place):
-        """A line of the other task file comes into this one, as by a merge that kept both."""
-        other = self.lines[1 - place]
-        if other:
-            chosen = self.random.randrange(len(other))
-            text = self.file_lines(1 - place)[chosen]
-            path = self.roots[place] / REL
-            body, mark = path.read_text(encoding="utf-8"), "<!-- lliki:managed:end id=task-checks -->"
-            if mark in body:
-                path.write_text(body.replace(mark, f"{text}\n{mark}"), encoding="utf-8")
-                self.lines[place].append(other[chosen])
+        """A line of another task file comes into this one, as by a merge that kept both, or of this one again."""
+        other = self.random.randrange(len(self.roots))
+        if self.lines[other]:
+            chosen = self.random.randrange(len(self.lines[other]))
+            where = self.random.randrange(len(self.lines[place]) + 1)
+            texts, lines = self.file_lines(place), list(self.lines[place])
+            texts.insert(where, self.file_lines(other)[chosen])
+            lines.insert(where, self.lines[other][chosen].copy())
+            self.rewrite(place, texts, lines)
+
+    def do_edit(self, place, how):
+        if not self.lines[place]:
+            return
+        chosen = self.random.randrange(len(self.lines[place]))
+        texts, lines = self.file_lines(place), list(self.lines[place])
+        text, line = texts[chosen], lines[chosen].copy()
+        name, folder, failed = line.now
+        if how == "delete":
+            del texts[chosen], lines[chosen]
+        else:
+            if how == "command":
+                old, name = name, "other" + name[4:] if name.startswith("tool") else "tool" + name[5:]
+                text = text.replace(f"- `{old}`", f"- `{name}`")
+            elif how == "result" or folder is None:
+                text = text.replace("`: failed", "`: passed") if failed else text.replace("`: passed", "`: failed")
+                failed = not failed
+            else:
+                folder, text = 1 - folder, text.replace(f" in `{FOLDERS[folder]}`", f" in `{FOLDERS[1 - folder]}`")
+            line.now = (name, folder, failed)
+            texts[chosen], lines[chosen] = text, line
+        self.rewrite(place, texts, lines)
+
+    def do_legacy(self, place, passes):
+        """A line of 1.4.0, without a folder and an id."""
+        line = Line(self.number, None, "tool plain", None, not passes)
+        self.rewrite(place, self.file_lines(place) + [f"- `tool plain`: {'passed' if passes else 'failed'}, {self.number} tests at `abc` (2030-01-01)"],
+                     self.lines[place] + [line])
 
     # ------------------------------------------------------------------ what can be seen
 
-    def stored(self):
-        return verify._load(self.root, find_task(self.root, "TASK-001"))
+    def stored(self, place):
+        return verify._load(self.roots[place], find_task(self.roots[place], "TASK-001"))
 
     def key_of(self, check):
-        return next((secret, FOLDERS.index(check["cwd"])) for secret in (0, 1) if SECRETS[secret] in check["command"][1])
+        return COMMANDS.index(check["command"]), FOLDERS.index(check["cwd"])
 
     def file_lines(self, place):
-        return [line for line in (self.roots[place] / REL).read_text(encoding="utf-8").split("\n") if line.startswith("- `tool ")]
+        return [line for line in (self.roots[place] / REL).read_text(encoding="utf-8").split("\n") if re.match(r"- `(?:tool|other) ", line)]
 
     def compare(self, pages):
-        """The records and the task files, and with ``pages`` also what the commands print, which takes longer."""
-        self.assertEqual({self.key_of(item): item["result"] != "passed" for item in self.stored()},
-                         {key: bool(check["failed"]) for key, check in self.checks.items()})
-        outputs, kept = [self.view()] if pages else [], []
+        """The records and the task files, and for the places ``pages`` also what the commands print, which takes longer."""
+        texts, kept = [], []
         for place, root in enumerate(self.roots):
-            self.assertEqual(sum(item["state"] == capture.FAILING for item in capture._load(root)["captures"]), len(self.captures[place]))
-            lines = self.file_lines(place)
-            self.assertEqual([(f" in `{FOLDERS[folder]}`, id " in line and ("`: failed" in line) == failed)
-                              for line, (_, folder, failed) in zip(lines, self.lines[place])], [True] * len(self.lines[place]), lines)
-            self.assertEqual(len(lines), len(self.lines[place]), lines)
+            checks = self.checks[self.stores[place]]
+            self.assertEqual({self.key_of(item): (item["tests"], item["result"] == "passed") for item in self.stored(place)},
+                             {key: (check["run"], check["passes"]) for key, check in checks.items()})
+            self.assertEqual(sorted(item["exit_code"] for item in capture._load(root)["captures"] if item["state"] == capture.FAILING),
+                             sorted(entry["run"] for entry in self.captures[place].values()))
+            self.assertEqual([self.read_line(line) for line in self.file_lines(place)], [(line.run, *line.now) for line in self.lines[place]])
             path = self.records(capture.KIND, root=root)
             kept += [path.read_text(encoding="utf-8")] if path.exists() else []
-            outputs.append((root / REL).read_text(encoding="utf-8"))
-            if not pages:
-                continue
-            data = changesummary.summarize(root, find_task(root, "TASK-001"), base_ref="HEAD")
-            known = [check["id"] for check in self.checks.values() if check["id"]]
-            ids = [line[0] for line in self.lines[place]]
-            strange = sum(failed and (ident not in known or ids.count(ident) > 1) for ident, _, failed in self.lines[place])
-            self.assertEqual(sum(not item["result"].startswith("passed") for item in data["shared_checks"]), strange)
-            self.assertEqual(sum(check["state"] == "failed" for check in data["checks"]), sum(bool(c["failed"]) for c in self.checks.values()))
-            open_ones = {key for entries in self.captures for key, entry in entries.items() if entry["task"]}
-            self.assertEqual(len(data["failures"]["never_passed"]), len(open_ones))
-            outputs += [changesummary.render(data), json.dumps(data), json.dumps(capture.listing(root))]
-        for text in outputs:
-            self.assertNotRegex(text, "SECRET|ACCOUNT")
+            texts.append((root / REL).read_text(encoding="utf-8"))
+            if place in pages:
+                texts += self.pages(place, root, checks)
+        for text in texts:
+            self.assertNotRegex(text, "SECRET|ACCOUNT|98765|TOP")
         for text in kept:  # a capture keeps the path on this machine, and never the secret
-            self.assertNotIn("SECRET", text)
-        failing = any(self.captures) or any(check["failed"] and not check["later"] for check in self.checks.values())
-        if pages:
-            self.assertEqual("Last failure (exit" in outputs[0], failing, outputs[0])
+            self.assertNotRegex(text, "SECRET|98765|TOP")
+
+    def read_line(self, line):
+        name, state, run, folder = re.match(r"- `(.*?)`: (passed|failed), (\d+) tests? at `[^`]*`[^(]*\([^)]*\)(?: in `([^`]*)`, id \w{8})?$", line).groups()
+        return int(run), name, None if folder is None else FOLDERS.index(folder), state == "failed"
+
+    def pages(self, place, root, checks):
+        data = changesummary.summarize(root, find_task(root, "TASK-001"), base_ref="HEAD")
+        published = {check["ident"]: check["line"] for check in checks.values() if check["ident"]}
+        strange = [line for line in self.lines[place] if line.ident is None or line.now != line.written or published.get(line.ident) != line.run]
+        self.assertEqual([int(re.search(r", (\d+) test", item["result"]).group(1)) for item in data["shared_checks"]], [line.run for line in strange])
+        self.assertEqual([not item["result"].startswith("passed") for item in data["shared_checks"]], [line.now[2] for line in strange])
+        failed = {check["run"] for check in checks.values() if not check["passes"]}
+        self.assertEqual({check["tests"] for check in data["checks"] if check["state"] == "failed"}, failed)
+        open_ones = {}  # the same command in two worktrees is one entry
+        for entries in (self.captures[other] for other in self.near(place)):
+            for key, entry in entries.items():
+                if entry["task"]:
+                    open_ones.setdefault(key, set()).add(entry["run"])
+        named = [item["exit_code"] for item in data["failures"]["never_passed"]]
+        self.assertEqual([sum(run in runs for run in named) for runs in open_ones.values()] + [len(named)], [1] * len(open_ones) + [len(open_ones)])
+        texts = [changesummary.render(data), json.dumps(data), json.dumps(capture.listing(root))]
+        if self.works[place]:
+            found = takeover.collect(root, REL, root)["work"]
+            self.assertEqual(found["checks"]["attention_count"], len(failed) + sum(line.now[2] for line in strange))
+            last = found["last_failed"]["last"]
+            runs = {entry["run"] for other in self.near(place) for entry in self.captures[other].values()}
+            runs |= {check["run"] for check in checks.values() if not check["passes"] and not check["later"]}
+            self.assertIn(last["exit_code"] if last else None, runs or {None})
+            texts.append(self.view(root=root))
+        return texts
 
     def play(self, seed):
         self.random = choose = random.Random(seed)
         self.now = datetime(2030, 1, 1)
-        self.checks, self.captures, self.lines = {}, [{}, {}], [[], []]
-        self.same_task = choose.random() < 0.5
-        pad = self.roots[1] / "wiki/tasks/scratchpad.md"
-        pad.write_bytes((self.root / "wiki/tasks/scratchpad.md").read_bytes()) if self.same_task else pad.unlink() if pad.exists() else None
-        for root, text in zip(self.roots, self.clean):
+        self.checks, self.captures, self.marks, self.lines = [{}, {}, {}], [{}, {}, {}, {}], [{}, {}, {}, {}], [[], [], [], []]
+        self.works = [True] + [choose.random() < 0.5 for _ in self.roots[1:]]  # whether it has the task open
+        for place, (root, text) in enumerate(zip(self.roots, self.clean)):
             (root / REL).write_bytes(text)
-            self.records(capture.KIND, root=root).unlink() if self.records(capture.KIND, root=root).exists() else None
-        path = self.records(verify.VERIFY, "TASK-001")
-        path.unlink() if path.exists() else None
+            pad = root / "wiki/tasks/scratchpad.md"
+            if place and self.works[place]:
+                pad.write_bytes((self.root / "wiki/tasks/scratchpad.md").read_bytes())
+            for path in ([pad] if not self.works[place] else []) + [self.records(capture.KIND, root=root), self.records(verify.VERIFY, "TASK-001", root)]:
+                if path.exists():
+                    path.unlink()
         self.outcome = verify.Outcome(*[None] * len(verify.Outcome._fields))._replace(seconds=0.0, output="", reason="", skip_hint="")
-        story = []
-        for number in range(1, STEPS + 1):
-            self.now += timedelta(seconds=choose.choice((0, 0, 1)))
+        story, keys = [], [(number % len(COMMANDS), choose.randrange(2)) for number in (seed, choose.randrange(len(COMMANDS)), PLAIN)]
+        latest = None
+        for self.number in range(1, STEPS + 1):
+            self.now += timedelta(seconds=choose.choice((0, 0, 1, 1, 2, -3)))
             self.lasts = choose.choice((0, 1))
-            place, key, passes = choose.randrange(2), (choose.randrange(2), choose.randrange(2)), choose.random() < 0.5
-            if story and choose.random() < 0.6:  # often the same check in the same place again
+            place, key, passes = choose.randrange(4), choose.choice(keys), choose.random() < 0.5
+            if latest and choose.random() < 0.4:  # often the same check in the same place again
                 place, key = latest
-            latest = place, key
+            latest, how = (place, key), choose.choice(("command", "result", "folder", "delete"))
+            self.arrives = (lambda: self.do_merge(place)) if choose.random() < 0.2 else lambda: None
             name, step = choose.choices((
                 ("verify --shared", lambda: self.do_verify(place, key, passes, True)), ("verify", lambda: self.do_verify(place, key, passes, False)),
-                ("hook", lambda: self.do_hook(place, key, passes)), ("forget", lambda: self.do_forget(key)), ("drop", lambda: self.do_drop(place, key)),
-                ("merge", lambda: self.do_merge(place))), (6, 3, 6, 1, 1, 2))[0]
-            story.append(f"{self.now:%S} {name} worktree {place}, secret {key[0]}, folder {key[1]}, {'passes' if passes else 'fails'}")
+                ("hook", lambda: self.do_hook(place, key, passes)), ("forget", lambda: self.do_forget(place, key)), ("drop", lambda: self.do_drop(place, key)),
+                ("merge", lambda: self.do_merge(place)), (how, lambda: self.do_edit(place, how)), ("1.4.0", lambda: self.do_legacy(place, passes))),
+                (8, 3, 6, 1, 1, 4, 3, 1))[0]
+            story.append(f"{self.number}: {self.now:%M:%S} {name} place {place}, command {key[0]}, folder {key[1]}, {'passes' if passes else 'fails'}")
             try:
                 step()
-                self.compare(number % 4 == 0)
+                self.compare(choose.sample(range(4), 2) if self.number % 5 == 0 else ())
             except Exception as exc:
                 raise AssertionError("\n".join([f"history {seed}:", *story, f"{type(exc).__name__}: {exc}"])) from exc
 

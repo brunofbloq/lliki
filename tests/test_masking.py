@@ -1,7 +1,9 @@
 """How a stored command is shown: which values are masked and where they end (TASK-152, DEC-086)."""
 from __future__ import annotations
 
+import itertools
 import os
+import re
 import runpy
 import shlex
 import time
@@ -72,16 +74,59 @@ class WordTests(unittest.TestCase):
                     for part in ("alpha", "BETA", "456"):
                         self.assertNotIn(part, script)
 
+    # For each rule a part of a word that it masks, and the same part with nothing secret in it.
+    PARTS = (("TOKEN=S", "x"), ("TOPsecret=S", "x"), ("api_key: S", "x"), ('{"token":"S"}', "{x}"), ("Bearer S", "x"), ("ghp_SABCDEFGHIJKLMN", "x"),
+             ("AKIASABCDEFGHIJKLMNOP", "x"), ("https://bob:S@host/p", "https://host/p"), ("https://S@host", "https://host"), ("--token S", "--x y"),
+             ("-H X-Api-Key:S", "-H A:b"), ("-u bob:S", "-u bob"), ("--user=bob:S", "--user=bob"), ("-----BEGIN PRIVATE KEY-----S-----END PRIVATE KEY-----", "x"))
+    BEFORE = ([], ["-H"], ["-u"], ["--token"], ["TOKEN", "="], ["set", "token"], ["-o", "docker", "-u"], ["--name", "sh", "-c"])
+    AT_START = ("", "-H", "-u", "--user=", "--header=", "-Hello:", "bob:", "X-Api-Key:", "--x=", "/home/me/", "--env ", "a::b ", "test_token::")
+
+    def test_what_one_rule_masks_stays_masked_with_every_other_rule(self):
+        """Every pair of rules in one word, in both orders: a second secret never uncovers the first."""
+        seen = {}
+
+        def shown(before, word, form):
+            key = (tuple(before), word, form)
+            if key not in seen:
+                words = ["curl", *before, word, "z"]
+                seen[key] = masking.shown((words, shlex.join(words), ["ssh", "h", shlex.join(words)], ["sh", "-c", shlex.join(words)])[form])
+            return seen[key]
+
+        tried = 0
+        for number, (before, start, (one, no_one), (two, no_two), between) in enumerate(itertools.product(
+                self.BEFORE, self.AT_START, self.PARTS, self.PARTS, (" ", "&", ",", "@", "/", "=", ":"))):
+            if number % 5:  # a prime step, so that each pair comes with every context
+                continue
+            if re.match(r"-[-A-Za-z]", two) and not two.startswith("-----") and between != " ":  # only at the start of a word it is an option
+                continue
+            one, two, form = one.replace("S", "S1", 1), two.replace("S", "S2", 1), number // 5 % 4
+            for part, other in (("S1", start + one + between + no_two), ("S2", start + no_one + between + two)):
+                if part not in shown(before, other, form):
+                    tried += 1
+                    self.assertNotIn(part, shown(before, start + one + between + two, form), (before, start + one + between + two))
+        self.assertGreater(tried, 20000)
+
+    def test_the_examples_of_the_reviews(self):
+        for words, shown in ((["curl", "-u", "-Hello:alphaBETA"], "curl -u -Hello:[masked]"), (["curl", "-o", "docker", "-u", "123:456"], "curl -o docker -u 123:[masked]"),
+                             (["curl", "https://bob:TOPsecret=alpha@host"], "curl https://[masked]"), (["curl", "-Hghp_alphaBETA123456"], "curl -H[masked]"),
+                             (["ssh", "host", "curl -u bob:alpha x"], "ssh host 'curl -u bob:[masked]'"), (["x", "--name", "sh", "-c", "token=alpha BETA"], "x --name sh -c token=[masked]"),
+                             (["x", "-H", "Authorization:Bearer", "alpha"], "x -H Authorization:[masked] [masked]")):
+            self.assertEqual(masking.shown(words), shown)
+        self.assertEqual(masking.mask("see https://bob:ghp_alphaBETA123456@host token token=alpha"), "see https://[masked]@host token token=[masked]")
+
     def test_a_user_and_group_is_no_login_where_the_option_means_that(self):
         for words, masked in ((["docker", "run", "--rm", "--name", "x", "-v", "/a:/b", "-u", "1000:1000", "image"], False),
                               (["/usr/bin/podman", "exec", "--user", "0:0", "box"], False), (["docker.exe", "compose", "run", "--user=1:1", "web"], False),
                               (["docker", "run", "image", "curl", "-u", "1000:1000"], True), (["docker", "run", "-u", "bob:1000", "image"], True),
+                              (["sudo", "env", "A=b", "docker", "exec", "-u", "1:1", "box"], False), (["sh", "-c", "cd x && docker run -u 1:1 i"], False),
+                              (["docker", "-u", "1:1000"], True), (["docker", "login", "-u", "1:1000"], True), (["docker", "run", "--rm", "image", "-u", "1:1000"], True),
+                              (["curl", "-o", "docker", "-u", "1:1000"], True), (["curl", "-o", "docker", "run", "-u", "1:1000"], True),
                               (["curl", "-u", "1000:1000", "x"], True), (["unknown", "-u", "1000:1000"], True)):
             self.assertEqual("[masked]" in masking.shown(words), masked, words)
         self.assertEqual(masking.shown_words(["curl", "-u", "alphaBETA:", "-u", "bob"]), ["curl", "-u", "[masked]", "-u", "bob"])
 
     def test_an_empty_value_and_a_harmless_name(self):
-        for words in (["run", "--token="], ["run", "--token"], ["TOKEN=", "make"][:1], ["run", "--token", ""], ["docker", "-u", "1000:1000"],
+        for words in (["run", "--token="], ["run", "--token"], ["TOKEN=", "make"][:1], ["run", "--token", ""],
                       ["pytest", "tests/test_token.py::TestToken::test_x"], ["python", "-m", "unittest", "tests.test_token", "tests.test_b"],
                       ["pytest", "-k", "token", "x"], ["curl", "https://example.com:80/x", "a:b"], ["env", "PWD=/srv"]):
             self.assertEqual(masking.shown_words(words), words)
@@ -129,7 +174,7 @@ class TextTests(unittest.TestCase):
                 self.assertEqual(masking.shown(text), shown or text)
 
     def test_a_long_line_takes_linear_time(self):
-        size = 200000
+        size = 100000
         for part in ("a", "=", "token=", "token: ", "--token ", "://", "https://a:b@", "@", "/home/", "/home/x", " -a/home/", "'", '"', "\\", "$", "<",
                      "[", " ", "bearer ", "-----BEGIN "):
             text = part * (size // len(part))
@@ -137,7 +182,7 @@ class TextTests(unittest.TestCase):
             for form in (text, [text], ["sh", "-c", text]):
                 masking.shown(form)
             masking.mask(text)
-            self.assertLess(time.monotonic() - started, 5, part)
+            self.assertLess(time.monotonic() - started, 2.5, part)
 
     def test_output_is_masked_by_the_whole_name_too(self):
         self.assertEqual(masking.mask("run --tokenizer english --token abc,def end"), "run --tokenizer english --token [masked] end")
