@@ -2,12 +2,13 @@
 id: "TASK-138"
 type: task
 title: "Name lliki context as the first call in the agent instructions"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "8ad67b76a2f1"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -85,10 +86,10 @@ Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no ol
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `4a60c89b86d1` to `98038dc23c12` (8 commits on main or from other branches not counted, `--base COMMIT` counts them)
-- Files changed: 39, fingerprint `235020f8abb8`
+- Commits: `4392fd2bb727` to `9bfc80c59a44` (11 commits on main or from other branches not counted, `--base COMMIT` counts them)
+- Files changed: 39, fingerprint `e18b05751818`
   - `AGENTS.md` @ `ea0c6d676692`
-  - `CHANGELOG.md` @ `784fcea006ec`
+  - `CHANGELOG.md` @ `add74205ab85`
   - `CLAUDE.md` @ `a1ecb74b5ccc`
   - `skills/lliki/SKILL.md` @ `a5d3d5e4bbbe`
   - `src/lliki/integrations/install.py` @ `d84cbc243d4a`
@@ -113,11 +114,11 @@ Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no ol
   - `tests/test_maintenance_loop.py` @ `9fbc70aef614`
   - `tests/test_onboarding_examples.py` @ `8b81428603fb`
   - `wiki/docs/AGENT_INTEGRATIONS.md` @ `6d62c701b429`
-  - `wiki/docs/BENCHMARKS.md` @ `89e7e3c1949e`
+  - `wiki/docs/BENCHMARKS.md` @ `09b4176a182c`
   - `wiki/docs/INTEGRATIONS.md` @ `562aeb4da02b`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `2d5bce39ca42`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `362fea630a61`
   - `wiki/docs/examples/github-actions/lliki-validate.yml` @ `34cb52b691bd`
-  - and 9 more (`git diff --stat 4a60c89b86d1 98038dc23c12`)
+  - and 9 more (`git diff --stat 4392fd2bb727 9bfc80c59a44`)
 - Checks: 7 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI; no agent session ran with the new instructions
 <!-- lliki:managed:end id=task-completion -->
