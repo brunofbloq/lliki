@@ -58,6 +58,7 @@ Out of scope: the names `index` and `append` ([[tasks/TASK-149-fold-index-into-s
 # Allowed Paths
 
 - `src/lliki/cli.py`, `src/lliki/core/overview.py`, `src/lliki/core/doctor.py`, `src/lliki/core/indexcheck.py`, `tests/`, `EXTENSIONS.md`, `README.md`, `wiki/docs/`, `CHANGELOG.md`
+- Required by the review corrections of this task: `src/lliki/core/verify.py`, `src/lliki/core/takeover.py`, `src/lliki/core/completion.py`, `src/lliki/core/contextexport.py`, `src/lliki/core/lifecycle.py`, `wiki/decisions.md` (DEC-080).
 
 # Dependencies
 
@@ -66,15 +67,15 @@ Out of scope: the names `index` and `append` ([[tasks/TASK-149-fold-index-into-s
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 11 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 4 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_skip_warning.py`: passed, 21 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `436fbf2f62cc` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 12 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_skip_warning.py`: passed, 21 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `93f6430ed1d5` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `93f6430ed1d5` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -87,30 +88,34 @@ Validated: `tests/test_status_command.py` and the validation modules on 3.14 and
 
 Corrections after the review of 6576d13: a passed run whose every counted test was skipped counts as "says skipped" in every count line (`lliki status`, plain `lliki`, `lliki context`, `task show`, completion evidence; DEC-077, a partly skipped run is unchanged); in a folder without a wiki the text names `lliki init` only and no `lliki update` hint (exit code and JSON stay); a damaged recorded-check file is never dropped silently or crashes: `verify._load` raises ValueError, plain `lliki` and `status` say `Checks: unknown`, `context` and `task show` say the checks cannot be read, `task verify run|status|rerun|contrast|forget` exit 2 with a clean error naming the record, no command overwrites it, and records of older versions stay readable. `tests/test_damaged_check_records.py` covers the six damaged forms, an unreadable file and an older record (`tests/test_skip_warning.py` the skipped counts).
 
+Corrections after the short check of 65179b5: `verify._load` has one validator driven by one list of fields per object and checks presence and type of every field a reader uses, so a check entry without `commit`, `exit_code`, `seconds`, `recorded`, `uncommitted` or any other field 1.3.0 wrote, a value of the wrong type, `checks` missing or not a list, the record of another task, a damaged `contrast` record and a file that is not readable JSON are all damaged; keys only newer versions write (`reason`, `skip_hint`, `contrast`) stay optional, so 1.3.0 and 1.4.0 records stay readable. The error text carries no absolute path: `summary_line`, `takeover.py`, `contextexport.py` and `lifecycle.py` show the fixed words `the recorded checks cannot be read; lliki task verify status says why` (the summary of `task show` and the export: `cannot be read; ...`), and the damaged message names the record's place (`git common directory (lliki/)`, `.lliki-state/`), so `lliki context`, `context --json`, the task export and `task show` carry no absolute path and no home folder name. `has_records` raises on a damaged record, so `task complete` warns that it cannot tell whether a check is recorded instead of saying none is. A wiki folder without `wiki/wiki-index.md` keeps the issue list, which names the missing file again; only a folder without a `wiki/` folder gets the one `lliki init` line. `tests/test_damaged_check_records.py` removes each required key in turn, replaces every value by a wrong type, checks the optional keys and both older record shapes, and asserts no absolute path in the texts and JSON of those commands.
+
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `ec69602c26a5` to `0b464d36a169`
-- Files changed: 19, fingerprint `04aef65e329a`
-  - `CHANGELOG.md` @ `a27f5b5e8f37`
+- Commits: `ec69602c26a5` to `93f6430ed1d5`
+- Files changed: 21, fingerprint `1fffdf018cef`
+  - `CHANGELOG.md` @ `30e88f8c4847`
   - `EXTENSIONS.md` @ `81739736e1ca`
   - `README.md` @ `5ccb71201ad3`
-  - `src/lliki/cli.py` @ `cca9eb000bd7`
+  - `src/lliki/cli.py` @ `a07b12bd1cf1`
   - `src/lliki/core/completion.py` @ `c2e8e8813be3`
-  - `src/lliki/core/contextexport.py` @ `6e275f2357cb`
-  - `src/lliki/core/overview.py` @ `85279b90bf57`
-  - `src/lliki/core/takeover.py` @ `1a03e61a3892`
-  - `src/lliki/core/verify.py` @ `c92a3fcc1ca1`
+  - `src/lliki/core/contextexport.py` @ `1cdc79b2e55a`
+  - `src/lliki/core/lifecycle.py` @ `ad982d99ce44`
+  - `src/lliki/core/overview.py` @ `764a3536bc81`
+  - `src/lliki/core/takeover.py` @ `637221f3d2f2`
+  - `src/lliki/core/verify.py` @ `3e20543a4124`
   - `tests/test_combined_check.py` @ `f44d1bc80042`
   - `tests/test_context_notes_notice.py` @ `e90e2ad0afc1`
-  - `tests/test_damaged_check_records.py` @ `6faecdfc375c`
+  - `tests/test_damaged_check_records.py` @ `48ad1f045e8a`
   - `tests/test_everyday_commands.py` @ `296f9122cf7e`
   - `tests/test_skip_warning.py` @ `f004f606594c`
-  - `tests/test_status_command.py` @ `0e52aa063313`
+  - `tests/test_status_command.py` @ `22357932b6c0`
   - `tests/test_ux1_help.py` @ `2a0ae23bed47`
   - `tests/test_wp07_contract.py` @ `45531937117f`
-  - `wiki/docs/COMMANDS.md` @ `bb8927b80aaa`
-  - `wiki/docs/VERIFY.md` @ `9a65b15a5135`
+  - `wiki/docs/COMMANDS.md` @ `209192c42b2d`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `dd664009cb54`
+  - `wiki/docs/VERIFY.md` @ `054c277a61b0`
 - Checks: 9 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI.
 <!-- lliki:managed:end id=task-completion -->
