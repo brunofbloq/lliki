@@ -2,12 +2,13 @@
 id: "TASK-154"
 type: task
 title: "Instructions agree with what the commands do"
-status: active
+status: completed
 priority: normal
 created: "2027-01-01"
 updated: "2027-01-01"
 tags: []
 base_commit: "7b116f9d5d96"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -79,24 +80,24 @@ Numbers: normal 2107.2, large 4700.8, stopped 2078.8, linked 2171.2, clone 2083.
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `7b116f9d5d96` to `e7d91138275b`
-- Files changed: 19, fingerprint `ac99be3d0f7a`
-  - `CHANGELOG.md` @ `d6085a40709e`
+- Commits: `7b116f9d5d96` to `b35555408805`
+- Files changed: 19, fingerprint `a82fbef7cb9b`
+  - `CHANGELOG.md` @ `d7759d8bb4f0`
   - `CLAUDE.md` @ `a0148e2651a5`
   - `README.md` @ `51b4d2fdb717`
-  - `skills/lliki/SKILL.md` @ `f10137c040ed`
+  - `skills/lliki/SKILL.md` @ `d8bffb9e6cff`
   - `src/lliki/templates/CLAUDE.md` @ `a0148e2651a5`
-  - `src/lliki/templates/integrations/claude/SKILL.md` @ `f10137c040ed`
+  - `src/lliki/templates/integrations/claude/SKILL.md` @ `d8bffb9e6cff`
   - `src/lliki/templates/integrations/generic/AGENTS.md` @ `ba3592be4e4a`
   - `src/lliki/templates/integrations/hermes/HERMES.md` @ `88224173c97a`
   - `src/lliki/templates/prompts/complete-task.md` @ `12ad3124e933`
   - `src/lliki/templates/prompts/maintenance-loop.md` @ `c4aceec3c136`
   - `src/lliki/templates/wiki/wiki-rules.md` @ `6407d98468ec`
-  - `tests/test_agent_context_contract.py` @ `c3a35cbe8e1b`
+  - `tests/test_agent_context_contract.py` @ `33fe3950ed6e`
   - `tests/test_maintenance_loop.py` @ `a091fd103809`
-  - `wiki/docs/BENCHMARKS.md` @ `f499b3b92de0`
+  - `wiki/docs/BENCHMARKS.md` @ `266e47cb12ed`
   - `wiki/docs/INTEGRATIONS.md` @ `86683e6a81f8`
-  - `wiki/docs/OBSIDIAN.md` @ `aa7c1825ce39`
+  - `wiki/docs/OBSIDIAN.md` @ `ef9f6ef1c3f6`
   - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `ba3592be4e4a`
   - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `6407d98468ec`
   - `wiki/wiki-rules.md` @ `6407d98468ec`
