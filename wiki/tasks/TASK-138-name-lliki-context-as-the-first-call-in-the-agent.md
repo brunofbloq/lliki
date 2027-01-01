@@ -2,12 +2,13 @@
 id: "TASK-138"
 type: task
 title: "Name lliki context as the first call in the agent instructions"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "8ad67b76a2f1"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -85,17 +86,17 @@ Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no ol
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `8ad67b76a2f1` to `4049b429f671`
-- Files changed: 39, fingerprint `fc46683935e1`
+- Commits: `4a60c89b86d1` to `c192fe98d04d` (8 commits on main or from other branches not counted, `--base COMMIT` counts them)
+- Files changed: 39, fingerprint `b6ca18a16471`
   - `AGENTS.md` @ `ea0c6d676692`
-  - `CHANGELOG.md` @ `5034130e1ea0`
-  - `CLAUDE.md` @ `0f6cd65002b8`
+  - `CHANGELOG.md` @ `4dc816c60166`
+  - `CLAUDE.md` @ `25f201294f70`
   - `skills/lliki/SKILL.md` @ `b46388757e66`
   - `src/lliki/integrations/install.py` @ `d84cbc243d4a`
-  - `src/lliki/templates/CLAUDE.md` @ `0f6cd65002b8`
+  - `src/lliki/templates/CLAUDE.md` @ `25f201294f70`
   - `src/lliki/templates/integrations/claude/SKILL.md` @ `b46388757e66`
-  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `134ec7de9ee0`
-  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `d3a043c9c326`
+  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `b01b6a6d85be`
+  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `ab112c9b4e91`
   - `src/lliki/templates/prompts/complete-task.md` @ `72911c719ea6`
   - `src/lliki/templates/prompts/explore-impact.md` @ `eed951d0559f`
   - `src/lliki/templates/prompts/initialize-project.md` @ `c0b061d4ad40`
@@ -104,22 +105,22 @@ Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no ol
   - `src/lliki/templates/prompts/review-wiki.md` @ `ccd6b726d8cf`
   - `src/lliki/templates/template-pack.json` @ `c8f71ad7df0c`
   - `src/lliki/templates/wiki/wiki-index.md` @ `47fd807f76ab`
-  - `src/lliki/templates/wiki/wiki-rules.md` @ `a170c2b3401e`
-  - `tests/bench_handover.py` @ `982daef1aee4`
+  - `src/lliki/templates/wiki/wiki-rules.md` @ `88ab28aee185`
+  - `tests/bench_handover.py` @ `29c70defe89b`
   - `tests/isolation.py` @ `adfe1a6a1109`
-  - `tests/test_agent_context_contract.py` @ `2f1d36a92cf2`
-  - `tests/test_handover_benchmark.py` @ `b739c45b5328`
+  - `tests/test_agent_context_contract.py` @ `a07e8516f047`
+  - `tests/test_handover_benchmark.py` @ `46c2a0ba22fa`
   - `tests/test_isolation.py` @ `ae928a5caa02`
   - `tests/test_maintenance_loop.py` @ `cf6e6c5da848`
   - `tests/test_onboarding_examples.py` @ `8b81428603fb`
   - `wiki/docs/AGENT_INTEGRATIONS.md` @ `6d62c701b429`
-  - `wiki/docs/BENCHMARKS.md` @ `ef0c1f17c89c`
+  - `wiki/docs/BENCHMARKS.md` @ `3a672bc3bfce`
   - `wiki/docs/INTEGRATIONS.md` @ `562aeb4da02b`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `29f4dff40dd1`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `2d5bce39ca42`
   - `wiki/docs/examples/github-actions/lliki-validate.yml` @ `34cb52b691bd`
-  - and 9 more (`git diff --stat 8ad67b76a2f1 4049b429f671`)
+  - and 9 more (`git diff --stat 4a60c89b86d1 c192fe98d04d`)
 - Checks: 7 valid (see Recorded checks)
-- Not verified: Windows, macOS, hosted CI; no agent session ran with the new instructions; the review-block sentence of TASK-139 is added after its merge
+- Not verified: Windows, macOS, hosted CI; no agent session ran with the new instructions
 <!-- lliki:managed:end id=task-completion -->
 
 ## Removed or shortened sentences
