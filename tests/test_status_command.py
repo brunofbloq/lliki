@@ -324,8 +324,17 @@ class TextTests(Case):
         code, out, err = self.make(empty, "status")
         self.assertEqual(code, 2)
         self.assertTrue(out.startswith("No lliki wiki in this folder.\nNext: lliki init\n"), out)
-        self.assertIn("(`lliki doctor`)", out)  # a cut list names the command that shows all
+        # One instruction only: lliki init, never the doctor's lliki update hints; counts and command.
+        self.assertIn("Wiki: no wiki folder; ", out)
+        self.assertIn("run `lliki init` (see `lliki doctor`).", out)
+        self.assertNotIn("lliki update", out + err)
         self.assertNotIn("Traceback", out + err)
+        code, data, err = self.make(empty, "status", "--json")
+        self.assertEqual(code, 2)
+        document = json.loads(data)  # the JSON stays as check --json gave it
+        self.assertFalse(document["ok"])
+        self.assertTrue(document["doctor"]["issues"])
+        self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki init"])
 
     def test_status_writes_nothing_runs_no_stored_command_and_uses_no_network(self):
         root = self.repo("repo")

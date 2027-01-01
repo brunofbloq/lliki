@@ -246,13 +246,14 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
     local: List[str] = []
     try:
         state = verify.status(root, record)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
         state = None
+        warnings.append(f"the recorded checks cannot be read: {exc}")
     if state is not None:
         data["counts"] = state["counts"]
         local = [check["command_text"] for check in state["checks"]]
         for check in state["checks"]:
-            if verify.skip_text(check):
+            if verify.says_skipped(check):
                 data["skipped"] += 1
             if check["state"] != "valid":
                 private = _private_paths(root, check["changed"], renamed)

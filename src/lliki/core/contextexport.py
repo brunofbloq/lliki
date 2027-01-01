@@ -1181,7 +1181,10 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         if summary:
             checks = {"summary": summary}
             if options.include_private:
-                checks["checks"] = verify.status(root, record)["checks"]
+                try:
+                    checks["checks"] = verify.status(root, record)["checks"]
+                except (OSError, ValueError) as exc:
+                    warnings.append(f"the recorded checks cannot be read: {exc}")
 
     # evidence (WP05 step 3): shared always, private on request
     references: List[Dict[str, Any]] = []

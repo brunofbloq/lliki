@@ -1,15 +1,19 @@
 """A passed check whose output says it was skipped says so, without copying the output (TASK-151)."""
 from __future__ import annotations
 
+import io
 import json
+import os
 import runpy
 import sys
 import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
+from lliki.cli import main
 from lliki.core import localstate, testoutput, verify
 
 from test_verify import VerifyCase
@@ -283,6 +287,94 @@ class RecordedSkipTests(SkipWarningCase):
                          ("valid", "passed", None, None))
         self.assertNotIn(HINT, self.lliki("task", "verify", "status", "TASK-001"))
         self.assertEqual(verify.skip_text(check), "")
+        self.assertFalse(verify.says_skipped(check))
+        self.assertNotIn("says skipped", self.lliki("context"))
+        self.assertNotIn("says skipped", self.lliki("task", "show", "TASK-001"))
+        self.assertNotIn("says skipped", self.lliki("status"))
+
+        # A record written by 1.4.0 of a run whose tests were all skipped has no reason field:
+        # nothing says skipped, and nothing is invented.
+        self.prints("Ran 2 tests in 0.001s\n\nOK (skipped=2)\n")
+        old = {key: value for key, value in self.stored()[0].items() if key not in ("reason", "skip_hint")}
+        localstate.write(self.root, verify.VERIFY, "TASK-001", {"task_id": "TASK-001", "checks": [old]})
+        check = json.loads(self.lliki("task", "verify", "status", "TASK-001", "--json"))["checks"][0]
+        self.assertEqual((check["state"], check["result"], check.get("reason")), ("valid", "passed", None))
+        self.assertFalse(verify.says_skipped(check))
+        self.assertNotIn("says skipped", self.lliki("status"))
+
+
+class AllSkippedTests(SkipWarningCase):
+    """A run in which every counted test was skipped says so in every count line (DEC-077)."""
+
+    UNITTEST_ALL = "Ran 2 tests in 0.001s\n\nOK (skipped=2)\n"
+    UNITTEST_PART = "Ran 2 tests in 0.001s\n\nOK (skipped=1)\n"
+    PYTEST_ALL = "3 skipped in 0.01s\n"
+    PYTEST_PART = "2 passed, 1 skipped in 0.01s\n"
+
+    def plain(self):
+        cwd, out, err = os.getcwd(), io.StringIO(), io.StringIO()
+        try:
+            os.chdir(self.root)
+            with redirect_stdout(out), redirect_stderr(err):
+                code = main([])
+        finally:
+            os.chdir(cwd)
+        return code, out.getvalue(), err.getvalue()
+
+    def check(self, text, *, all_skipped, detail):
+        if not (self.root / "wiki" / "tasks" / "scratchpad.md").read_text(encoding="utf-8").count("TASK-001"):
+            self.lliki("task", "start", "TASK-001")
+        data = self.prints(text)
+        check = data["check"]
+        self.assertEqual(check["state"], "valid")
+        self.assertEqual(verify.says_skipped(check), all_skipped)
+        self.assertIn(detail, self.lliki("task", "verify", "status", "TASK-001"))
+
+        count = "Checks: 1 recorded, all valid (1 says skipped)" if all_skipped else "Checks: 1 recorded, all valid"
+        status = self.lliki("status")
+        self.assertIn(count + "\n", status)
+        self.assertEqual("The exit code covers only the wiki" in status, all_skipped)
+        code, out, err = self.plain()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(count + "\n", out)
+
+        context = self.lliki("context")
+        self.assertIn("Checks: 1 valid (need no rerun; not a review)", context)
+        self.assertEqual("1 says skipped" in context, all_skipped)
+        routing = json.loads(self.lliki("context", "--json"))
+        self.assertEqual(routing["work"]["checks"].get("skipped"), 1 if all_skipped else None)
+
+        shown = json.loads(self.lliki("task", "show", "TASK-001", "--json"))
+        self.assertEqual("1 says skipped" in shown["checks"], all_skipped)
+        self.assertEqual("1 recorded check: 1 valid (1 says skipped)" in shown["checks"], all_skipped)
+        export = json.loads(self.lliki("context", "--task", "TASK-001", "--format", "json"))
+        self.assertEqual("1 says skipped" in export["checks"]["summary"], all_skipped)
+
+    def test_unittest_all_skipped(self):
+        self.check(self.UNITTEST_ALL, all_skipped=True, detail="passed, 2 tests (2 skipped)")
+
+    def test_unittest_partly_skipped_stays_as_it_is(self):
+        self.check(self.UNITTEST_PART, all_skipped=False, detail="passed, 2 tests")
+
+    def test_pytest_all_skipped(self):
+        self.check(self.PYTEST_ALL, all_skipped=True, detail="passed, 0 tests (3 skipped)")
+
+    def test_pytest_partly_skipped_stays_as_it_is(self):
+        self.check(self.PYTEST_PART, all_skipped=False, detail="passed, 2 tests")
+
+    def test_completion_and_shared_line_of_an_all_skipped_run(self):
+        self.lliki("task", "start", "TASK-001")
+        self.prints(self.UNITTEST_ALL, options=("--shared",))
+        self.assertIn("passed, 2 tests (2 skipped)", self.task_text())
+        self.assertIn("1 says skipped", self.lliki("context"))
+        self.lliki("task", "complete", "TASK-001")
+        text = self.task_text()
+        self.assertIn("1 check (every counted test was skipped)", text)
+        # A shared line only (no local record) counts too.
+        self.lliki("task", "reopen", "TASK-001")
+        localstate.write(self.root, verify.VERIFY, "TASK-001", {"task_id": "TASK-001", "checks": []})
+        self.assertIn("1 says skipped", self.lliki("context"))
+        self.assertEqual(json.loads(self.lliki("context", "--json"))["work"]["checks"]["skipped"], 1)
 
 
 if __name__ == "__main__":

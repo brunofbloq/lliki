@@ -79,6 +79,9 @@ class VerifyError(ValueError):
     """Invalid request; exit code 2."""
 
 
+_ALL_SKIPPED_REASON = re.compile(r"\A(\d+) skipped\Z")
+
+
 def breaks_markdown(text: str) -> bool:
     """Whether ``text`` could end a code span, a line or a managed block in a task file."""
     return any(token in text for token in ("<!--", "-->", "--!>", "`", "\n", "\r"))
@@ -364,10 +367,67 @@ def _has_validation(text: str) -> bool:
 
 
 def _load(root: Path, record: TaskRecord) -> List[Dict[str, Any]]:
-    data = localstate.read(root, VERIFY, localstate.task_key(record.task_id))
-    if not data or data.get("task_id") != record.task_id:
+    """The stored checks of ``record``; ValueError when the record is damaged.
+
+    A damaged record is never dropped silently and never crashes a reader: every reader
+    either says that the checks cannot be read or gives a clean error. Valid records of
+    older versions (fewer fields) stay readable."""
+    key = localstate.task_key(record.task_id)
+    data = localstate.read(root, VERIFY, key)
+
+    def damaged(what: str) -> VerifyError:
+        path = localstate.state_path(root, VERIFY, key)
+        return VerifyError(f"the recorded checks of {record.task_id} are damaged ({what}); see {path}")
+
+    if data is None:
         return []
-    return [check for check in data.get("checks", []) if isinstance(check, dict) and isinstance(check.get("command"), list)]
+    if data.get("task_id") != record.task_id:
+        raise damaged("the file names another task")
+    raw = data.get("checks", [])
+    if not isinstance(raw, list):
+        raise damaged("checks is not a list")
+    checks: List[Dict[str, Any]] = []
+    for index, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise damaged(f"check {index} is not an object")
+        number = item.get("number")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            raise damaged(f"check {index} has no valid number")
+        command = item.get("command")
+        if not isinstance(command, list) or not command or not all(isinstance(part, str) for part in command):
+            raise damaged(f"check {number} has no valid command")
+        if not isinstance(item.get("result"), str):
+            raise damaged(f"check {number} has no result")
+        files = item.get("files")
+        if files is not None and not (isinstance(files, dict)
+                                      and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())):
+            raise damaged(f"check {number} has files that are not a map of paths to hashes")
+        everything = item.get("everything")
+        if everything is not None and not isinstance(everything, (dict, str)):
+            raise damaged(f"check {number} has everything that is neither a hash map nor the unstable mark")
+        if isinstance(everything, dict) and not all(isinstance(k, str) and isinstance(v, str)
+                                                   for k, v in everything.items()):
+            raise damaged(f"check {number} has everything that is not a map of paths to hashes")
+        watch = item.get("watch")
+        if watch is not None and not (isinstance(watch, list) and all(isinstance(part, str) for part in watch)):
+            raise damaged(f"check {number} has a watch that is not a list of paths")
+        for field in ("cwd", "commit", "recorded", "reason", "skip_hint"):
+            value = item.get(field)
+            if value is not None and not isinstance(value, str):
+                raise damaged(f"check {number} has {field} that is not text")
+        for field in ("exit_code", "seconds", "timeout", "tests"):
+            value = item.get(field)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+                raise damaged(f"check {number} has {field} that is not a number")
+        for field in ("uncommitted", "shared"):
+            value = item.get(field)
+            if value is not None and not isinstance(value, bool):
+                raise damaged(f"check {number} has {field} that is not true or false")
+        contrast_data = item.get("contrast")
+        if contrast_data is not None and not isinstance(contrast_data, dict):
+            raise damaged(f"check {number} has a contrast record that is not an object")
+        checks.append(item)
+    return checks
 
 
 def _same_check(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
@@ -466,6 +526,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
     if not timeout > 0:
         raise VerifyError("--timeout must be a positive number of seconds")
     root = root.resolve()
+    _load(root, record)  # a damaged record stops here, before the command runs or anything is written
     folder = root if cwd in (None, "", ".") else root / normalize(root, str(cwd), must_exist=True)
     watch = sorted({normalize(root, item, must_exist=True) for item in watch})
     before_files = Files(root)
@@ -600,19 +661,19 @@ def has_records(root: Path, record: TaskRecord, text: str) -> bool:
 
 
 def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
-    """``"3 recorded checks: 2 valid, 1 outdated"``, with the skip hint when one has it.
-    ``None`` without records. Never raises."""
+    """``"3 recorded checks: 2 valid, 1 outdated"``, with the number that say skipped when some
+    do. ``None`` without records. Never raises: a record that cannot be read says so."""
     try:
         checks = status(root, record)["checks"]
-    except (OSError, ValueError):
-        return None
+    except (OSError, ValueError) as exc:
+        return f"cannot be read: {exc}"
     total = len(checks)
     if not total:
         return None
     counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
     line = f"{total} recorded check{'s' if total > 1 else ''}: " + ", ".join(
         f"{count} {state}" for state, count in counts.items() if count)
-    hinted = sum(1 for check in checks if skip_text(check))
+    hinted = sum(1 for check in checks if says_skipped(check))
     if hinted:
         line += f" ({skip_count_text(hinted)})"
     return line
@@ -625,14 +686,42 @@ def skip_text(check: Dict[str, Any]) -> str:
     return testoutput.SKIP_HINT if check.get("skip_hint") else ""
 
 
+def all_tests_skipped(check: Dict[str, Any]) -> bool:
+    """True when a passed check counted only skipped tests: unittest ``OK (skipped=N)`` and
+    pytest ``N skipped`` store the reason ``"N skipped"`` covering every counted test. A run
+    with some tests skipped out of more is not this (DEC-077: no false hints)."""
+    if check.get("result") != "passed":
+        return False
+    match = _ALL_SKIPPED_REASON.match(str(check.get("reason") or ""))
+    return bool(match) and int(match.group(1)) >= (check.get("tests") or 0)
+
+
+def skip_note(check: Dict[str, Any]) -> str:
+    """The fixed words of one check that says skipped, for a count line: the output's skip
+    hint, or that every counted test was skipped. ``""`` otherwise."""
+    if skip_text(check):
+        return testoutput.SKIP_HINT
+    return "every counted test was skipped" if all_tests_skipped(check) else ""
+
+
+def says_skipped(check: Dict[str, Any]) -> bool:
+    """What every count line counts as "says skipped": the fixed skip hint, or every counted
+    test was skipped."""
+    return bool(skip_note(check))
+
+
 def skip_count_text(count: int) -> str:
     """``"1 says skipped"``: the short form used where a full result line does not fit."""
     return "1 says skipped" if count == 1 else f"{count} say skipped"
 
 
+_SHARED_ALL_SKIPPED = re.compile(r"\Apassed[^()]*\(\d+ skipped\)")
+
+
 def result_says_skipped(result: str) -> bool:
-    """Whether the result text of a shared check line carries the fixed skip hint."""
-    return testoutput.SKIP_HINT in result
+    """Whether the result text of a shared check line says checks were skipped: the fixed
+    skip hint, or every counted test was skipped."""
+    return testoutput.SKIP_HINT in result or bool(_SHARED_ALL_SKIPPED.match(result))
 
 
 def result_text(check: Dict[str, Any]) -> str:

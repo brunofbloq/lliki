@@ -53,7 +53,10 @@ The reason is in the command output, in `reason` with `--json`, and in the share
 `status`, `rerun`, `contrast` and the change summary use the same stored result (DEC-075).
 
 A run whose tests were all skipped passes, because a skip is written in the tests on purpose,
-but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`.
+but it checked nothing. The line says so: `passed, 2 tests (2 skipped)`. Every count line
+(`lliki status`, plain `lliki`, `lliki context`, `task show` and completion evidence) counts it
+as `1 says skipped`; a run with only some tests skipped does not say so (DEC-077: no false
+hints).
 
 A passed check whose output has no `unittest` or `pytest` summary and shows that checks were
 skipped or none ran stays `passed`, with exit code 0, and says so in fixed words:
@@ -64,6 +67,14 @@ adds `1 says skipped` (JSON only when one exists). The output line itself is nev
 copied. It is stored with the record, so the next agent in a worktree of the same repository
 sees it in `verify status`; in a fresh clone the shared line in the task file and the completion
 evidence carry it.
+
+A recorded-check file that is damaged (not a list, an entry without its number, a command that
+is not a list, hashes that are not a map, the record of another task, or a file that is not
+readable as JSON) is never dropped silently and never crashes a reader: plain `lliki` and
+`lliki status` say `Checks: unknown`, `lliki context` and `task show` say that the checks
+cannot be read, and `task verify run|status|rerun|contrast|forget` stop with exit 2 and an
+error that names the record. No command overwrites the file. Records of older versions (fewer
+fields) stay readable.
 
 It gives the hint when a line begins with SKIPPED, SKIP or skipped (also after a marker,
 emphasis, warning label or sentence punctuation; such a line is never proof that something ran),

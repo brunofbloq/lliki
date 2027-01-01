@@ -59,7 +59,7 @@ def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[
         watch = "" if git_info(root) is not None else "--watch PATH "  # without Git nothing lists the files
         return f"lliki task verify run {watch}-- COMMAND", "", False
     attention = [check for check in checks if check["state"] != "valid"]
-    hinted = sum(1 for check in checks if verify.skip_text(check))
+    hinted = sum(1 for check in checks if verify.says_skipped(check))
     mark = f" ({verify.skip_count_text(hinted)})" if hinted else ""
     if not attention:
         lines.append(f"Checks: {len(checks)} recorded, all valid{mark}")
@@ -84,12 +84,17 @@ def _no_task_problems(exc: NoActiveTask) -> List[str]:
     return [f"Warning: {exc.reason}"]
 
 
+def has_wiki(root: Path) -> bool:
+    """True when ``root`` holds a wiki: a wiki index, current or legacy."""
+    return any((root / name).is_file() for name in (WIKI_INDEX_RELATIVE_PATH, LEGACY_WIKI_INDEX_RELATIVE_PATH))
+
+
 def status_lines(root: Path) -> Tuple[List[str], bool]:
     """The short status lines for ``root``, and whether ``lliki status`` must say that its exit
     code covers only the wiki: a recorded check failed, is outdated or passed with a skipped mark,
     or the checks cannot be read. What follows ``Next: `` runs as printed; words in capitals are
     placeholders."""
-    if not any((root / name).is_file() for name in (WIKI_INDEX_RELATIVE_PATH, LEGACY_WIKI_INDEX_RELATIVE_PATH)):
+    if not has_wiki(root):
         return ["No lliki wiki in this folder.", "Next: lliki init"], False
     try:
         record = require_active_task(root)

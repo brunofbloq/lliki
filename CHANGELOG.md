@@ -68,11 +68,14 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   recorded checks that failed or are outdated, a check that says it was skipped, and `Next:`), then
   the wiki and index validation of `lliki check`. Its exit code speaks about the wiki only: a failed
   or outdated recorded check does not change it, and the text says so when one failed, is outdated
-  or passed with a "skipped" mark. A sound wiki takes one line; a cut list gives the number left
-  out and the command that shows all. `--json` keeps every key of `check --json` and adds
-  `short_status`, the lines of the short status. `lliki check` stays as the older name of the same
-  command, without a warning, and leaves both help lists; `lliki --help` lists `status` in its
-  place.
+  or passed with a "skipped" mark; a run whose every counted test was skipped counts as one that
+  says skipped in every count line. A sound wiki takes one line; a cut list gives the number left
+  out and the command that shows all; in a folder without a wiki only `lliki init` is named. A
+  damaged recorded-check file is never dropped silently: readers say the checks cannot be read or
+  stop with a clean error, and no command overwrites it. `--json` keeps every key of `check
+  --json` and adds `short_status`, the lines of the short status. `lliki check` stays as the older
+  name of the same command, without a warning, and leaves both help lists; `lliki --help` lists
+  `status` in its place.
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no wiki instead of
   looking like an empty one. Exit codes stay the same. With `--json` the notice is in `warnings`; the
   plain `context` view prints it on stderr. "No such task" also says when there is no wiki.

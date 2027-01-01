@@ -735,7 +735,9 @@ code covers only the wiki, because `--strict` in CI is about the wiki and record
 on one machine only. A wiki where both pass takes one line (`Wiki: 0 errors, 0 warnings;
 indexes are current; no broken knowledge links.`), with the number of doctor warnings and
 `lliki doctor` to list them; when a list is cut, a line gives the number left out and the
-command that shows all (`lliki doctor`, `lliki index --check`). `--json` returns one compact
+command that shows all (`lliki doctor`, `lliki index --check`). In a folder without a wiki the
+text gives one instruction, `lliki init` (not the doctor's `lliki update` hints); the exit code
+(2) and the JSON stay. `--json` returns one compact
 document with `schema_version`, `root`, `ok`, `doctor`, `index` and `short_status` (the text
 lines of the short status). The nested `index` is the standalone `index --check --json` report
 without its `schema_version`; the nested `doctor` carries only `ok`, `issues` and `summary`
