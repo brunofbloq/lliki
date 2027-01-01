@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -472,6 +473,26 @@ class OrderTests(Case):
             with mock.patch.object(verify, "stamp", lambda *args: now), mock.patch.object(capture, "_pause") as sleep:
                 capture.wait_for_next_second(self.root, command, ".")
             self.assertEqual(sleep.call_count, waits, (now, command))
+
+    def test_a_failure_after_the_clock_was_set_back_is_not_older_than_the_pass(self):
+        """Only the times of two records say which was first, so a failure never gets one before a recorded pass."""
+        later = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime(verify._STAMP)
+        flag = self.root / "flag"
+        command = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)")
+        flag.write_bytes(b"")
+        self.verified(*command)
+        self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][0].update(started=later, recorded=later))
+        capture.record(self.root, verify.command_text(command), 7)  # the pass of the check does not hide the capture
+        self.assertEqual(self.captures()[0]["last"], later)
+        self.assertIn("Last failure (exit 7,", self.view())
+        self.edit(self.records(capture.KIND), lambda data: data["captures"][0].update(state="passed", passed=later, began=later, first="2020-01-01T00:00:00Z",
+                                                                                       last="2020-01-01T00:00:00Z"))
+        self.assertNotIn("Last failure (exit", self.view())
+        flag.unlink()
+        self.verified(*command)  # the pass of the capture does not hide the check
+        self.assertEqual(self.checks()[0]["recorded"], later)
+        self.assertIn("Last failure (exit 1,", self.view())
+        self.assertEqual(capture.failure_time(self.root, ("another", "."), "2020-01-01T00:00:00Z"), "2020-01-01T00:00:00Z")
 
     def test_a_time_is_exact_or_the_record_is_damaged(self):
         self.verified("git", "no-such-command")

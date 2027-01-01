@@ -24,11 +24,8 @@ def _replace(text: str, secrets: Sequence[Range], homes: Sequence[Range] = (), h
             first, last, other = joined.pop()
             start, end, mark = first, max(last, end), MASK if MASK in (mark, other) else mark
         joined.append((start, end, mark))
-    parts, position = [], 0
-    for start, end, mark in joined:
-        parts += [text[position:start], mark]
-        position = end
-    return "".join(parts) + text[position:]
+    ends = [0, *(end for _, end, _ in joined)]
+    return "".join(text[end:start] + mark for end, (start, _, mark) in zip(ends, joined)) + text[ends[-1]:]
 
 
 # ------------------------------------------------------------------ what a secret looks like
@@ -91,7 +88,6 @@ def mask(text: str) -> str:
 
 _NAME_BEFORE = re.compile(r"[A-Za-z0-9_.-]+\Z")
 _SCHEME = re.compile(_BEGINS + r"(?:bearer\s+|basic\s+(?=[A-Za-z0-9+/=]{8}))(?=\S)", re.IGNORECASE)
-_NOT_SPACE = re.compile(r"\S")
 
 
 def _name_before(word: str, end: int) -> str:
@@ -100,30 +96,20 @@ def _name_before(word: str, end: int) -> str:
     return found.group(0) if found else ""
 
 
-def _named(word: str, start: int = 0, header: bool = False) -> int:
-    """Where the value of the first secret name after ``start`` begins; the length of the word when there is none.
+def _named(word: str, header: bool = False) -> int:
+    """Where the value of the first secret name begins; the length of the word when there is none.
     ``test_a.py::test_token::case`` is a name of pytest or C++, but in a ``header`` no colon is one."""
-    for sign in re.finditer(r"[=:]", word[start:]):
-        end = start + sign.end()
-        if sign.group() == ":" and not header and (word[end:end + 1] == ":" or word[end - 2:end - 1] == ":"):
-            continue
-        if secret_name(_name_before(word[max(start, end - 101):end], min(end - start, 101) - 1)):
-            value = _NOT_SPACE.search(word, end)
-            return value.start() if value else len(word)
+    for sign in re.finditer(r"[=:]\s*", word):
+        start = sign.start()
+        if (header or word[start] == "=" or "::" not in word[max(0, start - 1):start + 2]) and secret_name(_name_before(word, start)):
+            return sign.end()
     return len(word)
 
 
 def _url_login(word: str) -> List[Range]:
     """A name or password in a URL. It can hold any character, so it ends at the last ``@``."""
-    last, position = word.rfind("@"), 0
-    while True:
-        start = word.find("://", position) + 3
-        if start < 3 or start > last:
-            return []
-        stop = re.compile(r"[:@/?#\s]").search(word, start)
-        if stop and stop.group() in ":@" and last > start:
-            return [(start, last)]
-        position = start
+    last = word.rfind("@")
+    return [(url.end(), last) for url in re.finditer(r"://(?=[^:@/?#\s]*[:@])", word) if url.end() < last][:1]
 
 
 # Where the name of an account begins. It ends at the next separator and can hold spaces.
@@ -161,6 +147,7 @@ _HEADER_IN_WORD = re.compile(r"-[A-Za-z]*?H|--?(?:[A-Za-z]+-)*[Hh]eaders?=")
 _LOGIN = re.compile(r"-[A-Za-z]*[uU]|--(?:proxy-)?user(?:name)?")
 _LOGIN_IN_WORD = re.compile(r"-[#0-9fgGijJkLlnNOpqRsSvV]*[uU]|--(?:proxy-)?user(?:name)?=")
 _CONTAINERS = re.compile(r"(?:.*[/\\])?(?:docker|podman|nerdctl)(?:-compose)?(?:\.exe)?\Z", re.IGNORECASE | re.DOTALL)
+_RUNS = {f"{group}{name}" for group in ("", "container ", "compose ") for name in ("create", "exec", "run")}
 # After any other option the next word can be the image, so what follows belongs to the program in it.
 _WITH_VALUE = re.compile(r"-[cefhlmpuvwH]|--(?:add-host|cap-add|cap-drop|context|cpus|device|entrypoint|env|env-file|file|gpus|host|hostname|ipc|"
                          r"label|memory|mount|name|net|network|pid|platform|project-name|publish|pull|restart|security-opt|shm-size|tmpfs|"
@@ -184,29 +171,24 @@ def _is_user_id(words: Sequence[str], index: int, value: str) -> bool:
         return False
     words = words[max(0, index - 100):index]
     start = max((place + 1 for place, word in enumerate(words) if word.startswith(_OP)), default=0 if index <= 100 else len(words))
-    while start < len(words) and re.match(r"(?:sudo|env)\Z|[A-Za-z_][A-Za-z0-9_]*=", words[start]):
+    while re.match(r"(?:sudo|env)\Z|[A-Za-z_][A-Za-z0-9_]*=", words[start] if start < len(words) else ""):
         start += 1
-    if start == len(words) or not _CONTAINERS.match(words[start]):
-        return False
     plain = [word for before, word in zip(words[start:], words[start + 1:]) if not word.startswith("-") and not _WITH_VALUE.fullmatch(before)]
-    return plain in (["run"], ["exec"], ["create"], *(["container", name] for name in ("run", "exec", "create")), ["compose", "run"], ["compose", "exec"])
+    return bool(words[start:]) and _CONTAINERS.match(words[start]) is not None and " ".join(plain) in _RUNS
 
 
 def _secrets(words: Sequence[str], index: int, depth: int = 0) -> List[Range]:
     """What to mask in the word: what each rule says about the complete word."""
     word, before = words[index], words[index - 1] if index else ""
-    scheme, starts = _SCHEME.search(word), [_named(word)]  # all of these values end with the word
-    if _is_value(words, index):
-        starts.append(0)
-    if scheme:
-        starts.append(scheme.end())
+    scheme = _SCHEME.search(word)
+    starts = [_named(word), *([0] if _is_value(words, index) else []), *([scheme.end()] if scheme else [])]  # these values end with the word
     # An option before the word and one at its start are two rules: after ``-u``, ``-Hello:x`` is a login too.
     for alone, joined, header in ((_HEADER, _HEADER_IN_WORD, True), (_LOGIN, _LOGIN_IN_WORD, False)):
         inside = joined.match(word)
         for start in ([0] if alone.fullmatch(before) else []) + ([inside.end()] if inside else []):
             colon = word.find(":", start)
             if header:
-                starts += [_named(word, start, True), _named(word, 0, True)]
+                starts += [_named(word, True), start + _named(word[start:], True)]
             elif colon >= 0 and not _is_user_id(words, index, word[start:]):
                 starts.append(colon + 1 if word[colon + 1:] else start)  # a key is often the name, with an empty password
     if depth < 3 and re.search(r"\s", word):  # it can be a command for another program, as after ``ssh host``

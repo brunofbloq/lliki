@@ -4,7 +4,7 @@ No failure may leave the records, the task file, the context or the summary unle
 check, or an explicit ``forget`` or ``drop``, took it away; "later" is the order in which things happened here,
 also when the clock is set back. Every run has a number, which is its exit code and its count of tests, so each
 view is compared by which run it names. Two worktrees share a record; two other clones have their own. Each step
-compares the records and the task files with the model, every fifth one the pages of two places too.
+compares the records and the task files with the model, what the readers find, every fourth one the pages too.
 ``LLIKI_HISTORIES=200`` plays that many histories, ``LLIKI_HISTORY_SEED`` starts at another one.
 """
 from __future__ import annotations
@@ -16,14 +16,15 @@ import re
 import runpy
 import unittest
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from unittest import mock
 
 # Read first: the isolation removes every variable of lliki.
-HISTORIES, FIRST = int(os.environ.get("LLIKI_HISTORIES", "6")), int(os.environ.get("LLIKI_HISTORY_SEED", "1"))
+HISTORIES, FIRST = int(os.environ.get("LLIKI_HISTORIES", "12")), int(os.environ.get("LLIKI_HISTORY_SEED", "1"))
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import capture, changesummary, takeover, verify
+from lliki.core import capture, changesummary, localstate, takeover, verify
 from lliki.core.tasks import find_task
 
 try:
@@ -219,8 +220,9 @@ class HistoryTests(point_tests.Case):
     def file_lines(self, place):
         return [line for line in (self.roots[place] / REL).read_text(encoding="utf-8").split("\n") if re.match(r"- `(?:tool|other) ", line)]
 
-    def compare(self, pages):
-        """The records and the task files, and for the places ``pages`` also what the commands print, which takes longer."""
+    def compare(self, acted, pages):
+        """The records and the task files, what the readers say where the step ``acted``, and for the places ``pages``
+        also what the commands print, which takes longer."""
         texts, kept = [], []
         for place, root in enumerate(self.roots):
             checks = self.checks[self.stores[place]]
@@ -232,8 +234,9 @@ class HistoryTests(point_tests.Case):
             path = self.records(capture.KIND, root=root)
             kept += [path.read_text(encoding="utf-8")] if path.exists() else []
             texts.append((root / REL).read_text(encoding="utf-8"))
+            said = self.readers(place, root, checks) if place in self.near(acted) else ()
             if place in pages:
-                texts += self.pages(place, root, checks)
+                texts += self.pages(place, root, checks, *said)
         for text in texts:
             self.assertNotRegex(text, "SECRET|ACCOUNT|98765|TOP")
         for text in kept:  # a capture keeps the path on this machine, and never the secret
@@ -243,30 +246,41 @@ class HistoryTests(point_tests.Case):
         name, state, run, folder = re.match(r"- `(.*?)`: (passed|failed), (\d+) tests? at `[^`]*`[^(]*\([^)]*\)(?: in `([^`]*)`, id \w{8})?$", line).groups()
         return int(run), name, None if folder is None else FOLDERS.index(folder), state == "failed"
 
-    def pages(self, place, root, checks):
-        data = changesummary.summarize(root, find_task(root, "TASK-001"), base_ref="HEAD")
+    def readers(self, place, root, checks):
+        """What every page is made from, compared by which run it names."""
+        record = find_task(root, "TASK-001")
         published = {check["ident"]: check["line"] for check in checks.values() if check["ident"]}
         strange = [line for line in self.lines[place] if line.ident is None or line.now != line.written or published.get(line.ident) != line.run]
-        self.assertEqual([int(re.search(r", (\d+) test", item["result"]).group(1)) for item in data["shared_checks"]], [line.run for line in strange])
-        self.assertEqual([not item["result"].startswith("passed") for item in data["shared_checks"]], [line.now[2] for line in strange])
-        failed = {check["run"] for check in checks.values() if not check["passes"]}
-        self.assertEqual({check["tests"] for check in data["checks"] if check["state"] == "failed"}, failed)
-        open_ones = {}  # the same command in two worktrees is one entry
+        found = verify.shared_elsewhere(root, record, (root / REL).read_text(encoding="utf-8"))
+        self.assertEqual([(self.run_of(item.result), item.passed) for item in found], [(line.run, not line.now[2]) for line in strange])
+        open_ones, stored = {}, verify._load(root, record)  # the same command in two worktrees is one entry
         for entries in (self.captures[other] for other in self.near(place)):
             for key, entry in entries.items():
                 if entry["task"]:
                     open_ones.setdefault(key, set()).add(entry["run"])
-        named = [item["exit_code"] for item in data["failures"]["never_passed"]]
+        named = [item["exit_code"] for item in capture.task_failures(root, "TASK-001", stored)["never_passed"]]
         self.assertEqual([sum(run in runs for run in named) for runs in open_ones.values()] + [len(named)], [1] * len(open_ones) + [len(open_ones)])
+        last = capture.last_failed(root, "TASK-001", stored)["last"]
+        runs = {entry["run"] for other in self.near(place) for entry in self.captures[other].values()}
+        runs |= {check["run"] for check in checks.values() if not check["passes"] and not check["later"]}
+        self.assertIn(last["exit_code"] if last else None, runs or {None})
+        return strange, named, last
+
+    def run_of(self, result):
+        return int(re.search(r", (\d+) test", result).group(1))
+
+    def pages(self, place, root, checks, strange, named, last):
+        data = changesummary.summarize(root, find_task(root, "TASK-001"), base_ref="HEAD")
+        self.assertEqual([self.run_of(item["result"]) for item in data["shared_checks"]], [line.run for line in strange])
+        failed = {check["run"] for check in checks.values() if not check["passes"]}
+        self.assertEqual({check["tests"] for check in data["checks"] if check["state"] == "failed"}, failed)
+        self.assertEqual([item["exit_code"] for item in data["failures"]["never_passed"]], named)
         texts = [changesummary.render(data), json.dumps(data), json.dumps(capture.listing(root))]
         if self.works[place]:
-            found = takeover.collect(root, REL, root)["work"]
+            found = json.loads(self.view("--json", root=root))["work"]
             self.assertEqual(found["checks"]["attention_count"], len(failed) + sum(line.now[2] for line in strange))
-            last = found["last_failed"]["last"]
-            runs = {entry["run"] for other in self.near(place) for entry in self.captures[other].values()}
-            runs |= {check["run"] for check in checks.values() if not check["passes"] and not check["later"]}
-            self.assertIn(last["exit_code"] if last else None, runs or {None})
-            texts.append(self.view(root=root))
+            self.assertEqual(found["last_failed"] and found["last_failed"]["exit_code"], last and last["exit_code"])
+            texts += [self.view(root=root), json.dumps(found)]
         return texts
 
     def play(self, seed):
@@ -283,16 +297,17 @@ class HistoryTests(point_tests.Case):
                 if path.exists():
                     path.unlink()
         self.outcome = verify.Outcome(*[None] * len(verify.Outcome._fields))._replace(seconds=0.0, output="", reason="", skip_hint="")
-        story, keys = [], [(number % len(COMMANDS), choose.randrange(2)) for number in (seed, choose.randrange(len(COMMANDS)), PLAIN)]
+        first, folder = seed % len(COMMANDS), choose.randrange(2)
+        story, keys = [], [(first, folder), ({0: 1, 1: 0, 3: 4, 4: 3}.get(first, first), folder), (PLAIN, choose.randrange(2)), (PLAIN, 0)]
         latest = None
         for self.number in range(1, STEPS + 1):
             self.now += timedelta(seconds=choose.choice((0, 0, 1, 1, 2, -3)))
             self.lasts = choose.choice((0, 1))
-            place, key, passes = choose.randrange(4), choose.choice(keys), choose.random() < 0.5
+            place, key, passes = choose.choice((0, 0, 1, 1, 2, 3)), choose.choice(keys), choose.random() < 0.5
             if latest and choose.random() < 0.4:  # often the same check in the same place again
                 place, key = latest
             latest, how = (place, key), choose.choice(("command", "result", "folder", "delete"))
-            self.arrives = (lambda: self.do_merge(place)) if choose.random() < 0.2 else lambda: None
+            self.arrives = (lambda: self.do_merge(place)) if choose.random() < 0.35 else lambda: None
             name, step = choose.choices((
                 ("verify --shared", lambda: self.do_verify(place, key, passes, True)), ("verify", lambda: self.do_verify(place, key, passes, False)),
                 ("hook", lambda: self.do_hook(place, key, passes)), ("forget", lambda: self.do_forget(place, key)), ("drop", lambda: self.do_drop(place, key)),
@@ -301,19 +316,24 @@ class HistoryTests(point_tests.Case):
             story.append(f"{self.number}: {self.now:%M:%S} {name} place {place}, command {key[0]}, folder {key[1]}, {'passes' if passes else 'fails'}")
             try:
                 step()
-                self.compare(choose.sample(range(4), 2) if self.number % 5 == 0 else ())
+                self.compare(place, (place,) if self.number % 4 == 0 else ())
             except Exception as exc:
                 raise AssertionError("\n".join([f"history {seed}:", *story, f"{type(exc).__name__}: {exc}"])) from exc
 
     def test_no_failure_disappears_and_no_secret_is_shown(self):
         played = 0
-        with mock.patch.object(verify, "stamp", self.stamp), mock.patch.object(verify, "execute_watched", self.execute), \
-                mock.patch.object(capture, "_pause", self.sleep):
-            for seed in range(FIRST, FIRST + HISTORIES):
-                self.play(seed)
-                played += 1
+        for where, name, value in ((verify, "stamp", self.stamp), (verify, "execute_watched", self.execute), (capture, "_pause", self.sleep),
+                                   # The repositories stay where they are, so Git has to say that only once.
+                                   *((where, name, lru_cache(None)(getattr(where, name))) for where, name in (
+                                       (localstate, "state_base"), (capture, "worktree_id"), (capture, "label"), (capture, "git_info"), (capture, "linked_worktrees")))):
+            patch = mock.patch.object(where, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for seed in range(FIRST, FIRST + HISTORIES):
+            self.play(seed)
+            played += 1
         self.assertEqual(played, HISTORIES)
-        if (HISTORIES, FIRST) != (6, 1):
+        if (HISTORIES, FIRST) != (12, 1):
             print(f"{played} histories from seed {FIRST}")
 
 
