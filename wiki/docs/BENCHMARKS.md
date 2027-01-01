@@ -306,10 +306,6 @@ back by shortening the contract (see below). The path of the other worktree is r
 to the current folder when that is shorter, so its length no longer depends on where the
 clone is.
 
-TASK-152 adds 3.4 tokens to each row except `large-handover` (now 2200.2, 4790.2, 2171.8, 2264.2, 2176.0
-and 2428.2). The output of `lliki context` has the same size. The two shared check lines of the task file,
-which the agent reads too, now name their folder.
-
 Reproduce (from the repository root):
 
 ```bash
@@ -353,6 +349,10 @@ that was present is missing. In the normal handover the view is 1106 characters 
 `lliki task summary`, with `git log` and `git status` assumed) reads the checks from the
 summary of TASK-139, so no separate `lliki task verify status` call is needed; the summary
 also gives the last failed command and, since TASK-141, the criterion links.
+
+TASK-152 adds 3.5 tokens to each row except `large-handover`: 2104.5, 4694.5, 2076.0, 2168.5, 2080.2 and
+2246.5, all still below 1.4.0. The output of `lliki context` has the same size. The two shared check lines
+of the task file, which the agent reads too, now name their folder.
 
 `LLIKI_AGENT=1` makes plain `lliki context` print JSON, which is larger, so the contracts
 name `--no-json`. Measured in the same five repositories with the normalized output,
