@@ -193,33 +193,31 @@ def _moved_private(base: Path, commits: Sequence[str]) -> Dict[str, bool]:
     return found
 
 
-def _commits(root: Path, record: TaskRecord, text: str, renamed: Set[Path]) -> Tuple[Dict[str, Any], Optional[checkpoint.Work]]:
+def _commits(root: Path, record: TaskRecord, text: str, renamed: Set[Path]) -> Tuple[Dict[str, Any], List[str]]:
     """The commits and their files since the last checkpoint, as :mod:`checkpoint` defines it, and
-    the work since the task started, which also has the commits before its last save."""
+    the commits that can be later than the note."""
     data: Dict[str, Any] = {"since": None, "checkpoint": checkpoint.UNKNOWN, "note": "", "count": None, "latest": [],
                             "earlier": 0, "other": 0, "unsure": 0, "minimum": False, "files": {"count": None, "private": 0, "records": 0, "names": []}}
     info = git_info(root)
     if info is None:
-        return {**data, "note": "not a Git repository, or Git does not answer"}, None
+        return {**data, "note": "not a Git repository, or Git does not answer"}, []
     end = completion.head(root)
     if end is None:
-        return {**data, "note": "no commit yet"}, None
+        return {**data, "note": "no commit yet"}, []
     try:
-        point = checkpoint.last(root, record, text, end)
+        point, start = checkpoint.last(root, record, text, end), checkpoint.started(root, record, text, end)
     except ValueError:
-        point = checkpoint.Checkpoint(checkpoint.UNKNOWN, None, ("the start of the task is not known",))
-    data.update(checkpoint=point.kind, note="; ".join(point.notes), since=point.commit[:7] if point.commit else None)
+        point = start = checkpoint.Checkpoint(checkpoint.UNKNOWN, None, ("the start of the task is not known",))
+    candidates = checkpoint.candidates(root, start, end)
+    shown = point.first or point.commit
+    data.update(checkpoint=point.kind, note="; ".join(point.notes), since=shown[:7] if shown else None)
     work = checkpoint.work(root, point, end)
     listed = None if work is None else "" if not work.commits else _git(
         root, "log", "--no-walk=unsorted", "--no-show-signature", "--no-color", "--format=%h %s", *work.commits[:MAX_ITEMS], "--")
     if work is None or listed is None:
-        return {**data, "note": "Git could not list the commits"}, None
-    whole: Optional[checkpoint.Work] = work
+        return {**data, "note": "Git could not list the commits"}, candidates
     if point.kind == checkpoint.SAVED:
-        try:
-            whole = checkpoint.work(root, checkpoint.started(root, text, end), end)
-        except ValueError:
-            whole = None
+        whole = checkpoint.work(root, start, end)
         data["earlier"] = None if whole is None else len(set(whole.commits) - set(work.commits))
     data.update(count=len(work.commits), other=work.other, unsure=work.unsure, minimum=work.minimum,
                 latest=[_line(line, 100) for line in listed.split("\n") if line])
@@ -232,7 +230,7 @@ def _commits(root: Path, record: TaskRecord, text: str, renamed: Set[Path]) -> T
         private |= {name for name in plain if moved.get(name)}
         data["files"] = {"count": len(names), "private": len(private), "records": len(names) - len(plain),
                          "names": [_line(name) for name in plain if name not in private][:MAX_FILES]}
-    return data, whole or work
+    return data, candidates
 
 
 def _in_private_place(name: str) -> bool:
@@ -351,14 +349,13 @@ def _is_private_task(root: Path, ident: str) -> bool:
         return True
 
 
-def _note_age(root: Path, record: TaskRecord, rel: str, work: Optional[checkpoint.Work]) -> Dict[str, int]:
-    """What is later than the note; ``work`` is that since the task started. A restored note keeps
-    the time of its last edit."""
+def _note_age(root: Path, record: TaskRecord, rel: str, commits: Sequence[str]) -> Dict[str, int]:
+    """What is later than the note. A restored note keeps the time of its last edit."""
     try:
         written = lifecycle.note_time_ns(root, record, rel)
     except (OSError, ValueError):
         return {}
-    return checkpoint.later(root, written, work, checkpoint.changed_names(uncommitted_paths(root) or ()))
+    return checkpoint.later(root, written, commits, checkpoint.changed_names(uncommitted_paths(root) or ()))
 
 
 def _tokens(root: Path, relative: str) -> Optional[int]:
@@ -414,7 +411,7 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     files, file_count = _files(root, record, rel, body)
     warnings: List[str] = []
     renamed = _renamed_private(root)
-    commits, whole = _commits(root, record, text, renamed)
+    commits, candidates = _commits(root, record, text, renamed)
     next_action, blocker = _note(notes.get("next action"), default), _note(notes.get("blocker"))
     work = {
         "record": record, "root": root, "source": source, "option": _option(root, here), "here": here,
@@ -425,7 +422,7 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
         "next_action": next_action, "blocker": blocker,
         "default_note": (notes.get("next action") or "").split() == default.split(),
         "no_blocker": next_action is not None and blocker is None and bool((notes.get("blocker") or "").strip()),
-        "later": _note_age(root, record, rel, whole) if next_action or blocker else {},
+        "later": _note_age(root, record, rel, candidates) if next_action or blocker else {},
         "commits": commits, "uncommitted": _uncommitted(root, renamed),
         "checks": _checks(root, record, text, warnings, renamed), "last_failed": _last_failed(viewer, root, record),
         "decisions": short_decisions(root, body), "files": files, "file_count": file_count, "warnings": warnings,
@@ -679,7 +676,10 @@ def _commit_lines(work: Dict[str, Any], git: str) -> List[str]:
     commits, private = work["commits"], work["record"].private
     count, files, least = commits["count"], commits["files"], commits["minimum"]
     point = {checkpoint.SAVED: "the last save ", checkpoint.BRANCHED: "the branch point "}.get(commits["checkpoint"], "the start ")
-    line = f"Commits{f' since {point}' + commits['since'] if commits['since'] else ''}: {'unknown' if count is None else _at_least(count, least) if count or least else 'none'}"
+    since = f" since {point}{commits['since']}" if commits["since"] else ""
+    if commits["checkpoint"] == checkpoint.FILED:
+        since = f" from {commits['since']} on, the first with the task file"
+    line = f"Commits{since}: {'unknown' if count is None else _at_least(count, least) if count or least else 'none'}"
     if commits["unsure"]:
         line += f" ({'' if commits['unsure'] == count else str(commits['unsure']) + ' of them '}may be other work, Git cannot tell)"
     if commits["other"]:

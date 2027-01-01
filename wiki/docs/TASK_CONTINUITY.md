@@ -38,16 +38,18 @@ name that somebody writes there is visible.
 
 "Not written" is not "none". A next action that is still the text of `task start`,
 and a blocker below it, are "not written"; a blocker `None` next to a written next
-action is "none". A note "may be older than the code" when a commit of the task or an
+action is "none". A note "may be older than the code" when a commit or an
 edit came later. That is a hint from file times. The note keeps the time of its last edit
-through `standby`, `resume` and a take-over, so a commit before the last save counts too. An
+through `standby`, `resume` and a take-over, and every later commit since the start of the
+task counts, also one before the last save or one that may be other work. An
 edit counts after two seconds; task and record files do not count. A deletion has no time:
 it counts as "at an unknown time" when its folder changed after the note.
 
 **Last checkpoint** (DEC-082): the commit of the last handover save of the task
 (`standby`, `block`, `complete`, `cancel`), else the commit where `task start` ran. When
 that commit is not in this history or is gone, the view says so and uses what is new
-compared with it, or the point where the branch left main. Commits that a merge, a
+compared with it, or the point where the branch left main. On main, or when the task
+started before the first commit, it counts from the first commit that has the task file. Commits that a merge, a
 fast forward or a rebase brought in, and commits that are on main, are counted and not
 listed. The reflog of the branch tells which these are; without one, as in a fresh
 clone, the view says that Git cannot tell. On a detached HEAD only what was committed since
@@ -80,7 +82,7 @@ says only whether a next action and a blocker are written, never their text;
 folder name of the other worktree; the text view prints its path, which the
 take-over needs. `warnings` is a list and exists only when there is something to
 say, for example an unreadable scratchpad or two active tasks. `note_may_be_older`,
-`commits.checkpoint` (`save`, `start`, `branch` or `unknown`), `commits.earlier`,
+`commits.checkpoint` (`save`, `start`, `branch`, `file` or `unknown`), `commits.earlier`,
 `commits.other`, `commits.unsure`, `commits.minimum`, `commits.files` and `failures`
 hold what the text says in words.
 

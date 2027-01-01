@@ -223,7 +223,7 @@ class CommitTests(Case):
         self.assertIn("since the branch point ", out)
         self.assertIn("the start commit is gone, so this is where the branch left main", out)
         self.ok("branch", "-D", "main")
-        self.assertIn("so these are the last commits of the branch", self.view())
+        self.assertIn(", the first with the task file: 3 (2 of them may be other work, Git cannot tell) (the start commit is gone)", self.view())
 
     def test_without_a_reflog_a_line_says_that_git_cannot_tell(self):
         self.start_on_branch()
@@ -386,6 +386,70 @@ class NoteTests(Case):
         os.utime(self.root / "src", (late, late))
         self.assertEqual(self.came_later(), "2 deleted files at an unknown time")
         self.assertTrue(self.json()["work"]["note_may_be_older"])
+
+    def test_a_task_that_started_before_the_first_commit(self):
+        """The common first use: init, a task, then the first commit. All of it on main."""
+        self.make("task", "-n", "Carry on", "--start")
+        rel = next((self.root / "wiki/tasks").glob("TASK-001-*.md")).relative_to(self.root).as_posix()
+        self.change("README.txt", "first")
+        text = NOTE.replace(REL, rel)
+        self.write(SCRATCHPAD, text)
+        then = time.time() - 3600
+        os.utime(self.root / SCRATCHPAD, (then, then))
+        self.change("src/code.py")
+        for branch in ("main", "topic"):
+            with self.subTest(branch=branch):
+                out = self.view()
+                self.assertNotIn("left main", out)
+                self.assertNotIn("branch point", out)
+                self.assertIn("2 commits came later", self.came_later())
+                first = self.ok("rev-list", "--max-parents=0", "HEAD")[:7]
+                self.assertRegex(self.line("Commits"), rf"^Commits from {first} on, the first with the task file: (2 \(|none, and 2 on main)")
+                self.assertIn("no start commit was saved", self.line("Commits"))
+                self.assertEqual(self.json()["work"]["commits"]["checkpoint"], "file")
+            self.ok("checkout", "-q", "-B", "topic")
+        self.change("src/topic.py")
+        self.assertRegex(self.line("Commits"), r"since the branch point .*: 1 .*where the branch left main")
+        self.assertIn("3 commits came later", self.came_later())
+        for command in (("standby",), ("resume", "TASK-001")):
+            self.assertEqual(self.make("task", *command)[0], 0)
+        self.assertIn("3 commits came later", self.came_later())
+
+    def test_a_first_commit_without_the_task_file(self):
+        self.write("seed.txt", "x\n")
+        self.ok("add", "seed.txt")
+        self.ok("commit", "-qm", "seed")
+        self.make("task", "-n", "Carry on", "--start")
+        path = next((self.root / "wiki/tasks").glob("TASK-001-*.md"))
+        path.write_bytes(re.sub(rb"base_commit: [^\n]*\n", b"", path.read_bytes()))
+        self.assertRegex(self.line("Commits"), r"^Commits: 1 \(no start commit was saved, so these are the last commits")
+        self.change("src/code.py")
+        self.assertRegex(self.line("Commits"), r"^Commits from [0-9a-f]+ on, the first with the task file: 1 \(no start")
+
+    def test_an_old_note_and_code_that_is_on_main(self):
+        self.begin()
+        (self.root / "loose.txt").unlink()
+        self.write_note("OLD-NOTE", 1)
+        self.change("src/on_main.py")
+        for command in (("standby",), ("resume", "TASK-001"), ("standby",)):
+            self.assertEqual(self.make("task", *command)[0], 0)
+        other = self.worktree()
+        self.assertEqual(run("task", "resume", "TASK-001", "--root", str(other))[0], 0)
+        self.assertIn("OLD-NOTE", self.view(root=other))
+        self.assertEqual(self.came_later(other), "1 commit came later")
+        self.assertTrue(self.json(root=other)["work"]["note_may_be_older"])
+
+    def test_a_merge_of_work_that_is_older_than_the_note(self):
+        self.start_on_branch()
+        self.ok("checkout", "-q", "main")
+        self.change("src/foreign.py")
+        self.ok("checkout", "-q", "topic")
+        self.write_note("NOTE-NOW", -0.01)
+        self.assertEqual(self.came_later(), "")
+        env = {"GIT_COMMITTER_DATE": f"{int(time.time()) + 7200} +0000"}
+        with mock.patch.dict(os.environ, env):
+            self.ok("merge", "-q", "--no-edit", "main")
+        self.assertEqual(self.came_later(), "1 commit came later")
 
     def test_no_note_and_no_blocker_are_different(self):
         self.start_on_branch()

@@ -1,7 +1,8 @@
 """The last checkpoint of a task, and the work since then, from Git and local records (DEC-082).
 
 The last checkpoint is the last handover save of the task (``task standby``, ``block``,
-``complete`` and ``cancel`` save one), else the commit where ``task start`` ran. This is the only
+``complete`` and ``cancel`` save one), else the commit where ``task start`` ran, or what
+:func:`started` takes for it when that is not known. This is the only
 definition; every view that says "since" uses it. Read-only.
 
 Which commits since then are the task's own is not written in Git: a merge or a rebase brings in
@@ -17,14 +18,14 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from . import change, completion, frontmatter, localstate
 from .fsutil import read_regular_text
 from .gitinfo import _git, git_info, run_git
 from .tasks import TaskRecord
 
-SAVED, STARTED, BRANCHED, UNKNOWN = "save", "start", "branch", "unknown"
+SAVED, STARTED, BRANCHED, FILED, UNKNOWN = "save", "start", "branch", "file", "unknown"
 MAX_RANGE = 2000  # commits looked at; more is no single task
 MAX_MOVES = 1000  # reflog entries
 MAX_REBASES = 20
@@ -42,6 +43,7 @@ class Checkpoint(NamedTuple):
     commit: Optional[str]  # the full id, also when it is not in this history
     notes: Tuple[str, ...]  # what makes it less than certain
     inside: bool = True  # the commit is in this history
+    first: Optional[str] = None  # FILED: the first commit that counts; ``commit`` is the one before it, if any
 
 
 class Work(NamedTuple):
@@ -61,8 +63,10 @@ def _inside(root: Path, commit: str, end: str) -> bool:
     return _git(root, "merge-base", "--is-ancestor", commit, end) is not None
 
 
-def started(root: Path, text: str, end: str) -> Checkpoint:
-    """Where ``task start`` ran, by the commit saved in the task file ``text``."""
+def started(root: Path, record: TaskRecord, text: str, end: str) -> Checkpoint:
+    """Where ``task start`` ran, by the commit saved in the task file ``text``. Without one, as for a
+    task that started before the first commit: where the branch left main, and on main itself the
+    first commit that has the task file."""
     saved = str(frontmatter.parse(text).get(completion.BASE_KEY) or "")
     commit = _resolve(root, saved)
     if commit is not None:
@@ -70,10 +74,24 @@ def started(root: Path, text: str, end: str) -> Checkpoint:
         # A rebase gives the start commit a new id. The old one still tells which commits are older.
         return Checkpoint(STARTED, commit, () if inside else ("the start commit was rewritten or is on another branch",), inside)
     why = "the start commit is gone" if saved else "no start commit was saved"
-    try:
-        return Checkpoint(BRANCHED, change.find_base(root, None).commit, (f"{why}, so this is where the branch left main",))
-    except (OSError, ValueError):
-        return Checkpoint(UNKNOWN, None, (f"{why}, so these are the last commits of the branch",))
+    branch = _git(root, "symbolic-ref", "--quiet", "HEAD") or _rebasing(root)
+    if branch not in ("refs/heads/main", "refs/heads/master"):
+        try:
+            base = change.find_base(root, None)
+            if base.commit != end:  # else the branch has nothing of its own yet
+                return Checkpoint(BRANCHED, base.commit, (f"{why}, so this is where the branch left {base.name}",))
+        except (OSError, ValueError):
+            pass
+    added = _git(root, "log", "--diff-filter=A", "--no-renames", "--no-show-signature", "--no-color", "--format=%H", end, "--",
+                 f":(literal){record.path.relative_to(root).as_posix()}")
+    if added and added.split():
+        first = added.split()[-1]
+        return Checkpoint(FILED, _resolve_parent(root, first), (why,), first=first)
+    return Checkpoint(UNKNOWN, None, (f"{why}, so these are the last commits of the branch",))
+
+
+def _resolve_parent(root: Path, commit: str) -> Optional[str]:
+    return _git(root, "rev-parse", "--verify", "--quiet", f"{commit}^1^{{commit}}")
 
 
 def last(root: Path, record: TaskRecord, text: str, end: str) -> Checkpoint:
@@ -89,7 +107,7 @@ def last(root: Path, record: TaskRecord, text: str, end: str) -> Checkpoint:
             inside = _inside(root, commit, end)
             return Checkpoint(SAVED, commit, () if inside else ("that save is from another branch or was rewritten",), inside)
         note = "the commit of the last save is gone" if saved.get("commit") else "the last save names no commit"
-    start = started(root, text, end)
+    start = started(root, record, text, end)
     return start._replace(notes=((note,) if note else ()) + start.notes)
 
 
@@ -198,11 +216,17 @@ def files(root: Path, commits: Iterable[str]) -> Optional[List[str]]:
 
 # --------------------------------------------------------------- is the note older
 
-def later(root: Path, noted_ns: int, task_work: Optional[Work], edited: Iterable[str]) -> Dict[str, int]:
-    """How many commits of the task and ``edited`` files (relative to the top of the repository) are
-    later than a note written at ``noted_ns``. File times are a hint (DEC-067), so a view says "may".
-    ``task_work`` is the work since the task started, not since its last save: a save keeps the note
-    and its age, so a commit before the save can be later than the note.
+def candidates(root: Path, start: Checkpoint, end: str) -> List[str]:
+    """The commits that can be later than the note, newest first: all since the task started, also
+    those that are other work, because the code changed with them too. Not only those since the last
+    save: a save keeps the note and its age. When the start is not known, all commits."""
+    return (_range(root, start, end) if start.kind == STARTED else _list(root, f"-n{MAX_RANGE}", end)) or []
+
+
+def later(root: Path, noted_ns: int, newest: Sequence[str], edited: Iterable[str]) -> Dict[str, int]:
+    """How many of the commits ``newest`` (see :func:`candidates`) and of the ``edited`` files (relative
+    to the top of the repository) are later than a note written at ``noted_ns``. File times are a
+    hint (DEC-067), so a view says "may".
 
     ``deleted`` counts the files that may have been deleted later. A deletion has no time, but the
     folder it was in does: one that did not change after the note lost nothing after it.
@@ -213,11 +237,12 @@ def later(root: Path, noted_ns: int, task_work: Optional[Work], edited: Iterable
     info = git_info(root)
     if info is None or noted_ns <= 0:
         return found
-    newest = task_work.commits if task_work is not None else []
     if newest:
-        output = run_git(root, "log", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--format=%ct",
+        output = run_git(root, "log", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--format=%ct %P",
                          input="".join(f"{commit}\n" for commit in newest).encode("ascii"))
-        times = [int(value) for value in (output.stdout.split() if output is not None and output.returncode == 0 else [])]
+        facts = [line.split() for line in (output.stdout.splitlines() if output is not None and output.returncode == 0 else []) if line]
+        times = [int(fact[0]) for fact in facts]
+        merges = {commit for commit, fact in zip(newest, facts) if len(fact) > 2}
         second = noted_ns // 10**9
         after = [commit for commit, time in zip(newest, times) if time > second]
         if not after and times and times[0] == second:
@@ -226,7 +251,9 @@ def later(root: Path, noted_ns: int, task_work: Optional[Work], edited: Iterable
             except OSError:
                 pass
         # A commit of task records alone changes no code. Only the first ones are looked at one by one.
-        found["commits"] = len(after[20:]) + sum(bool(changed_names(files(root, [commit]) or ())) for commit in after[:20])
+        # A merge brings in code whose own commits can be older than the note.
+        found["commits"] = len(after[20:]) + sum(commit in merges or bool(changed_names(files(root, [commit]) or ()))
+                                                 for commit in after[:20])
     for name in edited:
         path = info.toplevel / name
         try:
