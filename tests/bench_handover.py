@@ -1045,7 +1045,8 @@ def extract_ref(ref: str, dest: Path) -> Path:
     if archive.returncode != 0:
         raise BenchError("unknown ref: %s" % ref)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-        tar.extractall(path=str(dest))
+        # Python 3.12 and 3.13 warn without a filter; older ones may not know it.
+        tar.extractall(path=str(dest), **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
     return dest / "src"
 
 
