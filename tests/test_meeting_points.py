@@ -41,6 +41,10 @@ class Case(point_tests.Case):
     def record(self, command, code):
         return self.make("capture", "record", "--exit-code", str(code), "--command", command)
 
+    def passes(self, command):
+        """A run of lliki itself that passes: it knows when it began."""
+        return capture.record(self.root, command, 0, known=capture.seen(self.root))
+
     def checks(self):
         return json.loads(self.records(verify.VERIFY, "TASK-001").read_bytes())["checks"]
 
@@ -353,6 +357,43 @@ class SharedFolderTests(Case):
         for harmless in ("Text of a person.", "  - a note", "", "### Recorded checks"):
             self.assertEqual(verify.shared_elsewhere(self.root, record, text.replace(line, harmless)), [])
 
+    def test_a_line_is_read_only_when_writing_it_again_gives_the_same_line(self):
+        outcome = {"commit": "0123456789ab", "uncommitted": False, "recorded": "2027-01-31T12:00:00Z"}
+        problem = "exit code 0, but the test summary reports 1 failure and 2 errors"
+        for place in ("", " in `src`, id 0123abcd"):
+            for facts in ({"result": "passed"}, {"result": "passed", "tests": 1}, {"result": "passed", "tests": 0, "reason": "3 skipped"}, {"result": "timeout", "tests": 12},
+                          {"result": "passed", "skip_hint": "yes"}, {"result": "failed", "tests": 3, "reason": problem}, {"result": "not-started", "reason": f"no /home/{SECRET}"},
+                          {"result": "failed", "tests": 0, "reason": "exit code 0, but the test summary says that no test ran"}, {"result": "failed", "commit": None, "uncommitted": True}):
+                line = verify._line("make it", {**outcome, **facts}, place)
+                item = verify._read_line(line)
+                self.assertEqual((item.command, item.passed, item.id), ("make it", facts["result"] == "passed", place[-8:] or None), line)
+                self.assertNotIn(SECRET, line)
+                result = facts["result"]
+                for edited in (line.replace(f": {result}", f": {result} failed", 1), line.replace(f": {result}", f": {result}, but slow", 1), line.replace(" at `", " (all good) at `"),
+                               line.replace(f": {result}", f": {result}, 1 tests", 1), line.replace(f": {result}", f": {result}, 07 tests", 1), line.replace("2027-01-31", "2027-02-31"),
+                               line.replace(" at `", " at  `"), line + " ", line.replace(" at `", " (exit code 0, but all is good) at `"), line.replace(" at `", " at `main "),
+                               line.replace(": passed", ": passed (exit code 0, but the test summary reports a failure)")):
+                    if edited != line:
+                        self.assertEqual(verify._read_line(edited).result, verify.UNREADABLE, edited)
+
+    def test_a_contradictory_line_is_never_removed(self):
+        self.verified("git", "--version", extra=("--shared",))
+        for place in ("", " in `.`, id 0123abcd"):
+            line = f"- `git no-such-command`: passed failed at `abcd` (2027-01-01){place}"
+            text = self.read(REL).replace(self.shared_lines()[0], self.shared_lines()[0] + "\n" + line)
+            self.write(REL, text)
+            for command in (("git", "no-such-command"), ("git", "--version")):
+                self.verified(*command, extra=("--shared",))
+                self.assertIn(line, self.shared_lines())
+            self.assertIn("a line that cannot be read in the task file", self.summary("--base", "HEAD"))
+
+    def test_the_context_and_the_summary_read_the_same_line(self):
+        self.verified("git", "no-such-command", extra=("--shared",))
+        line, path = self.shared_lines()[0], self.root / REL
+        path.write_bytes(path.read_bytes().replace(line.encode("utf-8"), b"\r" + line.encode("utf-8")))  # a deleted half of a line end
+        self.assertIn("a line that cannot be read in the task file", self.summary("--base", "HEAD"))
+        self.assertIn("- cannot be read: ", self.view())
+
     def test_damaged_markers_stop_the_writing_and_not_the_check(self):
         self.verified("git", "no-such-command", extra=("--shared",))
         good, end = self.read(REL), "<!-- lliki:managed:end id=task-checks -->"
@@ -391,9 +432,10 @@ class MaskedIdentityTests(Case):
             failed()
             next_second()
             self.record(f"git no-such-command --token={OTHER}", 0)
+            self.passes(f"git no-such-command --token={OTHER}")
             self.assertIn("Last failure (exit 1,", self.view())
         self.assertNotIn("passed_later", self.checks()[0])
-        self.record(f"git no-such-command --token={SECRET}", 0)
+        self.passes(f"git no-such-command --token={SECRET}")
         self.assertNotIn("Last failure (exit", self.view())
         self.assertEqual(self.captures()[0]["state"], capture.PASSED)
         self.assertIn("passed_later", self.checks()[0])
@@ -441,7 +483,7 @@ class OrderTests(Case):
         before = capture.seen(self.root)
         self.verified("git", "no-such-command")
         self.record("git no-such-command", 1)
-        for known in ({}, before):  # an empty one: nothing could be read then
+        for known in (frozenset(), before):  # an empty one: nothing could be read then
             capture.note_pass(self.root, self.same(), "TASK-001", LATER, known)
             self.assertEqual((self.checks()[0].get("passed_later"), self.captures()[0]["state"]), (None, capture.FAILING))
         capture.note_pass(self.root, self.same(), "TASK-001", LATER, capture.seen(self.root))
@@ -464,7 +506,9 @@ class OrderTests(Case):
                     flag.write_bytes(b"") if passes else flag.unlink() if flag.exists() else None
                     with mock.patch.object(verify, "stamp", lambda *args: moment):
                         tools[tool]()
-                        self.assertEqual("Last failure (exit 1" in self.view(), not passes, (tool, moment))
+                        view = self.view()
+                        self.assertEqual("Last failure (exit 1" in view, not passes or tool == "hook", (tool, moment))
+                        self.assertEqual("a pass was reported after it" in view, passes and tool == "hook", (tool, moment))
                 self.make("capture", "drop", "--all")
                 self.make("task", "verify", "forget", "TASK-001", "1")
 
@@ -506,26 +550,82 @@ class OrderTests(Case):
             capture.record(self.root, "make it", 0, known=known, notes=notes)
         self.assertEqual(self.captures()[0]["state"], capture.FAILING)
         self.assertIn("capture 1 failed while it ran", notes[0])
-        self.record("make it", 0)
+        self.passes("make it")
         self.assertEqual(self.captures()[0]["state"], capture.PASSED)
 
-    def test_the_counter_never_goes_back(self):
+    def test_a_pass_closes_only_the_results_that_its_run_saw(self):
+        """The same check fails again, or its record is forgotten, damaged or restored, while the run goes on."""
+        command = "git no-such-command"
+        check, entry = self.records(verify.VERIFY, "TASK-001"), self.records(capture.KIND)
+
+        def fail():
+            self.verified(*command.split())
+            self.record(command, 1)
+
+        def reset():
+            check.unlink()
+            entry.unlink()
+
+        def restored(older):
+            for path, content in zip((check, entry), older):
+                path.write_bytes(content)
+
+        def without(name):
+            self.edit(check, lambda data: data["checks"][0].pop(name))
+            self.edit(entry, lambda data: data["captures"][0].pop(name, None))
+
+        fail()
+        older = check.read_bytes(), entry.read_bytes()
+        fail()
+        for name, change in {"fails again": fail, "no files": lambda: (reset(), fail()), "restored": lambda: (restored(older), fail()),
+                             "the one before": lambda: restored(older), "no id": lambda: without("run"),
+                             "forgotten": lambda: (self.make("task", "verify", "forget", "TASK-001", "1"), self.make("capture", "drop", "--all"), fail())}.items():
+            with self.subTest(name), mock.patch.object(verify, "stamp", lambda *args: "2030-01-01T00:00:00Z"):
+                reset()
+                fail()
+                known = capture.seen(self.root)
+                change()
+                capture.record(self.root, command, 0, known=known)
+                self.assertEqual((self.checks()[0].get("passed_later"), self.captures()[0]["state"]), (None, capture.FAILING))
+                self.assertEqual(verify._store(self.root, self.task(), {**self.checks()[0], "result": "passed"}, known)["result"], "failed")
+                self.passes(command)  # the next one saw it
+                self.assertEqual((bool(self.checks()[0]["passed_later"]), self.captures()[0]["state"]), (True, capture.PASSED))
+
+    def test_the_order_of_checks_only_says_what_to_show(self):
         self.verified("git", "no-such-command")
-        self.make("task", "verify", "forget", "TASK-001", "1")
-        known = capture.seen(self.root)
-        self.verified("git", "no-such-command")  # its number is 1 again, its order is not
-        self.assertGreater(self.checks()[0]["order"], known[verify.VERIFY, localstate.task_key("TASK-001")])
-        for wrong in (0, -1, "2", None, True):
-            self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][0].update(order=wrong))
-            self.assertEqual(self.make("task", "verify", "status", "TASK-001")[0], 2, wrong)
+        self.verified("git", "other-no-such-command")
+        self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: (data["checks"][0].update(order=9), data["checks"][1].pop("order")))
+        self.assertIn("): git no-such-command", self.view())
+        before = self.checks()
+        self.passes("git no-such-command")
+        self.assertEqual([bool(item.get("passed_later")) for item in self.checks()], [True, False])
+        self.assertEqual(len(self.checks()), len(before))
+
+    def test_every_whole_number_is_read_the_same_way(self):
+        self.verified("git", "no-such-command")
+        self.record("make it", 2)
+        check, entry = self.records(verify.VERIFY, "TASK-001"), self.records(capture.KIND)
+        for path, kind, names in ((check, "checks", ("number", "order", "exit_code", "tests")), (entry, "captures", ("number", "count", "exit_code"))):
+            for name in names:
+                for wrong in (False, True, 0.0, 1.0, "1"):
+                    with self.subTest(name=name, wrong=wrong):
+                        before = path.read_bytes()
+                        self.edit(path, lambda data: data[kind][0].update({name: wrong}))
+                        with self.assertRaises(ValueError):
+                            verify._load(self.root, self.task()) if kind == "checks" else capture._load(self.root)
+                        path.write_bytes(before)
 
     def test_a_record_of_1_4_0_is_older_than_every_new_run(self):
         self.verified("git", "--version")
         self.record("git --version", 2)
-        self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: (data.pop("counter"), data["checks"][0].pop("order"),
+        self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: (data["checks"][0].pop("run"), data["checks"][0].pop("order"),
                                                                          data["checks"][0].update(result="failed", exit_code=1, recorded=LATER)))
-        self.edit(self.records(capture.KIND), lambda data: (data.pop("counter"), data["captures"][0].pop("order"), data["captures"][0].update(last=LATER)))
+        self.edit(self.records(capture.KIND), lambda data: (data["captures"][0].pop("run"), data["captures"][0].update(last=LATER)))
         self.assertIn("Last failure (exit 2", self.view())
+        known = capture.seen(self.root)
+        self.record("git --version", 3)  # written again: another result, with an id of its own
+        capture.record(self.root, "git --version", 0, known=known)
+        self.assertEqual(self.captures()[0]["state"], capture.FAILING)
         self.assertEqual(self.verified("git", "--version")[0], 0)
         self.assertEqual((self.checks()[0]["result"], self.captures()[0]["state"]), ("passed", capture.PASSED))
 
@@ -539,7 +639,7 @@ class OrderTests(Case):
                   (verify.VERIFY, {"result": "passed", "passed_later": LATER})]
         passed = {"state": capture.PASSED, "passed": LATER}
         cases += [(capture.KIND, {**passed, name: value}) for name in ("first", "last", "passed") for value in wrong]
-        cases += [(capture.KIND, {"id": "x"}), (capture.KIND, {"order": 0})]
+        cases += [(capture.KIND, {"id": "x"}), (capture.KIND, {"run": "x"}), (verify.VERIFY, {"run": "x"}), (verify.VERIFY, {"order": 0}), (verify.VERIFY, {"pass_reported": "x"})]
         for kind, change in cases:
             with self.subTest(kind=kind, change=change):
                 path = self.records(kind, "TASK-001" if kind == verify.VERIFY else None)

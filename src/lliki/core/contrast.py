@@ -335,11 +335,11 @@ def run(root: Path, record: TaskRecord, check: Dict[str, Any], *, base_ref: Opti
 def _store(root: Path, record: TaskRecord, check: Dict[str, Any], result: Dict[str, Any]) -> None:
     key = localstate.task_key(record.task_id)
     with localstate.lock_for(root, verify.VERIFY, key):
-        data = verify._read_record(root, record.task_id)
-        for item in data["checks"]:
+        checks = verify._load(root, record)
+        for item in checks:
             if verify._same_check(item, check):
                 item["contrast"] = result
-        verify._save(root, record.task_id, data)
+        localstate.write(root, verify.VERIFY, key, {"task_id": record.task_id, "checks": checks}, locked=True)
 
 
 def describe(contrast: Dict[str, Any]) -> str:

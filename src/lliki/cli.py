@@ -1607,10 +1607,10 @@ def command_capture(args: argparse.Namespace) -> int:
     else:
         result = capture.listing(root)
         lines = [capture.format_line(entry) for entry in result["captures"]]
-        lines.append(f"{result['counts']['failing']} failing, {result['counts']['passed_later']} passed later")
+        lines.append(capture.counts_text(result["counts"]))
         for other in result["other_worktrees"]:
             lines.append(f"Worktree {other['worktree']}{'' if other['known'] else ' (not known, recorded before 1.5.0)'}: "
-                         f"{other['counts']['failing']} failing, {other['counts']['passed_later']} passed later "
+                         f"{capture.counts_text(other['counts'])} "
                          f"(show or drop with --worktree {shlex.quote(other['worktree'])})")
             lines += [capture.format_line(entry) for entry in other["captures"]]
         lines += [f"WARNING: {warning}" for warning in result["warnings"]]

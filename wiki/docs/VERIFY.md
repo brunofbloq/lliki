@@ -99,8 +99,8 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `timeout`, `commit`, `uncommitted`, `recorded`, `files`, `watch`, `everything`, `tests` or
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
-missing or of the wrong type, and a number that two checks have. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason` from
-1.4.0, `skip_hint`, `counter` and `order` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
+missing or of the wrong type, and a number that two checks have. A count, number or exit code is a whole number, never `true` or `0.0`. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason` from
+1.4.0, `skip_hint`, `run`, `order` and `pass_reported` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
 `verify run --for`), so records of 1.3.0 and 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
 show` say that the checks cannot be read; `task complete` warns that it cannot tell whether a
@@ -232,9 +232,9 @@ of the same content, leaves a result valid.
 - A default context export shows only counts; `--include-private` adds the commands.
 - A pass replaces a failure only when the failure was recorded before the run began. When another process records a
   failure of the same check during the run, the record stays failed and a line says so: run it once more. Each
-  result gets the next number of its record (`order`; `counter` is the last one), and only this number says which was
-  first. No clock does: a quick repeat counts at once, and a wrong clock changes nothing. The times are for
-  reading. A result of 1.4.0 has no number and is older than every new run.
+  result has its own random id (`run`), also when the same check fails again. A run remembers the ids of the failures
+  that are there when it begins and closes no other one. No clock and no count decides: a quick repeat counts at once,
+  and a wrong clock or a record that comes back from a copy closes nothing. The times and `order` only say what to show.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
 repository that would hide an edit of the same size made in the same second.
@@ -275,7 +275,7 @@ Each of these rules reads the whole word with the words before it, and everythin
 ### The line in the task file
 
 ```text
-- `curl --token=[masked] x`: failed (exit 1) at `4f93a92b1c2d` (2027-01-31) in `.`, id 3f9a1c2e
+- `curl --token=[masked] x`: failed, 3 tests at `4f93a92b1c2d` (2027-01-31) in `.`, id 3f9a1c2e
 ```
 
 The id is a random number that the record of this check keeps, also after a run without `--shared`. It names no
@@ -284,8 +284,9 @@ worktree, no account and no command, and no other output shows it.
 **Reading.** A line belongs to a check recorded on this machine only when it is, with its id and its whole text, the
 line that this record wrote last. Every other line is shown as what the task file says, with its result: it
 came from another clone or worktree, or somebody edited it. A pass here does not hide it, also when the command is the same.
-A line that still has an id, a result or a command with its colon, but not the form above, is shown as `a line that cannot be
-read`: a failure can be in it (`"readable": false` in the JSON of `lliki context` and `task summary`). Other text in the section is not
+A line can be read only when lliki, writing again what it read, gets exactly the same line, in this form or in that of 1.4.0. In
+brackets after the result stand only the words that lliki writes there, such as `(3 skipped)`. Another line that still has an id, a
+result or a command with its colon, as `passed failed at`, is never removed or replaced and is shown as `a line that cannot be read`: a failure can be in it (`"readable": false` in the JSON of `lliki context` and `task summary`). Other text in the section is not
 about checks and is left out.
 
 **Writing.** `verify run --shared` replaces the lines that its own record wrote. After a pass it also removes the failed

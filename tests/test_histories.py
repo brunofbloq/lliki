@@ -4,7 +4,7 @@ No failure may leave the records, the task file, the context or the summary unle
 check, or an explicit ``forget`` or ``drop``, took it away; "later" is the order in which things happened here,
 whatever the clocks say: each place has its own, and it jumps. Every run has a number, which is its exit code and its
 count of tests, so each view is compared by which run it names. Two worktrees share a record; two other clones have
-their own. While a run goes on, or before it writes its line, another one can begin, end, or do both, and somebody can
+their own. A hook can tell a result late and in another order, and a store can come back from a copy. While a run goes on, or before it writes its line, another one can begin, end, or do both, and somebody can
 edit the task file, where any character of the section can change. The model knows each byte of the task files. Each step
 compares the files, the records and what the readers find; the pages every fourth step, and in every fourth history always.
 ``LLIKI_HISTORIES=200`` plays that many histories, ``LLIKI_HISTORY_SEED`` starts at another one.
@@ -18,6 +18,7 @@ import re
 import runpy
 import threading
 import unittest
+from copy import deepcopy
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -47,8 +48,9 @@ COMMANDS = (["tool", "--token=firstSECRET", "/home/annaACCOUNT/file"], ["tool", 
 PLAIN = 2
 BEGIN, END = (f"<!-- lliki:managed:{word} id=task-checks -->" for word in ("start", "end"))
 CHARACTERS = " -*`:\n\tx0(,#\x0b\u2028"
-# The form that the documentation names; a line that is not in it can still be about a check.
-FORM = re.compile(r"- `([^`]+)`: (passed|failed)\b[^`]*? at `[^`]*`(?: with uncommitted changes)? \(\d{4}-\d\d-\d\d\)(?: in `([^`]*)`, id ([0-9a-f]{8}))?")
+# The form that the documentation names, as far as these histories write it; another line can still be about a check.
+FORM = re.compile(r"- `([^`]+)`: (passed|failed), (?:1 test|(?:0|[2-9]|[1-9][0-9]+) tests) at `[0-9a-f]{4,64}`(?: with uncommitted changes)?"
+                  r" \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)(?: in `([^`]+)`, id ([0-9a-f]{8}))?")
 
 
 class Line:
@@ -70,6 +72,20 @@ class Run:
     def __init__(self, number, place, key, passes, during=lambda: None, before_line=lambda: None):
         self.number, self.place, self.key, self.passes = number, place, key, passes
         self.during, self.before_line, self.settle = during, before_line, lambda: None
+
+
+def form(text):
+    """The name, whether it failed, the folder and the id of a line; None when its form is another one."""
+    found = FORM.fullmatch(text)
+    try:
+        datetime.strptime(found.group(3), "%Y-%m-%d")
+    except (AttributeError, ValueError):
+        return None
+    return found.group(1), found.group(2) == "failed", found.group(4), found.group(5)
+
+
+def tests(number):
+    return f"{number} test{'' if number == 1 else 's'}"
 
 
 def pieces(text):
@@ -122,19 +138,28 @@ class HistoryTests(point_tests.Case):
     def near(self, place):
         return [other for other, store in enumerate(self.stores) if store == self.stores[place]]
 
-    def failure(self):
+    def failure(self, before=0):
+        """A number for a failure, as its id: unique, and it grows, which only says which one to show. With another
+        id, ``before`` keeps its place."""
         self.stored_failures += 1
-        return self.stored_failures
+        return int(before) + self.stored_failures / 1e6 if before else self.stored_failures
 
-    def close(self, place, key, began, for_task):
-        """A pass of ``key`` in ``place``; ``began``: how many failures were stored when its run began."""
+    def seen(self):
+        """The failures that are stored now. Each one has its own number, also when the same command fails again."""
+        return {item["at"] for store in (*self.checks, *self.captures) for item in store.values() if item["at"]}
+
+    def close(self, place, key, seen, for_task):
+        """A pass of ``key`` in ``place``; ``seen``: what was stored when its run began. None: it is only reported."""
         for other in self.near(place):
             entry = self.captures[other].get(key)
-            if entry and entry["at"] <= began and (other == place or (entry["task"] and for_task)):
-                del self.captures[other][key]
+            if entry and (seen is None or entry["at"] in seen) and (other == place or (entry["task"] and for_task)):
+                if seen is None:
+                    entry["reported"] = True
+                else:
+                    del self.captures[other][key]
         check = self.checks[self.stores[place]].get(key)
-        if check and not check["passes"] and check["at"] <= began and (for_task or check["place"] == place):
-            check["later"] = True
+        if check and not check["passes"] and (seen is None or check["at"] in seen) and (for_task or check["place"] == place):
+            check["reported" if seen is None else "later"] = True
 
     def as_run(self, run, work):
         before, self.here.run = getattr(self.here, "run", None), run
@@ -145,7 +170,7 @@ class HistoryTests(point_tests.Case):
 
     def do_verify(self, run, shared):
         place, key, root = run.place, run.key, self.roots[run.place]
-        checks, command, began = self.checks[self.stores[place]], COMMANDS[key[0]], self.stored_failures
+        checks, command, began = self.checks[self.stores[place]], COMMANDS[key[0]], self.seen()
         # A second copy of a line that comes later is the same failure.
         there = {bare(piece) for piece in pieces(self.files[place])} if readable(self.files[place]) else set()
         state = {}
@@ -154,10 +179,11 @@ class HistoryTests(point_tests.Case):
             """The record of this run, when it is stored: before its line is written."""
             if not state:
                 old = checks.get(key)
-                state["kept"] = bool(run.passes and old and not old["passes"] and old["at"] > began)
+                state["kept"] = bool(run.passes and old and not old["passes"] and old["at"] not in began)
                 if not state["kept"]:
-                    checks[key] = {"id": None, "texts": [], **(old or {}), "run": run.number, "passes": run.passes, "later": False, "place": place,
+                    checks[key] = {"id": None, "texts": [], **(old or {}), "run": run.number, "passes": run.passes, "later": False, "reported": False, "place": place,
                                    "at": 0 if run.passes else self.failure()}
+                    state["at"] = checks[key]["at"]
                 if run.passes:  # every check is of the one task
                     self.close(place, key, began, True)
 
@@ -165,7 +191,7 @@ class HistoryTests(point_tests.Case):
         found = self.as_run(run, lambda: verify.run(root, find_task(root, "TASK-001"), command, watch=["src/a.py"], cwd=FOLDERS[key[1]], shared=shared))
         settle()
         check = checks.get(key)
-        written = shared and not state["kept"] and bool(check) and check["run"] == run.number
+        written = shared and not state["kept"] and bool(check) and (check["run"], check["at"]) == (run.number, state["at"])
         if written and self.files[place].count(BEGIN) + self.files[place].count(END) and not readable(self.files[place]):
             written = False
             self.assertIn("no line was written to the task file", " ".join(found["warnings"]))
@@ -190,7 +216,8 @@ class HistoryTests(point_tests.Case):
             text = pieces(new)[-2]
         self.assertRegex(text, r"\n\Z")
         text = bare(text)
-        ident = FORM.fullmatch(text).group(4)
+        self.assertIsNotNone(form(text), text)
+        ident = form(text)[3]
         self.assertTrue(text.startswith(f"- `{name}`: {'passed' if run.passes else 'failed'}, {run.number} test"), text)
         self.assertTrue(text.endswith(f" in `{FOLDERS[run.key[1]]}`, id {ident}"), text)
         self.assertIn(check["id"], (None, ident))
@@ -202,10 +229,10 @@ class HistoryTests(point_tests.Case):
     def replaces(self, run, check, name, text, there):
         line = self.lines.get(text)
         if line is None:
-            form = FORM.fullmatch(text)
-            if not form:
+            found = form(text)
+            if not found:
                 return False
-            line = Line(None, form.group(4), form.group(1), form.group(3), form.group(2) == "failed")
+            line = Line(None, found[3], found[0], found[2], found[1])
         if line.ident and line.ident == check["id"]:
             return text in check["texts"]
         if line.name != name:
@@ -220,14 +247,14 @@ class HistoryTests(point_tests.Case):
 
         def work():
             known = None if hook else capture.seen(root)
-            began = self.stored_failures
+            began = None if hook else self.seen()
             if not hook:
                 run.during()
             capture.record(root, verify.command_text(COMMANDS[key[0]]), 0 if run.passes else run.number, cwd=root / FOLDERS[key[1]], known=known)
             if run.passes:
                 self.close(place, key, began, self.works[place])
             else:
-                self.captures[place][key] = {"run": run.number, "task": self.works[place], "at": self.failure()}
+                self.captures[place][key] = {"run": run.number, "task": self.works[place], "at": self.failure(), "reported": False}
 
         self.as_run(run, work)
 
@@ -243,6 +270,41 @@ class HistoryTests(point_tests.Case):
             if item["state"] == capture.FAILING and item["exit_code"] == self.captures[place].get(key, {}).get("run"):
                 capture.drop(root, [item["number"]])
                 del self.captures[place][key]
+
+    def do_report(self, place, key, passes, number):
+        """A hook tells the result of a run. Some come later, in any order, when others have run."""
+        self.reports.append((Run(number, place, key, passes), self.random.random() < 0.5))
+        while self.reports and (not self.reports[-1][1] or self.random.random() < 0.3):
+            self.do_capture(self.reports.pop(self.random.randrange(len(self.reports)) if self.reports[-1][1] else -1)[0], hook=True)
+
+    def do_store(self, place):
+        """A store is copied, comes back from a copy, is gone, or gives a failure another id."""
+        kind = self.random.choice((verify.VERIFY, capture.KIND))
+        states, index = (self.checks, self.stores[place]) if kind == verify.VERIFY else (self.captures, place)
+        path = self.records(kind, "TASK-001" if kind == verify.VERIFY else None, self.roots[place])
+        how, copy = self.random.choice(("copy", "back", "back", "gone", "gone", "id")), self.copies.get((kind, index))
+        if how == "copy":
+            self.copies[kind, index] = path.read_bytes() if path.exists() else None, deepcopy(states[index])
+        elif how == "back" and copy:
+            states[index].clear()  # the same object: a run that goes on holds it
+            states[index].update(deepcopy(copy[1]))
+            if copy[0] is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(copy[0])
+            elif path.exists():
+                path.unlink()
+        elif how == "gone" and path.exists():
+            path.unlink()
+            states[index].clear()
+        elif how == "id" and path.exists():
+            data = json.loads(path.read_bytes())
+            for item in data["checks" if kind == verify.VERIFY else "captures"]:
+                for entry in states[index].values():
+                    if entry["at"] and entry["run"] == (item["tests"] if kind == verify.VERIFY else item["exit_code"]) and item.get("run"):
+                        item["run"], entry["at"] = f"{self.random.getrandbits(64):016x}", self.failure(entry["at"])
+                        if kind == verify.VERIFY and self.random.random() < 0.4:
+                            del item["run"]  # as 1.4.0 wrote it
+            path.write_bytes(json.dumps(data).encode("utf-8"))
 
     # ------------------------------------------------------------------ what a merge or a person does to the task file
 
@@ -272,7 +334,7 @@ class HistoryTests(point_tests.Case):
         found = alike if alike and self.random.random() < 0.8 else found  # often a failure of the command of this step
         if not alike and self.random.random() < 0.6:  # of a clone that is not here
             self.number, ident = self.number + 1, f"{self.random.getrandbits(32):08x}"
-            found = [f"{name}, {self.number} tests at `abc` (2030-01-01) in `{FOLDERS[key[1]]}`, id {ident}"]
+            found = [f"{name}, {tests(self.number)} at `abcd` (2030-01-01) in `{FOLDERS[key[1]]}`, id {ident}"]
             self.lines[found[0]] = Line(self.number, ident, capture.shown(COMMANDS[key[0]]), FOLDERS[key[1]], True)
         if lines and found:
             lines.insert(self.random.randrange(1, len(lines)), self.random.choice(found) + "\n")
@@ -286,7 +348,13 @@ class HistoryTests(point_tests.Case):
         chosen = self.random.choice(found)
         text = bare(lines[chosen])
         end = lines[chosen][len(text):]
-        if how == "delete":
+        if how == "words":  # a result that says more, or two things
+            line, word = self.lines[text], self.random.choice((" failed", " passed", ", but slow", " (exit 1)", ", 3 tests"))
+            text = re.sub(r"(`: (?:passed|failed))", lambda match: match.group(1) + word, text, count=1)
+            self.assertEqual((verify._read_line(text).result, form(text)), (verify.UNREADABLE, None), text)
+            self.strange.add(text)
+            lines[chosen] = text + end
+        elif how == "delete":
             del lines[chosen]
             if not end:  # it stood before the end marker
                 lines.append("")
@@ -341,7 +409,7 @@ class HistoryTests(point_tests.Case):
         """A line of 1.4.0, without a folder and an id."""
         lines = self.usable(place)
         if lines:
-            text = f"- `tool plain`: {'passed' if passes else 'failed'}, {number} tests at `abc` (2030-01-01)"
+            text = f"- `tool plain`: {'passed' if passes else 'failed'}, {tests(number)} at `abcd` (2030-01-01)"
             self.lines[text] = Line(number, None, "tool plain", None, not passes)
             lines.insert(len(lines) - 1, text + "\n")
             self.rebuild(place, lines)
@@ -360,10 +428,10 @@ class HistoryTests(point_tests.Case):
         texts, kept = [], []
         for place, root in enumerate(self.roots):
             checks = self.checks[self.stores[place]]
-            self.assertEqual({self.key_of(item): (item["tests"], item["result"] == "passed", bool(item.get("passed_later"))) for item in self.stored(place)},
-                             {key: (check["run"], check["passes"], check["later"]) for key, check in checks.items()})
-            self.assertEqual(sorted(item["exit_code"] for item in capture._load(root)["captures"] if item["state"] == capture.FAILING),
-                             sorted(entry["run"] for entry in self.captures[place].values()))
+            self.assertEqual({self.key_of(item): (item["tests"], item["result"] == "passed", bool(item.get("passed_later")), bool(item.get("pass_reported"))) for item in self.stored(place)},
+                             {key: (check["run"], check["passes"], check["later"], check["reported"]) for key, check in checks.items()})
+            self.assertEqual(sorted((item["exit_code"], bool(item["pass_reported"])) for item in capture._load(root)["captures"] if item["state"] == capture.FAILING),
+                             sorted((entry["run"], entry["reported"]) for entry in self.captures[place].values()))
             self.assertEqual((root / REL).read_bytes().decode("utf-8"), self.files[place])
             path = self.records(capture.KIND, root=root)
             kept += [path.read_text(encoding="utf-8")] if path.exists() else []
@@ -401,13 +469,18 @@ class HistoryTests(point_tests.Case):
         for entries in (self.captures[other] for other in self.near(place)):
             for key, entry in entries.items():
                 if entry["task"]:
-                    open_ones.setdefault(key, set()).add(entry["run"])
-        named = [item["exit_code"] for item in capture.task_failures(root, "TASK-001", stored)["never_passed"]]
+                    open_ones.setdefault(key, {})[entry["run"]] = entry["reported"]
+        never = capture.task_failures(root, "TASK-001", stored)["never_passed"]
+        named = [item["exit_code"] for item in never]
+        self.assertEqual(sorted(item["pass_reported"] for item in never), sorted(all(runs.values()) for runs in open_ones.values()))
         self.assertEqual([sum(run in runs for run in named) for runs in open_ones.values()] + [len(named)], [1] * len(open_ones) + [len(open_ones)])
         last = capture.last_failed(root, "TASK-001", stored)["last"]
         sources = [list(self.captures[other].values()) for other in self.near(place)]
         sources.append([check for check in checks.values() if not check["passes"] and not check["later"]])
+        surely = [[item for item in source if not item["reported"]] for source in sources]
+        sources = surely if any(surely) else sources  # one with a reported pass only when there is no other
         runs = {max(source, key=lambda item: item["at"])["run"] for source in sources if source}  # the last one of each store
+        self.assertEqual(bool(last and last["pass_reported"]), bool(runs) and not any(surely))
         self.assertIn(last["exit_code"] if last else None, runs or {None})
         return strange, named, last
 
@@ -450,7 +523,7 @@ class HistoryTests(point_tests.Case):
             place = choose.randrange(len(self.roots))
         if choose.random() < 0.3:
             key = choose.choice(self.keys)
-        what = choose.choices(("verify --shared", "verify", "capture", "hook", "merge", "character", "delete", "forget", "drop"), (6, 2, 3, 2, 4, 2, 1, 1, 1))[0]
+        what = choose.choices(("verify --shared", "verify", "capture", "hook", "merge", "character", "delete", "forget", "drop", "store"), (6, 4, 3, 2, 4, 2, 1, 1, 1, 7))[0]
         if what == "merge" and choose.random() < 0.8:
             place, key = here
         self.number += 1
@@ -458,7 +531,13 @@ class HistoryTests(point_tests.Case):
         story.append(f"   meanwhile {run.number}: {what} place {place}, {key}, {'passes' if run.passes else 'fails'}{', ends after it' if crossed else ''}")
         work = {"verify --shared": lambda: self.do_verify(run, True), "verify": lambda: self.do_verify(run, False), "capture": lambda: self.do_capture(run),
                 "hook": lambda: self.do_capture(run, hook=True), "merge": lambda: self.do_merge(place, key), "character": lambda: self.do_character(place),
-                "delete": lambda: self.do_edit(place, "delete"), "forget": lambda: self.do_forget(place, key), "drop": lambda: self.do_drop(place, key)}[what]
+                "delete": lambda: self.do_edit(place, "delete"), "forget": lambda: self.do_forget(place, key), "drop": lambda: self.do_drop(place, key),
+                "store": lambda: self.do_store(place)}[what]
+        if what in ("store", "verify") and choose.random() < 0.7:  # the command of the run that goes on fails, after a check and for a hook
+            place, key = here
+            run = Run(self.number, place, key, False)
+            story[-1] += f": {key} fails twice in place {place}"
+            return lambda: (what == "store" and self.do_store(place), self.do_verify(run, False), self.do_capture(run, hook=True)), lambda: None
         if not crossed:
             return work, lambda: None
         begun, release, problems = threading.Event(), threading.Event(), []
@@ -496,6 +575,7 @@ class HistoryTests(point_tests.Case):
         self.random = choose = random.Random(seed)
         self.clocks = [datetime(2030, 1, 1) + timedelta(days=choose.choice((0, 0, -400, 400))) for _ in self.roots]
         self.checks, self.captures, self.stored_failures = [{}, {}, {}], [{}, {}, {}, {}], 0
+        self.reports, self.copies = [], {}
         self.lines, self.strange, self.files, self.whole = {}, set(), [""] * 4, [None] * 4
         self.works = [True] + [choose.random() < 0.5 for _ in self.roots[1:]]  # whether it has the task open
         for place, (root, text) in enumerate(zip(self.roots, self.clean)):
@@ -519,15 +599,19 @@ class HistoryTests(point_tests.Case):
             place, key, passes = choose.choice((0, 0, 1, 1, 2, 3)), choose.choice(self.keys), choose.random() < 0.5
             if latest and choose.random() < 0.6:  # often the same check in the same place again
                 place, key = latest
-            latest, how = (place, key), choose.choice(("command", "result", "folder", "delete"))
+            failing = sorted({(other, name) for other in range(len(self.roots)) for store in (self.captures[other], self.checks[self.stores[other]])
+                              for name, item in store.items() if item["at"]})
+            if failing and choose.random() < 0.4:  # often the pass that an open failure waits for
+                (place, key), passes = choose.choice(failing), True
+            latest, how = (place, key), choose.choice(("command", "result", "folder", "words", "words", "delete"))
             run, finish = Run(self.number, place, key, passes), lambda: None
             name, work = choose.choices((
                 ("verify --shared", lambda: self.do_verify(run, True)), ("verify", lambda: self.do_verify(run, False)), ("capture", lambda: self.do_capture(run)),
-                ("hook", lambda: self.do_capture(run, hook=True)), ("forget", lambda: self.do_forget(place, key)), ("drop", lambda: self.do_drop(place, key)),
+                ("hook", lambda: self.do_report(place, key, passes, run.number)), ("store", lambda: self.do_store(place)), ("forget", lambda: self.do_forget(place, key)), ("drop", lambda: self.do_drop(place, key)),
                 ("merge", lambda: self.do_merge(place, key)), (how, lambda: self.do_edit(place, how)), ("character", lambda: self.do_character(place)),
-                ("1.4.0", lambda: self.do_legacy(place, passes, run.number))), (10, 2, 3, 3, 1, 1, 4, 2, 4, 1))[0]
+                ("1.4.0", lambda: self.do_legacy(place, passes, run.number))), (10, 2, 4, 6, 2, 1, 1, 4, 3, 4, 1))[0]
             story.append(f"{self.number}: {name} place {place}, {key}, {'passes' if passes else 'fails'}")
-            if name in ("verify --shared", "verify", "capture") and choose.random() < 0.5:
+            if name in ("verify --shared", "verify", "capture") and choose.random() < 0.6:
                 start, finish = self.rival(place, key, story)
                 if name == "verify --shared" and choose.random() < 0.4:
                     run.before_line = start

@@ -54,6 +54,9 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   line of 1.4.0 has neither, so it stays: when the check passes, `verify run` says that you can delete it. A line
   that lliki cannot read any more is named as such, and no run changes other text in that section. A failure that is
   recorded while the same check runs stays when that run passes: run it once more. No clock decides that.
+- A pass that a hook or `lliki capture record` reports no longer closes a captured failure, because nobody knows whether
+  it ran after the failure. The entry stays `failing` and says that a pass was reported; `lliki capture -- COMMAND`,
+  `lliki task verify run` or `lliki capture drop N` closes it. Such entries are listed last. JSON gains `pass_reported`.
   Commands that differ only in a masked part or a home folder are two commands. An entry of `lliki capture`
   from 1.4.0 with a masked part no longer turns into `passed later`: drop it by hand.
 - Stored commands are printed with recognizable secrets masked and home folders as `~` in `task summary`,

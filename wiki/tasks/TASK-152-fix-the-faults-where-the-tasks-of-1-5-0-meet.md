@@ -119,6 +119,16 @@ After the fourth review, again one rule instead of cases in each of three places
 
 Full suite, split by module: 88 modules and 1941 tests, green on Python 3.14 and on 3.9. The handover numbers are the same as before.
 
+After the fifth review:
+
+- **Which failure a pass closes:** each stored result has its own random id, also when the same check fails again. A run remembers the ids of the failures that are there when it begins and closes no other one. The counter of the fourth round is gone: a store that comes back from a copy could give its numbers again. An order is left only to choose what is shown last.
+- **Reported passes:** a hook or `capture record` does not say when its run began, so its pass closes nothing. The entry stays failing and says that a pass was reported and the order is not known, in the list, the summary, the context and their JSON (`pass_reported`). Such entries come after the surely open ones.
+- **Lines of the task file:** a line is read only when writing again what was read gives the same line. A result with other words is "a line that cannot be read" and is never removed. Why a program did not start is no longer written into the line, since that text can hold a path.
+- Counts, numbers and exit codes of both stores are whole numbers, and `false` or `0.0` is damage.
+- `tests/test_histories.py` also tells results of hooks late and in another order, puts copies of a store back or removes it during a run, gives failures another id or none, and adds words to results.
+- The histories found one more difference: with a lone carriage return before a line, the context read it and the summary did not. Both read the same text now.
+- RESULTS-HERE
+
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 

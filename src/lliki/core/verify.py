@@ -459,12 +459,16 @@ def _hashes(value: Any) -> bool:
                                            for name, digest in value.items())
 
 
+def _run_id(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{16}", value) is not None
+
+
 def _line_id(value: Any) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}", value) is not None
 
 
 def _prints(value: Any) -> bool:
-    return isinstance(value, list) and bool(value) and all(isinstance(item, str) and re.fullmatch(r"[0-9a-f]{16}", item) for item in value)
+    return isinstance(value, list) and bool(value) and all(map(_run_id, value))
 
 
 def _keys(value: Any) -> bool:
@@ -493,8 +497,9 @@ def _contrast_counts(value: Any) -> bool:
 # the way its value is checked and whether 1.3.0, the first version that wrote records, always
 # wrote it: no reader adds a check of its own (TASK-150). A field that only newer versions write
 # is optional, so 1.3.0 and 1.4.0 records stay readable: `reason` came with 1.4.0, `skip_hint`
-# with 1.5.0, as did `worktree`, where the check ran, `order`, see :func:`raised`, and `passed_later`,
-# when the same command passed outside this record (DEC-082). `contrast` is there only after `verify
+# with 1.5.0, as did `worktree`, where the check ran, `run`, see :func:`result_id`, `order`, which only says
+# what to show as the last failure, `passed_later`, when the same command passed outside this record (DEC-082), and
+# `pass_reported`, when somebody said so without the order. `contrast` is there only after `verify
 # contrast`, and `criteria`, the keys of the linked criteria, only after `verify run --for` (1.5.0).
 # `share`: the author gave `--shared`; `shared`: the line was written (until 1.4.0 it meant the first).
 # `line` is the id of the lines that `--shared` wrote for this check (DEC-086), a random number, and
@@ -504,7 +509,7 @@ _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("command", _command, True),
     ("cwd", _text, True),
     ("result", _text, True),
-    ("exit_code", _may_be(_number), True),
+    ("exit_code", _may_be(_whole), True),
     ("seconds", _duration, True),
     ("timeout", _number, True),
     ("commit", _may_be(_text), True),
@@ -513,14 +518,16 @@ _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("files", _hashes, True),
     ("watch", _paths, True),
     ("everything", _may_be(_text), True),  # the fingerprint of all files, or the unstable mark
-    ("tests", _may_be(_number), True),
+    ("tests", _may_be(_whole), True),
     ("shared", _flag, True),
     ("share", _flag, False),
     ("reason", _may_be(_text), False),
     ("skip_hint", _may_be(_text), False),
     ("worktree", _place, False),
+    ("run", _run_id, False),
     ("order", _count, False),
     ("passed_later", _may_be(moment), False),
+    ("pass_reported", _may_be(moment), False),
     ("contrast", _object, False),
     ("criteria", _keys, False),
     ("line", _line_id, False),
@@ -530,17 +537,22 @@ _CONTRAST_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("base", _text, True),
     ("per_test", _flag, True),
     ("counts", _contrast_counts, True),
-    ("not_run", _number, True),
+    ("not_run", _whole, True),
     ("reason", _text, True),
     ("files", _hashes, True),
 )
 
 
-def raised(data: Dict[str, Any], items: Sequence[Dict[str, Any]]) -> int:
-    """The counter of a store; each result that is stored there gets the next number as its ``order``. Which of two
-    results came first is a question for it and never for a clock: two processes can read different times, and
-    a clock can be set back. A result of 1.4.0 has no number: it is older than every run of a newer version."""
-    return max([data.get("counter") or 0, *(item.get("order", 0) for item in items)])
+def result_id(item: Dict[str, Any]) -> str:
+    """The identity of a stored result, a check or a capture. Each result has its own random one, also when the same command
+    fails again. Only a failure that a run saw here when it began can be over when that run passes: no time and no
+    number says so, because clocks differ and a record can be restored. A result of 1.4.0 has none: its content."""
+    content = {key: value for key, value in item.items() if key != "pass_reported"}
+    return item.get("run") or "1.4.0 " + hashlib.sha256(json.dumps(content, sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def new_result_id() -> str:
+    return secrets.token_hex(8)
 
 
 def _invalid_field(fields: Sequence[Tuple[str, Callable[[Any], bool], bool]],
@@ -561,17 +573,7 @@ def _load(root: Path, record: TaskRecord) -> List[Dict[str, Any]]:
 
 
 def _load_id(root: Path, ident: str) -> List[Dict[str, Any]]:
-    """The stored checks of the task ``ident``; ValueError when the record is damaged."""
-    return _read_record(root, ident)["checks"]
-
-
-def _save(root: Path, ident: str, data: Dict[str, Any]) -> None:
-    """Store ``data`` of :func:`_read_record`; the caller holds the lock."""
-    localstate.write(root, VERIFY, localstate.task_key(ident), {"task_id": ident, **data}, locked=True)
-
-
-def _read_record(root: Path, ident: str) -> Dict[str, Any]:
-    """``checks`` and ``counter`` of the record of the task ``ident``; ValueError when it is damaged.
+    """The stored checks of the task ``ident``; ValueError when the record is damaged.
 
     One validator, driven by the field lists above, checks every field that a reader uses. A
     damaged record is never dropped silently and never crashes a reader: every reader either
@@ -591,7 +593,7 @@ def _read_record(root: Path, ident: str) -> Dict[str, Any]:
     except (OSError, ValueError):
         raise damaged("the file cannot be read as JSON") from None
     if data is None:
-        return {"checks": [], "counter": 0}
+        return []
     task_id = data.get("task_id")
     if task_id != ident:
         raise damaged("the file names another task" if task_id else "the file does not name this task")
@@ -600,8 +602,6 @@ def _read_record(root: Path, ident: str) -> Dict[str, Any]:
     raw = data["checks"]
     if not isinstance(raw, list):
         raise damaged("checks is not a list")
-    if "counter" in data and not (data["counter"] == 0 or _count(data["counter"])):
-        raise damaged("its counter has the wrong type")
     checks: List[Dict[str, Any]] = []
     for index, item in enumerate(raw, 1):
         if not isinstance(item, dict):
@@ -621,28 +621,33 @@ def _read_record(root: Path, ident: str) -> Dict[str, Any]:
         if any(item["number"] == other["number"] for other in checks):  # `forget` and `rerun` choose by number
             raise damaged(f"{label} is there twice")
         checks.append(item)
-    return {"checks": checks, "counter": raised(data, checks)}
+    return checks
+
+
+def _save(root: Path, ident: str, checks: List[Dict[str, Any]]) -> None:
+    """Store ``checks`` as the record of the task; the caller holds the lock."""
+    localstate.write(root, VERIFY, localstate.task_key(ident), {"task_id": ident, "checks": checks}, locked=True)
 
 
 def _same_check(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     return a["command"] == b["command"] and a.get("cwd") == b.get("cwd")
 
 
-def _store(root: Path, record: TaskRecord, check: Dict[str, Any], seen: int) -> Dict[str, Any]:
+def _store(root: Path, record: TaskRecord, check: Dict[str, Any], seen: FrozenSet[str]) -> Dict[str, Any]:
     """Add ``check``, or replace the record of the same command. Its number never changes. Returns what is
-    stored now. ``seen``: the counter of the record when this run began. A failure that was stored after that stays
-    when this run passed: nobody knows whether the pass saw the same code."""
+    stored now. ``seen``: the failures that were there when this run began. Another one stays when this run
+    passed: nobody knows whether the pass saw the same code."""
     with localstate.lock_for(root, VERIFY, localstate.task_key(record.task_id)):
-        data = _read_record(root, record.task_id)
-        checks = data["checks"]
+        checks = _load(root, record)
         old = next((item for item in checks if _same_check(item, check)), None)
-        if old and old["result"] != "passed" and check["result"] == "passed" and old.get("order", 0) > seen:
+        if old and old["result"] != "passed" and check["result"] == "passed" and result_id(old) not in seen:
             if check.get("criteria") and check["criteria"] != old.get("criteria"):
                 old["criteria"] = check["criteria"]  # the author's link is about the command, not about this run
-                _save(root, record.task_id, data)
+                _save(root, record.task_id, checks)
             return old
         check["number"] = old["number"] if old else max((item["number"] for item in checks), default=0) + 1
-        check["order"] = data["counter"] = data["counter"] + 1
+        check["run"] = new_result_id()
+        check["order"] = max((item.get("order", 0) for item in checks), default=0) + 1
         if old and old.get("contrast") and "contrast" not in check:
             check["contrast"] = old["contrast"]  # it stands or falls with the test files, not with this run
         if old and old.get("criteria") and "criteria" not in check:
@@ -654,40 +659,37 @@ def _store(root: Path, record: TaskRecord, check: Dict[str, Any], seen: int) -> 
             check["line"] = ident
         if old and old.get("published"):
             check["published"] = old["published"]
-        data["checks"] = sorted([item for item in checks if item is not old] + [check], key=lambda item: item["number"])
-        _save(root, record.task_id, data)
+        _save(root, record.task_id, sorted([item for item in checks if item is not old] + [check], key=lambda item: item["number"]))
     return check
 
 
-SeenOrders = Dict[Tuple[str, str], int]  # the counter of each store, by kind and key
-
-
-def counters(root: Path) -> SeenOrders:
-    """The counter of each record of checks."""
-    found: SeenOrders = {}
+def failures(root: Path) -> FrozenSet[str]:
+    """:func:`result_id` of every failed check of the clone. A damaged record gives none, so no pass changes it."""
+    found: Set[str] = set()
     try:
         for key in localstate.keys(root, VERIFY):
             try:
-                data = localstate.read(root, VERIFY, key) or {}
-                found[VERIFY, key] = raised(data, [item for item in data.get("checks") or () if isinstance(item, dict)])
-            except (OSError, ValueError, TypeError):
-                continue  # a damaged record: its readers say so, and no pass changes it
+                owner = str((localstate.read(root, VERIFY, key) or {}).get("task_id"))
+                found |= {result_id(check) for check in _load_id(root, owner) if check["result"] != "passed"}
+            except (OSError, ValueError):
+                continue
     except (OSError, localstate.Unavailable):
         pass
-    return found
+    return frozenset(found)
 
 
-def note_pass(root: Path, same: Callable[[Dict[str, Any]], bool], task_id: Optional[str], now: str, seen: SeenOrders) -> None:
+def note_pass(root: Path, same: Callable[[Dict[str, Any]], bool], task_id: Optional[str], now: str, seen: Optional[FrozenSet[str]]) -> None:
     """A command passed here in the task ``task_id``: say so in each failed check that is the
     ``same`` command, belongs to that task or ran in this worktree, and was there when this run began
-    (``seen``, see :func:`capture.seen`). The check stays failed, because nothing was hashed; only the last failed
-    command of the view reads the mark."""
+    (``seen``, see :func:`capture.seen`). ``None``: somebody reports the pass, and nobody knows which was first. The check
+    stays failed, because nothing was hashed; only the last failed command of the view reads the mark."""
     from . import capture
 
     here = capture.worktree_id(root)
+    mark = "pass_reported" if seen is None else "passed_later"
 
     def hit(check: Dict[str, Any], owner: str) -> bool:
-        return (check["result"] != "passed" and check.get("order", 0) <= seen.get((VERIFY, localstate.task_key(owner)), 0) and same(check)
+        return (check["result"] != "passed" and not check.get(mark) and (seen is None or result_id(check) in seen) and same(check)
                 and (owner == task_id or (check.get("worktree") or {}).get("id") == here))
 
     try:
@@ -700,11 +702,11 @@ def note_pass(root: Path, same: Callable[[Dict[str, Any]], bool], task_id: Optio
             if localstate.task_key(owner) != key or not any(hit(check, owner) for check in _load_id(root, owner)):
                 continue
             with localstate.lock_for(root, VERIFY, key):
-                data = _read_record(root, owner)
-                for check in data["checks"]:
+                checks = _load_id(root, owner)
+                for check in checks:
                     if hit(check, owner):
-                        check["passed_later"] = now
-                _save(root, owner, data)
+                        check[mark] = now
+                _save(root, owner, checks)
         except (OSError, ValueError):
             continue  # a damaged record: its readers say so
 
@@ -888,7 +890,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "worktree": {"id": capture.worktree_id(root), "name": capture.label(root)},
         **({"criteria": keys} if keys else {}),
     }
-    check = _store(root, record, ran, known.get((VERIFY, localstate.task_key(record.task_id)), 0))
+    check = _store(root, record, ran, known)
     kept = check is not ran
     warnings: List[str] = []
     if kept:
@@ -950,25 +952,37 @@ class SharedLine(NamedTuple):
         return self.result.startswith("passed")
 
 
-_KNOWN = re.compile(r"- `([^`]+)`: ((?:passed|failed|timeout)\b[^`]*? at `[^`]*`(?: with uncommitted changes)? \(\d{4}-\d\d-\d\d\))"
-                    r"(?: in `([^`]*)`, id ([0-9a-f]{8}))?")
+_PARTS = re.compile(r"- `([^`]+)`: (passed|failed|timeout|not-started)(?:, ([0-9]+) tests?)?(?: \(([^`()]+)\))?"
+                    r" at `(no commit|[0-9a-f]{4,64})`( with uncommitted changes)? \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)(?: in `([^`]+)`, id ([0-9a-f]{8}))?")
 # What a line about a check still has when a part of it was edited: its id, a result, or the command and its colon.
-_ABOUT_A_CHECK = re.compile(r"\bid[ \t]+([0-9a-f]{8})\b|\b(?:passed|failed|timeout)\b|`[ \t]*:|` \(\d{4}-\d", re.IGNORECASE)
+_ABOUT_A_CHECK = re.compile(r"\bid[ \t]+([0-9a-f]{8})\b|\b(?:passed|failed|timeout|not-started)\b|`[ \t]*:|` \(\d{4}-\d", re.IGNORECASE)
 
 
-def _line(command: str, check: Dict[str, Any]) -> str:
-    """The line as 1.4.0 wrote it; since then ``in `FOLDER`, id ID`` follows."""
-    return (f"- `{command}`: {result_text(check)} at `{check['commit'] or 'no commit'}`"
-            f"{' with uncommitted changes' if check['uncommitted'] else ''} ({check['recorded'][:10]})")
+def _line(command: str, check: Dict[str, Any], place: str = "") -> str:
+    """The line as 1.4.0 wrote it, and since then ``place``, see :func:`_place_text`. Why a program did not start is the
+    text of the system, which can hold a path: that stays here."""
+    result = result_text(check if check["result"] != "not-started" else {**check, "reason": None})
+    return (f"- `{command}`: {result} at `{check['commit'] or 'no commit'}`"
+            f"{' with uncommitted changes' if check['uncommitted'] else ''} ({check['recorded'][:10]}){place}")
+
+
+def _place_text(folder: str, ident: str) -> str:
+    return f" in `{folder}`, id {ident}"
 
 
 def _read_line(line: str) -> Optional[SharedLine]:
-    """``None`` for text that is not about a check."""
-    known = _KNOWN.fullmatch(line)
-    if known:
-        return SharedLine(*known.groups())
-    found = [match.group(1) for match in _ABOUT_A_CHECK.finditer(line)]
-    return SharedLine(line.strip(), UNREADABLE, None, next(filter(None, found), None)) if found else None
+    """``None`` for text that is not about a check. A line can be read only when writing again what was read gives the
+    same line, and when its remark is one that lliki writes for this result."""
+    found = _PARTS.fullmatch(line)
+    if found:
+        command, result, tests, remark, commit, uncommitted, day, folder, ident = found.groups()
+        check = {"result": result, "tests": None if tests is None else int(tests), "reason": remark, "uncommitted": uncommitted,
+                 "commit": None if commit == "no commit" else commit, "recorded": f"{day}T00:00:00Z"}
+        if (moment(check["recorded"]) and (remark is None or testoutput.is_remark(remark, result, tests is not None))
+                and _line(command, check, _place_text(folder, ident) if ident else "") == line):
+            return SharedLine(command, line[found.start(2):found.end(7) + 1], folder, ident)
+    idents = [match.group(1) for match in _ABOUT_A_CHECK.finditer(line)]
+    return SharedLine(line.strip(), UNREADABLE, None, next(filter(None, idents), None)) if idents else None
 
 
 def _print(line: str) -> str:
@@ -1027,10 +1041,10 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
     from .completion import section_level
 
     command, passed = capture.shown(check["command"]), check["result"] == "passed"
-    new = f"{_line(command, check)} in `{check['cwd']}`, id {check['line']}"
+    new = _line(command, check, _place_text(check["cwd"], check["line"]))
     with file_lock(record.path), localstate.lock_for(root, VERIFY, localstate.task_key(record.task_id)):
-        data = _read_record(root, record.task_id)
-        stored = next((item for item in data["checks"] if item.get("order") == check["order"]), None)
+        checks = _load(root, record)
+        stored = next((item for item in checks if item.get("run") == check["run"]), None)
         if stored is None:
             raise _Newer
         edited, unclear = [], 0
@@ -1046,7 +1060,7 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
             if own:
                 edited.append(f"{capture.shown(item.command)}: {item.result}")
             elif passed and not item.passed and same and item.cwd in (None, check["cwd"]) \
-                    and not any(belongs(line, other, ever=True) for other in data["checks"] if other is not stored):
+                    and not any(belongs(line, other, ever=True) for other in checks if other is not stored):
                 if item.cwd is not None and item.command == command and not capture.lossy(command) and line in there:
                     return True
                 unclear += 1
@@ -1068,7 +1082,7 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
             atomic_write(record.path, updated)
         stored["published"] = [item for item in stored.get("published", ()) if item != _print(new)][-PUBLISHED + 1:] + [_print(new)]
         stored["shared"] = check["shared"] = True
-        _save(root, record.task_id, data)
+        _save(root, record.task_id, checks)
     return edited, unclear
 
 
@@ -1263,10 +1277,10 @@ def forget(root: Path, record: TaskRecord, number: int) -> Dict[str, Any]:
     """Drop one record, for example a check that no longer exists."""
     key = localstate.task_key(record.task_id)
     with localstate.lock_for(root, VERIFY, key):
-        data = _read_record(root, record.task_id)
-        kept = [check for check in data["checks"] if check["number"] != number]
-        if len(kept) == len(data["checks"]):
+        checks = _load(root, record)
+        kept = [check for check in checks if check["number"] != number]
+        if len(kept) == len(checks):
             raise VerifyError(f"{record.task_id} has no check {number}; see `lliki task verify status`")
-        _save(root, record.task_id, {**data, "checks": kept})
+        _save(root, record.task_id, kept)
     return {"schema_version": SCHEMA_VERSION, "ok": True, "command": "verify forget", "task": record.task_id,
             "number": number, "warnings": []}

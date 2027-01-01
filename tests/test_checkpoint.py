@@ -520,7 +520,7 @@ class FailureTests(Case):
             for item in data.get("captures", []) + data.get("checks", []):
                 item.update({"first": moment, "last": moment} if "last" in item else {"recorded": moment})
                 item.pop("order", None)  # not there in 1.4.0
-            data.pop("counter", None)
+                item.pop("run", None)
         self.edit(self.records(kind, key, root), change)
 
     def test_a_failed_check_alone(self):
@@ -588,6 +588,8 @@ class FailureTests(Case):
         self.assertIn("--worktree repo`", self.last(other))
         next_second()
         self.assertEqual(run("capture", "record", "--root", str(other), "--exit-code", "0", "--command", "make it")[0], 0)
+        self.assertIn("a pass was reported after it", self.last(other))
+        capture.record(other, "make it", 0, known=capture.seen(other))
         self.assertEqual(self.last(other), "")
         self.assertIn("0 failing, 1 passed later", self.make("capture")[1])
 
@@ -692,7 +694,7 @@ class WorktreeListTests(Case):
         self.assertIn("make it", out)
         self.assertNotIn(str(self.root.parent), out)
         listed = self.data("capture", root=other)
-        self.assertEqual((listed["captures"], listed["counts"]), ([], {"failing": 0, "passed_later": 0}))
+        self.assertEqual((listed["captures"], listed["counts"]), ([], {"failing": 0, "passed_later": 0, "pass_reported": 0}))
         self.assertEqual(listed["other_worktrees"][0]["captures"][0]["command"], "make it")
         self.assertEqual(self.data("capture", "show", "1", "--worktree", "repo", root=other)["capture"]["number"], 1)
         self.assertEqual(run("capture", "show", "1", "--worktree", "nope", "--root", str(other))[0], 2)
@@ -750,9 +752,9 @@ class WorktreeListTests(Case):
 class DamagedCaptureTests(Case):
     """Every key of a record: missing or of the wrong type is damaged, never "nothing failed"."""
 
-    WRONG = {"captures": {}, "next": "2", "worktree": 5, "counter": "1"}
+    WRONG = {"captures": {}, "next": "2", "worktree": 5}
     WRONG_ENTRY = {"number": "1", "command": 5, "cwd": None, "state": "open", "exit_code": "3", "first": 5, "last": "now",
-                   "passed": "later", "count": 0, "output": None, "task": 5, "order": 0}
+                   "passed": "later", "count": 0, "output": None, "task": 5, "run": "x", "pass_reported": "later"}
 
     def setUp(self):
         super().setUp()
@@ -780,13 +782,13 @@ class DamagedCaptureTests(Case):
         for key, wrong in self.WRONG.items():
             with self.subTest(wrong=key):
                 self.damaged(lambda data: data.update({key: wrong}))
-            if key not in ("worktree", "counter"):  # 1.4.0 did not write them
+            if key != "worktree":  # 1.4.0 did not write it
                 with self.subTest(missing=key):
                     self.damaged(lambda data: data.pop(key))
         for key, wrong in self.WRONG_ENTRY.items():
             with self.subTest(wrong_entry=key):
                 self.damaged(lambda data: data["captures"][0].update({key: wrong}))
-            if key != "order":  # the same
+            if key not in ("run", "pass_reported"):  # the same
                 with self.subTest(missing_entry=key):
                     self.damaged(lambda data: data["captures"][0].pop(key))
 

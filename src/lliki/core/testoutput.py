@@ -41,6 +41,8 @@ _SKIPPED = {"skipped", "subtests skipped"}
 _BAD = {"failed": "failure", "subtests failed": "failure", "error": "error", "errors": "error"}
 _KNOWN = _RAN | _SKIPPED | set(_BAD) | {"deselected", "warning", "warnings", "rerun", "subtests passed"}
 _NO_TESTS = "no test ran"
+_PROBLEM = re.compile(r"the test summary (?:says that no test ran|reports (?:a failure|(?:{0})(?: and (?:{0}))*))".format(
+    r"1 (?:failure|error|unexpected success)|(?!1 )[1-9][0-9]* (?:failures|errors|unexpected successes)"))
 
 
 def _count(number: int, word: str) -> str:
@@ -215,6 +217,14 @@ def skip_hint(output: str) -> str:
             if any(pattern.search(line) for pattern in _PASS_EVIDENCE):
                 return ""
     return SKIP_HINT
+
+
+def is_remark(text: str, result: str, counted: bool) -> bool:
+    """Whether ``text`` is what a recorded ``result`` can say in brackets, with or without a count of tests."""
+    if result == "passed":
+        return re.fullmatch(r"[1-9][0-9]* skipped", text) is not None or (text == SKIP_HINT and not counted)
+    start = "exit code 0, but "
+    return result == "failed" and text.startswith(start) and _PROBLEM.fullmatch(text[len(start):]) is not None
 
 
 # ---------------------------------------------------------------- shell calls

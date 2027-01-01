@@ -390,7 +390,8 @@ def _failure_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
     for item in found["never_passed"]:
         where = ", outside the repository" if item["cwd"] is None else "" if item["cwd"] == "." else f",{_place(item['cwd'], lists)}"
         rows.append(f"- {lists.code(item['command_text'])}: exit {item['exit_code']}, {item['time']}{where}"
-                    + (", in another worktree" if item["other_worktree"] else ""))
+                    + (", in another worktree" if item["other_worktree"] else "")
+                    + (f"; {capture.UNORDERED}" if item["pass_reported"] else ""))
     rows = lists.capped(rows)
     if found["unreadable"]:
         rows.append(f"- the captured commands of {_count(found['unreadable'], 'worktree', 'worktrees')} cannot be read (`lliki capture list`)")
@@ -483,8 +484,11 @@ def review(root: Path, record: TaskRecord, *, base: Optional[str] = None, not_ve
         points.append(f"{_count(len(data['unwatched']) + data['unwatched_private'], 'changed file', 'changed files')} that no valid check watched")
     if failures is None or failures["unreadable"]:
         points.append("captured commands on this machine cannot be read")
-    if failures and failures["never_passed"]:
-        points.append(f"{_count(len(failures['never_passed']), 'captured failure', 'captured failures')} that never passed")
+    told = sum(item["pass_reported"] for item in failures["never_passed"]) if failures else 0
+    if failures and len(failures["never_passed"]) > told:
+        points.append(f"{_count(len(failures['never_passed']) - told, 'captured failure', 'captured failures')} that never passed")
+    if told:
+        points.append(f"{_count(told, 'captured failure', 'captured failures')} with a later reported pass, the order is not known")
     if data["outside"]:
         points.append(f"{_count(len(data['outside']), 'file', 'files')} outside the paths the task may change")
     points += [f"open issue {item['id']}" for item in data["open_issues"]]

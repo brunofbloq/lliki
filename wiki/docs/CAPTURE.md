@@ -54,7 +54,7 @@ For another agent, call this from its hook when the hook gives the exit code:
 
 ```bash
 lliki capture record --command "npm test" --exit-code 1 --stdin < output.txt
-lliki capture record --command "npm test" --exit-code 0      # it passes now
+lliki capture record --command "npm test" --exit-code 0      # a pass is reported; it does not close the failure
 ```
 
 Hooks and `record` leave out failures that say nothing: `grep` or `diff` with exit
@@ -79,15 +79,24 @@ records: it is not written to a tracked file, a shared check line, the completio
 an export. A command that ran outside the repository is listed as such, without its folder.
 
 A command passed when it passes later in the same worktree or for the same task in another
-one, through `lliki capture`, the hooks or `lliki task verify run`. A pass for other work in
+one, through `lliki capture -- COMMAND` or `lliki task verify run`. A pass for other work in
 another worktree changes nothing. A failed check stays failed until it runs again, but plain
 `lliki context` no longer shows it as the last failed command.
 
 A pass counts only for a failure that was recorded before its run began. A failure that another process
 records during the run stays, because nobody knows whether both ran the same code, and a line says so: run the
-command once more. Each result gets the next number of its store (`order`; `counter` is the last one), and only this
-number says which was first, never a clock. The times are for reading. An entry of 1.4.0 has no number and is older than every
-new run. A hook knows only when a command ended, so its pass counts for every failure that is recorded by then.
+command once more. Each failure has its own random id, also when the same command fails again. A run remembers
+the ids that are there when it begins and closes no other one. No clock and no count decides; the times are for reading.
+
+**A pass from a hook or `lliki capture record` closes nothing.** It tells a result and not when its run began, and two reports
+can arrive in another order than their runs. So the entry stays `failing` with the words `a pass was reported after
+it, the order is not known` (`pass_reported` in JSON). To close it, run the command with `lliki capture -- COMMAND` or `lliki
+task verify run`, or remove it with `lliki capture drop N`. Such entries do not pile up in the way of real failures:
+
+- `lliki capture` lists them after the others, and `task summary` and `task complete` count them apart;
+- `lliki context` shows one as the last failure only when no other failure is open;
+- another reported pass changes nothing, and a new failure of the command takes the words away;
+- when the list is full (50), they go after those that passed and before the open ones.
 
 Recognizable secrets are masked before anything is stored ([the list](VERIFY.md#what-is-masked)). Two commands that differ only in such a part are still
 two commands. To tell them apart, the entry holds a hash of the whole command, made with a random text

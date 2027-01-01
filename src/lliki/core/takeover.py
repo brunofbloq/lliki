@@ -22,7 +22,7 @@ from . import capture, change, checkpoint, completion, criteria, frontmatter, li
 from .context import _not_regular, scratchpad_problem, scratchpad_route
 from .contextexport import decision_line, estimate_tokens, one_line as _line, short_decisions
 from .criteria import sections
-from .fsutil import is_markdown, read_regular_text
+from .fsutil import is_markdown, read_regular_text, read_text_exact
 from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_paths
 from .indexing import is_private_document
 from .links import ENDINGS
@@ -365,7 +365,8 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     the own notes and counts."""
     try:
         record = parse_frontmatter(root / rel)
-        text = read_regular_text(root / rel)
+        exact = read_text_exact(root / rel)  # the lines of the checks are compared as they are
+        text = exact.replace("\r\n", "\n").replace("\r", "\n")
         reason = str(frontmatter.scalar(frontmatter.parse(text), "status_reason") or "")
     except (OSError, ValueError):
         return None
@@ -385,7 +386,7 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     files, file_count = _files(root, record, rel, body)
     warnings: List[str] = []
     renamed = _renamed_private(root)
-    checks = _checks(root, record, text, warnings, renamed)
+    checks = _checks(root, record, exact, warnings, renamed)
     rows = checks.pop("criteria")
     commits, candidates = _commits(root, record, text, renamed)
     next_action, blocker = _note(notes.get("next action"), default), _note(notes.get("blocker"))
@@ -494,7 +495,7 @@ def public(data: Dict[str, Any]) -> Dict[str, Any]:
             {"state": item["state"], "shared": bool(item.get("shared")), "cwd": item["cwd"],
              "command_text": None if record.private else item["command_text"]} for item in checks["attention"]],
             **({"skipped": checks["skipped"]} if checks["skipped"] else {})},
-        "last_failed": {key: last[key] for key in ("source", "number", "exit_code", "reason", "time", "worktree")} if last else None,
+        "last_failed": {key: last[key] for key in ("source", "number", "exit_code", "reason", "time", "worktree", "pass_reported")} if last else None,
         "failures": {"more": failed["more"], "readable": failed["readable"], "recorded_here": failed["records"]},
         "decisions": work["decisions"][:MAX_ITEMS], "decision_count": len(work["decisions"]),
         "files": work["files"], "file_count": work["file_count"],
@@ -625,6 +626,8 @@ def _failed_lines(work: Dict[str, Any]) -> List[str]:
         facts += ([f"in worktree {last['worktree']}"] if last["worktree"] else []) + [f"check {last['number']}"]
     else:
         facts.append(_failure_command(work))
+    if last["pass_reported"]:
+        facts.append(capture.UNORDERED)
     command = "not shown, private task" if failed["hidden"] else _line(last["command"], 120)
     return [f"Last failure ({', '.join(facts)}): {command}", *(f"- {item}" for item in gap),
             *_more(0, failed["more"], f"`lliki capture list{option}`")]

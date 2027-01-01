@@ -223,8 +223,8 @@ class EveryReaderTests(HiddenCase):
                  "tool_response": {"stdout": failed, "stderr": ""}}
         with mock.patch("sys.stdin", io.StringIO(json.dumps(event))):
             hooks.run_hook("claude-command-passed", self.root)
-        self.assertEqual(capture.listing(self.root)["counts"], {"failing": 1, "passed_later": 0})
-        self.assertEqual(capture.record(self.root, "run-tests", 0, "done")["state"], capture.PASSED)
+        self.assertEqual(capture.listing(self.root)["counts"], {"failing": 1, "passed_later": 0, "pass_reported": 0})
+        self.assertEqual(capture.record(self.root, "run-tests", 0, "done", known=capture.seen(self.root))["state"], capture.PASSED)
 
 
 class ShellTextTests(unittest.TestCase):

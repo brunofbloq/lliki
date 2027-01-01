@@ -26,7 +26,7 @@ import subprocess
 import sys
 from functools import lru_cache
 from pathlib import Path, PurePath
-from typing import Any, BinaryIO, Callable, Dict, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
+from typing import Any, BinaryIO, Callable, Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 from .. import JSON_SCHEMA_VERSION
 from . import localstate, testoutput, verify
@@ -40,11 +40,15 @@ LIMIT = 50
 COMMAND_CHARS = 2000
 WINDOW = 65536
 FAILING, PASSED = "failing", "passed later"
+UNORDERED = "a pass was reported after it, the order is not known"  # a hook tells a result, and not when its run began
 _ERROR_LINE = re.compile(r"error|exception|fail|fatal|panic|cannot|not found|undefined", re.IGNORECASE)
 
 # Exit code 1 is an answer for these, and the others only look at something.
 _ANSWERS = {"grep", "egrep", "fgrep", "rg", "diff", "cmp", "test", "[", "[[", "which", "pgrep", "false"}
 _LOOKS = {"ls", "cat", "head", "tail", "find", "stat", "file", "cd", "wc", "man", "type", "command", "less", "tree"}
+
+
+HOW_TO_CLOSE = "A pass of `lliki capture -- COMMAND` or `lliki task verify run` closes it, or `lliki capture drop N`"
 
 
 class CaptureError(ValueError):
@@ -134,12 +138,12 @@ def _list(value: Any) -> bool:
 
 
 # Every key a reader uses. The first version that wrote captures wrote all of them. Since 1.5.0 there are
-# the label ``worktree``, ``counter`` and ``order``, see :func:`verify.raised`, and ``id``, see :func:`identity`.
+# the label ``worktree``, ``run``, see :func:`verify.result_id`, ``id``, see :func:`identity`, and ``pass_reported``, see
+# :data:`UNORDERED`.
 _FILE: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("captures", _list, True),
     ("next", verify._count, True),
     ("worktree", verify._text, False),
-    ("counter", verify._count, False),
 )
 _FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("number", verify._count, True),
@@ -154,7 +158,8 @@ _FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("output", verify._text, True),
     ("task", verify._may_be(verify._text), True),
     ("id", _hash, False),
-    ("order", verify._count, False),
+    ("run", verify._run_id, False),
+    ("pass_reported", verify._may_be(verify.moment), False),
 )
 
 
@@ -163,7 +168,7 @@ def _read(root: Path, key: str) -> Dict[str, Any]:
     that is never the same as "nothing failed"."""
     data = localstate.read(root, KIND, key)
     if data is None:
-        return {"next": 1, "captures": [], "worktree": None, "counter": 0}
+        return {"next": 1, "captures": [], "worktree": None}
     problem = verify._invalid_field(_FILE, data)
     numbers = set()
     for entry in data["captures"] if problem is None else ():
@@ -174,8 +179,7 @@ def _read(root: Path, key: str) -> Dict[str, Any]:
         problem = "a number is there twice or would be given again"
     if problem:
         raise CaptureError(f"the captured commands are damaged ({problem}); the file is {localstate.shown(root, KIND, key)}")
-    return {"next": data["next"], "captures": data["captures"], "worktree": _clean(data.get("worktree") or "") or None,
-            "counter": verify.raised(data, data["captures"])}
+    return {"next": data["next"], "captures": data["captures"], "worktree": _clean(data.get("worktree") or "") or None}
 
 
 def _invalid_entry(entry: Any) -> Optional[str]:
@@ -197,7 +201,7 @@ def _write(root: Path, key: str, data: Dict[str, Any]) -> None:
     """Store ``data``; the caller holds the lock."""
     if key == _key(root):
         data["worktree"] = label(root)
-    localstate.write(root, KIND, key, {name: value for name, value in data.items() if value not in (None, 0)}, locked=True)
+    localstate.write(root, KIND, key, {name: value for name, value in data.items() if value is not None}, locked=True)
 
 
 # ----------------------------------------------------------------- the worktrees of the clone
@@ -224,7 +228,6 @@ class Store(NamedTuple):
     here: bool
     captures: List[Dict[str, Any]]
     problem: str  # why it cannot be read
-    counter: int = 0
 
 
 def stores(root: Path) -> List[Store]:
@@ -250,11 +253,11 @@ def stores(root: Path) -> List[Store]:
     for key in [own] + [key for key in keys if key != own]:
         try:
             data = _read(root, key)
-            captures, name, problem, counter = data["captures"], data["worktree"], "", data["counter"]
+            captures, name, problem = data["captures"], data["worktree"], ""
         except (OSError, ValueError) as exc:
-            captures, name, problem, counter = [], None, str(exc), 0
+            captures, name, problem = [], None, str(exc)
         name = paths.get(key) or name
-        found.append(Store(key, name or f"unknown-{key[:4]}", name is not None, key == own, captures, problem, counter))
+        found.append(Store(key, name or f"unknown-{key[:4]}", name is not None, key == own, captures, problem))
     names = [item.name.lower() for item in found]
     return [item._replace(name=f"{item.name}-{item.key[:4]}") if names.count(item.name.lower()) > 1 else item for item in found]
 
@@ -360,28 +363,28 @@ def check_identity(root: Path, check: Dict[str, Any], *, create: bool = False) -
     return identity(root, verify.command_text(check["command"]), check["cwd"], create=create)
 
 
-def seen(root: Path) -> verify.SeenOrders:
-    """The counter of each store of the clone now. Ask when a run begins: its pass says nothing about a failure
-    that is stored later (:func:`note_pass`)."""
-    return {**{(KIND, store.key): store.counter for store in stores(root)}, **verify.counters(root)}
+def seen(root: Path) -> FrozenSet[str]:
+    """The failures that are stored in the clone now (:func:`verify.result_id`). Ask when a run begins: its pass
+    says nothing about another failure (:func:`note_pass`)."""
+    return verify.failures(root) | {verify.result_id(entry) for store in stores(root) for entry in store.captures if entry["state"] == FAILING}
 
 
-def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: str, known: verify.SeenOrders) -> None:
+def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: str, known: Optional[FrozenSet[str]]) -> None:
     """``same`` passed here, in the task ``task_id``: say so in each record of its failure that
-    belongs to this worktree or to this task. A pass for other work elsewhere does not count, and
-    neither does one for a failure that is not in ``known``, what :func:`seen` said when the run began."""
-    for store in stores(root):
-        def hit(entry: Dict[str, Any]) -> bool:
-            return (entry["state"] == FAILING and entry.get("order", 0) <= known.get((KIND, store.key), 0) and _entry_identity(entry) == same
-                    and (store.here or (task_id is not None and entry["task"] == task_id)))
+    belongs to this worktree or to this task. A pass for other work elsewhere does not count, and neither does one for a
+    failure that is not in ``known``, what :func:`seen` said when the run began. ``None``: the pass is only reported. Nobody
+    knows whether its run came after the failure, so that stays failing and gets the time of the report."""
+    def hit(store: Store, entry: Dict[str, Any]) -> bool:
+        return (entry["state"] == FAILING and (not entry.get("pass_reported") if known is None else verify.result_id(entry) in known)
+                and _entry_identity(entry) == same and (store.here or (task_id is not None and entry["task"] == task_id)))
 
-        if any(hit(entry) for entry in store.captures):
+    for store in stores(root):
+        if any(hit(store, entry) for entry in store.captures):
             with localstate.lock_for(root, KIND, store.key):
                 data = _read(root, store.key)
                 for entry in data["captures"]:
-                    if hit(entry):
-                        data["counter"] += 1
-                        entry.update(state=PASSED, passed=now, order=data["counter"])
+                    if hit(store, entry):
+                        entry.update({"pass_reported": now} if known is None else {"state": PASSED, "passed": now, "pass_reported": None})
                 _write(root, store.key, data)
     verify.note_pass(root, lambda check: check_identity(root, check) == same, task_id, now, known)
 
@@ -397,11 +400,11 @@ def folder_of(root: Path, cwd: Optional[Path]) -> str:
 
 
 def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, output: str = "", *, cwd: Optional[Path] = None,
-           summary_failed: Optional[bool] = None, known: Optional[verify.SeenOrders] = None,
+           summary_failed: Optional[bool] = None, known: Optional[FrozenSet[str]] = None,
            notes: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
     """Store a failure, or mark an earlier failure of the same command as passed. ``known``: what :func:`seen` said
-    when the run began; a hook knows only its end, so there it is what is stored now. Returns the entry, or ``None`` when
-    there was nothing to store. ``notes`` gets a line for a failure that stays after a pass."""
+    when the run began; without it the result is only reported, as by a hook, and a pass closes nothing. Returns the
+    entry, or ``None`` when there was nothing to store. ``notes`` gets a line for a failure that stays after a pass."""
     whole, command = command if isinstance(command, str) else verify.command_text(command), _stored(command)
     if not command or "\0" in command:
         raise CaptureError("Give the command that ran")
@@ -417,10 +420,11 @@ def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, outpu
             return None  # exit code 0, but the tests did not pass (DEC-075)
         before = next((item for item in _load(root)["captures"] if item["state"] == FAILING
                        and _entry_identity(item) == same), None)
-        note_pass(root, same, _active_task(root), now, seen(root) if known is None else known)
+        note_pass(root, same, _active_task(root), now, known)
         entry = find(root, before["number"]) if before else None
         if notes is not None and entry and entry["state"] == FAILING:
-            notes.append(f"it passed, but capture {entry['number']} failed while it ran, so the capture stays failing: run the command once more")
+            notes.append(f"capture {entry['number']} stays failing: {UNORDERED}. {HOW_TO_CLOSE}" if known is None else
+                         f"it passed, but capture {entry['number']} failed while it ran, so the capture stays failing: run the command once more")
         return entry
     with localstate.lock_for(root, KIND, key):
         data = _load(root)
@@ -432,12 +436,11 @@ def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, outpu
             data["next"] += 1
         else:
             data["captures"].remove(entry)
-        data["counter"] += 1
-        entry.update(state=FAILING, order=data["counter"], exit_code=exit_code, last=now, passed=None, count=entry["count"] + 1,
+        entry.update(state=FAILING, run=verify.new_result_id(), pass_reported=None, exit_code=exit_code, last=now, passed=None, count=entry["count"] + 1,
                      output=verify.tail(mask(output[-WINDOW:])), task=_active_task(root))
         data["captures"].append(entry)
-        while len(data["captures"]) > LIMIT:  # one that passed goes first, then the oldest
-            data["captures"].remove(next((i for i in data["captures"] if i["state"] == PASSED), data["captures"][0]))
+        while len(data["captures"]) > LIMIT:  # one that passed goes first, then one that may have, then the oldest
+            data["captures"].remove(min(data["captures"], key=lambda item: (item["state"] != PASSED, not item.get("pass_reported"))))
         _write(root, key, data)
     return entry
 
@@ -496,16 +499,25 @@ def run(command: Sequence[str], *, copy_to: BinaryIO) -> Ran:
 
 
 def _counts(entries: Sequence[Dict[str, Any]]) -> Dict[str, int]:
-    return {"failing": sum(e["state"] == FAILING for e in entries), "passed_later": sum(e["state"] == PASSED for e in entries)}
+    """``pass_reported``: how many of the failing ones have a pass without an order."""
+    return {"failing": sum(e["state"] == FAILING for e in entries), "passed_later": sum(e["state"] == PASSED for e in entries),
+            "pass_reported": sum(bool(e.get("pass_reported")) for e in entries)}
+
+
+def counts_text(counts: Dict[str, int]) -> str:
+    unordered = f" ({counts['pass_reported']} with a reported pass, order not known)" if counts["pass_reported"] else ""
+    return f"{counts['failing']} failing{unordered}, {counts['passed_later']} passed later"
 
 
 def _without_output(entries: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [{key: value for key, value in public(entry).items() if key != "output"} for entry in entries]
+    """In the order of the store, those with a reported pass last."""
+    return [{key: value for key, value in public(entry).items() if key != "output"}
+            for entry in sorted(entries, key=lambda item: bool(item.get("pass_reported")))]
 
 
 def public(entry: Dict[str, Any]) -> Dict[str, Any]:
-    """The entry to print. The hash stays in the file."""
-    return {**{key: value for key, value in entry.items() if key not in ("id", "order")}, "command": shown(entry["command"])}
+    """The entry to print. The hash and the ids stay in the file."""
+    return {**{key: value for key, value in entry.items() if key not in ("id", "run")}, "pass_reported": entry.get("pass_reported"), "command": shown(entry["command"])}
 
 
 def outside(folder: str) -> bool:
@@ -557,87 +569,101 @@ def drop(root: Path, numbers: Sequence[int], *, everything: bool = False, worktr
 
 # ----------------------------------------------------------------- the last failed command
 
+class Open(NamedTuple):
+    store: Store
+    position: int
+    entry: Dict[str, Any]
+    same: Tuple[str, str]
+    reported: bool  # a pass whose order nobody knows
+
+
 def _never_passed(root: Path, found_stores: Sequence[Store], task_id: str, checks: Optional[List[Dict[str, Any]]]) \
-        -> Tuple[List[Tuple[Store, int, Dict[str, Any], Tuple[str, str]]], Set[Tuple[str, str]]]:
+        -> Tuple[List[Open], Set[Tuple[str, str]]]:
     """The failing captures of the clone without a later pass that counts for them (see :func:`note_pass`),
-    with their place in the store, and the failed ``checks`` of the task that did pass later. A pass is noted when it is
-    stored. 1.4.0 did not do that in every store, so for two of its records the times are compared."""
+    and the failed ``checks`` of the task for which 1.4.0 stored a pass in a capture.
+
+    A pass is noted when it is stored. 1.4.0 did not do that in every store, so for two of its records the times are
+    compared. Its captures do not say whether a hook told the pass, so such a one is only reported."""
     failed = {check_identity(root, check): check for check in checks or () if check["result"] != "passed"}
-    passed = {check_identity(root, check): check for check in checks or () if check["result"] == "passed" and "order" not in check}
-    over = {same for same, check in failed.items() if check.get("passed_later")}
+    passed = {check_identity(root, check): check for check in checks or () if check["result"] == "passed" and "run" not in check}
     passes = [(_entry_identity(e), e["task"], e["passed"]) for s in found_stores for e in s.captures
-              if e["state"] == PASSED and e["task"] is not None and "order" not in e]
-    found = []
+              if e["state"] == PASSED and e["task"] is not None and "run" not in e]
+    found, told = [], set()
     for store in found_stores:
         for position, entry in enumerate(store.captures):
-            same = _entry_identity(entry)
+            same, old = _entry_identity(entry), "run" not in entry
 
             def related(check: Optional[Dict[str, Any]]) -> bool:
                 return check is not None and (entry["task"] == task_id or (check.get("worktree") or {}).get("id") == store.key)
 
             if entry["state"] == PASSED:
                 check = failed.get(same)
-                if related(check) and "order" not in entry and "order" not in check and entry["passed"] > check["recorded"]:
-                    over.add(same)
+                if old and related(check) and "run" not in check and entry["passed"] > check["recorded"]:
+                    told.add(same)
                 continue
-            if "order" not in entry and ((related(passed.get(same)) and verify.stamp(passed[same]["recorded"], -passed[same]["seconds"]) > entry["last"])
-                                         or any(other == same and task == entry["task"] and time > entry["last"] for other, task, time in passes)):
+            if old and related(passed.get(same)) and verify.stamp(passed[same]["recorded"], -passed[same]["seconds"]) > entry["last"]:
                 continue
-            found.append((store, position, entry, same))
-    return found, over
+            reported = bool(entry.get("pass_reported")) or (old and any(other == same and task == entry["task"] and time > entry["last"]
+                                                                        for other, task, time in passes))
+            found.append(Open(store, position, entry, same, reported))
+    return found, told
 
 
 def task_failures(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """Every captured failure of the task that never passed, the latest first, and how many have no
-    task. Made to be shared: no output, no name of a worktree and no folder outside the repository."""
+    """Every captured failure of the task that never passed, the latest first and those with a reported pass
+    last, and how many have no task. Made to be shared: no output, no name of a worktree and no folder outside the repository."""
     found_stores = stores(root)
     latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
     without = set()
-    for store, _, entry, same in _never_passed(root, found_stores, task_id, checks)[0]:
+    for store, _, entry, same, reported in _never_passed(root, found_stores, task_id, checks)[0]:
         if entry["task"] is None:
             without.add((store.key, entry["number"]))
-        elif entry["task"] == task_id and (same not in latest or entry["last"] > latest[same]["time"]):
+        elif entry["task"] == task_id and (same not in latest or (not reported, entry["last"]) > (not latest[same]["pass_reported"], latest[same]["time"])):
             latest[same] = {"command_text": shown(entry["command"]), "exit_code": entry["exit_code"], "time": entry["last"],
-                            "cwd": None if outside(entry["cwd"]) else entry["cwd"], "other_worktree": not store.here}
-    return {"never_passed": sorted(latest.values(), key=lambda item: item["time"], reverse=True), "without_task": len(without),
+                            "cwd": None if outside(entry["cwd"]) else entry["cwd"], "other_worktree": not store.here,
+                            "pass_reported": reported}
+    return {"never_passed": sorted(latest.values(), key=lambda item: (not item["pass_reported"], item["time"]), reverse=True), "without_task": len(without),
             "unreadable": sum(bool(store.problem) for store in found_stores)}
 
 
 def last_failed(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """The command that failed last and did not pass since, from the captures of the clone and the
+    """The command that failed last and did not pass since, or when there is none the last one with a reported pass, from the captures of the clone and the
     ``checks`` of the task (``None``: they cannot be read).
 
-    In one store its order decides which failure is the last, and between two stores the time; in the same second the
-    capture wins. A capture of another worktree that belongs to another task is only counted:
+    In one store the last one that was stored is shown, and between two stores the time decides; in the same second the
+    capture wins. That only chooses what to show. A capture of another worktree that belongs to another task is only counted:
     that work is going on there. ``more`` counts the other failing captures; failed checks have
     their own list in the view. ``records`` is false when nothing was ever recorded here."""
-    found: Dict[str, Tuple[Tuple[int, str, int], Tuple[str, int], Tuple[str, str], Dict[str, Any]]] = {}  # the last of each store
+    # The last of each store, those with a reported pass apart.
+    found: Dict[Tuple[bool, str], Tuple[Tuple[int, int], Tuple[bool, str, int], Tuple[str, str], Dict[str, Any]]] = {}
 
-    def add(key: str, order: Tuple[int, str, int], at: Tuple[str, int], same: Tuple[str, str], item: Dict[str, Any]) -> None:
-        if key not in found or order > found[key][0]:
-            found[key] = order, at, same, item
+    def add(key: str, order: Tuple[int, int], rank: int, same: Tuple[str, str], item: Dict[str, Any]) -> None:
+        place = item["pass_reported"], key
+        if place not in found or order > found[place][0]:
+            found[place] = order, (not item["pass_reported"], item["time"], rank), same, item
 
     failed = {check_identity(root, check): check for check in checks or () if check["result"] != "passed"}
     found_stores = stores(root)
-    open_ones, over = _never_passed(root, found_stores, task_id, checks)
-    captured = {same for _, _, _, same in open_ones}
+    open_ones, told = _never_passed(root, found_stores, task_id, checks)
+    captured = {item.same for item in open_ones}
     unreadable = sum(bool(store.problem) for store in found_stores)
     records = bool(checks) or any(store.captures for store in found_stores)
-    for store, position, entry, same in open_ones:
+    for store, position, entry, same, reported in open_ones:
         if not store.here and entry["task"] not in (None, task_id):
             continue
-        add(store.key, (entry.get("order", 0), entry["last"], position), (entry["last"], 1), same, {
+        add(store.key, (position, 0), 1, same, {
                 "source": "capture", "number": entry["number"], "exit_code": entry["exit_code"], "reason": None,
-                "time": entry["last"], "command": shown(entry["command"]), "folder": entry["cwd"], "task": entry["task"],
+                "time": entry["last"], "command": shown(entry["command"]), "folder": entry["cwd"], "task": entry["task"], "pass_reported": reported,
                 "worktree": None if store.here else store.name})
     for same, check in failed.items():
-        if same in over:
+        if check.get("passed_later"):
             continue
         place = check.get("worktree") or {}
-        add("checks", (check.get("order", 0), check["recorded"], check["number"]), (check["recorded"], 0), same, {
+        add("checks", (check.get("order", 0), check["number"]), 0, same, {
             "source": "check", "number": check["number"], "exit_code": check["exit_code"],
             "reason": check.get("reason") or check["result"], "time": check["recorded"],
             "command": shown(check["command"]), "folder": check["cwd"], "task": task_id,
+            "pass_reported": bool(check.get("pass_reported")) or same in told,
             "worktree": None if place.get("id") in (None, _key(root)) else _clean(place["name"])})
     state = {"readable": not unreadable and checks is not None, "unreadable": unreadable, "records": records, "last": None}
     if found:
@@ -688,13 +714,15 @@ def format_line(entry: Dict[str, Any], *, full: bool = False) -> str:
     command = command if full or len(command) <= 100 else cut(command, 99) + "…"
     folder = entry["cwd"]
     where = "" if folder == "." else " (outside the repository)" if folder is None or outside(folder) else f" (in {folder})"
+    unordered = f"  ({UNORDERED})" if entry.get("pass_reported") else ""
     task = f"  {entry['task']}" if entry.get("task") else ""
-    return f"{entry['number']:>3}  {entry['state']:<12}  exit {entry['exit_code']}  x{entry['count']}{task}  {command}{where}"
+    return f"{entry['number']:>3}  {entry['state']:<12}  exit {entry['exit_code']}  x{entry['count']}{task}  {command}{where}{unordered}"
 
 
 def advisory(root: Path, task_id: str) -> Optional[str]:
     """One line for ``task complete`` about commands that failed in this task and never passed."""
-    open_ones = [e for e in _load(root)["captures"] if e["state"] == FAILING and e["task"] == task_id]
+    failing = [e for e in _load(root)["captures"] if e["state"] == FAILING and e["task"] == task_id]
+    open_ones = [e for e in failing if not e.get("pass_reported")]
     others = [store for store in stores(root) if not store.here]
     elsewhere = sum(e["state"] == FAILING and e["task"] == task_id for store in others for e in store.captures)
     notes = []
@@ -703,6 +731,8 @@ def advisory(root: Path, task_id: str) -> Optional[str]:
         more = f" and {len(open_ones) - 3} older" if len(open_ones) > 3 else ""
         notes.append(f"{len(open_ones)} captured command(s) failed and did not pass later ({named}{more}). For a real problem run "
                      "`lliki issues new --from-capture N --title ...`, otherwise `lliki capture drop N`")
+    if len(failing) > len(open_ones):
+        notes.append(f"{len(failing) - len(open_ones)} captured command(s) failed, and {UNORDERED} (`lliki capture list`). {HOW_TO_CLOSE}")
     if elsewhere:
         notes.append(f"{elsewhere} captured command(s) of this task failed in another worktree and did not pass later "
                      "(`lliki capture list`)")
