@@ -20,7 +20,7 @@ then start or resume the other. Without the
 commit it records), else start from `wiki/wiki-index.md` and named folder indexes. If
 lliki lacks a command, it is older: leave it out and tell the user.
 
-Do not recursively load the whole wiki or repository. `wiki/wiki-rules.md` is about 14 KB:
+Do not recursively load the whole wiki or repository. `wiki/wiki-rules.md` is about 15 KB:
 read only its `Finish a task` section when you finish a task, or the section for a new
 document type, placement or maintenance.
 

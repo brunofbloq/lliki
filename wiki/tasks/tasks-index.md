@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
 
 ## Blocked
 
@@ -93,7 +94,6 @@
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136]]
 - [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last|TASK-137]]
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139]]
-- [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138]]
 - [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140]]
 - [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141]]
 - [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143]]
@@ -108,6 +108,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
 
 <!-- lliki:generated:end id=folder-index -->

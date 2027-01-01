@@ -11,7 +11,7 @@ decisions, files to read with size.
 Continue from its next action; read the files it names. For other work,
 `lliki task standby <id>` the current task, then start the other. Without the
 CLI, read `wiki/tasks/scratchpad.md` if it names an active task (verify its commit),
-else `wiki/wiki-index.md` and named folder indexes. If lliki lacks a command it is older: skip it and tell the user. `wiki/wiki-rules.md` (about 14 KB): read only
+else `wiki/wiki-index.md` and named folder indexes. If lliki lacks a command it is older: skip it and tell the user. `wiki/wiki-rules.md` (about 15 KB): read only
 its `Finish a task` section when finishing, or the section for your wiki work.
 
 Use `wiki/tasks/scratchpad.md` as the only local handover file; keep it bounded, replace

@@ -2,13 +2,12 @@
 id: "TASK-138"
 type: task
 title: "Name lliki context as the first call in the agent instructions"
-status: completed
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "8ad67b76a2f1"
-completed: "2027-01-01"
 ---
 
 # Goal
@@ -77,9 +76,9 @@ Out of scope: new commands and changed output.
 
 ## Result
 
-The contract, the skill, the six prompts and the minimal example name `lliki context --no-json` as the first and only call to take over work, with the scratchpad and `wiki/wiki-index.md` fallback and the facts the view lists; the focus files and the two routing lists are gone. `wiki/wiki-rules.md` gains one `Finish a task` section that can be read alone, and the contracts name it instead of the whole file. The templates stay within their 1.4.0 bytes (CLAUDE.md 6688 to 6302, AGENTS.md 2613 to 2607, HERMES.md 2576 to 2571, SKILL.md 4362 to 4360); template pack 0.15.0. The examples name `lliki status`, and the maintenance loop names `lliki task append`, `lliki status --fix` and `lliki status --strict --json`, and the contracts say how to switch work and what to do when lliki is older than a command. DEC-084 is in `wiki/decisions.md` (outside the allowed paths), with CHANGELOG and `wiki/docs/BENCHMARKS.md`. `tests/isolation.py` now gives every run its own `LLIKI_HOME`, `HOME`, `XDG_CONFIG_HOME`, `APPDATA` and `LOCALAPPDATA` and clears the caller's `LLIKI_*`; `AGENTS.md` and `HERMES.md` say that plain `lliki context` is JSON when `LLIKI_AGENT=1` and `--no-json` keeps the text view.
+The contract, the skill, the six prompts and the minimal example name `lliki context --no-json` as the first and only call to take over work, with the scratchpad and `wiki/wiki-index.md` fallback and the facts the view lists; the focus files and the two routing lists are gone. `wiki/wiki-rules.md` gains one `Finish a task` section that can be read alone, and the contracts name it instead of the whole file. The templates stay within their 1.4.0 bytes (CLAUDE.md 6688 to 6302, AGENTS.md 2613 to 2607, HERMES.md 2576 to 2571, SKILL.md 4362 to 4360); template pack 0.15.0. The examples name `lliki status`, and the maintenance loop names `lliki task append`, `lliki status --fix` and `lliki status --strict --json`, and the contracts say how to switch work and what to do when lliki is older than a command. DEC-084 is in `wiki/decisions.md` (outside the allowed paths), with CHANGELOG and `wiki/docs/BENCHMARKS.md`. The `Finish a task` section now says that `--json` does not hold the reviewer block: `lliki task complete <id>` without `--json` prints it, `lliki task summary <id>` shows the same work later and `--since COMMIT` shows what changed since the last review. `tests/isolation.py` now gives every run its own `LLIKI_HOME`, `HOME`, `XDG_CONFIG_HOME`, `APPDATA` and `LOCALAPPDATA` and clears the caller's `LLIKI_*`; `AGENTS.md` and `HERMES.md` say that plain `lliki context` is JSON when `LLIKI_AGENT=1` and `--no-json` keeps the text view.
 
-Measured with the script of TASK-135, call profile `1.5.0`: normal 2100.2, large 4693.8, stopped 2071.8, linked 2164.2, clone 2076.0, review 2195.8 estimated tokens, every repository below its own 1.4.0 baseline and no fact lost. A take-over needs 4 calls (3 reads and 1 command), 3 after the instructions. With LLIKI_AGENT=1 plain `lliki context` prints JSON, which is larger, so the contracts name `--no-json`.
+Measured with the script of TASK-135, call profile `1.5.0`: normal 2100.2, large 4693.8, stopped 2071.8, linked 2164.2, clone 2076.0, review 2221.2 estimated tokens, every repository below its own 1.4.0 baseline and no fact lost. A take-over needs 4 calls (3 reads and 1 command), 3 after the instructions. With LLIKI_AGENT=1 plain `lliki context` prints JSON, which is larger, so the contracts name `--no-json`.
 
 Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no old command names, stated rules size, byte caps, copies, every command of every contract, skill, prompt and wiki-rules run as written, the Finish section played in order on a real repository, upgrade from 1.3.0 and 1.4.0), the updated benchmark and maintenance-loop tests, and the full suite by module on Python 3.14.
 
@@ -134,3 +133,11 @@ Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no ol
 | Long maintenance-loop bullets and `Run non-interactively with...` | Shorter shared loop; full command detail in `skills/lliki/SKILL.md` and `lliki --help`; no-secrets, no-pipe, no-`\|\| true` and verify-status-first rules kept |
 | `The final report must identify...` | `The final report names the changed files, validation performed, verified results, omitted checks...` — same list |
 | Long `Wiki Updates` bullet list | Compressed paragraph; detailed workflow in `wiki-rules.md` |
+
+## Prepared words for TASK-141
+
+`lliki task verify run --for N` is not merged yet, so the contracts do not name it.
+
+- Full: "Name the acceptance criterion a check shows: `lliki task verify run <id> --for N --shared -- <command>`. The link is the author's statement, not a review." — 154 characters, 38.5 estimated tokens if added to `CLAUDE.md` (large-handover would be 4732.3, 14.5 above 1.4.0).
+- Short: "Criterion link: `lliki task verify run <id> --for N --shared -- <command>` (the author's claim)." — 96 characters, 24.0 estimated tokens, exactly the 24.0 left in large-handover (4717.8).
+- In `wiki/wiki-rules.md` `Finish a task` or `skills/lliki/SKILL.md` it costs none of the five take-over numbers, which do not read those files.

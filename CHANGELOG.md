@@ -63,7 +63,9 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   repository made with 1.3.0 or 1.4.0 gets the new managed text from `lliki update` and keeps its
   own text outside the managed sections. Template pack 0.15.0. The measured take-over needs three
   calls after the instructions and is at or below the 1.4.0 cost in all six situations
-  (`wiki/docs/BENCHMARKS.md`).
+  (`wiki/docs/BENCHMARKS.md`). The Finish section says that `lliki task complete` without
+  `--json` prints the reviewer block (the JSON does not hold it), and that
+  `lliki task summary <id> --since COMMIT` shows what changed since the last review.
 - Plain `lliki` shows the logo in a terminal (large from 78 columns, compact below) and then a short
   status: the version, the recorded checks that failed or are outdated, the next command and four
   everyday commands. No line names the task of the scratchpad, which can be out of date: its ID and

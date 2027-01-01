@@ -208,7 +208,7 @@ def filled(command: str):
     text = command
     for old, new in (("<id>", "TASK-001"), ("<n>", "1"),
                      ("<command>", "python3 -c \"print('ok')\""),
-                     ("<target>", "api"), ("TASK-...", "TASK-001"),
+                     ("<target>", "api"), ("TASK-...", "TASK-001"), ("COMMIT", "HEAD"),
                      ('"Title"', '"Test task"'), ('"..."', '"note"'), ("TERM", "search")):
         text = text.replace(old, new)
     return shlex.split(text)
@@ -284,6 +284,7 @@ class FinishSectionTests(unittest.TestCase):
         text = read_template("wiki/wiki-rules.md")
         start = text.index("## Finish a task")
         end = text.index("\nWork that stops before it is finished:", start)
+        section_text = " ".join(text[start:end].split())
         commands = [match.group(1) for match in re.finditer(r"`lliki ([^`\n]+)`", text[start:end])]
         self.assertEqual(commands, [
             "task verify run <id> --shared -- <command>",
@@ -294,7 +295,12 @@ class FinishSectionTests(unittest.TestCase):
             "task verify status <id>",
             "task evidence capture <id>",
             "status --strict --json",
+            "task complete <id>",
+            "task summary <id>",
+            "task summary <id> --since COMMIT",
         ])
+        self.assertIn("For the reviewer, to copy:", section_text)
+        self.assertIn("`--json` output does not hold it", section_text)
         with tempfile.TemporaryDirectory(prefix="lliki-finish-") as temp:
             root = Path(temp) / "repo"
             make_fixture(root)
@@ -319,8 +325,13 @@ class FinishSectionTests(unittest.TestCase):
             self.assertEqual(cli(root, "task", "evidence", "capture", "TASK-001").returncode, 0)
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "refresh evidence")
-            last = cli(root, *filled(commands[-1]))
+            last = cli(root, *filled(commands[7]))
             self.assertEqual(last.returncode, 0, last.stderr)
+            self.assertEqual(cli(root, *filled(commands[8])).returncode, 0)  # idempotent complete
+            summary = cli(root, *filled(commands[9]))
+            self.assertEqual(summary.returncode, 0, summary.stderr)
+            self.assertIn("**Commits:**", summary.stdout)
+            self.assertEqual(cli(root, *filled(commands[10])).returncode, 0)
             task_text = (root / "wiki/tasks/TASK-001-fixture-task.md").read_text(encoding="utf-8")
             self.assertIn("# Completion Evidence", task_text)
             self.assertIn("## Result", task_text)

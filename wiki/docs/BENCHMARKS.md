@@ -339,13 +339,16 @@ the contract's own sentences; `--profile 1.4.0` and `--ref 8c7993e` keep the bas
 | `stopped-before-note` | 7 | 4 | 2162.2 | 2071.8 | -90.4 | 0 |
 | `linked-worktree` | 8 | 4 | 2268.2 | 2164.2 | -104.0 | 0 |
 | `clone-other-machine` | 8 | 4 | 2187.5 | 2076.0 | -111.5 | 0 |
-| `review-finished-task` | 6 | 6 | 2292.2 | 2195.8 | -96.4 | 0 |
+| `review-finished-task` | 6 | 5 | 2292.2 | 2221.2 | -71.0 | 0 |
 
 The four take-over calls are the contract, the `lliki context --no-json` view, the task
 file and the focus page it names: 3 reads and 1 command, 3 calls after the instructions.
 Every repository, `large-handover` included, is below its own 1.4.0 baseline and no fact
 that was present is missing. In the normal handover the view is 1106 characters (about
-277 estimated tokens).
+277 estimated tokens). The review of a finished task (5 calls: the contract, the task and
+`lliki task summary`, with `git log` and `git status` assumed) reads the checks from the
+summary of TASK-139, so no separate `lliki task verify status` call is needed; the summary
+also gives the last failed command.
 
 `LLIKI_AGENT=1` makes plain `lliki context` print JSON, which is larger, so the contracts
 name `--no-json`. Measured in the same five repositories with the normalized output,

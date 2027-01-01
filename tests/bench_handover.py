@@ -296,20 +296,20 @@ _VIEW_CALLS = (
 CALLS_150: Dict[str, List[Dict[str, str]]] = {
     name: [dict(call) for call in _VIEW_CALLS] for name in SCENARIOS
 }
-# The review of a finished task keeps its calls (TASK-139): the view is for continuing work.
+# The review of a finished task reads the task and the summary; the summary names the commits
+# by hash only and lists the checks and their states, so git log and git status stay assumed
+# and no separate check status call is needed.
 CALLS_150["review-finished-task"] = [
     dict(_VIEW_CALLS[0]),
     dict(_VIEW_CALLS[2]),
     {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"], "assumed": True,
-     "instruction": "", "assumed_reason": "the reviewer needs the commits; the contract asks for no command here",
+     "instruction": "", "assumed_reason": "the reviewer needs the commit subjects; task summary shows only hashes",
      "source": CONTRACT},
     {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"], "assumed": True,
      "instruction": "", "assumed_reason": "the reviewer needs the uncommitted files; the contract asks for no command here",
      "source": CONTRACT},
     {"kind": "command", "label": "task summary", "argv": ["lliki", "task", "summary", "TASK-001"],
      "instruction": "summarise: `lliki task summary <id>`", "source": CONTRACT},
-    {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
-     "instruction": "before repeating one, `lliki task verify status <id>` says if it still holds", "source": CONTRACT},
 ]
 
 CALL_PROFILES = (

@@ -96,10 +96,10 @@ class HandoverBenchmarkTests(unittest.TestCase):
 
     def test_the_1_5_0_contract_take_over_calls_and_facts(self):
         # The 1.5.0 contract: one `lliki context --no-json` view, then the task file and the
-        # focus page it names. The review of a finished task keeps its 1.4.0 calls (TASK-139).
+        # focus page it names. The review of a finished task reads the task and the summary.
         for name in B.SCENARIOS:
             repo = self._repo(name)
-            expected = (4, 2, 6) if name == "review-finished-task" else (4, 0, 4)
+            expected = (3, 2, 5) if name == "review-finished-task" else (4, 0, 4)
             self.assertEqual((repo["asked_calls"], repo["assumed_calls"], repo["call_count"]), expected, name)
             reads = [call for call in repo["calls"] if call["kind"] == "read"]
             self.assertEqual(len(reads), 2 if name == "review-finished-task" else 3, name)
