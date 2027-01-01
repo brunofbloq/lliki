@@ -442,9 +442,13 @@ class LlikiTests(unittest.TestCase):
                 main(["--help", "--all"])
         text = out.getvalue()
         for name in ("init", "update", "doctor", "prompt", "templates", "tasks",
-                     "notes", "explore", "index", "integration", "version", "context", "append"):
+                     "notes", "explore", "integration", "version", "context", "status", "doc"):
             self.assertIn(name, text)
         self.assertNotIn("hook", text)
+        # TASK-149 (DEC-081): `index` and `append` are the older names of `status` and `doc append`.
+        rows = [line.split()[0] for line in text.splitlines() if line.startswith("  ") and line.split()]
+        for older in ("index", "append"):
+            self.assertNotIn(older, rows)
 
     def test_bare_tasks_and_index_refresh(self):
         with tempfile.TemporaryDirectory() as temp:
