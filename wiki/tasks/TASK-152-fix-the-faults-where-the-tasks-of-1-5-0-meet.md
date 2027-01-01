@@ -2,12 +2,13 @@
 id: "TASK-152"
 type: task
 title: "Fix the faults where the tasks of 1.5.0 meet"
-status: active
+status: completed
 priority: high
 created: "2027-01-01"
 updated: "2027-01-01"
 tags: []
 base_commit: "7b116f9"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -58,3 +59,73 @@ A test for each point that fails without the change, the affected modules on Pyt
 - `CHANGELOG.md`
 
 # Result
+
+All eight faults are fixed, and each has tests in `tests/test_meeting_points.py`. The rules are in DEC-086.
+
+- **1 Numbers:** two checks with one number are damage. Every reader says so and no command writes the file.
+- **2 Display:** `capture.shown` is the only function that prints a stored command. `task verify run`, `status` and `rerun` still show the whole command, because that is where a person reads what `rerun --yes` will run.
+- **3 Folders:** shared lines name their folder. A failed line of 1.4.0 without a folder stays until its own record replaces it.
+- **4 Masked parts:** a capture keeps the masked text and a slow hash with a random salt of the clone. Two secrets are two commands.
+- **5 Order:** a pass counts only when its run began in a later second than the failure. A failure recorded while the same check ran stays.
+- **6 Shallow clones:** the files of the commit at the cut are not listed, and the page names `git fetch --unshallow`.
+- **7 Unreadable stores:** only a missing file means that nothing was recorded. A Git that does not answer is exit 2.
+- **8 Endings:** `fsutil.is_markdown` is the only test for a Markdown name.
+
+The search for the same pattern also found: a list of known issues, a handover save and an untracked file that could not be read were taken for empty or left out, and a secret with spaces was masked only in part.
+
+After the rebase on TASK-141 two points were added: the summary names the folder of a linked check, and a `--for` link given to a run whose pass is not stored is kept.
+
+Numbers: the output of `lliki context` has the same size. Reading the task file adds 3.5 tokens in five of the six repositories of the bench, for the folder in two shared lines. All six stay below 1.4.0: normal 2104.5 against 2173.0, large 4694.5 against 4717.8.
+
+For a user of 1.4.0: captures with a masked part that 1.4.0 wrote are joined with nothing, so they are dropped by hand. A command that fails and passes in the same second has to run once more.
+
+Full suite, split by module: 86 modules and 1900 tests on Python 3.14 and the same on 3.9. On 3.9 two tests failed, because their copy of a 1.4.0 line was wrong for a Python under the home folder. That copy is corrected and the module passes on both.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 34 tests at `bffe99bc4df0` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `bffe99bc4df0` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `bffe99bc4df0` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `bffe99bc4df0` (2027-01-01) in `.`
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `7b116f9d5d96` to `bffe99bc4df0`
+- Files changed: 39, fingerprint `fbf0a7cfec26`
+  - `CHANGELOG.md` @ `6068c19449de`
+  - `src/lliki/cli.py` @ `b58916b8e4ca`
+  - `src/lliki/core/append.py` @ `17bf9fe8dda7`
+  - `src/lliki/core/capture.py` @ `e91c11d18c38`
+  - `src/lliki/core/change.py` @ `957fd04af015`
+  - `src/lliki/core/changesummary.py` @ `7721603592f6`
+  - `src/lliki/core/checkpoint.py` @ `91bf1cdf9bd2`
+  - `src/lliki/core/completion.py` @ `22d00f02326d`
+  - `src/lliki/core/context.py` @ `29d29e2ddeaa`
+  - `src/lliki/core/contextexport.py` @ `b17e8ed84eb6`
+  - `src/lliki/core/doctemplates.py` @ `69b40e758425`
+  - `src/lliki/core/doctor.py` @ `dd3f38ca3cf8`
+  - `src/lliki/core/evidence.py` @ `a72689419f2d`
+  - `src/lliki/core/fsutil.py` @ `c0064dd2b461`
+  - `src/lliki/core/gitinfo.py` @ `3cf9a7b579d1`
+  - `src/lliki/core/indexing.py` @ `58a7ee3e3c0e`
+  - `src/lliki/core/issues.py` @ `07cddeee02d6`
+  - `src/lliki/core/knowledge.py` @ `149296b52004`
+  - `src/lliki/core/lifecycle.py` @ `3749f5804161`
+  - `src/lliki/core/links.py` @ `14b4378fa401`
+  - `src/lliki/core/localstate.py` @ `c44f8fbf61cc`
+  - `src/lliki/core/notes.py` @ `c5098b6d721d`
+  - `src/lliki/core/overview.py` @ `49ac5db42c9b`
+  - `src/lliki/core/takeover.py` @ `2099f5c8830d`
+  - `src/lliki/core/taskids.py` @ `20bcefc52959`
+  - `src/lliki/core/tasks.py` @ `988373df2473`
+  - `src/lliki/core/verify.py` @ `a2d924914d1b`
+  - `tests/test_capture.py` @ `610ef8126df7`
+  - `tests/test_checkpoint.py` @ `3b12bfec66e4`
+  - `tests/test_hidden_failures.py` @ `d726ad98e567`
+  - and 9 more (`git diff --stat 7b116f9d5d96 bffe99bc4df0`)
+- Checks: 4 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI; no agent session ran with these changes; the full suites ran before the last change, which touches only one test file.
+<!-- lliki:managed:end id=task-completion -->
