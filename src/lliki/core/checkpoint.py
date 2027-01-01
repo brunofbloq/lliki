@@ -65,8 +65,9 @@ def _inside(root: Path, commit: str, end: str) -> bool:
 
 def started(root: Path, record: TaskRecord, text: str, end: str) -> Checkpoint:
     """Where ``task start`` ran, by the commit saved in the task file ``text``. Without one, as for a
-    task that started before the first commit: where the branch left main, and on main itself the
-    first commit that has the task file."""
+    task that started before the first commit: the first commit that has the task file. When no commit
+    has it, the start is unknown: where the branch left main or master, or all commits when the work
+    is on that branch, has no commit of its own, or there is no such branch."""
     saved = str(frontmatter.parse(text).get(completion.BASE_KEY) or "")
     commit = _resolve(root, saved)
     if commit is not None:
@@ -74,20 +75,20 @@ def started(root: Path, record: TaskRecord, text: str, end: str) -> Checkpoint:
         # A rebase gives the start commit a new id. The old one still tells which commits are older.
         return Checkpoint(STARTED, commit, () if inside else ("the start commit was rewritten or is on another branch",), inside)
     why = "the start commit is gone" if saved else "no start commit was saved"
-    branch = _git(root, "symbolic-ref", "--quiet", "HEAD") or _rebasing(root)
-    if branch not in ("refs/heads/main", "refs/heads/master"):
-        try:
-            base = change.find_base(root, None)
-            if base.commit != end:  # else the branch has nothing of its own yet
-                return Checkpoint(BRANCHED, base.commit, (f"{why}, so this is where the branch left {base.name}",))
-        except (OSError, ValueError):
-            pass
     added = _git(root, "log", "--diff-filter=A", "--no-renames", "--no-show-signature", "--no-color", "--format=%H", end, "--",
                  f":(literal){record.path.relative_to(root).as_posix()}")
     if added and added.split():
         first = added.split()[-1]
         return Checkpoint(FILED, _resolve_parent(root, first), (why,), first=first)
-    return Checkpoint(UNKNOWN, None, (f"{why}, so these are the last commits of the branch",))
+    branch = _git(root, "symbolic-ref", "--quiet", "HEAD") or _rebasing(root)
+    if branch not in ("refs/heads/main", "refs/heads/master"):
+        try:
+            base = change.find_base(root, None)
+            if base.commit != end:  # else the branch has nothing of its own yet
+                return Checkpoint(BRANCHED, base.commit, (f"{why}, so the start is unknown: this is where the branch left {base.name}",))
+        except (OSError, ValueError):
+            pass
+    return Checkpoint(UNKNOWN, None, (f"{why}, so the start is unknown: these are the last commits of the branch",))
 
 
 def _resolve_parent(root: Path, commit: str) -> Optional[str]:

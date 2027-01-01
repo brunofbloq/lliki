@@ -48,8 +48,11 @@ it counts as "at an unknown time" when its folder changed after the note.
 **Last checkpoint** (DEC-082): the commit of the last handover save of the task
 (`standby`, `block`, `complete`, `cancel`), else the commit where `task start` ran. When
 that commit is not in this history or is gone, the view says so and uses what is new
-compared with it, or the point where the branch left main. On main, or when the task
-started before the first commit, it counts from the first commit that has the task file. Commits that a merge, a
+compared with it. Without a start commit, as for a task that started before the first
+commit, it counts from the first commit that has the task file, that commit included. When
+no commit has the file, the view says that the start is unknown and counts from the point
+where the branch left main or master. On main or master itself, on a branch without own
+commits, or without a main or master branch, it shows the last commits instead. Commits that a merge, a
 fast forward or a rebase brought in, and commits that are on main, are counted and not
 listed. The reflog of the branch tells which these are; without one, as in a fresh
 clone, the view says that Git cannot tell. On a detached HEAD only what was committed since

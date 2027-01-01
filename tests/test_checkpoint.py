@@ -219,11 +219,48 @@ class CommitTests(Case):
     def test_a_start_commit_that_is_gone(self):
         self.start_on_branch()
         self.write(REL, re.sub(r'base_commit: "[0-9a-f]+"', 'base_commit: "feedfeedfeed"', self.read(REL)))
-        out = self.view()
-        self.assertIn("since the branch point ", out)
-        self.assertIn("the start commit is gone, so this is where the branch left main", out)
+        self.assertRegex(self.line("Commits"), r", the first with the task file: 1, and 2 on main .* \(the start commit is gone\)")
         self.ok("branch", "-D", "main")
         self.assertIn(", the first with the task file: 3 (2 of them may be other work, Git cannot tell) (the start commit is gone)", self.view())
+
+    def without_start(self, *, branch):
+        """Other work, then a task without a start commit whose file is in no commit yet."""
+        self.write("seed.txt", "x\n")
+        self.ok("add", "seed.txt")
+        self.ok("commit", "-qm", "seed")
+        if branch:
+            self.ok("checkout", "-q", "-b", branch)
+        self.make("task", "-n", "Carry on", "--start")
+        path = next((self.root / "wiki/tasks").glob("TASK-001-*.md"))
+        path.write_bytes(re.sub(rb"base_commit: [^\n]*\n", b"", path.read_bytes()))
+
+    def only(self, name):
+        self.write(name, "x\n")
+        self.ok("add", name)
+        self.ok("commit", "-qm", f"change {name}")
+
+    def test_without_a_start_commit_the_task_file_wins_over_the_branch_point(self):
+        self.without_start(branch="topic")
+        self.only("src/unrelated.py")
+        self.change("src/own.py")  # the first commit with the task file
+        self.change("src/more.py")
+        first = self.ok("rev-parse", "HEAD~1")[:7]
+        line = self.line("Commits")
+        self.assertRegex(line, rf"^Commits from {first} on, the first with the task file: 2 \(no start commit was saved\)")
+        self.assertNotIn("unrelated", self.view())
+
+    def test_without_the_task_file_in_a_commit_the_start_is_unknown(self):
+        self.without_start(branch="topic")
+        last_ones = r"^Commits: %d.* \(no start commit was saved, so the start is unknown: these are the last commits of the branch\)"
+        self.assertRegex(self.line("Commits"), r"^Commits: none, and 1 on main .*the start is unknown: these are the last")  # no own commit
+        self.only("src/own.py")
+        self.assertRegex(self.line("Commits"), r"^Commits since the branch point [0-9a-f]+: 1 \(no start commit was saved, so the start is "
+                                               r"unknown: this is where the branch left main\)")
+        self.ok("branch", "-m", "main", "trunk")
+        self.assertRegex(self.line("Commits"), last_ones % 2)
+        self.ok("branch", "-m", "topic", "main")  # the work is on main itself
+        self.assertRegex(self.line("Commits"), last_ones % 2)
+        self.assertNotIn("left main", self.view())
 
     def test_without_a_reflog_a_line_says_that_git_cannot_tell(self):
         self.start_on_branch()
@@ -409,22 +446,11 @@ class NoteTests(Case):
                 self.assertEqual(self.json()["work"]["commits"]["checkpoint"], "file")
             self.ok("checkout", "-q", "-B", "topic")
         self.change("src/topic.py")
-        self.assertRegex(self.line("Commits"), r"since the branch point .*: 1 .*where the branch left main")
+        self.assertRegex(self.line("Commits"), r"the first with the task file: 1, and 2 on main")
         self.assertIn("3 commits came later", self.came_later())
         for command in (("standby",), ("resume", "TASK-001")):
             self.assertEqual(self.make("task", *command)[0], 0)
         self.assertIn("3 commits came later", self.came_later())
-
-    def test_a_first_commit_without_the_task_file(self):
-        self.write("seed.txt", "x\n")
-        self.ok("add", "seed.txt")
-        self.ok("commit", "-qm", "seed")
-        self.make("task", "-n", "Carry on", "--start")
-        path = next((self.root / "wiki/tasks").glob("TASK-001-*.md"))
-        path.write_bytes(re.sub(rb"base_commit: [^\n]*\n", b"", path.read_bytes()))
-        self.assertRegex(self.line("Commits"), r"^Commits: 1 \(no start commit was saved, so these are the last commits")
-        self.change("src/code.py")
-        self.assertRegex(self.line("Commits"), r"^Commits from [0-9a-f]+ on, the first with the task file: 1 \(no start")
 
     def test_an_old_note_and_code_that_is_on_main(self):
         self.begin()

@@ -77,6 +77,8 @@ Measured with `tests/bench_handover.py --profile context-view`, tokens as charac
 
 Corrections after the review of eb3f59b: the age of a note survives a save and a take-over, and a deleted file can make it old; a capture record without one of its keys, with a wrong type or with values that do not fit together is damaged; one line names where each `[cut]` text is in full, and that command shows it; `task standby` and `task resume` name saved texts without the absolute path (the JSON keys `handover.kept` and `handover.others` of 1.4.0 keep theirs); a note with the ID line only is not called nameless; a folder outside the repository is not named; counts over 2000 commits say "at least"; another worktree is named by its relative path.
 
+Corrections after the second review (`f0ae18c` and the commit after it, rebased on TASK-149): the age of a note is judged by every later commit since the task started, whoever made it, also one on main and a merge. Without a start commit the commits count from the first one that has the task file, also on a branch; when no commit has it, the view says that the start is unknown. It never says that main left main. The token numbers did not change.
+
 - Resolved KI-001: A scratchpad without its `## Task` file line is not recognised as active (standby and block save the note by its ID line or refuse; resume names the file)
 - Resolved KI-011: A failure kept by `lliki capture` is not visible in another worktree (lliki capture lists every worktree of the clone with its folder name)
 
