@@ -327,19 +327,19 @@ call with `-c`.
 
 The 1.5.0 contract replaces the two routing lists and the focus files by one call,
 `lliki context --no-json`, then names the task and the files the view lists with their
-estimated size. `CLAUDE.md` falls from 6688 to 6302 bytes (96.5 estimated tokens); the
-other templates stay within their 1.4.0 bytes: `AGENTS.md` 2613 to 2607, `HERMES.md`
-2576 to 2571, `SKILL.md` 4362 to 4360. The script's call profile `1.5.0` is chosen by
+estimated size. `CLAUDE.md` falls from 6688 to 6305 bytes (95.8 estimated tokens); the
+other templates stay within their 1.4.0 bytes: `AGENTS.md` 2613 to 2610, `HERMES.md`
+2576 to 2574, `SKILL.md` 4362 to 4361. The script's call profile `1.5.0` is chosen by
 the contract's own sentences; `--profile 1.4.0` and `--ref 8c7993e` keep the baseline.
 
 | Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-138 | Difference | Facts lost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `normal-handover` | 7 | 4 | 2173.0 | 2100.2 | -72.8 | 0 |
-| `large-handover` | 7 | 4 | 4717.8 | 4693.8 | -24.0 | 0 |
-| `stopped-before-note` | 7 | 4 | 2162.2 | 2071.8 | -90.4 | 0 |
-| `linked-worktree` | 8 | 4 | 2268.2 | 2164.2 | -104.0 | 0 |
-| `clone-other-machine` | 8 | 4 | 2187.5 | 2076.0 | -111.5 | 0 |
-| `review-finished-task` | 6 | 5 | 2292.2 | 2221.2 | -71.0 | 0 |
+| `normal-handover` | 7 | 4 | 2173.0 | 2101.0 | -72.0 | 0 |
+| `large-handover` | 7 | 4 | 4717.8 | 4694.5 | -23.3 | 0 |
+| `stopped-before-note` | 7 | 4 | 2162.2 | 2072.5 | -89.7 | 0 |
+| `linked-worktree` | 8 | 4 | 2268.2 | 2165.0 | -103.2 | 0 |
+| `clone-other-machine` | 8 | 4 | 2187.5 | 2076.8 | -110.7 | 0 |
+| `review-finished-task` | 6 | 5 | 2292.2 | 2222.0 | -70.2 | 0 |
 
 The four take-over calls are the contract, the `lliki context --no-json` view, the task
 file and the focus page it names: 3 reads and 1 command, 3 calls after the instructions.

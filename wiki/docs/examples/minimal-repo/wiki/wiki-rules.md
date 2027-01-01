@@ -160,16 +160,16 @@ Read this section alone at the end of a task: it needs no other part of this fil
    `wiki/docs/`, and a concise result in the task with `lliki task append TASK-... --heading Result --file result.md`.
    Refresh the index (`lliki status --fix`), then commit the work and these documents
    with a clear message.
-4. Complete the task: `lliki task complete <id> --json --not-verified "what was not checked"`.
+4. Complete the task: `lliki task complete <id> --no-json --not-verified "what was not checked"`.
    It writes the evidence (commits, file hashes, checks), so do not write that by hand.
    Read its notes; a note is not a decision, and nothing is rewritten for you. Commit the
    record. Then `lliki task verify status <id>` names any listed file that changed since;
    if one did, run `lliki task evidence capture <id>` and commit again.
 5. Validate: `lliki status --strict --json`; in a clone run it on the commit.
-6. Review in a new session. Without a second agent, give the user the block that
-   `lliki task complete <id>` prints without `--json` ("For the reviewer, to copy:"); the
-   `--json` output does not hold it. `lliki task summary <id>` shows the same work later,
-   and `lliki task summary <id> --since COMMIT` shows what changed since the last review.
+6. Review in a new session; without a second agent, give the user the block
+   "For the reviewer, to copy:" that step 4 printed. `lliki task summary <id>` shows the
+   work again, and `lliki task summary <id> --since COMMIT` shows what changed since the
+   last review.
 
 Work that stops before it is finished: `lliki task standby <id>` saves the handover and
 clears the scratchpad; do not use it in place of completing a task.

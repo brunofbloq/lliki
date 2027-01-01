@@ -179,11 +179,13 @@ class FinishSectionTests(unittest.TestCase):
                 self.assertIn("Finish a task", read_template(name))
 
 
-def cli(repo: Path, *argv: str):
-    env = os.environ.copy()
-    env.update({"PYTHONPATH": str(REPO / "src"), "LLIKI_NO_INPUT": "1",
-                "LLIKI_NO_UPDATE_CHECK": "1", "PYTHONIOENCODING": "utf-8"})
-    return subprocess.run([sys.executable, "-m", "lliki", *argv], cwd=str(repo), env=env,
+def cli(repo: Path, *argv: str, env=None):
+    child = os.environ.copy()
+    child.update({"PYTHONPATH": str(REPO / "src"), "LLIKI_NO_INPUT": "1",
+                  "LLIKI_NO_UPDATE_CHECK": "1", "PYTHONIOENCODING": "utf-8"})
+    if env:
+        child.update(env)
+    return subprocess.run([sys.executable, "-m", "lliki", *argv], cwd=str(repo), env=child,
                           capture_output=True, text=True, encoding="utf-8",
                           stdin=subprocess.DEVNULL, timeout=120)
 
@@ -291,47 +293,49 @@ class FinishSectionTests(unittest.TestCase):
             "task verify status <id>",
             "task append TASK-... --heading Result --file result.md",
             "status --fix",
-            'task complete <id> --json --not-verified "what was not checked"',
+            'task complete <id> --no-json --not-verified "what was not checked"',
             "task verify status <id>",
             "task evidence capture <id>",
             "status --strict --json",
-            "task complete <id>",
             "task summary <id>",
             "task summary <id> --since COMMIT",
         ])
         self.assertIn("For the reviewer, to copy:", section_text)
-        self.assertIn("`--json` output does not hold it", section_text)
+        self.assertIn("that step 4 printed", section_text)
+        self.assertIn("--no-json --not-verified", section_text)
+        self.assertNotIn("output does not hold", section_text)
+        agent = {"LLIKI_AGENT": "1"}
         with tempfile.TemporaryDirectory(prefix="lliki-finish-") as temp:
             root = Path(temp) / "repo"
             make_fixture(root)
-            # The fixture has TASK-001 active; the result file waits for step 3.
+            # The fixture has TASK-001 active; the result file waits for step 3. The section
+            # runs with LLIKI_AGENT=1 (cli also sets LLIKI_NO_INPUT=1).
             self.assertEqual(filled(commands[0])[:4], ["task", "verify", "run", "TASK-001"])
-            self.assertEqual(cli(root, *filled(commands[0])).returncode, 0)
-            self.assertEqual(cli(root, "task", "verify", "status", "TASK-001").returncode, 0)
+            self.assertEqual(cli(root, *filled(commands[0]), env=agent).returncode, 0)
+            self.assertEqual(cli(root, "task", "verify", "status", "TASK-001", env=agent).returncode, 0)
             self.assertEqual(cli(root, "task", "append", "TASK-001", "--heading", "Result",
-                                 "--file", "result.md").returncode, 0)
-            self.assertEqual(cli(root, "status", "--fix").returncode, 0)
+                                 "--file", "result.md", env=agent).returncode, 0)
+            self.assertEqual(cli(root, "status", "--fix", env=agent).returncode, 0)
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "work and documents")
-            result = cli(root, "task", "complete", "TASK-001", "--json",
-                         "--not-verified", "what was not checked")
+            result = cli(root, *filled(commands[4]), env=agent)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue(json.loads(result.stdout)["ok"])
+            self.assertEqual(result.stdout.count("For the reviewer, to copy:"), 1, result.stdout)
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "record completion")
-            status = cli(root, "task", "verify", "status", "TASK-001")
+            status = cli(root, "task", "verify", "status", "TASK-001", env=agent)
             self.assertEqual(status.returncode, 0, status.stderr)
-            self.assertIn("all unchanged since", status.stdout)
-            self.assertEqual(cli(root, "task", "evidence", "capture", "TASK-001").returncode, 0)
+            self.assertEqual(json.loads(status.stdout)["evidence"]["changed"], [])
+            self.assertEqual(cli(root, "task", "evidence", "capture", "TASK-001", env=agent).returncode, 0)
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "refresh evidence")
-            last = cli(root, *filled(commands[7]))
+            last = cli(root, *filled(commands[7]), env=agent)
             self.assertEqual(last.returncode, 0, last.stderr)
-            self.assertEqual(cli(root, *filled(commands[8])).returncode, 0)  # idempotent complete
-            summary = cli(root, *filled(commands[9]))
+            summary = cli(root, *filled(commands[8]), env=agent)
             self.assertEqual(summary.returncode, 0, summary.stderr)
-            self.assertIn("**Commits:**", summary.stdout)
-            self.assertEqual(cli(root, *filled(commands[10])).returncode, 0)
+            self.assertIn("TASK-001", summary.stdout)
+            self.assertNotIn("For the reviewer, to copy:", summary.stdout)
+            self.assertEqual(cli(root, *filled(commands[9]), env=agent).returncode, 0)
             task_text = (root / "wiki/tasks/TASK-001-fixture-task.md").read_text(encoding="utf-8")
             self.assertIn("# Completion Evidence", task_text)
             self.assertIn("## Result", task_text)

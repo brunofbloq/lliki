@@ -57,15 +57,15 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   files the view names with their estimated size. The two routing lists and the focus files are
   gone, and so is the whole-file read of `wiki/wiki-rules.md`: the contracts name its new
   `Finish a task` section, which can be read alone; the prompts and the minimal example name the
-  same first call and `lliki status`. The contracts got shorter: `CLAUDE.md` 6688 to 6302 bytes,
-  `AGENTS.md` 2613 to 2607, `HERMES.md` 2576 to 2571, `SKILL.md` 4362 to 4360; the maintenance loop
+  same first call and `lliki status`. The contracts got shorter: `CLAUDE.md` 6688 to 6305 bytes,
+  `AGENTS.md` 2613 to 2610, `HERMES.md` 2576 to 2574, `SKILL.md` 4362 to 4361; the maintenance loop
   names `lliki task append`, `lliki status --fix` and `lliki status --strict --json` and says what to do when the user asks for other work or lliki is older than the command. A
   repository made with 1.3.0 or 1.4.0 gets the new managed text from `lliki update` and keeps its
   own text outside the managed sections. Template pack 0.15.0. The measured take-over needs three
   calls after the instructions and is at or below the 1.4.0 cost in all six situations
-  (`wiki/docs/BENCHMARKS.md`). The Finish section says that `lliki task complete` without
-  `--json` prints the reviewer block (the JSON does not hold it), and that
-  `lliki task summary <id> --since COMMIT` shows what changed since the last review.
+  (`wiki/docs/BENCHMARKS.md`). The Finish section says that `lliki task complete <id> --no-json`
+  prints the reviewer block, and that `lliki task summary <id> --since COMMIT` shows what changed since the last
+  review.
 - Plain `lliki` shows the logo in a terminal (large from 78 columns, compact below) and then a short
   status: the version, the recorded checks that failed or are outdated, the next command and four
   everyday commands. No line names the task of the scratchpad, which can be out of date: its ID and

@@ -87,7 +87,7 @@ Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
 - keep a failure you do not fix: `lliki capture -- <command>`; if real,
   `lliki issues new --title "..." --from-capture <n>`
 - summarise: `lliki task summary <id>`
-- complete: `lliki task complete --json --not-verified "..."`; it writes the evidence, so
+- complete: `lliki task complete --no-json --not-verified "..."`; it writes the evidence, so
   do not write that by hand
 - validate: `lliki status --strict --json`, refresh indexes with `lliki status --fix`
 

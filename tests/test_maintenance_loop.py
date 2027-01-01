@@ -39,7 +39,7 @@ REQUIRED_COMMANDS = (
     "lliki capture -- <command>",
     "--from-capture <n>",
     "lliki task summary <id>",
-    'lliki task complete --json --not-verified "..."',
+    'lliki task complete --no-json --not-verified "..."',
     "lliki status --strict --json",
     "lliki status --fix",
     "LLIKI_NO_INPUT=1",

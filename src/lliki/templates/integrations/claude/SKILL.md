@@ -8,7 +8,7 @@ compatibility: Needs the lliki command (Python 3.9 or newer) and Git.
 <!-- lliki:managed:start id=claude-lliki-skill -->
 # Lliki Workflow
 
-The repository's instruction file (`AGENTS.md`, `CLAUDE.md` or the one your tool
+The repository instruction file (`AGENTS.md`, `CLAUDE.md` or the one your tool
 reads) is the contract; this skill shows the command for each step. Where they
 differ, follow the instruction file.
 
@@ -47,7 +47,7 @@ Tracked files are read by others. Never write a secret, a security hole or priva
 Read the `Finish a task` section of `wiki/wiki-rules.md` (it can be read alone). Then:
 
 1. Write a result: `lliki task append TASK-... --heading Result --file result.md`; update docs, `lliki status --fix`, commit.
-2. `lliki task complete <id> --json --not-verified "what was not checked"` writes the evidence, so do not write that by hand. Read its notes, commit the record.
+2. `lliki task complete <id> --no-json --not-verified "what was not checked"` writes the evidence, so do not write that by hand. Read its notes, commit the record.
 3. `lliki task verify status <id>` names a listed file that changed since; `lliki task summary <id>` prints the review summary.
 4. `lliki status --strict --json`.
 
