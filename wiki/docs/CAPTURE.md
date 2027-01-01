@@ -83,13 +83,11 @@ one, through `lliki capture`, the hooks or `lliki task verify run`. A pass for o
 another worktree changes nothing. A failed check stays failed until it runs again, but plain
 `lliki context` no longer shows it as the last failed command.
 
-A pass counts only when its run began after the second in which the failure was recorded. Otherwise
-nobody knows whether it ran the same code, so the failure stays and a line says so: run the command
-once more. `lliki capture -- COMMAND` and `task verify run` wait for the next second, at most one, when the
-same command failed in this one, so a quick repeat counts. The hooks know only when a command ended.
-A failure with a time in the future, because the clock was wrong once, stays too: the line then names `lliki capture drop N`.
-`task verify run` says it too when it passes a command with such a capture, and the other way round. When the clock was set
-back, a new failure gets the time of the pass that is recorded already, so that it does not look older.
+A pass counts only for a failure that was recorded before its run began. A failure that another process
+records during the run stays, because nobody knows whether both ran the same code, and a line says so: run the
+command once more. Each result gets the next number of its store (`order`; `counter` is the last one), and only this
+number says which was first, never a clock. The times are for reading. An entry of 1.4.0 has no number and is older than every
+new run. A hook knows only when a command ended, so its pass counts for every failure that is recorded by then.
 
 Recognizable secrets are masked before anything is stored ([the list](VERIFY.md#what-is-masked)). Two commands that differ only in such a part are still
 two commands. To tell them apart, the entry holds a hash of the whole command, made with a random text

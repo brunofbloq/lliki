@@ -142,10 +142,13 @@ def _own_home(home: str) -> "re.Pattern[str]":
 
 _OP = "\0"  # in front of an operator of the shell; no argument can hold it
 _SHELLS = re.compile(r"(?:.*[/\\])?(?:ba|z|da|k|a|fi)?sh(?:\.exe)?\Z", re.IGNORECASE | re.DOTALL)
-_HEADER = re.compile(r"-[A-Za-z]*H|--?(?:[A-Za-z]+-)*[Hh]eaders?")
-_HEADER_IN_WORD = re.compile(r"-[A-Za-z]*?H|--?(?:[A-Za-z]+-)*[Hh]eaders?=")
-_LOGIN = re.compile(r"-[A-Za-z]*[uU]|--(?:proxy-)?user(?:name)?")
-_LOGIN_IN_WORD = re.compile(r"-[#0-9fgGijJkLlnNOpqRsSvV]*[uU]|--(?:proxy-)?user(?:name)?=")
+# In one word options can stand together, and a program can have any letter for an option without a value: in a word
+# with one dash an ``H`` or ``u`` anywhere before the first colon is enough.
+_HEADER = re.compile(r"-[^-:=]*H|--?(?:[A-Za-z]+-)*[Hh]eaders?")
+_HEADER_IN_WORD = re.compile(r"-(?!-)[^:]*?H|--?(?:[A-Za-z]+-)*[Hh]eaders?=")
+_LOGIN = re.compile(r"-[^-:=]*[uU]|--(?:proxy-)?user(?:name)?")
+_LOGIN_IN_WORD = re.compile(r"-(?!-)[^:]*?[uU]|--(?:proxy-)?user(?:name)?=")
+_USER_ID = re.compile(r"(?:-u|--user=)?[0-9]+:[0-9]+")
 _CONTAINERS = re.compile(r"(?:.*[/\\])?(?:docker|podman|nerdctl)(?:-compose)?(?:\.exe)?\Z", re.IGNORECASE | re.DOTALL)
 _RUNS = {f"{group}{name}" for group in ("", "container ", "compose ") for name in ("create", "exec", "run")}
 # After any other option the next word can be the image, so what follows belongs to the program in it.
@@ -165,9 +168,9 @@ def _is_value(words: Sequence[str], index: int) -> bool:
             or earlier == "set" and secret_name(before))
 
 
-def _is_user_id(words: Sequence[str], index: int, value: str) -> bool:
+def _is_user_id(words: Sequence[str], index: int) -> bool:
     """``docker run -u 1000:1000``, before the image: the option is a user and a group, no login."""
-    if not re.fullmatch(r"[0-9]+:[0-9]+", value):
+    if not _USER_ID.fullmatch(words[index]) or words[index][0] != "-" and words[index - 1] not in ("-u", "--user"):
         return False
     words = words[max(0, index - 100):index]
     start = max((place + 1 for place, word in enumerate(words) if word.startswith(_OP)), default=0 if index <= 100 else len(words))
@@ -189,7 +192,7 @@ def _secrets(words: Sequence[str], index: int, depth: int = 0) -> List[Range]:
             colon = word.find(":", start)
             if header:
                 starts += [_named(word, True), start + _named(word[start:], True)]
-            elif colon >= 0 and not _is_user_id(words, index, word[start:]):
+            elif colon >= 0 and not _is_user_id(words, index):
                 starts.append(colon + 1 if word[colon + 1:] else start)  # a key is often the name, with an empty password
     if depth < 3 and re.search(r"\s", word):  # it can be a command for another program, as after ``ssh host``
         inner = _split(word)

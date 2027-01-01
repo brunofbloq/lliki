@@ -258,8 +258,9 @@ def _uncommitted(root: Path, renamed: Set[Path]) -> Dict[str, Any]:
 
 
 def _shared_checks(root: Path, record: TaskRecord, text: str) -> List[Dict[str, Any]]:
-    """The lines that ``verify run --shared`` wrote for checks without a record on this machine."""
-    return [{"command_text": capture.shown(item.command), "result": item.result, "cwd": item.cwd}
+    """The lines that ``verify run --shared`` wrote for checks without a record on this machine, and the
+    lines there whose form lliki does not know: a failure can be in them."""
+    return [{"command_text": capture.shown(item.command), "result": item.result, "cwd": item.cwd, "readable": item.result != verify.UNREADABLE}
             for item in verify.shared_elsewhere(root, record, text)]
 
 
@@ -292,9 +293,9 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
         if item["result"].startswith("passed"):
             data["shared_passed"] += 1
         else:
-            attention.append({"state": "failed", "command_text": item["command_text"], "cwd": item["cwd"],
+            attention.append({"state": "failed" if item["readable"] else "cannot be read", "command_text": item["command_text"], "cwd": item["cwd"],
                               "changed": [], "shared": True})
-    attention.sort(key=lambda item: item["state"] != "failed")
+    attention.sort(key=lambda item: item["state"] == "outdated")
     data["attention_count"] = len(attention)
     data["attention"] = attention[:MAX_ITEMS]
     return data

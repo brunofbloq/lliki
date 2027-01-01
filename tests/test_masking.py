@@ -77,7 +77,7 @@ class WordTests(unittest.TestCase):
     # For each rule a part of a word that it masks, and the same part with nothing secret in it.
     PARTS = (("TOKEN=S", "x"), ("TOPsecret=S", "x"), ("api_key: S", "x"), ('{"token":"S"}', "{x}"), ("Bearer S", "x"), ("ghp_SABCDEFGHIJKLMN", "x"),
              ("AKIASABCDEFGHIJKLMNOP", "x"), ("https://bob:S@host/p", "https://host/p"), ("https://S@host", "https://host"), ("--token S", "--x y"),
-             ("-H X-Api-Key:S", "-H A:b"), ("-u bob:S", "-u bob"), ("--user=bob:S", "--user=bob"), ("-----BEGIN PRIVATE KEY-----S-----END PRIVATE KEY-----", "x"))
+             ("-auBOB:S", "-aBOB"), ("-4sXPOSTUbob:S", "-4bob"), ("-0HX-Api-Key:S", "-0A"), ("-H X-Api-Key:S", "-H A:b"), ("-u bob:S", "-u bob"), ("--user=bob:S", "--user=bob"), ("-----BEGIN PRIVATE KEY-----S-----END PRIVATE KEY-----", "x"))
     BEFORE = ([], ["-H"], ["-u"], ["--token"], ["TOKEN", "="], ["set", "token"], ["-o", "docker", "-u"], ["--name", "sh", "-c"])
     AT_START = ("", "-H", "-u", "--user=", "--header=", "-Hello:", "bob:", "X-Api-Key:", "--x=", "/home/me/", "--env ", "a::b ", "test_token::")
 
@@ -107,7 +107,9 @@ class WordTests(unittest.TestCase):
         self.assertGreater(tried, 20000)
 
     def test_the_examples_of_the_reviews(self):
-        for words, shown in ((["curl", "-u", "-Hello:alphaBETA"], "curl -u -Hello:[masked]"), (["curl", "-o", "docker", "-u", "123:456"], "curl -o docker -u 123:[masked]"),
+        for words, shown in ((["curl", "-auBOB:alphaBETA"], "curl -auBOB:[masked]"), (["curl", "-auBOB:TOPsecret=alpha"], "curl -auBOB:[masked]"),
+                             (["docker", "run", "-itu1:1", "image"], "docker run -itu1:[masked] image"), (["docker", "run", "-u1:1", "image"], "docker run -u1:1 image"),
+                             (["curl", "-u", "-Hello:alphaBETA"], "curl -u -Hello:[masked]"), (["curl", "-o", "docker", "-u", "123:456"], "curl -o docker -u 123:[masked]"),
                              (["curl", "https://bob:TOPsecret=alpha@host"], "curl https://[masked]"), (["curl", "-Hghp_alphaBETA123456"], "curl -H[masked]"),
                              (["ssh", "host", "curl -u bob:alpha x"], "ssh host 'curl -u bob:[masked]'"), (["x", "--name", "sh", "-c", "token=alpha BETA"], "x --name sh -c token=[masked]"),
                              (["x", "-H", "Authorization:Bearer", "alpha"], "x -H Authorization:[masked] [masked]")):

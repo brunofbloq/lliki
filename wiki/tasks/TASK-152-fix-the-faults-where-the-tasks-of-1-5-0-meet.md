@@ -109,6 +109,14 @@ After the third review, two simpler rules took the place of the special cases:
 
 Full suite, split by module: 88 modules and 1940 tests, green on Python 3.14 and on 3.9. One new test needed a correction for 3.9, and its module ran again on both. The handover numbers are the same as after the second review.
 
+After the fourth review, again one rule instead of cases in each of three places:
+
+- **Order:** inside one record store no clock decides. Each stored result has a number of the store, a run remembers the numbers when it begins, and its pass clears only failures up to them. The waiting for the next second, the rules for a time in the future and for a clock that was set back, and the table of times are gone.
+- **Writing a line:** the lines that go are replaced in place, and every other byte of the section stays. With a damaged or doubled marker nothing is written. A line about a check in an unknown form is shown as "a line that cannot be read" in the context, the summary and their JSON (`readable`).
+- **Short options in one word:** a `u` or an `H` anywhere before the first colon is enough, without a list of letters. The exception for containers holds only for its exact forms.
+- `tests/test_histories.py` now knows each byte of the task files, gives each place its own clock, and lets a second run begin, end, or end later in the middle of another one. Any character of the section can change. It found two more faults: two lines joined by a deleted line end were read as one passed line, and the summary left the unreadable lines out of its list. Both are fixed and have a test.
+- RESULTS-HERE
+
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 

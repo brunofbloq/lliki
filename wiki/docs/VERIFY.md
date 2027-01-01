@@ -99,9 +99,8 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `timeout`, `commit`, `uncommitted`, `recorded`, `files`, `watch`, `everything`, `tests` or
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
-missing or of the wrong type, a number that two checks have, and a later pass that is not after its
-failure. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date, and the times have to be in their order: a check begins, fails, and passes later. Keys that only newer versions write stay optional (`reason` from
-1.4.0, `skip_hint` and `started` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
+missing or of the wrong type, and a number that two checks have. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason` from
+1.4.0, `skip_hint`, `counter` and `order` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
 `verify run --for`), so records of 1.3.0 and 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
 show` say that the checks cannot be read; `task complete` warns that it cannot tell whether a
@@ -231,11 +230,11 @@ of the same content, leaves a result valid.
   check it. See [the line in the task file](#the-line-in-the-task-file). Without it the completion evidence counts the check and does not show
   its command.
 - A default context export shows only counts; `--include-private` adds the commands.
-- A pass replaces a failure only when its run began in a later second. When the same check failed in this
-  very second, lliki waits for the next one before it starts. When another process records a failure
-  during the run, the record stays failed: run it once more. A failure with a time in the future, because
-  the clock was wrong once, stays too: remove it with `lliki task verify forget TASK N`, then run the check again.
-  A failure is never recorded with a time before a pass that is there already, also when the clock was set back.
+- A pass replaces a failure only when the failure was recorded before the run began. When another process records a
+  failure of the same check during the run, the record stays failed and a line says so: run it once more. Each
+  result gets the next number of its record (`order`; `counter` is the last one), and only this number says which was
+  first. No clock does: a quick repeat counts at once, and a wrong clock changes nothing. The times are for
+  reading. A result of 1.4.0 has no number and is older than every new run.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
 repository that would hide an edit of the same size made in the same second.
@@ -267,7 +266,10 @@ Each of these rules reads the whole word with the words before it, and everythin
 
 - After `-H` or `--header` the name of the header decides, and everything after its colon is the value.
 - After `-u` or `--user` everything after the first colon is the password. Only `docker`, `podman` and `nerdctl` with `run`,
-  `exec` or `create` take `1000:1000` before the image as a user and a group. An option that lliki does not know ends that.
+  `exec` or `create` take `1000:1000` before the image as a user and a group, and only as `-u 1:1`, `-u1:1` or `--user=1:1`. An
+  option that lliki does not know ends that.
+- Short options can stand in one word, as in `-auNAME:PASSWORD`. In a word with one leading dash a `u`, `U` or `H` anywhere
+  before the first colon is enough. There is no list of the letters that may stand before it, so a little more is masked than needed.
 - In a word with spaces, such as the command after `ssh HOST`, everything after the first value that is found is masked.
 
 ### The line in the task file
@@ -282,10 +284,15 @@ worktree, no account and no command, and no other output shows it.
 **Reading.** A line belongs to a check recorded on this machine only when it is, with its id and its whole text, the
 line that this record wrote last. Every other line is shown as what the task file says, with its result: it
 came from another clone or worktree, or somebody edited it. A pass here does not hide it, also when the command is the same.
+A line that still has an id, a result or a command with its colon, but not the form above, is shown as `a line that cannot be
+read`: a failure can be in it (`"readable": false` in the JSON of `lliki context` and `task summary`). Other text in the section is not
+about checks and is left out.
 
 **Writing.** `verify run --shared` replaces the lines that its own record wrote. After a pass it also removes the failed
 lines of the same command and folder that were in the file when the run began, whoever wrote them: one clone shares a
-failure, the next one fixes it, and one passed line is left. Everything else stays:
+failure, the next one fixes it, and one passed line is left. The new line takes the place of the first line that goes, or
+comes last. Every other byte of the section stays as it is: text, lists, line ends and the order. When a marker of the section is
+damaged or there twice, nothing is written and a line says so; the check itself is recorded. These lines stay too:
 
 - a failed line in which a part of the command is `[masked]` or `~`, because two commands can look the same then;
 - a failed line of 1.4.0, which has no folder and no id;

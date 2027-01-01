@@ -519,7 +519,8 @@ class FailureTests(Case):
         def change(data):
             for item in data.get("captures", []) + data.get("checks", []):
                 item.update({"first": moment, "last": moment} if "last" in item else {"recorded": moment})
-                item.pop("started", None)  # not there in 1.4.0
+                item.pop("order", None)  # not there in 1.4.0
+            data.pop("counter", None)
         self.edit(self.records(kind, key, root), change)
 
     def test_a_failed_check_alone(self):
@@ -749,9 +750,9 @@ class WorktreeListTests(Case):
 class DamagedCaptureTests(Case):
     """Every key of a record: missing or of the wrong type is damaged, never "nothing failed"."""
 
-    WRONG = {"captures": {}, "next": "2", "worktree": 5}
+    WRONG = {"captures": {}, "next": "2", "worktree": 5, "counter": "1"}
     WRONG_ENTRY = {"number": "1", "command": 5, "cwd": None, "state": "open", "exit_code": "3", "first": 5, "last": "now",
-                   "passed": "later", "count": 0, "output": None, "task": 5}
+                   "passed": "later", "count": 0, "output": None, "task": 5, "order": 0}
 
     def setUp(self):
         super().setUp()
@@ -779,14 +780,15 @@ class DamagedCaptureTests(Case):
         for key, wrong in self.WRONG.items():
             with self.subTest(wrong=key):
                 self.damaged(lambda data: data.update({key: wrong}))
-            if key != "worktree":  # 1.4.0 did not write it
+            if key not in ("worktree", "counter"):  # 1.4.0 did not write them
                 with self.subTest(missing=key):
                     self.damaged(lambda data: data.pop(key))
         for key, wrong in self.WRONG_ENTRY.items():
             with self.subTest(wrong_entry=key):
                 self.damaged(lambda data: data["captures"][0].update({key: wrong}))
-            with self.subTest(missing_entry=key):
-                self.damaged(lambda data: data["captures"][0].pop(key))
+            if key != "order":  # the same
+                with self.subTest(missing_entry=key):
+                    self.damaged(lambda data: data["captures"][0].pop(key))
 
     def test_values_that_do_not_fit_together(self):
         for name, change in {

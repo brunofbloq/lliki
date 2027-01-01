@@ -212,10 +212,14 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
         missing.append(verify.lost_text(lost))
     if shared is None:
         missing.append("The check lines in the task file cannot be read, because their markers are duplicated or damaged")
-    failed_there = sum(not item["result"].startswith("passed") for item in shared or ())
+    strange = sum(not item["readable"] for item in shared or ())
+    if strange:
+        missing.append(f"{_count(strange, 'line', 'lines')} about checks in the task file cannot be read, so a failure can be there")
+    known = [item for item in shared or () if item["readable"]]
+    failed_there = sum(not item["result"].startswith("passed") for item in known)
     if failed_there:
         missing.append(f"{failed_there} check(s) failed according to the task file, without a "
-                       + ("record on this machine" if all(item["cwd"] for item in shared or ()) else "record on this machine that is surely the same"))
+                       + ("record on this machine" if all(item["cwd"] for item in known) else "record on this machine that is surely the same"))
     code = [item for item in files if not item.path.startswith("wiki/") and not change.is_test(item.path)]
     if code and not any(change.is_test(item.path) for item in files):
         missing.append("No test file changed")
@@ -310,6 +314,9 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
             row += f"\n  - {contrast.describe(found)}" + ("" if found["holds"] else " (outdated: the tests changed since)")
         rows[check["state"] == "valid"].append(row)
     for item in data["shared_checks"] or ():  # the result text starts with its state
+        if not item["readable"]:
+            rows[False].append(f"- {verify.UNREADABLE} in the task file: {lists.code(item['command_text'])}")
+            continue
         rows[item["result"].startswith("passed")].append(
             f"- no record on this machine, the task file says: {lists.code(item['command_text'])}"
             f"{_place(item['cwd'], lists)}: {item['result']}")
