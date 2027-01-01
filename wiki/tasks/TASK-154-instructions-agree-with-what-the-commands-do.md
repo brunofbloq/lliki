@@ -2,12 +2,13 @@
 id: "TASK-154"
 type: task
 title: "Instructions agree with what the commands do"
-status: active
+status: completed
 priority: normal
 created: "2027-01-01"
 updated: "2027-01-01"
 tags: []
 base_commit: "7b116f9d5d96"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -79,25 +80,25 @@ Numbers: normal 2107.2, large 4700.8, stopped 2078.8, linked 2171.2, clone 2083.
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `7b116f9d5d96` to `f8c61c1eabc2`
-- Files changed: 19, fingerprint `4e2530db761a`
-  - `CHANGELOG.md` @ `b6b590ed51e7`
+- Commits: `7b116f9d5d96` to `e7d91138275b`
+- Files changed: 19, fingerprint `ac99be3d0f7a`
+  - `CHANGELOG.md` @ `d6085a40709e`
   - `CLAUDE.md` @ `a0148e2651a5`
   - `README.md` @ `51b4d2fdb717`
-  - `skills/lliki/SKILL.md` @ `77d77bf826da`
+  - `skills/lliki/SKILL.md` @ `f10137c040ed`
   - `src/lliki/templates/CLAUDE.md` @ `a0148e2651a5`
-  - `src/lliki/templates/integrations/claude/SKILL.md` @ `77d77bf826da`
-  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `d42d69646216`
-  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `bc2c108ead21`
+  - `src/lliki/templates/integrations/claude/SKILL.md` @ `f10137c040ed`
+  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `ba3592be4e4a`
+  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `88224173c97a`
   - `src/lliki/templates/prompts/complete-task.md` @ `12ad3124e933`
   - `src/lliki/templates/prompts/maintenance-loop.md` @ `c4aceec3c136`
   - `src/lliki/templates/wiki/wiki-rules.md` @ `6407d98468ec`
-  - `tests/test_agent_context_contract.py` @ `eb54f29fe916`
+  - `tests/test_agent_context_contract.py` @ `c3a35cbe8e1b`
   - `tests/test_maintenance_loop.py` @ `a091fd103809`
-  - `wiki/docs/BENCHMARKS.md` @ `732a7960a527`
+  - `wiki/docs/BENCHMARKS.md` @ `f499b3b92de0`
   - `wiki/docs/INTEGRATIONS.md` @ `86683e6a81f8`
   - `wiki/docs/OBSIDIAN.md` @ `aa7c1825ce39`
-  - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `d42d69646216`
+  - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `ba3592be4e4a`
   - `wiki/docs/examples/minimal-repo/wiki/wiki-rules.md` @ `6407d98468ec`
   - `wiki/wiki-rules.md` @ `6407d98468ec`
 - Checks: 7 valid (see Recorded checks)
