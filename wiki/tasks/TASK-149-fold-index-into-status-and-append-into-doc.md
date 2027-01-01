@@ -2,11 +2,13 @@
 id: "TASK-149"
 type: task
 title: "Fold index into status and append into doc"
-status: planned
+status: completed
 priority: normal
 created: "2026-12-31"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
+base_commit: "39056a38a105"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -57,8 +59,66 @@ Out of scope: a deprecation warning, removing a command, and the templates ([[ta
 # Allowed Paths
 
 - `src/lliki/cli.py`, `src/lliki/core/append.py`, `src/lliki/core/notes.py`, `src/lliki/core/doctor.py`, `src/lliki/core/indexcheck.py`, `src/lliki/core/records.py`, `tests/`, `EXTENSIONS.md`, `README.md`, `wiki/docs/`, `CHANGELOG.md`
+- Added for this task: `src/lliki/core/overview.py` (the brief: the leftover of TASK-150) and `wiki/decisions.md` (DEC-081).
 
 # Dependencies
 
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki]] and [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c]] change the same file and come first.
 - [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it]] comes first: this task documents `status`.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_fold_names.py`: passed, 15 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_append.py`: passed, 30 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_group_documents.py`: passed, 7 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_index_consistency.py`: passed, 24 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 12 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_private_routes.py`: passed, 11 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `0a4ba6b7e7ab` (2027-01-01)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+`lliki status` and `lliki status --fix` are the documented names for indexes; `lliki index` stays as the older name with the same options, output, JSON and exit codes (it exits 0 after a good refresh, while `status --fix` exits 1 or 2 while other problems remain). `lliki doc append` is the documented form for text and accepts every target of `append` (a path, a note, exploratory, task or document name, a task id, `decision` or `lesson`); it resolves a short name by the doc rule — an exact name in `wiki/docs/` wins over matches elsewhere that are only part of a name, and two exact matches, partial matches in different folders and a partial match in `wiki/docs/` against an exact match elsewhere are refused with the candidates and write nothing; the words `decision` and `lesson` count as exact names of the record logs, so a document whose name matches such a word is refused with the log. `append` keeps its own rule. `index` and `append` leave `lliki --help --all`, their `--help` names the new form in one line, and COMMANDS.md names each once as an older name. DEC-081.
+
+Measured against 8c7993e (exported to a temporary tree; 92 cases on identical repositories, 36 `index` and 56 `append`): every `index` case has the same output, exit code and file bytes apart from the hint texts (5 cases); every `append` case is byte-identical; the 17 differences are `doc append` cases that now accept a note name, a task id, an exploratory name, `decision`/`lesson` or a path, or refuse with the refusals of `append`.
+
+Changed hints (`fix_command` values unchanged: `lliki index <folder>`, `lliki update`, `lliki doc reviewed <path>`, `git rm --cached <path>`): doctor.py WIKI001, WIKI003, WIKI005 and WIKI007 hints name `lliki status --fix`; the WIKI005 detail reads `run lliki status --fix`; indexcheck.py `missing-index` and `stale-index` hints name `lliki status --fix`; the cli.py `index --check --json` and `status --json` (`index-stale`) error hints name `lliki status --fix` and `lliki status`; the `tasks` help names `lliki status --fix`; records.py names `lliki doc append`. The cut line of `status` keeps `lliki index --check` as the command that shows all items of a cut list, because no text form of `status` lists every item.
+
+Leftover of TASK-150: with only `wiki/wiki-index.md` missing, the short status of `status` and plain `lliki` says `Next: lliki update`, the same command as the doctor hint: `lliki update` restores the file byte-identically without a question in a pipe and in a terminal, while `lliki init` asks its setup questions on a terminal (Ctrl-D cancels, exit 130); a folder without a `wiki/` folder still says `lliki init`.
+
+Validated: affected modules on 3.14 and 3.9; the full suite by module on 3.14; templates validate; `check --strict` in a clean clone.
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `39056a38a105` to `0a4ba6b7e7ab`
+- Files changed: 19, fingerprint `ce6addf71e4f`
+  - `CHANGELOG.md` @ `3f783768c03b`
+  - `EXTENSIONS.md` @ `d0ce3793261e`
+  - `src/lliki/cli.py` @ `bd41aef7df52`
+  - `src/lliki/core/append.py` @ `d01ba13c488a`
+  - `src/lliki/core/doctor.py` @ `60474eee3893`
+  - `src/lliki/core/indexcheck.py` @ `a51292cb9d64`
+  - `src/lliki/core/overview.py` @ `aa226728e9ba`
+  - `src/lliki/core/records.py` @ `2be09ee0f6b7`
+  - `tests/test_fold_names.py` @ `1d824cd3c3b7`
+  - `tests/test_lliki.py` @ `b09c5cf5e69d`
+  - `tests/test_status_command.py` @ `3c88b048e04f`
+  - `tests/test_ux1_help.py` @ `675734766d42`
+  - `tests/test_validation_hints.py` @ `b90dc812cb97`
+  - `wiki/docs/COMMANDS.md` @ `3ce6fdaf321e`
+  - `wiki/docs/CONFIGURATION.md` @ `eb3b1c018104`
+  - `wiki/docs/INTEGRATIONS.md` @ `99b17f9956ba`
+  - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `659ad59bf2af`
+  - `wiki/docs/development-workflow.md` @ `fb90ba20e7fc`
+  - `wiki/docs/lliki-demo-cheatsheet.md` @ `cbb259064b6a`
+- Checks: 12 valid (see Recorded checks)
+- Not verified: Windows, macOS, hosted CI.
+<!-- lliki:managed:end id=task-completion -->

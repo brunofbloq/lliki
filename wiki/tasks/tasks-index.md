@@ -20,7 +20,6 @@
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139 - Show a reviewer only the work of the task and what no check covers]]
 - [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 - [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
-- [[tasks/TASK-149-fold-index-into-status-and-append-into-doc|TASK-149 - Fold index into status and append into doc]]
 
 ## Closed
 
@@ -102,6 +101,7 @@
 - [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146]]
 - [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147]]
 - [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148]]
+- [[tasks/TASK-149-fold-index-into-status-and-append-into-doc|TASK-149]]
 - [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150]]
 - [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
 
