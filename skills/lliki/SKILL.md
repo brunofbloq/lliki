@@ -19,9 +19,9 @@ instruction file wins.
 
 ## Before the first command
 
-- `lliki version` fails: lliki is not installed. Ask before you install it (`pipx install lliki`); without it, edit wiki files directly.
-- No `wiki/` folder: ask before `lliki init`. Without `wiki/wiki-index.md` in an existing wiki: `lliki update`.
-- lliki does not know a command below: it is older; leave it out and tell the user that `pipx upgrade lliki` adds it.
+- `lliki version` fails: lliki is not installed. Ask before installing it (`pipx install lliki`); without it, edit wiki files directly.
+- No `wiki/` folder: ask before `lliki init`. Without `wiki/wiki-index.md` in an existing lliki wiki: `lliki update`.
+- lliki does not know a command below: it is older; leave it out and say that `pipx upgrade lliki` adds it.
 - Set `LLIKI_NO_INPUT=1` so no command waits for an answer; add `--json` to parse a result.
 
 ## Start or resume
@@ -36,9 +36,9 @@ instruction file wins.
 - After each meaningful step overwrite `wiki/tasks/scratchpad.md` with state, next action and what failed; commit half-finished work with a clear message. It is the only handover file.
 - Record a check: `lliki task verify run <id> --shared -- <command>`. Give the test command itself, no pipe, no `|| true`, no secrets. Before repeating one, `lliki task verify status <id>`: valid means it can be skipped, not that anyone reviewed the work. Both use the scratchpad's task without `<id>`.
 - `lliki` alone prints the short status: failed or outdated checks, and the next command. The active task comes from `lliki context --no-json`.
-- A command fails and you leave it: `lliki capture -- <command>` keeps the error; `lliki capture` lists failures. Real problem: `lliki issues new --title "..." --from-capture <n>`; fixed: `lliki issues resolve KI-003 --task <id>`.
+- A failure you leave: `lliki capture -- <command>` keeps the error; `lliki capture` shows what still fails and what passed later. Real problem: `lliki issues new --title "..." --from-capture <n>`; fixed: `lliki issues resolve KI-003 --task <id>`.
 - A real choice: `lliki decisions new --title "..."`. A confirmed finding: `lliki lessons new --title "..."`.
-- Durable behavior changed: update `wiki/docs/`, or `lliki doc -n "Title"`.
+- Durable change: update `wiki/docs/`, or `lliki doc -n "Title"`.
 
 Tracked files are read by others. Never write a secret, a security hole or private output to the wiki, or a secret in a recorded command.
 

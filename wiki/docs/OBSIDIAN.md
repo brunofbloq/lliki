@@ -36,7 +36,7 @@ Start or switch work:
   wiki-index -> named folder index -> focused source files
 
 Resume known work:
-  scratchpad -> task file -> git verification -> focus source files
+  lliki context --no-json -> task file and listed files
 
 Complete work:
   task result -> decisions/lessons/docs -> index refresh -> `lliki task complete <id>` (clears the scratchpad)
