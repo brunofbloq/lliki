@@ -225,7 +225,7 @@ fails fast instead of blocking until end-of-input. `init --non-interactive` and
 
 ```bash
 LLIKI_NO_INPUT=1 lliki task new --file bug.md --template bug
-lliki task -n --non-interactive "# Fix parser"
+lliki task -n "# Fix parser" --non-interactive
 ```
 
 ## Agent output profile (`LLIKI_AGENT=1`)

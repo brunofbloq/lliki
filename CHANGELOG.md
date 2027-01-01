@@ -5,6 +5,21 @@
 After the upgrade, run `lliki update` for the new agent instructions, `lliki index tasks` to remove
 private titles from the tasks index, and `lliki doctor` to find private files that need a decision.
 
+### What a user of 1.4.0 notices
+
+Details of each point are in the sections below.
+
+- Run `lliki update` once: the agent instructions are new. Agents take over with one call,
+  `lliki context --no-json`, and validate with `lliki status --strict --json`.
+- Plain `lliki` shows a short status and four commands. `lliki status` is the new name of `lliki check`;
+  `lliki index` and `lliki append` became `lliki status --fix` and `lliki doc append`. The older names still work.
+- Plain `lliki context` shows the work itself: goal, open criteria, next action, commits, failed checks
+  and files to read. `lliki context --task` is shorter and says what it leaves out.
+- `lliki task summary` shows only the work of its task, and `--since COMMIT` what changed after a review.
+- A pass that a hook reports no longer closes a captured failure. Run the command with `lliki capture -- COMMAND`.
+- A Markdown file with damaged lliki markers is no longer changed: the message names the lines and the repair.
+- Do not use 1.4.0 and 1.5.0 in turn on the same task.
+
 ### Changed behaviour and privacy
 
 - Only notes and `wiki/raw/` can be private. `--private` for a task, a maintained document or an
@@ -326,6 +341,23 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   too, never the default answer, while a piped answer without a final line break still works. `notes
   new` and the other readers of free text keep Ctrl+D as the end of the text; `wiki/docs/COMMANDS.md`
   names them.
+
+### Known issues
+
+How to reproduce each one and what to do instead is in `wiki/tasks/known-issues.md`. New in 1.5.0:
+
+- KI-014: a count of more than 4300 digits in "Recorded checks", possible only after an edit by hand, stops `lliki context`.
+- KI-016: markers in `wiki/wiki-index.md` that are moved in by 2 or 3 spaces are refused. Move them to the margin.
+
+Also in 1.4.0:
+
+- KI-012, KI-013, KI-015: a recorded failure can be lost when the same command fails again while an issue is made
+  from it, when more than 50 failures are captured, or when a second copy of its line arrives during a check.
+- KI-017, KI-019, KI-020: a completed standby or blocked task leaves its note in the scratchpad; `lliki task start`
+  drops an own section of an inactive scratchpad without a copy; Windows line ends there are changed.
+- KI-018: `lliki update` takes over a `wiki/` folder of another tool and renames its `index.md`.
+- KI-021, KI-022: two starts at the same moment can both succeed, and a killed command can leave a lock for an hour.
+- KI-023, KI-024: an issue number can be given twice across worktrees, and an ID with more than 4300 digits stops its list.
 
 ## 1.3.0 - 2026-12-28
 

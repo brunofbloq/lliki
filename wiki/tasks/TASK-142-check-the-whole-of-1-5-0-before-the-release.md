@@ -2,11 +2,12 @@
 id: "TASK-142"
 type: task
 title: "Check the whole of 1.5.0 before the release"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
+base_commit: "1f1a74f87088"
 ---
 
 # Goal
