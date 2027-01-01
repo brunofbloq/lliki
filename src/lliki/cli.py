@@ -558,12 +558,13 @@ def _status_wiki_lines(root: Path, report: dict, index_result: dict) -> Tuple[Li
     A sound wiki (doctor and indexes pass) takes one line; the numbers of the doctor issues and
     the command that lists them say what was left out. Otherwise the issue and index lists are
     shown, at most ``STATUS_MAX_LINES`` each, cut with a line that gives the number left out and
-    the command that shows all. A folder without a wiki gets one instruction, `lliki init`, not
-    the doctor's `lliki update` hints; the exit code and the JSON stay as they are."""
+    the command that shows all. A folder without a wiki folder gets one instruction, `lliki init`,
+    not the doctor's `lliki update` hints; the exit code and the JSON stay as they are. A wiki
+    folder without its index keeps the issue list, which names the missing file (TASK-150)."""
     errors, warnings, issues = report["summary"]["errors"], report["summary"]["warnings"], report["issues"]
     stderr: List[str] = [f"WARNING: {warning}" for warning in index_result["warnings"]]
     stderr += [f"skipped (not readable as UTF-8): {path}" for path in index_result["skipped"]]
-    if not overview.has_wiki(root):
+    if not overview.has_wiki_folder(root):
         return [f"Wiki: no wiki folder; {errors} error{'s' if errors != 1 else ''}, "
                 f"{warnings} warning{'s' if warnings != 1 else ''}; run `lliki init` "
                 f"(see `lliki doctor`)."], stderr

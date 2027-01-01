@@ -1114,9 +1114,16 @@ def transition(
                             "run the checks and record the results in the task")
             if not _has_validation(new_text):
                 warnings.append(f"{rel} has no recorded validation (empty or missing Validation section)")
-            elif not verify.has_records(root, record, new_text):
-                warnings.append(f"{rel} describes a validation but no check is recorded: run it with "
-                                f"`lliki task verify run {record.task_id} --shared -- COMMAND`")
+            else:
+                try:
+                    recorded: Optional[bool] = verify.has_records(root, record, new_text)
+                except (OSError, ValueError):
+                    recorded = None  # never say "no check is recorded" for a record that cannot be read
+                if recorded is None:
+                    warnings.append(f"{rel} describes a validation, but {verify.UNREADABLE_CHECKS}")
+                elif not recorded:
+                    warnings.append(f"{rel} describes a validation but no check is recorded: run it with "
+                                    f"`lliki task verify run {record.task_id} --shared -- COMMAND`")
         result["scratchpad"]["action"] = action
 
         if not dry_run:
@@ -1164,8 +1171,8 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
     notes: List[str] = []
     try:
         counts = verify.status(root, record)["counts"]
-    except (OSError, ValueError) as exc:
-        return [f"the recorded checks could not be read: {exc}"]
+    except (OSError, ValueError):
+        return [verify.UNREADABLE_CHECKS]  # fixed words: no path, no error text
     if counts["failed"] or counts["outdated"]:
         notes.append(f"recorded checks: {counts['failed']} failed, {counts['outdated']} outdated "
                      f"(`lliki task verify status {record.task_id}`)")

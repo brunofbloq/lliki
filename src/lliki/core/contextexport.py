@@ -1183,8 +1183,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if options.include_private:
                 try:
                     checks["checks"] = verify.status(root, record)["checks"]
-                except (OSError, ValueError) as exc:
-                    warnings.append(f"the recorded checks cannot be read: {exc}")
+                except (OSError, ValueError):
+                    warnings.append(verify.UNREADABLE_CHECKS)  # fixed words: no path, no error text
 
     # evidence (WP05 step 3): shared always, private on request
     references: List[Dict[str, Any]] = []
@@ -1336,10 +1336,12 @@ def render_markdown(data: Dict[str, Any]) -> str:
         lines.append("- Task: none selected")
     checks = data.get("checks")
     if checks:
-        lines.append(f"- {checks['summary']} (`lliki task verify status {task['id']}`)")
-        if checks.get("checks"):
-            from .verify import format_check
+        from .verify import UNREADABLE_SUMMARY, format_check
 
+        # The fixed text for a record that cannot be read already names the command.
+        hint = "" if checks["summary"] == UNREADABLE_SUMMARY else f" (`lliki task verify status {task['id']}`)"
+        lines.append(f"- {checks['summary']}{hint}")
+        if checks.get("checks"):
             lines.extend(f"  - {format_check(check)}" for check in checks["checks"])
     budget = data["budget"]
     limit = "unlimited" if not budget["max_tokens"] else str(budget["max_tokens"])

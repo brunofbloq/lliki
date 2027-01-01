@@ -84,6 +84,11 @@ def _no_task_problems(exc: NoActiveTask) -> List[str]:
     return [f"Warning: {exc.reason}"]
 
 
+def has_wiki_folder(root: Path) -> bool:
+    """True when ``root`` has a ``wiki/`` folder, with or without its index file (TASK-150)."""
+    return (root / "wiki").is_dir()
+
+
 def has_wiki(root: Path) -> bool:
     """True when ``root`` holds a wiki: a wiki index, current or legacy."""
     return any((root / name).is_file() for name in (WIKI_INDEX_RELATIVE_PATH, LEGACY_WIKI_INDEX_RELATIVE_PATH))

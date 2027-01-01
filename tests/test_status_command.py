@@ -336,6 +336,21 @@ class TextTests(Case):
         self.assertTrue(document["doctor"]["issues"])
         self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki init"])
 
+    def test_a_wiki_folder_without_its_index_names_the_missing_file(self):
+        root = self.repo("noindex")
+        (root / "wiki" / "wiki-index.md").unlink()
+        code, out, err = self.make(root, "status")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("missing-file: wiki/wiki-index.md", out)  # named again, as before TASK-150
+        self.assertNotIn("no wiki folder", out)
+        self.assertNotIn("Traceback", out + err)
+        code, data, err = self.make(root, "status", "--json")
+        self.assertEqual(code, 2)
+        document = json.loads(data)
+        self.assertFalse(document["ok"])
+        self.assertTrue(any(issue["path"] == "wiki/wiki-index.md" for issue in document["doctor"]["issues"]))
+        self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki init"])
+
     def test_status_writes_nothing_runs_no_stored_command_and_uses_no_network(self):
         root = self.repo("repo")
         self.sound(root)

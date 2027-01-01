@@ -246,9 +246,9 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
     local: List[str] = []
     try:
         state = verify.status(root, record)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError):
         state = None
-        warnings.append(f"the recorded checks cannot be read: {exc}")
+        warnings.append(verify.UNREADABLE_CHECKS)  # fixed words: no path, no error text
     if state is not None:
         data["counts"] = state["counts"]
         local = [check["command_text"] for check in state["checks"]]

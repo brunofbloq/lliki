@@ -68,13 +68,21 @@ copied. It is stored with the record, so the next agent in a worktree of the sam
 sees it in `verify status`; in a fresh clone the shared line in the task file and the completion
 evidence carry it.
 
-A recorded-check file that is damaged (not a list, an entry without its number, a command that
-is not a list, hashes that are not a map, the record of another task, or a file that is not
-readable as JSON) is never dropped silently and never crashes a reader: plain `lliki` and
-`lliki status` say `Checks: unknown`, `lliki context` and `task show` say that the checks
-cannot be read, and `task verify run|status|rerun|contrast|forget` stop with exit 2 and an
-error that names the record. No command overwrites the file. Records of older versions (fewer
-fields) stay readable.
+A recorded-check file that is damaged is never dropped silently and never crashes a reader. One
+validator in `verify._load`, driven by one list of fields, checks every field that a reader uses
+and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_code`, `seconds`,
+`timeout`, `commit`, `uncommitted`, `recorded`, `files`, `watch`, `everything`, `tests` or
+`shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
+and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
+missing or of the wrong type. Keys that only newer versions write stay optional (`reason` from
+1.4.0, `skip_hint` from 1.5.0, `contrast` after `verify contrast`), so records of 1.3.0 and 1.4.0
+stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
+show` say that the checks cannot be read; `task complete` warns that it cannot tell whether a
+check is recorded, never that none is; and `task verify run|status|rerun|contrast|forget` stop
+with exit 2 and an error that names the record and its place (the git common directory, or
+`.lliki-state/` without Git), without an absolute path. The texts of `lliki context`, the task
+export and `task show` never carry a path or the error text: they show the fixed words `cannot be
+read` and name `lliki task verify status` for the reason. No command overwrites the file.
 
 It gives the hint when a line begins with SKIPPED, SKIP or skipped (also after a marker,
 emphasis, warning label or sentence punctuation; such a line is never proof that something ran),

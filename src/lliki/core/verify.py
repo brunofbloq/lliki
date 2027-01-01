@@ -46,7 +46,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from . import change, localstate, testoutput, verifyhook
 from .evidence import normalize
@@ -73,6 +73,11 @@ _PYTHON = re.compile(r"^(python|pypy)[\d.]*w?t?(\.exe)?$", re.IGNORECASE)
 SECTION_ID = "task-checks"
 STATES = ("valid", "outdated", "failed")
 SCOPE_NOTE = "valid = passed, and the files it watches are unchanged; packages, environment and new files are not covered."
+# What a reader says when a recorded-check file cannot be read. No path and no error text: a path
+# carries the home folder's name, and `lliki context`, the export and `task show` are made to be
+# shared (TASK-150). `task verify status` and the commands that write say the record is damaged.
+UNREADABLE_SUMMARY = "cannot be read; `lliki task verify status` says why"
+UNREADABLE_CHECKS = f"the recorded checks {UNREADABLE_SUMMARY}"
 
 
 class VerifyError(ValueError):
@@ -366,66 +371,141 @@ def _has_validation(text: str) -> bool:
     return has_validation(text)
 
 
+def _text(value: Any) -> bool:
+    return isinstance(value, str)
+
+
+def _number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float))
+
+
+def _flag(value: Any) -> bool:
+    return isinstance(value, bool)
+
+
+def _count(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, int) and value >= 1
+
+
+def _command(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(part, str) for part in value)
+
+
+def _paths(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(part, str) for part in value)
+
+
+def _hashes(value: Any) -> bool:
+    return isinstance(value, dict) and all(isinstance(name, str) and isinstance(digest, str)
+                                           for name, digest in value.items())
+
+
+def _object(value: Any) -> bool:
+    return isinstance(value, dict)
+
+
+def _may_be(check: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    """A value that may be ``None`` (a fact a valid record can lack, such as the commit without Git)."""
+    return lambda value: value is None or check(value)
+
+
+_CONTRAST_STATES = ("fails", "passes", "inconclusive")
+
+
+def _contrast_counts(value: Any) -> bool:
+    return (isinstance(value, dict) and set(value) == set(_CONTRAST_STATES)
+            and all(isinstance(count, int) and not isinstance(count, bool) and count >= 0
+                    for count in value.values()))
+
+
+# One list for each object (a check, a contrast record) of every field that a reader uses, with
+# the way its value is checked and whether 1.3.0, the first version that wrote records, always
+# wrote it: no reader adds a check of its own (TASK-150). A field that only newer versions write
+# is optional, so 1.3.0 and 1.4.0 records stay readable: `reason` came with 1.4.0, `skip_hint`
+# with 1.5.0, and `contrast` is there only after `verify contrast`.
+_CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
+    ("number", _count, True),
+    ("command", _command, True),
+    ("cwd", _text, True),
+    ("result", _text, True),
+    ("exit_code", _may_be(_number), True),
+    ("seconds", _number, True),
+    ("timeout", _number, True),
+    ("commit", _may_be(_text), True),
+    ("uncommitted", _flag, True),
+    ("recorded", _text, True),
+    ("files", _hashes, True),
+    ("watch", _paths, True),
+    ("everything", _may_be(_text), True),  # the fingerprint of all files, or the unstable mark
+    ("tests", _may_be(_number), True),
+    ("shared", _flag, True),
+    ("reason", _may_be(_text), False),
+    ("skip_hint", _may_be(_text), False),
+    ("contrast", _object, False),
+)
+_CONTRAST_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
+    ("base", _text, True),
+    ("per_test", _flag, True),
+    ("counts", _contrast_counts, True),
+    ("not_run", _number, True),
+    ("reason", _text, True),
+    ("files", _hashes, True),
+)
+
+
+def _invalid_field(fields: Sequence[Tuple[str, Callable[[Any], bool], bool]],
+                   item: Dict[str, Any]) -> Optional[str]:
+    """The first required field that ``item`` left out, or the first field of the wrong type."""
+    for field, valid, required in fields:
+        if field not in item:
+            if required:
+                return f"it has no {field}"
+            continue
+        if not valid(item[field]):
+            return f"its {field} has the wrong type"
+    return None
+
+
 def _load(root: Path, record: TaskRecord) -> List[Dict[str, Any]]:
     """The stored checks of ``record``; ValueError when the record is damaged.
 
-    A damaged record is never dropped silently and never crashes a reader: every reader
-    either says that the checks cannot be read or gives a clean error. Valid records of
-    older versions (fewer fields) stay readable."""
+    One validator, driven by the field lists above, checks every field that a reader uses. A
+    damaged record is never dropped silently and never crashes a reader: every reader either
+    says that the checks cannot be read or gives a clean error, and nothing overwrites the file.
+    The message names no path, which would carry the home folder's name; it names the record's
+    place with :func:`localstate.describe_location` instead."""
     key = localstate.task_key(record.task_id)
-    data = localstate.read(root, VERIFY, key)
 
     def damaged(what: str) -> VerifyError:
-        path = localstate.state_path(root, VERIFY, key)
-        return VerifyError(f"the recorded checks of {record.task_id} are damaged ({what}); see {path}")
+        return VerifyError(f"the recorded checks of {record.task_id} are damaged ({what}); "
+                           f"the file is in {localstate.describe_location(root)}")
 
+    try:
+        data = localstate.read(root, VERIFY, key)
+    except (OSError, ValueError):
+        raise damaged("the file cannot be read as JSON") from None
     if data is None:
         return []
-    if data.get("task_id") != record.task_id:
-        raise damaged("the file names another task")
-    raw = data.get("checks", [])
+    task_id = data.get("task_id")
+    if task_id != record.task_id:
+        raise damaged("the file names another task" if task_id else "the file does not name this task")
+    if "checks" not in data:
+        raise damaged("the file has no checks list")
+    raw = data["checks"]
     if not isinstance(raw, list):
         raise damaged("checks is not a list")
     checks: List[Dict[str, Any]] = []
     for index, item in enumerate(raw, 1):
         if not isinstance(item, dict):
             raise damaged(f"check {index} is not an object")
-        number = item.get("number")
-        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
-            raise damaged(f"check {index} has no valid number")
-        command = item.get("command")
-        if not isinstance(command, list) or not command or not all(isinstance(part, str) for part in command):
-            raise damaged(f"check {number} has no valid command")
-        if not isinstance(item.get("result"), str):
-            raise damaged(f"check {number} has no result")
-        files = item.get("files")
-        if files is not None and not (isinstance(files, dict)
-                                      and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())):
-            raise damaged(f"check {number} has files that are not a map of paths to hashes")
-        everything = item.get("everything")
-        if everything is not None and not isinstance(everything, (dict, str)):
-            raise damaged(f"check {number} has everything that is neither a hash map nor the unstable mark")
-        if isinstance(everything, dict) and not all(isinstance(k, str) and isinstance(v, str)
-                                                   for k, v in everything.items()):
-            raise damaged(f"check {number} has everything that is not a map of paths to hashes")
-        watch = item.get("watch")
-        if watch is not None and not (isinstance(watch, list) and all(isinstance(part, str) for part in watch)):
-            raise damaged(f"check {number} has a watch that is not a list of paths")
-        for field in ("cwd", "commit", "recorded", "reason", "skip_hint"):
-            value = item.get(field)
-            if value is not None and not isinstance(value, str):
-                raise damaged(f"check {number} has {field} that is not text")
-        for field in ("exit_code", "seconds", "timeout", "tests"):
-            value = item.get(field)
-            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
-                raise damaged(f"check {number} has {field} that is not a number")
-        for field in ("uncommitted", "shared"):
-            value = item.get(field)
-            if value is not None and not isinstance(value, bool):
-                raise damaged(f"check {number} has {field} that is not true or false")
-        contrast_data = item.get("contrast")
-        if contrast_data is not None and not isinstance(contrast_data, dict):
-            raise damaged(f"check {number} has a contrast record that is not an object")
+        label = f"check {item['number']}" if _count(item.get("number")) else f"check {index}"
+        problem = _invalid_field(_CHECK_FIELDS, item)
+        if problem:
+            raise damaged(f"{label}: {problem}")
+        if "contrast" in item:
+            problem = _invalid_field(_CONTRAST_FIELDS, item["contrast"])
+            if problem:
+                raise damaged(f"{label} contrast: {problem}")
         checks.append(item)
     return checks
 
@@ -651,22 +731,22 @@ def status(root: Path, record: TaskRecord) -> Dict[str, Any]:
 
 
 def has_records(root: Path, record: TaskRecord, text: str) -> bool:
-    """A check is recorded on this machine, or ``text`` (the task file) holds a shared line."""
+    """A check is recorded on this machine, or ``text`` (the task file) holds a shared line.
+    ValueError when the record cannot be read: it never answers "no check is recorded" for a
+    record it could not read (TASK-150)."""
     if extract_section(text, SECTION_ID) is not None:
         return True
-    try:
-        return bool(_load(root, record))
-    except (OSError, ValueError):
-        return False
+    return bool(_load(root, record))
 
 
 def summary_line(root: Path, record: TaskRecord) -> Optional[str]:
     """``"3 recorded checks: 2 valid, 1 outdated"``, with the number that say skipped when some
-    do. ``None`` without records. Never raises: a record that cannot be read says so."""
+    do. ``None`` without records. Never raises: a record that cannot be read gets the fixed
+    :data:`UNREADABLE_SUMMARY` text, without its path."""
     try:
         checks = status(root, record)["checks"]
-    except (OSError, ValueError) as exc:
-        return f"cannot be read: {exc}"
+    except (OSError, ValueError):
+        return UNREADABLE_SUMMARY
     total = len(checks)
     if not total:
         return None
