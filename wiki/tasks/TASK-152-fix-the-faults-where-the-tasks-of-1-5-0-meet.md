@@ -115,7 +115,9 @@ After the fourth review, again one rule instead of cases in each of three places
 - **Writing a line:** the lines that go are replaced in place, and every other byte of the section stays. With a damaged or doubled marker nothing is written. A line about a check in an unknown form is shown as "a line that cannot be read" in the context, the summary and their JSON (`readable`).
 - **Short options in one word:** a `u` or an `H` anywhere before the first colon is enough, without a list of letters. The exception for containers holds only for its exact forms.
 - `tests/test_histories.py` now knows each byte of the task files, gives each place its own clock, and lets a second run begin, end, or end later in the middle of another one. Any character of the section can change. It found two more faults: two lines joined by a deleted line end were read as one passed line, and the summary left the unreadable lines out of its list. Both are fixed and have a test.
-- RESULTS-HERE
+- 600 histories (150 each from seeds 4001, 4151, 4301 and 4451) agree with the model. Eleven faults were planted, with the three of the review among them, one of these in three places. The twelve histories of the suite find nine, all of the review included. One more is found at history 16. The last one, joined lines, was not found in 40 histories of the final version; it has a test of its own.
+
+Full suite, split by module: 88 modules and 1941 tests, green on Python 3.14 and on 3.9. The handover numbers are the same as before.
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
