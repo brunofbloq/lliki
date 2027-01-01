@@ -61,3 +61,14 @@ Out of scope: new commands and changed output.
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] and [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]] give the view that the instructions name.
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]] gives the block for a reviewer.
 - [[tasks/TASK-149-fold-index-into-status-and-append-into-doc]] and [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it]] make the new command forms the documented ones.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_agent_context_contract.py`: passed, 9 tests at `c80c163ec61b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `c80c163ec61b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `c80c163ec61b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 22 tests at `c80c163ec61b` (2027-01-01)
+- `python -m lliki templates validate`: passed at `c80c163ec61b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `c80c163ec61b` (2027-01-01)
+<!-- lliki:managed:end id=task-checks -->
