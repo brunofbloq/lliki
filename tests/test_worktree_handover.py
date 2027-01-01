@@ -356,12 +356,14 @@ class TakeoverTests(IsolatedHome):
         kept = Path(data["handover"]["kept"])
         self.assertIn("OLD-TEXT-FROM-B", kept.read_text(encoding="utf-8"))
         self.assertNotIn("NEWER-TEXT-FROM-A", kept.read_text(encoding="utf-8"))
-        self.assertTrue(any(str(kept) in w for w in data["warnings"]), data["warnings"])
+        self.assertTrue(any(f"lliki/handover/{kept.name} in the common Git directory" in w for w in data["warnings"]), data["warnings"])
+        self.assertFalse(any(str(kept.parent) in w for w in data["warnings"]), data["warnings"])
 
         code, out, err = self.task(self.wt_a, "resume", self.task_id)
         self.assertEqual(code, 0, err)
         self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
-        self.assertIn(str(kept), out)
+        self.assertIn(f"lliki/handover/{kept.name}", out)
+        self.assertNotIn(str(kept.parent), out)
 
     def test_the_text_edited_last_is_restored_when_the_source_went_on_working(self):
         self.taken_over_and_edited_in_a()

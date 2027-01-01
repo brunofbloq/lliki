@@ -3,14 +3,16 @@ import json
 import os
 import re
 import runpy
+import subprocess
 import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import capture, checkpoint, localstate, verify
+from lliki.core import capture, checkpoint, localstate, takeover, verify
 from lliki.core.tasks import find_task
 
 try:  # the module, not the class: unittest would run the tests of an imported class again
@@ -84,11 +86,11 @@ class CommitTests(Case):
         self.assertEqual(self.make("task", "standby")[0], 0)
         self.assertEqual(self.make("task", "resume", "TASK-001")[0], 0)
         self.assertIn("since the last save ", self.line("Commits"))
-        self.assertIn(": none (earlier ones: `git log --oneline`)", self.line("Commits"))
+        self.assertIn(": none (1 earlier: `git log --oneline`)", self.line("Commits"))
         self.change("src/after.py")
         out = self.view()
-        self.assertIn(": 1 (earlier ones", out)
-        self.assertRegex(out, r"Files in them: src/after.py\n")
+        self.assertIn(": 1 (1 earlier: ", out)
+        self.assertRegex(out, r"Files: src/after.py\n")
         self.assertNotIn("src/own.py", out)
         self.assertEqual(self.json()["work"]["commits"]["checkpoint"], "save")
 
@@ -115,7 +117,7 @@ class CommitTests(Case):
         self.ok("checkout", "-q", "topic")
         self.ok("merge", "-q", "--no-edit", "main")
         out = self.view()
-        self.assertIn(", and 3 on main or from other branches, not listed", self.line("Commits"))
+        self.assertIn(", and 3 on main or from other branches", self.line("Commits"))
         self.assertIn("src/own.py", out)
         self.assertNotIn("foreign", out)
         self.assertNotIn("Git cannot tell", out)
@@ -155,7 +157,7 @@ class CommitTests(Case):
             self.ok("rebase", "-q", base)
             out = self.view()
             self.assertNotIn("foreign", out)
-            self.assertIn("Files in them: src/own.py, src/own2.py", out)
+            self.assertIn("Files: src/own.py, src/own2.py", out)
             self.assertIn("from other branches", out)
             self.assertNotIn("Git cannot tell", out)
 
@@ -164,7 +166,7 @@ class CommitTests(Case):
         self.change("src/own2.py")
         self.ok("-c", "sequence.editor=true", "rebase", "-q", "-f", "HEAD~1")
         out = self.view()
-        self.assertIn("Files in them: src/own.py, src/own2.py", out)
+        self.assertIn("Files: src/own.py, src/own2.py", out)
         self.assertRegex(out, r"(?m)^Commits since .*: 2, and 1 on main")  # the one before the branch
 
     def test_a_start_commit_that_a_rebase_rewrote(self):
@@ -183,7 +185,7 @@ class CommitTests(Case):
         out = self.view()
         self.assertIn("the start commit was rewritten or is on another branch", out)
         self.assertIn("src/own.py", out)
-        self.assertNotIn("earlier", out.replace("earlier ones", ""))
+        self.assertNotIn("earlier", out.replace("earlier: `git log", ""))
         self.assertNotIn("foreign", out)
 
     def test_a_rebase_that_has_not_finished(self):
@@ -196,9 +198,9 @@ class CommitTests(Case):
         self.ok("checkout", "-q", "topic")
         self.assertNotEqual(git(self.root, "rebase", "main").returncode, 0)
         out = self.view()
-        self.assertRegex(out, r"(?m)^Commits since .*: 1, and 3 on main or from other branches, not listed")
-        self.assertRegex(out, r"(?m)^Files in them: src/own.py$")
-        self.assertNotIn("foreign", self.line("Files in them"))
+        self.assertRegex(out, r"(?m)^Commits since .*: 1, and 3 on main or from other branches")
+        self.assertRegex(out, r"(?m)^Files: src/own.py$")
+        self.assertNotIn("foreign", self.line("Files"))
 
     def test_a_detached_head(self):
         self.start_on_branch()
@@ -209,7 +211,7 @@ class CommitTests(Case):
         self.ok("checkout", "-q", "--detach")
         work = self.json()["work"]["commits"]
         self.assertEqual((work["other"], work["unsure"]), (2, 1), work)
-        self.assertNotIn("foreign", self.line("Files in them"))
+        self.assertNotIn("foreign", self.line("Files"))
         self.change("src/after.py")
         work = self.json()["work"]["commits"]
         self.assertEqual((work["other"], work["unsure"]), (2, 1), work)
@@ -227,8 +229,22 @@ class CommitTests(Case):
         self.start_on_branch()
         clone = self.root.parent / "clone"
         self.ok("clone", "-q", str(self.root), str(clone))
-        self.assertIn("(they may be other work, Git cannot tell)", self.line("Commits", clone))
+        self.assertIn("(may be other work, Git cannot tell)", self.line("Commits", clone))
         self.assertIn("src/own.py", self.view(root=clone))
+
+    def test_more_commits_than_the_limit_are_a_minimum(self):
+        self.start_on_branch()
+        for number in range(4):
+            self.change(f"src/more{number}.py")
+        with mock.patch.object(checkpoint, "MAX_RANGE", 6):
+            self.assertRegex(self.line("Commits"), r": 5, and 1 on main")
+            self.assertFalse(self.json()["work"]["commits"]["minimum"])
+        with mock.patch.object(checkpoint, "MAX_RANGE", 3), mock.patch.object(takeover, "MAX_ITEMS", 2), mock.patch.object(takeover, "MAX_FILES", 1):
+            out = self.view()
+            self.assertRegex(out, r"(?m)^Commits since the start [0-9a-f]+: at least 3$")
+            self.assertIn("- at least 1 more: `git log --oneline`", out)
+            self.assertIn("Files: src/more1.py, at least 2 more (`git log --name-only`)", out)
+            self.assertTrue(self.json()["work"]["commits"]["minimum"])
 
     def test_private_files_of_the_commits_are_counted(self):
         self.start_on_branch()
@@ -302,6 +318,75 @@ class NoteTests(Case):
         self.change("src/after.py")
         self.assertIn("may be older", self.view())
 
+    def came_later(self, root=None):
+        found = re.search(r"may be older than the code, ([^)]*)\)", self.view(root=root))
+        return found.group(1) if found else ""
+
+    def write_note(self, text, hours_ago, root=None):
+        """A note that was written ``hours_ago``."""
+        path = self.write(SCRATCHPAD, NOTE.replace("NEXT-TEXT", text), root) or (root or self.root) / SCRATCHPAD
+        then = time.time() - 3600 * hours_ago
+        os.utime(path, (then, then))
+
+    def test_a_save_does_not_make_an_old_note_new(self):
+        self.start_on_branch()
+        self.write_note("OLD-NOTE", 1)
+        self.assertEqual(self.came_later(), "1 commit came later")
+        for _ in range(2):  # also when the unchanged note is saved again
+            self.assertEqual(self.make("task", "standby")[0], 0)
+            self.assertEqual(self.make("task", "resume", "TASK-001")[0], 0)
+            self.assertIn("since the last save ", self.line("Commits"))
+            self.assertEqual(self.came_later(), "1 commit came later")
+            self.assertTrue(self.json()["work"]["note_may_be_older"])
+
+    def test_a_note_changed_just_before_the_save_is_current(self):
+        self.start_on_branch()
+        self.write_note("OLD-NOTE", 1)
+        self.make("task", "standby")
+        self.make("task", "resume", "TASK-001")
+        self.write_note("NEW-NOTE", -0.01)
+        self.assertEqual(self.came_later(), "")
+        self.make("task", "standby")
+        self.make("task", "resume", "TASK-001")
+        self.assertIn("NEW-NOTE", self.view())
+        self.assertEqual(self.came_later(), "")
+        self.assertFalse(self.json()["work"]["note_may_be_older"])
+
+    def test_an_old_note_stays_old_in_another_worktree(self):
+        self.start_on_branch()
+        self.write_note("OLD-NOTE", 1)
+        for command in ("standby", "takeover"):
+            with self.subTest(command=command):
+                target = self.worktree(command, f"side-{command}")
+                if command == "standby":
+                    self.assertEqual(self.make("task", "standby")[0], 0)
+                    self.assertEqual(run("task", "resume", "TASK-001", "--root", str(target))[0], 0)
+                else:
+                    self.assertEqual(run("task", "standby", "TASK-001", "--root", str(source))[0], 0)
+                    self.assertEqual(run("task", "resume", "TASK-001", "--root", str(source))[0], 0)
+                    done = run("task", "resume", "TASK-001", "--from-worktree", str(source), "--root", str(target))
+                    self.assertEqual(done[0], 0, done)
+                self.assertIn("OLD-NOTE", self.view(root=target))
+                self.assertIn("came later", self.came_later(target))
+                source = target
+
+    def test_a_deleted_file_may_be_later(self):
+        self.start_on_branch()
+        self.write("src/sub/gone.py", "x\n")
+        self.write("src/sub/other.py", "x\n")
+        self.commit("more files")
+        self.write_note("NOTE-NOW", -0.01)
+        (self.root / "src/sub/gone.py").unlink()
+        self.assertEqual(self.came_later(), "")  # its folder did not change after the note
+        late = time.time() + 7200
+        os.utime(self.root / "src/sub", (late, late))
+        self.assertEqual(self.came_later(), "1 deleted file at an unknown time")
+        (self.root / "src/sub/other.py").unlink()
+        (self.root / "src/sub").rmdir()
+        os.utime(self.root / "src", (late, late))
+        self.assertEqual(self.came_later(), "2 deleted files at an unknown time")
+        self.assertTrue(self.json()["work"]["note_may_be_older"])
+
     def test_no_note_and_no_blocker_are_different(self):
         self.start_on_branch()
         self.write(SCRATCHPAD, NOTE.replace("- BLOCKER-TEXT here.", "- None."))
@@ -325,7 +410,7 @@ class FailureTests(Case):
         self.command = (sys.executable, "-c", script)
 
     def last(self, root=None):
-        return self.line("Last failed command", root)
+        return self.line("Last failure", root)
 
     def capture(self, *command):
         """In the folder of the repository: the folder is a part of what makes two commands the same."""
@@ -453,10 +538,10 @@ class FailureTests(Case):
         self.commit("check")
         clone = self.root.parent / "clone"
         self.ok("clone", "-q", str(self.root), str(clone))
-        self.assertIn("last failed command: unknown, local notes and records do not travel", self.view(root=clone))
+        self.assertIn("last failure: unknown, local notes and records do not travel", self.view(root=clone))
         self.assertEqual(run("task", "resume", "TASK-001", "--root", str(clone))[0], 0)
         out = self.view(root=clone)
-        self.assertIn("Last failed command: unknown, no local records here, and they do not travel between machines", out)
+        self.assertIn("Last failure: unknown, no records on this machine (they do not travel)", out)
         self.assertIn("- failed: git no-such-command (from the task file)", out)
 
     def test_damaged_captures_are_never_no_failure(self):
@@ -545,10 +630,245 @@ class WorktreeListTests(Case):
         check = json.loads(self.records(verify.VERIFY, "TASK-001").read_bytes())["checks"][0]
         self.assertEqual(check["worktree"], {"id": capture.worktree_id(self.root), "name": "repo"})
 
+    def test_a_folder_outside_the_repository_is_not_named(self):
+        outside = self.root.parent / "somewhere"
+        self.record_failure("make it", 3, None, "--cwd", str(outside))
+        other = self.worktree()
+        shown = run("capture", "show", "1", "--worktree", "repo", "--root", str(other))[1]
+        for out in (self.make("capture")[1], run("capture", "--root", str(other))[1], shown, run("capture", "--json", "--root", str(other))[1]):
+            self.assertNotIn("somewhere", out)
+        self.assertIn("make it (outside the repository)", shown)
+        self.assertIsNone(self.data("capture", root=other)["other_worktrees"][0]["captures"][0]["cwd"])
+        self.assertEqual(self.data("capture")["captures"][0]["cwd"], str(outside))  # the key of 1.4.0 keeps its value
+
     def test_quotes_do_not_make_two_commands(self):
         self.assertEqual(capture._same('pytest -k "a b"', "."), capture._same("pytest -k 'a b'", "."))
         self.assertNotEqual(capture._same("echo '$X'", "."), capture._same('echo "$X"', "."))
         self.assertNotEqual(capture._same("a && b", "."), capture._same("a '&&' b c", "."))
+
+
+@without_inherited
+class DamagedCaptureTests(Case):
+    """Every key of a record: missing or of the wrong type is damaged, never "nothing failed"."""
+
+    WRONG = {"captures": {}, "next": "2", "worktree": 5}
+    WRONG_ENTRY = {"number": "1", "command": 5, "cwd": None, "state": "open", "exit_code": "3", "first": 5, "last": "now",
+                   "passed": "later", "count": 0, "output": None, "task": 5}
+
+    def setUp(self):
+        super().setUp()
+        self.begin()
+        self.record_failure()
+        self.path = self.records(capture.KIND)
+        self.data = json.loads(self.path.read_bytes())
+
+    def damaged(self, change):
+        data = json.loads(json.dumps(self.data))
+        change(data)
+        self.path.write_bytes(json.dumps(data).encode("utf-8"))
+        self.assertIn("Last failure: unknown, some local records cannot be read", self.view())
+        for argv in (("capture",), ("capture", "record", "--exit-code", "3", "--command", "make more")):
+            before = self.path.read_bytes()
+            code, out, err = self.make(*argv)
+            self.assertEqual((code, out), (2, ""), argv)
+            self.assertIn("damaged", err)
+            self.assertNotIn(str(self.root.parent), err)
+            self.assertEqual(self.path.read_bytes(), before)
+
+    def test_each_key(self):
+        self.assertEqual(set(self.data) - {"schema_version"}, set(self.WRONG))
+        self.assertEqual(set(self.data["captures"][0]), set(self.WRONG_ENTRY))
+        for key, wrong in self.WRONG.items():
+            with self.subTest(wrong=key):
+                self.damaged(lambda data: data.update({key: wrong}))
+            if key != "worktree":  # 1.4.0 did not write it
+                with self.subTest(missing=key):
+                    self.damaged(lambda data: data.pop(key))
+        for key, wrong in self.WRONG_ENTRY.items():
+            with self.subTest(wrong_entry=key):
+                self.damaged(lambda data: data["captures"][0].update({key: wrong}))
+            with self.subTest(missing_entry=key):
+                self.damaged(lambda data: data["captures"][0].pop(key))
+
+    def test_values_that_do_not_fit_together(self):
+        for name, change in {
+            "only the version": lambda data: [data.pop(key) for key in self.WRONG],
+            "failing with exit code 0": lambda data: data["captures"][0].update(exit_code=0),
+            "passed without a time": lambda data: data["captures"][0].update(state=capture.PASSED),
+            "a number that is given again": lambda data: data.update(next=1),
+            "a number twice": lambda data: data["captures"].append(dict(data["captures"][0], command="make two")),
+            "an entry that is no object": lambda data: data["captures"].append([]),
+        }.items():
+            with self.subTest(name):
+                self.damaged(change)
+
+    def test_a_record_of_1_4_0(self):
+        self.edit(self.path, lambda data: data.pop("worktree"))
+        self.assertIn("Last failure (exit 3, ", self.view())
+        self.edit(self.path, lambda data: data.update(captures=[], next=7))
+        self.record_failure("make more")
+        self.assertEqual(json.loads(self.path.read_bytes())["captures"][0]["number"], 7)
+
+
+@without_inherited
+class CutTests(Case):
+    """One line says where every shortened text is in full, and that command shows it in full."""
+
+    LONG = "x" * 130
+
+    def cut_line(self, root=None):
+        out = self.view(root=root)
+        lines = [line for line in out.split("\n") if line.startswith("[cut] in full: ")]
+        self.assertEqual(len(lines), 1, out)
+        return lines[0]
+
+    def output(self, command):
+        done = subprocess.run(command, shell=True, cwd=str(self.root), capture_output=True, text=True, encoding="utf-8", timeout=60,
+                              env=dict(os.environ, GIT_PAGER="cat", PYTHONPATH=str(Path(takeover.__file__).resolve().parents[2])))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def shows(self, name, text, root=None):
+        found = re.search(name + r" `([^`]+)`", self.cut_line(root))
+        self.assertIsNotNone(found, self.cut_line(root))
+        command = re.sub(r"\Alliki", lambda _: '"%s" -m lliki' % sys.executable, found.group(1))
+        self.assertIn(text, self.output(command))
+
+    def short(self):
+        """A task without anything to cut."""
+        self.begin("\n# Goal\n\nShort.\n\n# Acceptance Criteria\n\n- One.\n")
+        (self.root / "loose.txt").unlink()
+
+    def test_nothing_is_cut(self):
+        self.short()
+        self.assertNotIn("[cut]", self.view())
+
+    def test_the_failed_command_and_the_reason(self):
+        self.short()
+        self.record_failure("make " + self.LONG)
+        self.shows("last failure", "make " + self.LONG)
+
+    def test_a_failed_check(self):
+        self.short()
+        run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", "src", "--", "git", "no-" + self.LONG)
+        self.shows("checks", "no-" + self.LONG)
+        self.shows("last failure", "no-" + self.LONG)
+
+    def test_a_changed_name(self):
+        self.short()
+        name = f"src/{self.LONG}.py"
+        self.change(name)
+        self.assertEqual(run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", "src", "--", "git", "--version")[0], 0)
+        self.write(name, "changed\n")
+        self.shows("checks", name)
+
+    def test_names_and_subjects(self):
+        self.short()
+        name = "/".join(["src", *(letter * 90 for letter in "abcd"), "end.py"])
+        self.write(name, "x\n")
+        self.shows("uncommitted", name)
+        self.commit("y" * 130)
+        self.shows("commits", name)
+        self.shows("commits", "y" * 130)
+
+    def test_decisions_and_the_title(self):
+        self.short()
+        title = "Keep " + "z" * 130
+        self.assertEqual(self.make("decisions", "new", "--title", title, "--context", "c", "--decision", "d")[0], 0)
+        self.write(REL, self.read(REL).replace("Short.", "Short, see DEC-002.").replace("Carry on", "Carry on " + "w " * 200))
+        self.shows("decisions", title)
+        self.shows("task", "w " * 199 + "w")
+
+    def test_a_title_in_the_list_of_open_tasks(self):
+        self.assertEqual(self.make("task", "-n", "First", "--start")[0], 0)
+        path = next((self.root / "wiki/tasks").glob("TASK-001-*.md"))
+        path.write_bytes(path.read_bytes().replace(b'"First"', b'"First ' + b"v " * 199 + b'v"'))
+        self.assertEqual(self.make("task", "standby")[0], 0)
+        self.shows("full:", "v " * 199 + "v")
+
+    def test_a_page_to_read_is_not_cut(self):
+        self.short()
+        name = "/".join(["docs", *(letter * 90 for letter in "abc"), "end"])
+        self.write(f"wiki/{name}.md", "# End\n")
+        self.write(REL, self.read(REL).replace("Short.", f"Short, see [[{name}]]."))
+        self.assertIn(f"wiki/{name}.md (~", self.view())
+        self.assertNotIn("[cut]", self.line("Read:"))
+
+
+@without_inherited
+class NearPathTests(Case):
+    """The other worktree is named from the current folder, and the commands run there."""
+
+    def test_the_path_is_relative_and_runs(self):
+        self.begin()
+        for name in ("other tree", "-dash"):
+            with self.subTest(name=name):
+                other = self.worktree(name, "side" + name[-4:])
+                out = self.view(root=other)
+                self.assertNotIn(str(self.root.parent), out)
+                self.assertIn(f"--root {os.path.join('..', 'repo')}", out)
+                self.run_printed(out.replace("task resume TASK-001`", "task show TASK-001`").replace("task standby", "task show"), other)
+
+    def test_the_source_of_a_takeover(self):
+        self.begin()
+        other = self.worktree("other tree")
+        self.assertEqual(self.make("task", "standby")[0], 0)
+        self.assertEqual(run("task", "resume", "TASK-001", "--root", str(other))[0], 0)
+        out = self.view()
+        self.assertRegex(out, r"--from-worktree ['\"]\.\.[/\\]other tree['\"]")
+        self.assertNotIn(str(self.root.parent), out)
+        self.run_printed(out, self.root)
+
+    def test_what_is_not_shorter_or_looks_like_an_option(self):
+        before = os.getcwd()
+        deep = self.root / "a" / "b" / "c"
+        for name in ("~tree", "-tree"):
+            (deep / name).mkdir(parents=True)
+        os.chdir(deep)
+        try:
+            self.assertEqual(takeover._near(deep.resolve() / "~tree"), os.path.join(".", "~tree"))
+            self.assertEqual(takeover._near(deep.resolve() / "-tree"), os.path.join(".", "-tree"))
+            top = Path(deep.resolve().anchor)
+            self.assertEqual(takeover._near(top), str(top))
+            with mock.patch("os.path.relpath", side_effect=ValueError("another drive")):
+                self.assertEqual(takeover._near(deep), str(deep))
+        finally:
+            os.chdir(before)
+
+
+@without_inherited
+class LabelTests(Case):
+    """The folder name of a worktree is for the local output only."""
+
+    LABEL = "folder-of-somebody"
+
+    def test_it_reaches_no_tracked_file_and_no_export(self):
+        self.begin()
+        self.assertEqual(self.make("task", "standby")[0], 0)
+        self.commit("on standby")
+        tree = self.worktree(self.LABEL)
+
+        def there(*argv, code=0):
+            done = run(*argv, "--root", str(tree))
+            self.assertEqual(done[0], code, done)
+            return done[1] + done[2]
+
+        there("task", "resume", "TASK-001")
+        for number, code in (("--version", 0), ("no-such-command", 1)):
+            done = run("task", "verify", "run", "TASK-001", "--shared", "--watch", "src", "--root", str(tree), "--", "git", number)
+            self.assertEqual(done[0], code, done)
+        there("capture", "record", "--exit-code", "3", "--command", "make it")
+        self.assertIn(self.LABEL, self.make("capture")[1])  # local output: people know the folder by its name
+        texts = [there("context", "--task", "TASK-001", "--format", form) for form in ("json", "markdown")]
+        texts += [there("context", "--task", "TASK-001", "--format", "markdown", "--evidence-content"), there("task", "summary", "TASK-001", "--base", "HEAD")]
+        there("issues", "new", "--title", "It fails", "--from-capture", "1")
+        there("task", "complete", "TASK-001", "--not-verified", "nothing else")
+        self.ok("add", "-A", root=tree)
+        texts.append(self.ok("grep", "--cached", "-I", "", root=tree))
+        self.assertIn("Completion Evidence", texts[-1])
+        self.assertIn("no-such-command", texts[-1])
+        for text in texts:
+            self.assertNotIn(self.LABEL, text)
 
 
 @without_inherited
@@ -583,8 +903,25 @@ class StrayNoteTests(Case):
         self.write(REL, self.read(REL).replace("status: active", "status: standby"))
         code, out, _ = self.make("task", "resume", "TASK-001")
         self.assertEqual(code, 0)
-        name = re.search(r"before replacing it, in (.*\.json)", out).group(1)
-        self.assertIn("NEXT-TEXT", Path(name).read_text(encoding="utf-8"))
+        name = re.search(r"before replacing it, in (lliki/handover/\S*\.json) in the common Git directory", out).group(1)
+        self.assertIn("NEXT-TEXT", (self.root / ".git" / name).read_text(encoding="utf-8"))
+        self.assertNotIn(str(self.root.parent), out)
+
+    def test_the_json_of_resume_names_it_without_the_home_folder(self):
+        self.write(REL, self.read(REL).replace("status: active", "status: standby"))
+        code, out, err = self.make("task", "resume", "TASK-001", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertRegex(json.loads(out)["handover"]["orphan"], r"\Alliki/handover/orphan-[0-9a-f]+\.json\Z")
+        self.assertNotIn(json.dumps(str(self.root.parent))[1:-1], out)
+
+    def test_a_note_with_the_id_line_only_is_not_called_nameless(self):
+        out = self.view()
+        self.assertIn("holds notes and names TASK-001 by the ID line only, without the - **File:** line", out)
+        self.assertNotIn("names no task", out)
+        self.write(SCRATCHPAD, self.stray.replace("TASK-001", "TASK-009"))
+        code, _, err = self.make("task", "standby", "TASK-001")
+        self.assertEqual(code, 1)
+        self.assertIn("names TASK-009 by the ID line only", err)
 
 
 @without_inherited

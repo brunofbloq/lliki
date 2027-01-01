@@ -39,8 +39,10 @@ name that somebody writes there is visible.
 "Not written" is not "none". A next action that is still the text of `task start`,
 and a blocker below it, are "not written"; a blocker `None` next to a written next
 action is "none". A note "may be older than the code" when a commit of the task or an
-edit came later. That is a hint from file times: a restored note keeps the time of its
-last edit, an edit counts after two seconds, and task and record files do not count.
+edit came later. That is a hint from file times. The note keeps the time of its last edit
+through `standby`, `resume` and a take-over, so a commit before the last save counts too. An
+edit counts after two seconds; task and record files do not count. A deletion has no time:
+it counts as "at an unknown time" when its folder changed after the note.
 
 **Last checkpoint** (DEC-082): the commit of the last handover save of the task
 (`standby`, `block`, `complete`, `cancel`), else the commit where `task start` ran. When
@@ -50,7 +52,8 @@ fast forward or a rebase brought in, and commits that are on main, are counted a
 listed. The reflog of the branch tells which these are; without one, as in a fresh
 clone, the view says that Git cannot tell. On a detached HEAD only what was committed since
 the last checkout is known to be own work; during a rebase, what it has picked. Of a merge
-only its own edits count.
+only its own edits count. Commits before the last save are counted as "earlier". The view
+looks at 2000 commits; with more, each count says "at least".
 
 **Last failed command** (DEC-082): from the captures of all worktrees of the clone and
 the recorded checks of this task. One command in one folder is one entry and its latest
@@ -63,9 +66,11 @@ when one cannot be read it says that a failure may be missing.
 
 A list
 that is cut says how many entries are missing and which command shows them;
-`[cut]` marks shortened text, and one line says where it is in full. Every command
+`[cut]` marks shortened text, and one line names the command for each kind of it that
+shows it in full. Every command
 between backticks runs as printed in the folder where the view was printed, so it
-carries `--root` when it reads another worktree. Missing Git, commits, wiki or
+carries `--root` when it reads another worktree, with the path from that folder when
+it is shorter than the whole path. Missing Git, commits, wiki or
 records are named, and the exit code stays 0. A line is left out only when no
 recorded command still fails or the task names no decision.
 
@@ -75,8 +80,9 @@ says only whether a next action and a blocker are written, never their text;
 folder name of the other worktree; the text view prints its path, which the
 take-over needs. `warnings` is a list and exists only when there is something to
 say, for example an unreadable scratchpad or two active tasks. `note_may_be_older`,
-`commits.checkpoint` (`save`, `start`, `branch` or `unknown`), `commits.other`,
-`commits.unsure`, `commits.files` and `failures` hold what the text says in words.
+`commits.checkpoint` (`save`, `start`, `branch` or `unknown`), `commits.earlier`,
+`commits.other`, `commits.unsure`, `commits.minimum`, `commits.files` and `failures`
+hold what the text says in words.
 
 ## Context export (F10)
 
@@ -356,7 +362,9 @@ and `cancel` of the scratchpad's task save the scratchpad text as a local,
 task-scoped snapshot and then clear the designation (after `standby`/`block` a
 short recovery pointer stays in `## Current State`). Unsaved scratchpad content
 that belongs to no task is saved as an `orphan-*` snapshot before it is
-replaced, and the command names that file. When only the `- **File:**` line is missing,
+replaced, and the command names that file, without the absolute path
+(`handover.orphan` in `--json`; `handover.kept` and `handover.others` are still
+absolute there, as in 1.4.0). When only the `- **File:**` line is missing,
 the `- **ID:**` line still tells whose text it is, so it is saved as usual. Without both,
 `standby` and `block` of an active task refuse and change nothing. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.

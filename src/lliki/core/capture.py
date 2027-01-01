@@ -157,8 +157,17 @@ def _state(value: Any) -> bool:
     return value in (FAILING, PASSED)
 
 
-# Every field a reader uses. 1.3.0, the first version that wrote captures, wrote all of them. The
-# file also has ``worktree``, the label, since 1.5.0.
+def _list(value: Any) -> bool:
+    return isinstance(value, list)
+
+
+# Every key a reader uses. The first version that wrote captures wrote all of them, except the label
+# ``worktree``, which is there since 1.5.0.
+_FILE: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
+    ("captures", _list, True),
+    ("next", verify._count, True),
+    ("worktree", verify._text, False),
+)
 _FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("number", verify._count, True),
     ("command", verify._text, True),
@@ -177,15 +186,31 @@ _FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
 def _read(root: Path, key: str) -> Dict[str, Any]:
     """The captures in the file ``key``. ValueError, without an absolute path, when it is damaged:
     that is never the same as "nothing failed"."""
-    data = localstate.read(root, KIND, key) or {}
-    captures, number = data.get("captures", []), data.get("next", 1)
-    problem = None if isinstance(captures, list) and verify._count(number) else "its list or its counter has the wrong type"
-    for entry in captures if problem is None else ():
-        problem = problem or (verify._invalid_field(_FIELDS, entry) if isinstance(entry, dict) else "an entry is not an object")
+    data = localstate.read(root, KIND, key)
+    if data is None:
+        return {"next": 1, "captures": [], "worktree": None}
+    problem = verify._invalid_field(_FILE, data)
+    numbers = set()
+    for entry in data["captures"] if problem is None else ():
+        problem = problem or _invalid_entry(entry)
+        if problem is None:
+            numbers.add(entry["number"])
+    if problem is None and (len(numbers) < len(data["captures"]) or max(numbers, default=0) >= data["next"]):
+        problem = "a number is there twice or would be given again"
     if problem:
         raise CaptureError(f"the captured commands are damaged ({problem}); the file is {localstate.shown(root, KIND, key)}")
-    name = data.get("worktree")
-    return {"next": number, "captures": captures, "worktree": _clean(name) if isinstance(name, str) and name else None}
+    return {"next": data["next"], "captures": data["captures"], "worktree": _clean(data.get("worktree") or "") or None}
+
+
+def _invalid_entry(entry: Any) -> Optional[str]:
+    if not isinstance(entry, dict):
+        return "an entry is not an object"
+    problem = verify._invalid_field(_FIELDS, entry)
+    if problem is None and entry["state"] == FAILING and entry["exit_code"] == 0:
+        problem = "an entry is failing with exit code 0"
+    if problem is None and (entry["state"] == PASSED) != (entry["passed"] is not None):
+        problem = "the state of an entry does not fit the time when it passed"
+    return problem
 
 
 def _load(root: Path) -> Dict[str, Any]:
@@ -436,6 +461,12 @@ def _without_output(entries: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{key: value for key, value in entry.items() if key != "output"} for entry in entries]
 
 
+def outside(folder: str) -> bool:
+    """The command ran outside the repository. Its folder is an absolute path then, which is stored
+    to tell two commands apart and is not shown: it holds the name of the home folder."""
+    return os.path.isabs(folder)
+
+
 def listing(root: Path) -> Dict[str, Any]:
     """``captures`` and ``counts`` are those of this worktree; the others have their own list."""
     entries = _load(root)["captures"]
@@ -444,7 +475,8 @@ def listing(root: Path) -> Dict[str, Any]:
         "schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture list",
         "counts": _counts(entries), "captures": _without_output(entries),
         "other_worktrees": [{"worktree": store.name, "known": store.known, "counts": _counts(store.captures),
-                             "captures": _without_output(store.captures)} for store in others if store.captures],
+                             "captures": [{**entry, "cwd": None if outside(entry["cwd"]) else entry["cwd"]}
+                                          for entry in _without_output(store.captures)]} for store in others if store.captures],
         "warnings": [f"worktree {store.name}: {store.problem}" for store in others if store.problem],
     }
 
@@ -554,7 +586,7 @@ def reproduce_text(entry: Dict[str, Any], *, include_error: bool = False) -> str
     if verify.breaks_markdown(entry["command"]):
         raise CaptureError("This command cannot be written on one line (it contains a line break, a backtick or a "
                            "comment marker). Describe it with --reproduce")
-    if os.path.isabs(entry["cwd"]):
+    if outside(entry["cwd"]):
         raise CaptureError("This command ran outside the repository. Describe it with --reproduce")
     where = "" if entry["cwd"] == "." else f" in `{entry['cwd']}`"
     text = f"`{entry['command']}`{where} exits with {entry['exit_code']}"
@@ -574,10 +606,11 @@ def public_task(root: Path, entry: Dict[str, Any]) -> Optional[str]:
                  if record.task_id == entry.get("task") and not record.private), None)
 
 
-def format_line(entry: Dict[str, Any]) -> str:
+def format_line(entry: Dict[str, Any], *, full: bool = False) -> str:
     command = entry["command"].replace("\n", " ")
-    command = command if len(command) <= 100 else command[:99] + "…"
-    where = "" if entry["cwd"] == "." else f" (in {entry['cwd']})"
+    command = command if full or len(command) <= 100 else command[:99] + "…"
+    folder = entry["cwd"]
+    where = "" if folder == "." else " (outside the repository)" if folder is None or outside(folder) else f" (in {folder})"
     task = f"  {entry['task']}" if entry.get("task") else ""
     return f"{entry['number']:>3}  {entry['state']:<12}  exit {entry['exit_code']}  x{entry['count']}{task}  {command}{where}"
 

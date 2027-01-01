@@ -289,20 +289,21 @@ the tokens in both columns. The review of a finished task keeps its calls
 
 | Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-136 | TASK-137 | Difference to 1.4.0 | New facts |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `normal-handover` | 7 | 4 | 2173.0 | 2182.2 | 2200.5 | +27.5 | last failed command |
-| `large-handover` | 7 | 4 | 4717.8 | 4775.8 | 4794.0 | +76.2 | last failed command |
-| `stopped-before-note` | 7 | 4 | 2162.2 | 2155.5 | 2172.0 | +9.8 | last failed command |
-| `linked-worktree` | 8 | 4 | 2268.2 | 2250.0 | 2267.5 | -0.7 | next action, blocker, uncommitted files, last failed command |
-| `clone-other-machine` | 8 | 4 | 2187.5 | 2153.0 | 2181.8 | -5.7 | none |
+| `normal-handover` | 7 | 4 | 2173.0 | 2182.2 | 2196.8 | +23.8 | last failed command |
+| `large-handover` | 7 | 4 | 4717.8 | 4775.8 | 4790.2 | +72.4 | last failed command |
+| `stopped-before-note` | 7 | 4 | 2162.2 | 2155.5 | 2168.2 | +6.0 | last failed command |
+| `linked-worktree` | 8 | 4 | 2268.2 | 2250.0 | 2260.8 | -7.4 | next action, blocker, uncommitted files, last failed command |
+| `clone-other-machine` | 8 | 4 | 2187.5 | 2153.0 | 2172.5 | -15.0 | none |
 | `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 2292.2 | 0 | none |
 
 Calls include the read of `CLAUDE.md`. No fact of the baseline is lost. The
 normal, the large and the stopped handover are **above** 1.4.0, because the view
 repeats the goal and the criteria of the task file and adds facts. TASK-137 added
-17 to 29 tokens: the files of the commits, the time and the command of the last
+11 to 20 tokens: the files of the commits, the time and the command of the last
 failure, and a line where a fact is unknown. TASK-138 has to win back
-at least 80 tokens in the instructions. The path of the other worktree counts as
-`<BASE>`; a real path is longer and is in the view up to four times.
+72.4 tokens in the large, 23.8 in the normal and 6.0 in the stopped handover. The path
+of the other worktree is relative to the current folder when that is shorter, so its
+length no longer depends on where the clone is.
 
 Reproduce (from the repository root):
 

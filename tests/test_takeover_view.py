@@ -130,7 +130,7 @@ class View(IsolatedHome):
                      "wiki/docs/focus.md (~103)", "`lliki decisions --brief`"):
             self.assertIn(text, out)
         self.assertRegex(out, r"Commits since the start [0-9a-f]{7}: 1\n")
-        self.assertRegex(out, r"Last failed command \(exit 3, \d{4}-\d\d-\d\d \d\d:\d\d UTC, ")
+        self.assertRegex(out, r"Last failure \(exit 3, \d{4}-\d\d-\d\d \d\d:\d\d UTC, ")
         self.assertNotIn("CRITERION-DONE", out)
         self.assertNotIn(" 0 failed", out)
         self.assertNotIn("reviewed", out)
@@ -143,13 +143,13 @@ class View(IsolatedHome):
 
     def test_a_capture_is_shown_until_it_passes(self):
         self.begin()
-        self.assertIn("Last failed command: unknown, no local records here, and they do not travel", self.view())
+        self.assertIn("Last failure: unknown, no records on this machine (they do not travel)", self.view())
         self.assertEqual(self.make("capture", "record", "--exit-code", "4", "--command", "make older")[0], 0)
         flag = self.root.parent / "pass"
         script = "import os, sys; print('OUTPUT-TEXT'); sys.exit(0 if os.path.exists(%r) else 3)" % str(flag)
         self.assertEqual(self.capture(sys.executable, "-c", script), 3)
         out = self.view()
-        self.assertIn("Last failed command (exit 3, ", out)
+        self.assertIn("Last failure (exit 3, ", out)
         self.assertIn("- 1 more: `lliki capture list`", out)
         self.assertNotIn("\nOUTPUT-TEXT", out)
         flag.write_bytes(b"")
@@ -170,7 +170,7 @@ class View(IsolatedHome):
         self.assertIn("- 4 more: `lliki context --task TASK-001`", out)
         self.assertIn("Checks: 7 failed", out)
         self.assertIn("- 2 more: failed or outdated, see `lliki task verify status TASK-001`", out)
-        self.assertIn("more: `git status --short`", out)
+        self.assertIn("more: `git status --short -uall`", out)
         blocker = next(line for line in out.split("\n") if line.startswith("Blocker"))
         self.assertTrue(blocker.endswith(" [cut]"), blocker)
         self.assertIn(f"[cut] in full: task `lliki context --task TASK-001`, notes {SCRATCHPAD}", out)
@@ -242,7 +242,7 @@ class View(IsolatedHome):
         out = self.view(root=clone)
         for text in ("this is the only one marked active", "local notes and records do not travel", "none recorded on this machine",
                      "1 passed elsewhere by the task file and may be outdated", "- failed: git no-such-command (from the task file)",
-                     "blocker, last failed command: unknown"):
+                     "blocker, last failure: unknown"):
             self.assertIn(text, out)
 
     def test_open_tasks_are_named_without_an_active_one(self):
@@ -395,7 +395,7 @@ class View(IsolatedHome):
         other = self.root.parent / "other tree"
         self.assertEqual(git(self.root, "worktree", "add", "-q", "-b", "side", str(other)).returncode, 0)
         out = self.view(root=other)
-        self.assertIn(str(self.root / "wiki" / "tasks" / "scratchpad.md"), out.replace("/", os.sep))  # not the one here
+        self.assertIn("notes ../repo/wiki/tasks/scratchpad.md", out.replace(os.sep, "/"))  # not the one here
         self.run_printed(out, other)
         self.run_printed(self.view(root=other), other)  # taken over
         # Started elsewhere, the commands name the repository.

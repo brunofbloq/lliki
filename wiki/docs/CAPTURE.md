@@ -73,7 +73,10 @@ list keeps 50 entries; one that passed goes first, then the oldest.
 and labelled with the folder name of the worktree, never its path. `show` and `drop` take
 `--worktree NAME`, also for a worktree that is gone. A record of 1.4.0 has no label: it gets
 the name of the worktree that is still at its path, otherwise `unknown-` and a part of its
-file name. A file that cannot be read is a warning, never "nothing failed".
+file name. A file that cannot be read, or that lacks a key or has one of the wrong type, is a
+warning or an error, never "nothing failed". The folder name stays in local output and local
+records: it is not written to a tracked file, a shared check line, the completion evidence or
+an export. A command that ran outside the repository is listed as such, without its folder.
 
 A command passed when it passes later in the same worktree or for the same task in another
 one, through `lliki capture`, the hooks or `lliki task verify run`. A pass for other work in

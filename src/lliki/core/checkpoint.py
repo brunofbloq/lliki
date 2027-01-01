@@ -48,6 +48,7 @@ class Work(NamedTuple):
     commits: List[str]  # own and unsure, newest first
     other: int
     unsure: int
+    minimum: bool = False  # there are more commits than MAX_RANGE, so every count is at least this
 
 
 def _resolve(root: Path, value: object) -> Optional[str]:
@@ -103,14 +104,14 @@ def _range(root: Path, point: Checkpoint, end: str) -> Optional[List[str]]:
     """The commits after ``point``, newest first. When it is not in this history, the commits that
     are new compared with it: one that a rebase copied has the same change and is not new."""
     if point.commit is None:
-        return _list(root, f"-n{MAX_RANGE}", end)
+        return _list(root, f"-n{MAX_RANGE + 1}", end)
     if not point.inside:
         sides = _git(root, "rev-list", "--count", "--left-right", f"{point.commit}...{end}", "--")
         if sides is not None and all(int(side) <= 300 for side in sides.split()):  # it compares every change
             found = _list(root, "--right-only", "--cherry-pick", f"{point.commit}...{end}")
             if found is not None:
                 return found
-    return _list(root, f"-n{MAX_RANGE}", f"{point.commit}..{end}")
+    return _list(root, f"-n{MAX_RANGE + 1}", f"{point.commit}..{end}")
 
 
 def _moves(root: Path, branch: str, since: Optional[str]) -> List[Tuple[str, str]]:
@@ -149,6 +150,7 @@ def work(root: Path, point: Checkpoint, end: str) -> Optional[Work]:
         return None
     if not everything:
         return Work([], 0, 0)
+    minimum, everything = len(everything) > MAX_RANGE, everything[:MAX_RANGE]
     span = (f"{point.commit}..{end}",) if point.commit else (end,)
     branch = _git(root, "symbolic-ref", "--quiet", "HEAD")
     if branch is not None:
@@ -178,7 +180,7 @@ def work(root: Path, point: Checkpoint, end: str) -> Optional[Work]:
     straight = set(everything if line is None else line)
     new = set(everything if apart is None else apart)
     own = [commit for commit in everything if commit in made or (commit in straight and commit in new)]
-    return Work(own, len(everything) - len(own), sum(commit not in made for commit in own))
+    return Work(own, len(everything) - len(own), sum(commit not in made for commit in own), minimum)
 
 
 def files(root: Path, commits: Iterable[str]) -> Optional[List[str]]:
@@ -196,17 +198,22 @@ def files(root: Path, commits: Iterable[str]) -> Optional[List[str]]:
 
 # --------------------------------------------------------------- is the note older
 
-def later(root: Path, noted_ns: int, point_work: Optional[Work], edited: Iterable[str]) -> Dict[str, int]:
+def later(root: Path, noted_ns: int, task_work: Optional[Work], edited: Iterable[str]) -> Dict[str, int]:
     """How many commits of the task and ``edited`` files (relative to the top of the repository) are
     later than a note written at ``noted_ns``. File times are a hint (DEC-067), so a view says "may".
+    ``task_work`` is the work since the task started, not since its last save: a save keeps the note
+    and its age, so a commit before the save can be later than the note.
+
+    ``deleted`` counts the files that may have been deleted later. A deletion has no time, but the
+    folder it was in does: one that did not change after the note lost nothing after it.
 
     A commit time has whole seconds. In the same second the time of the reflog decides, which Git
     writes with the newest commit. An edit counts after two seconds, the step of some file systems."""
-    found = {"commits": 0, "edits": 0}
+    found = {"commits": 0, "edits": 0, "deleted": 0}
     info = git_info(root)
     if info is None or noted_ns <= 0:
         return found
-    newest = point_work.commits[:MAX_RANGE] if point_work is not None else []
+    newest = task_work.commits if task_work is not None else []
     if newest:
         output = run_git(root, "log", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--format=%ct",
                          input="".join(f"{commit}\n" for commit in newest).encode("ascii"))
@@ -221,11 +228,27 @@ def later(root: Path, noted_ns: int, point_work: Optional[Work], edited: Iterabl
         # A commit of task records alone changes no code. Only the first ones are looked at one by one.
         found["commits"] = len(after[20:]) + sum(bool(changed_names(files(root, [commit]) or ())) for commit in after[:20])
     for name in edited:
+        path = info.toplevel / name
         try:
-            found["edits"] += (info.toplevel / name).stat().st_mtime_ns > noted_ns + 2 * 10**9
+            found["edits"] += path.lstat().st_mtime_ns > noted_ns + 2 * 10**9
+        except (FileNotFoundError, NotADirectoryError):
+            found["deleted"] += _folder_time(path, info.toplevel) > noted_ns + 2 * 10**9
         except (OSError, ValueError):
-            continue  # deleted: there is no time
+            found["deleted"] += 1  # nobody can tell
     return found
+
+
+def _folder_time(path: Path, top: Path) -> int:
+    """When the nearest folder above ``path`` that still exists last gained or lost an entry."""
+    for folder in path.parents:
+        try:
+            return folder.stat().st_mtime_ns
+        except (FileNotFoundError, NotADirectoryError):
+            if folder == top:
+                break
+        except OSError:
+            break
+    return 2 ** 63
 
 
 def changed_names(names: Iterable[str]) -> Set[str]:

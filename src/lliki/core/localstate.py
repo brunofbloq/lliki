@@ -75,14 +75,16 @@ def _ensure_fallback_ignore(root: Path) -> None:
                 atomic_write(marker, "*\n")
 
 
+def relative(root: Path, kind: str, key: str) -> str:
+    """The file below the Git directory, or below the root without Git. Never the absolute path,
+    which holds the name of the home folder."""
+    return f"{STATE_DIRNAME if git_info(root) is None else 'lliki'}/{kind if kind != WORKTREE_HANDOVER else HANDOVER}/{key}.json"
+
+
 def shown(root: Path, kind: str, key: str) -> str:
-    """The file in a message: its place below the Git directory or the root, never the absolute
-    path, which holds the name of the home folder. Messages end up in shared output."""
-    if git_info(root) is None:
-        return f"{STATE_DIRNAME}/{kind if kind != WORKTREE_HANDOVER else HANDOVER}/{key}.json"
-    if kind == WORKTREE_HANDOVER:
-        return f"lliki/{HANDOVER}/{key}.json in the Git directory of this worktree"
-    return f"lliki/{kind}/{key}.json in the common Git directory"
+    """:func:`relative` in a message, with the folder it starts from. Messages end up in shared output."""
+    place = "" if git_info(root) is None else f" in the {'Git directory of this worktree' if kind == WORKTREE_HANDOVER else 'common Git directory'}"
+    return relative(root, kind, key) + place
 
 
 def present(path: Path) -> bool:

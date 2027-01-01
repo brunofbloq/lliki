@@ -1582,7 +1582,7 @@ def command_capture(args: argparse.Namespace) -> int:
     elif action == "show":
         entry = capture.find(root, args.number, args.worktree)
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture show", "capture": entry, "warnings": []}
-        text = capture.format_line(entry) + (f"\n\n{entry['output']}" if entry["output"] else "")
+        text = capture.format_line(entry, full=True) + (f"\n\n{entry['output']}" if entry["output"] else "")
     elif action == "drop":
         gone = capture.drop(root, args.numbers, everything=args.all, worktree=args.worktree)
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture drop", "dropped": gone, "warnings": []}

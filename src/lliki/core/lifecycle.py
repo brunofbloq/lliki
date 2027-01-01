@@ -149,15 +149,23 @@ def _read_scratchpad(root: Path) -> Optional[str]:
         raise LifecycleError(f"{SCRATCHPAD_RELATIVE_PATH} is not valid UTF-8; fix or remove it first") from None
 
 
-def stray_note(root: Path) -> bool:
-    """The scratchpad holds working state, but no command can tell whose it is (KI-001)."""
+def stray_note(root: Path) -> Optional[str]:
+    """What is wrong when the scratchpad holds working state without the line that names its task
+    (KI-001), else ``None``."""
     if _active_rel(root) is not None:
-        return False
+        return None
     try:
         text = _read_scratchpad(root)
     except (OSError, LifecycleError):
-        return False
-    return text is not None and not _is_inert(text)
+        return None
+    return None if text is None or _is_inert(text) else _unnamed(text)
+
+
+def _unnamed(text: str) -> str:
+    found = _TASK_ID_LINE.findall(_section_body(text, "Task"))
+    names = " and ".join("".join(char for char in ident[:60] if char.isprintable()) for ident in found[:3])
+    return f"{SCRATCHPAD_RELATIVE_PATH} holds notes " + (
+        f"and names {names} by the ID line only, without the - **File:** line" if names else "but names no task")
 
 
 def _names_by_id(text: str, record: TaskRecord) -> bool:
@@ -831,8 +839,8 @@ def _kept_handovers(root: Path, record: TaskRecord) -> List[str]:
     return [str(path) for path in sorted(paths, key=lambda path: (-path.stat().st_mtime_ns, path.name))]
 
 
-def _save_orphan(root: Path, record: TaskRecord, rel: str, text: str) -> Path:
-    return localstate.write(root, localstate.HANDOVER, _orphan_key(text), {
+def _save_orphan(root: Path, record: TaskRecord, rel: str, text: str) -> None:
+    localstate.write(root, localstate.HANDOVER, _orphan_key(text), {
         "kind": "orphan",
         "task_id": record.task_id,
         "path": rel,
@@ -945,7 +953,7 @@ def transition(
                 owns = True  # only its file line is missing, so the note is saved as usual
             elif command in {"standby", "block"} and not already and before == "active":
                 raise Refused(
-                    f"{SCRATCHPAD_RELATIVE_PATH} holds notes but names no task, so they would not be saved with "
+                    f"{_unnamed(loose)}, so they would not be saved with "
                     f"{record.task_id}. Add the line - **File:** `{rel}` below ## Task if they belong to it, or clear the "
                     "notes, then run the command again. Nothing was changed",
                     _result(record, rel, command, before, before, ok=False, error="scratchpad-names-no-task"))
@@ -1081,10 +1089,11 @@ def transition(
                 previous = scratch_text
                 if previous is not None and not _is_inert(previous) and not dry_run:
                     # Unsaved working state that belongs to no known task: keep it.
-                    orphan = str(_save_orphan(root, record, rel, previous))
-                    result["handover"].update(orphan_saved=True, orphan=orphan)
+                    _save_orphan(root, record, rel, previous)
+                    key = _orphan_key(previous)
+                    result["handover"].update(orphan_saved=True, orphan=localstate.relative(root, localstate.HANDOVER, key))
                     warnings.append("the previous scratchpad content was saved as a local handover snapshot before replacing it, "
-                                    f"in {orphan}")
+                                    f"in {localstate.shown(root, localstate.HANDOVER, key)}")
                 elif previous is not None and not _is_inert(previous):
                     result["handover"]["orphan_saved"] = True
                 snap = _snapshot(root, record)
@@ -1127,8 +1136,9 @@ def transition(
                 payload = _handover_payload(root, record, rel, final if not already else snapshot_status, reason, scratch_text)
                 saved = _plan_snapshot(root, record, payload) if dry_run else _save_handover(root, record, payload)
                 if saved.kept_key is not None:
-                    kept_path = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
-                    result["handover"]["kept"] = kept_path
+                    # The key is as 1.4.0 wrote it, with the whole path; the messages can be shared.
+                    result["handover"]["kept"] = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
+                    kept_path = localstate.shown(root, localstate.HANDOVER, saved.kept_key)
                     if saved.relation == "older" and payload["edited_ns"]:  # generated text needs no warning
                         warnings.append(
                             f"the saved handover of {record.task_id} continues from this worktree's text, so "
@@ -1324,6 +1334,13 @@ def show_task(root: Path, ref: str) -> Dict[str, Any]:
     return data
 
 
+def _saved_text(handover: Dict[str, Any], path: str) -> str:
+    """A saved text as :func:`localstate.shown` names it: this output is shared, the path holds the home folder."""
+    place = f"{localstate.HANDOVER}/{Path(path).name}"
+    return (f"lliki/{place} in the common Git directory" if str(handover["location"]).startswith("git ")
+            else f"{localstate.STATE_DIRNAME}/{place}")
+
+
 def format_result(result: Dict[str, Any]) -> str:
     task = result["task"]
     if result["idempotent"] and not result["changed"]:
@@ -1346,10 +1363,10 @@ def format_result(result: Dict[str, Any]) -> str:
         lines.append(labels[scratch["action"]])
     handover = result["handover"]
     if handover["kept"]:
-        lines.append(f"  other handover text {'would be kept' if result['dry_run'] else 'kept'} in: {handover['kept']}")
+        lines.append(f"  other handover text {'would be kept' if result['dry_run'] else 'kept'} in: {_saved_text(handover, handover['kept'])}")
     if handover["others"]:
         more = len(handover["others"]) - 1
-        lines.append(f"  restored the text with the latest edit time; other saved text: {handover['others'][0]}"
+        lines.append(f"  restored the text with the latest edit time; other saved text: {_saved_text(handover, handover['others'][0])}"
                      + (f" (and {more} more beside it)" if more else ""))
     if result.get("switched"):
         lines.append(f"  suspended {result['switched']['standby']} first (--standby-current)")

@@ -73,7 +73,9 @@ Also corrected: absolute paths in messages about damaged evidence, capture and c
 
 Deliberate limits: a failure of another task in another worktree is only counted. Within one second the capture wins; an edit counts as later than the note after two seconds. Files outside the allowed paths: `fsutil.py`, `evidence.py`, `contextexport.py` (path leaks), `wiki/decisions.md`, `wiki/lessons_learned.md`.
 
-Measured with `tests/bench_handover.py --profile context-view`, tokens as characters / 4, before and after: normal 2182.2 and 2200.5; large 4775.8 and 4794.0; stopped before the note 2155.5 and 2172.0; linked worktree 2250.0 and 2267.5; clone 2153.0 and 2181.8.
+Measured with `tests/bench_handover.py --profile context-view`, tokens as characters / 4, before and after: normal 2182.2 and 2196.8; large 4775.8 and 4790.2; stopped before the note 2155.5 and 2168.2; linked worktree 2250.0 and 2260.8; clone 2153.0 and 2172.5. Against 1.4.0 that is +23.8, +72.4, +6.0, -7.4 and -15.0.
+
+Corrections after the review of eb3f59b: the age of a note survives a save and a take-over, and a deleted file can make it old; a capture record without one of its keys, with a wrong type or with values that do not fit together is damaged; one line names where each `[cut]` text is in full, and that command shows it; `task standby` and `task resume` name saved texts without the absolute path (the JSON keys `handover.kept` and `handover.others` of 1.4.0 keep theirs); a note with the ID line only is not called nameless; a folder outside the repository is not named; counts over 2000 commits say "at least"; another worktree is named by its relative path.
 
 - Resolved KI-001: A scratchpad without its `## Task` file line is not recognised as active (standby and block save the note by its ID line or refuse; resume names the file)
 - Resolved KI-011: A failure kept by `lliki capture` is not visible in another worktree (lliki capture lists every worktree of the clone with its folder name)
