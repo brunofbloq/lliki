@@ -14,10 +14,10 @@ from lliki.core import capture, changesummary, checkpoint, localstate
 
 try:  # the module, not the class: unittest would run the tests of an imported class again
     import test_checkpoint as base_tests
-    from wp03_support import mark_private, next_second, run
+    from wp03_support import mark_private, run
 except ImportError:
     from tests import test_checkpoint as base_tests
-    from tests.wp03_support import mark_private, next_second, run
+    from tests.wp03_support import mark_private, run
 
 REL = base_tests.REL
 TEST = "import sys, unittest\nsys.path.insert(0, 'src')\nimport own\n\nclass T(unittest.TestCase):\n    def test_own(self):\n        pass\n"
@@ -606,11 +606,20 @@ class FailureTests(Case):
     def test_each_failure_that_never_passed(self):
         self.record_failure("make one", 3)
         self.record_failure("make two", 4)
-        next_second()
-        self.record_failure("make two", 0)
+        self.record_failure("make two", 0)  # only reported: nobody knows the order
+        self.assertEqual([(item["command_text"], item["pass_reported"]) for item in self.data()["failures"]["never_passed"]], [("make one", False), ("make two", True)])
+        self.assertRegex(self.summary(), r"(?m)^- `make two`: exit 4, .*; a pass was reported after it, the order is not known$")
+        capture.record(self.root, "make two", 0, known=capture.seen(self.root))
         found = self.data()["failures"]
         self.assertEqual([(item["command_text"], item["exit_code"]) for item in found["never_passed"]], [("make one", 3)])
         self.assertRegex(self.summary(), r"(?m)^- `make one`: exit 3, \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_the_completion_counts_reported_passes_apart(self):
+        for command, code in (("make one", 3), ("make two", 4), ("make two", 0)):
+            self.record_failure(command, code)
+        out = self.complete()
+        self.assertIn("1 captured failure that never passed", out)
+        self.assertIn("1 captured failure with a later reported pass, the order is not known", out)
 
     def test_none(self):
         self.assertIn("that never passed:** none is recorded on this machine", self.summary())

@@ -599,7 +599,9 @@ class FailureTests(Case):
         run("task", "-n", "Second", "--start", "--root", str(other))
         next_second()
         run("capture", "record", "--root", str(other), "--exit-code", "0", "--command", "make it")
+        capture.record(other, "make it", 0, known=capture.seen(other))
         self.assertIn("exit 3", self.last())
+        self.assertNotIn("reported", self.last())
 
     def test_a_failure_of_another_task_elsewhere_is_counted(self):
         other = self.worktree()
