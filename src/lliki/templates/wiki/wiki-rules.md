@@ -141,8 +141,8 @@ task reference, current state, one concrete next action, and blocker (or
 `None`). Raw session capture, when available, is additional provenance rather
 than a substitute for this checkpoint. Parallel tasks use separate worktrees.
 Do not store transcripts, copied task specifications, or chronological progress
-logs here. Replace stale state. A successful `lliki task complete` clears it; without the CLI reset
-it after completing.
+logs here. Replace stale state. A successful completion clears it; without the CLI reset it after
+completing.
 Update the scratchpad after each meaningful step (a decision, a changed file, a validation run,
 a blocker, a change of plan), so a stop at any point leaves a current task reference, state and next action.
 Replace the previous state; do not append a log of steps.

@@ -39,7 +39,7 @@ Resume known work:
   scratchpad -> task file -> git verification -> focus source files
 
 Complete work:
-  task result -> decisions/lessons/docs -> index refresh -> `lliki task complete` (clears the scratchpad)
+  task result -> decisions/lessons/docs -> index refresh -> `lliki task complete <id>` (clears the scratchpad)
 ```
 
 ## Wiki graph view

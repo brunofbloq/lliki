@@ -98,7 +98,7 @@ project truth did not change, do not edit the wiki merely to update a timestamp.
 focused changes only: the active task's concise result and validation summary, an accepted
 decision only when a real decision was made, a confirmed reusable lesson, maintained
 documentation only when durable truth changed, the tasks index when task metadata changed;
-`lliki task complete` clears the scratchpad, and without the CLI reset it after completing.
+successful completion clears the scratchpad, and without the CLI reset it after completing.
 Ingest, lint, promotion, provenance, staleness
 and contradiction rules are in `wiki/wiki-rules.md`.
 
