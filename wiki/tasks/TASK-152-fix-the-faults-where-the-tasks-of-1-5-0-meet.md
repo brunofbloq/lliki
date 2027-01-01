@@ -134,12 +134,12 @@ Full suite, split by module: 88 modules and 1948 tests on Python 3.14 and on 3.9
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_histories.py`: passed, 1 test at `922505e0070b` (2027-01-01) in `.`, id ca2cc8fd
-- `python3 -m unittest discover -s tests -p test_masking.py`: passed, 16 tests at `922505e0070b` (2027-01-01) in `.`, id b71b6d63
-- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 51 tests at `922505e0070b` (2027-01-01) in `.`, id 7fa51cef
-- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `922505e0070b` (2027-01-01) in `.`, id 5d7b698f
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `922505e0070b` (2027-01-01) in `.`, id e233011b
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `922505e0070b` (2027-01-01) in `.`, id 1a1fb3d8
+- `python3 -m unittest discover -s tests -p test_histories.py`: passed, 1 test at `5443139c3ee0` (2027-01-01) in `.`, id ca2cc8fd
+- `python3 -m unittest discover -s tests -p test_masking.py`: passed, 16 tests at `5443139c3ee0` (2027-01-01) in `.`, id b71b6d63
+- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 56 tests at `5443139c3ee0` (2027-01-01) in `.`, id 7fa51cef
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `5443139c3ee0` (2027-01-01) in `.`, id 5d7b698f
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `5443139c3ee0` (2027-01-01) in `.`, id e233011b
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 23 tests at `5443139c3ee0` (2027-01-01) in `.`, id 1a1fb3d8
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
