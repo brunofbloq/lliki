@@ -38,19 +38,22 @@ def build(seed):
                 "Words.", "- item\n- item", "# Heading", f"```\n{begin}\n{end}\n```", f"~~~~\n{end}\n~~~\n{begin}\n~~~~", f"> {begin}\n> {end}",
                 f"Write `{begin}` first.", f"Words.\n\n    {begin}\n    x\n    {end}", f"- a\n\n      {begin}\n      x\n\n- b", f"- a\n  ```\n  {begin}\n  ```",
                 "<!-- a note\n- of two lines -->")))
-        kind = pick.randrange(16)
+        kind = pick.randrange(18)
         deep = " " * pick.randint(4, 8)
         wrong = {
             0: f"Words.\n{deep}{begin}\nold\n{end}", 1: f"- a\n  {begin}\n  old\n  {end}", 2: f"1. a\n\n   {begin}\n   old\n\n   {end}", 3: f"- {begin}\n  old\n{end}",
             4: f"{begin}\nold", 5: f"old\n{end}", 6: f"{block(ident)}\n\n{block(ident)}", 7: f"{end}\nold\n{begin}", 8: f"{begin}\nold words {end}",
             9: f"{begin}\n{other[0]}\nkeep\n{other[1]}\n{end}", 10: f"{begin}\n{other[0]}\nkeep\n{end}\n{other[1]}",
+            12: f"{begin}\n- old\n  {end}", 13: f" {begin}\n- old\n\n   {end}",
             11: f"{begin.replace('<!-- ', '<!--')}\nold\n{end}",
         }.get(kind)
         if wrong is None or pick.random() < 0.6:
             place[ident] = len(parts)
             inside = pick.choice(("old", "# Old", "- old", ""))
-            # Two spaces after a list item are inside the item.
+            # Two spaces after a list item are inside the item, but an end closes a start after the same spaces.
             spaces = [" " * pick.randint(0, 1 if before.startswith("- ") else 3) for before in (parts[-1] if parts else "", inside)]
+            if pick.random() < 0.5:
+                spaces[1] = spaces[0]
             parts.append(f"{spaces[0]}{begin}\n{inside}\n{spaces[1]}{end}")
         else:
             damage.append(kind)
@@ -197,7 +200,7 @@ class CommandTests(VerifyCase):
                 self.path.write_bytes(change(good, begin, end).encode("utf-8"))
                 data = json.loads(self.lliki("task", "summary", "TASK-001", "--base", "HEAD", "--json"))
                 self.assertEqual([item["result"].split(" ")[0] for item in data["shared_checks"]], ["failed"])
-                damaged = form != "all two spaces"
+                damaged = "two spaces" not in form
                 self.assertEqual(any("markers are damaged: line" in item for item in data["missing"]), damaged)
                 out = self.lliki("context")
                 self.assertIn("failed: ", out)

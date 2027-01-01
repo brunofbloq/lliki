@@ -31,11 +31,18 @@ _BREAK = re.compile(r"[ \t\r]*(?:$|#{1,6}(?:[ \t\r]|$)|(?:[-*+]|\d{1,9}[.)])(?:[
 _SINGLE = re.compile(r"[ \t\r]*(?:$|#{1,6}(?:[ \t\r]|$)|\|)")
 
 
+_SECTION = re.compile(r"<!-- lliki:(managed|generated):(start|end) id=(\S+) --> *\Z")
+
+
 class Fences:
     """Give :meth:`step` every line in order; it is true for the lines of a fenced code block, with its
     first and last line. ``begins`` is true after the first line of one, ``open`` inside one. ``item`` is true
     after a line that begins an item of an outer list, ``deep`` after one whose text is indented by four spaces or
-    more, and ``literal`` when that makes it code. ``base`` is the column where the text of the open item begins."""
+    more, and ``literal`` when that makes it code. ``base`` is the column where the text of the open item begins.
+
+    One rule is not of CommonMark: the end marker of a section of lliki, after the same spaces as its start marker
+    outside every list, ends the lists of the section. So a section that somebody moved in by two spaces is the same as
+    at the margin, and what follows it does not belong to its last list item."""
 
     def __init__(self) -> None:
         self.begins = self.item = self.deep = self.literal = False
@@ -45,6 +52,7 @@ class Fences:
         self._items: List[int] = [0]
         self._prose = False  # the last line belongs to a paragraph
         self._hollow = False  # the last line began an item without text
+        self._sections: Dict[Tuple[str, str], int] = {}  # the column of each start marker outside every list
 
     @property
     def open(self) -> bool:
@@ -81,6 +89,11 @@ class Fences:
                         self._size = 0
                 return True
             self._size = 0  # the list item ended, and the block with it
+        marker = _SECTION.match(text) if at < 4 and text.startswith("<!-- lliki:") else None
+        if marker and marker.group(2) == "end" and self._sections.pop(marker.group(1, 3), None) == at:
+            items[1:] = []
+        elif marker and marker.group(2) == "start" and (len(items) == 1 or at < items[1]):
+            self._sections[marker.group(1, 3)] = at  # type: ignore[index]
         depth = len(items)
         while depth > 1 and at < items[depth - 1]:
             depth -= 1

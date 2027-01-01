@@ -307,7 +307,7 @@ failure, the next one fixes it, and one passed line is left. The new line takes 
 comes last. Every other byte of the section stays as it is: text, lists, line ends and the order. The section
 stands between two markers of lliki, each alone on its line with at most three spaces before it; when they were moved
 in, a run puts them and the lines of lliki back at the margin. When a marker of any section in the file stands
-elsewhere (also inside a list item), has no partner, is there twice, or lies inside another section, nothing is written
+elsewhere (also inside a list item, except an end after the same spaces as its start), has no partner, is there twice, or lies inside another section, nothing is written
 and a line says where and how to repair it; the check itself is recorded, and readers still show the results they
 find. These lines stay too:
 

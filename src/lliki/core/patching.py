@@ -48,7 +48,7 @@ class Marker(NamedTuple):
     kind: str
     edge: str  # "start" or "end"
     id: str
-    right: bool  # alone on its line, outside every list item, after at most three spaces
+    right: bool  # alone on its line, after at most three spaces, outside every list item (as :class:`Fences` sees it)
 
 
 class Region(NamedTuple):
@@ -68,7 +68,8 @@ def regions(text: str, found: Optional[Scan] = None) -> Regions:
     """The sections that lliki keeps in ``text``, and everything that makes their place uncertain. Every reader and
     writer of a section asks here. A marker in a code block, a code span or a quote is an example, so it is text. Any
     other one that does not stand alone at the margin, up to three spaces, is damage, and so is a start without an
-    end, an end without a start, a section that is there twice, and one inside or across another.
+    end, an end without a start, a section that is there twice, and one inside or across another. An end after the
+    same spaces as its start closes it also below a list of the section (:class:`Fences`).
     ``found``: the scan of ``text``, from a caller that has it."""
     if "lliki:" not in text:
         return Regions([], [], [])
