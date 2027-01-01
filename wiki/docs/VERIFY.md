@@ -100,7 +100,7 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
 missing or of the wrong type, a number that two checks have, and a later pass that is not after its
-failure. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason` from
+failure. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date, and the times have to be in their order: a check begins, fails, and passes later. Keys that only newer versions write stay optional (`reason` from
 1.4.0, `skip_hint` and `started` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
 `verify run --for`), so records of 1.3.0 and 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
@@ -227,10 +227,8 @@ of the same content, leaves a result valid.
   home folder as `~`: plain `lliki`, `lliki status`, `lliki context`, `task summary`, the task file
   and the exports, also with `--json`.
 - `--shared` adds one line (command, result, number of `unittest` or `pytest` tests,
-  commit, date, folder) to the task file. Another machine can read that line but cannot
-  check it. The same command in another folder has a line of its own. Lines of 1.4.0 name no folder:
-  a failed one stays, and is shown, until it is certain that the new result is about the same
-  check. `verify run` then says that you can delete it. Without it the completion evidence counts the check and does not show
+  commit, date, folder, id) to the task file. Another machine can read that line but cannot
+  check it. See [the line in the task file](#the-line-in-the-task-file). Without it the completion evidence counts the check and does not show
   its command.
 - A default context export shows only counts; `--include-private` adds the commands.
 - A pass replaces a failure only when its run began in a later second. When the same check failed in this
@@ -264,8 +262,23 @@ A script after `sh -c` and a line that a hook recorded are split into words as a
 of a value is not clear, as in `TOKEN=$(...)`, everything after it is masked. This is no secret detector: a
 short option such as `-pSECRET`, or a value without a name, is not found.
 
-Two commands can look the same once something is replaced. So a failed line of the task file with `[masked]`
-or `~` in it is replaced only by the record that wrote it. In another clone it stays until you delete it.
+The option before a value comes first. After `-H` or `--header` the name of the header decides, and everything after
+its colon is the value. After `-u` or `--user` everything after the first colon is the password; only `docker`, `podman` and
+`nerdctl` before the image take `1000:1000` as a user and a group. After that the text of the word is read.
+
+### The line in the task file
+
+```text
+- `curl --token=[masked] x`: failed (exit 1) at `4f93a92b1c2d` (2027-01-31) in `.`, id 3f9a1c2e
+```
+
+The id is a random number that the record of this check keeps, also after a run without `--shared`. It names no
+worktree, no account and no command, and no other output shows it. A new result replaces the line with the
+id of its check, and a line with the same folder and the same command when nothing in the command was replaced.
+Every other failed line stays and is counted as a failure: two commands can look the same once a part
+is `[masked]` or `~`, a line of 1.4.0 has no folder and no id, and after a merge or a copy by hand two lines can have
+one id. When such a line looks like the check that passed, `verify run` says so. Delete it by hand when you know that
+it is about this check.
 
 ## Tests
 

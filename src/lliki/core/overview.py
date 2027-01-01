@@ -14,6 +14,7 @@ from typing import List, Tuple
 
 from . import verify
 from .gitinfo import git_info
+from .masking import cut
 from .paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH
 from .tasks import (
     FINISHED_STATUSES,
@@ -43,7 +44,7 @@ DAILY_COMMANDS = (
 
 def _short(text: str) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= MAX_COMMAND else text[: MAX_COMMAND - 3] + "..."
+    return text if len(text) <= MAX_COMMAND else cut(text, MAX_COMMAND - 3) + "..."
 
 
 def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[str, str, bool]:

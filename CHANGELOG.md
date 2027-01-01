@@ -49,8 +49,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   problem counts get no hint. Only output without a `unittest` or `pytest` summary is read, at most
   the first and last 64 KB, and other skip forms are still not noticed. See `wiki/docs/VERIFY.md`.
 - A failure is hidden less easily. The same command in another folder is another check in the task file
-  too: each shared line now ends with its folder. A failed line of 1.4.0, which has none, stays until
-  the same check replaces it. A pass replaces a failure only when its run began in a later second; a quick
+  too: each shared line now ends with its folder and a random id, which tells lines apart that look the same. A failed
+  line of 1.4.0 has neither, so it stays: when the check passes, `verify run` says that you can delete it. A pass replaces a failure only when its run began in a later second; a quick
   repeat waits for it, at most one second, and only after a hook you may have to run the command once more.
   Commands that differ only in a masked part or a home folder are two commands. An entry of `lliki capture`
   from 1.4.0 with a masked part no longer turns into `passed later`: drop it by hand.

@@ -50,6 +50,36 @@ class WordTests(unittest.TestCase):
             self.hidden(masking.shown(words), words)
         self.assertEqual(masking.shown_words(["curl", "https://user:a@b@host/x", "b"]), ["curl", "https://[masked]@host/x", "b"])
 
+    def test_every_pair_of_rules_in_one_value(self):
+        """The option tells what the word is; what the word holds, another rule's example, changes nothing."""
+        holds = ("123:456", "alpha=BETA", "alpha:BETA", "alpha::BETA", "//alpha/BETA", "https://alpha:BETA@host", "https://host/alpha@BETA",
+                 "token=alpha BETA", "secret: alpha BETA", "//token::alpha BETA", "Bearer alpha BETA", "/home/alpha BETA/x", "C:\\Users\\alpha\\BETA",
+                 "-H alpha:BETA", "-u alpha:BETA", "--token alpha BETA", "sk-alphaBETA1234567", "1000:alpha", ":alpha", "=BETA", "\"alpha' BETA", "$(alpha) BETA")
+        for value in holds:
+            for options, kept in ((["-u", f"bob:{value}"], "bob:"), (["--user", f"bob:{value}"], "bob:"), ([f"--user=bob:{value}"], "--user=bob:"),
+                                  ([f"-ubob:{value}"], "-ubob:"), (["-sSu", f"bob:{value}"], "bob:"), (["--proxy-user", f"bob:{value}"], "bob:"),
+                                  (["-H", f"X-Api-Key:{value}"], "X-Api-Key:"), (["--header", f"X-Api-Key: {value}"], "X-Api-Key: "),
+                                  ([f"--header=X-Api-Key:{value}"], "--header=X-Api-Key:"), ([f"-HX-Api-Key:{value}"], "-HX-Api-Key:"),
+                                  ([f"-HAuth:{value}"], "-HAuth:"), (["-sH", f"Authorization::{value}"], "Authorization:"),
+                                  (["--proxy-header", f"Cookie:{value}"], "Cookie:"), (["--token", value], ""), ([f"--token={value}"], "--token="),
+                                  ([f"TOKEN={value}"], "TOKEN="), ([f"-DSSHKEY={value}"], "-DSSHKEY=")):
+                with self.subTest(options=options):
+                    found = masking.shown_words(["curl", *options, "next"])
+                    self.assertEqual(found, ["curl", *options[:-1], f"{kept}[masked]", "next"])
+                    line = masking.shown(shlex.join(["curl", *options, "next"]))
+                    self.assertIn(line, (masking.shown(["curl", *options, "next"]), masking.shown(["curl", *options])))  # with $(, to the end
+                    script = masking.shown(["sh", "-c", shlex.join(["curl", *options, "next"])])
+                    for part in ("alpha", "BETA", "456"):
+                        self.assertNotIn(part, script)
+
+    def test_a_user_and_group_is_no_login_where_the_option_means_that(self):
+        for words, masked in ((["docker", "run", "--rm", "--name", "x", "-v", "/a:/b", "-u", "1000:1000", "image"], False),
+                              (["/usr/bin/podman", "exec", "--user", "0:0", "box"], False), (["docker.exe", "compose", "run", "--user=1:1", "web"], False),
+                              (["docker", "run", "image", "curl", "-u", "1000:1000"], True), (["docker", "run", "-u", "bob:1000", "image"], True),
+                              (["curl", "-u", "1000:1000", "x"], True), (["unknown", "-u", "1000:1000"], True)):
+            self.assertEqual("[masked]" in masking.shown(words), masked, words)
+        self.assertEqual(masking.shown_words(["curl", "-u", "alphaBETA:", "-u", "bob"]), ["curl", "-u", "[masked]", "-u", "bob"])
+
     def test_an_empty_value_and_a_harmless_name(self):
         for words in (["run", "--token="], ["run", "--token"], ["TOKEN=", "make"][:1], ["run", "--token", ""], ["docker", "-u", "1000:1000"],
                       ["pytest", "tests/test_token.py::TestToken::test_x"], ["python", "-m", "unittest", "tests.test_token", "tests.test_b"],
@@ -112,6 +142,20 @@ class TextTests(unittest.TestCase):
     def test_output_is_masked_by_the_whole_name_too(self):
         self.assertEqual(masking.mask("run --tokenizer english --token abc,def end"), "run --tokenizer english --token [masked] end")
         self.assertEqual(masking.mask("max_tokens=5 token=abc,def;x end"), "max_tokens=5 token=[masked] end")
+
+
+class CutTests(unittest.TestCase):
+    def test_a_cut_never_shows_a_part_of_a_mask_or_of_a_secret(self):
+        from lliki.core import changesummary, overview
+        from lliki.core.contextexport import one_line
+
+        for length in range(40, 200):
+            text = masking.shown(["x" * length, "--token=alpha BETA", "y" * 200])
+            for found in (one_line(text, 120), changesummary._Lists().code(text), overview._short(text), masking.cut(text, length + 12)):
+                self.assertNotRegex(found.replace("[masked]", "").replace("[cut]", ""), r"alpha|BETA|\[", length)
+            self.assertLessEqual(len(masking.cut(text, 100)), 100)
+        self.assertEqual(masking.cut("a [masked]", 10), "a [masked]")
+        self.assertEqual(masking.cut("a [masked]", 9), "a ")
 
 
 class HomeTests(unittest.TestCase):

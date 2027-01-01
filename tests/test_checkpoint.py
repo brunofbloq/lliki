@@ -518,7 +518,7 @@ class FailureTests(Case):
     def at(self, kind, moment, key=None, root=None):
         def change(data):
             for item in data.get("captures", []) + data.get("checks", []):
-                item.update({"last": moment} if "last" in item else {"recorded": moment})
+                item.update({"first": moment, "last": moment} if "last" in item else {"recorded": moment})
                 item.pop("started", None)  # not there in 1.4.0
         self.edit(self.records(kind, key, root), change)
 
@@ -611,7 +611,8 @@ class FailureTests(Case):
         for out in (self.view(), self.view("--json")):
             self.assertNotIn("hunter2", out)
             self.assertNotIn("OUTPUT-TEXT\n", out)
-        self.assertIn("[masked]", self.last())
+        checks = verify._load(self.root, find_task(self.root, "TASK-001"))  # the page can cut the line before it, when Python has a long path
+        self.assertTrue(capture.last_failed(self.root, "TASK-001", checks)["last"]["command"].endswith(" --password [masked]"))
 
     def test_the_reason_without_a_failing_exit_code(self):
         self.verified(None, sys.executable, "-c", "print('Ran 1 test in 0.1s\\n\\nFAILED (failures=1)')")

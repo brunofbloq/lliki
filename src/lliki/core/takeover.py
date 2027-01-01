@@ -257,16 +257,15 @@ def _uncommitted(root: Path, renamed: Set[Path]) -> Dict[str, Any]:
     return {"count": len(names), "private": len(private), "files": shown[:MAX_FILES]}
 
 
-def _shared_checks(text: str, local: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The lines that ``verify run --shared`` wrote for checks without a record in ``local``."""
+def _shared_checks(root: Path, record: TaskRecord, text: str) -> List[Dict[str, Any]]:
+    """The lines that ``verify run --shared`` wrote for checks without a record on this machine."""
     return [{"command_text": capture.shown(item.command), "result": item.result, "cwd": item.cwd}
-            for item in verify.shared_elsewhere(text, local)]
+            for item in verify.shared_elsewhere(root, record, text)]
 
 
 def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], renamed: Set[Path]) -> Dict[str, Any]:
     data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0, "skipped": 0, "criteria": None}
     attention = []
-    local: List[Dict[str, Any]] = []
     try:
         state = verify.status(root, record)
     except (OSError, ValueError):
@@ -275,7 +274,6 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
     if state is not None:
         data["counts"] = state["counts"]
         data["criteria"] = state["criteria"] if verify.links(state["checks"]) else None
-        local = state["checks"]
         for check in state["checks"]:
             if verify.says_skipped(check):
                 data["skipped"] += 1
@@ -284,7 +282,7 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
                 attention.append({"state": check["state"], "command_text": capture.shown(check["command"]), "cwd": check["cwd"],
                                   "changed": [name for name in check["changed"] if name not in private]})
     try:
-        shared = _shared_checks(text, local)
+        shared = _shared_checks(root, record, text)
     except ValueError:  # duplicate or unbalanced markers
         shared = []
         warnings.append("the shared check lines of the task file cannot be read, because their markers are duplicated or damaged")

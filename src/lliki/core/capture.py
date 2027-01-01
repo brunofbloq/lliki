@@ -33,7 +33,7 @@ from .. import JSON_SCHEMA_VERSION
 from . import localstate, testoutput, verify
 from .context import scratchpad_route
 from .gitinfo import git_info, linked_worktrees
-from .masking import MASK, lossy, mask, masked, shown, shown_words  # noqa: F401  (also for the readers of a capture)
+from .masking import MASK, cut, lossy, mask, masked, shown, shown_words  # noqa: F401  (also for the readers of a capture)
 from .tasks import load_tasks, parse_frontmatter
 
 KIND = "capture"
@@ -158,6 +158,10 @@ _FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
 )
 
 
+# 1.4.0 did not look at the order, so there a pass can have the second of the failure. It had no ``began``.
+_ORDER = (("first", "last", True), ("last", "passed", True), ("last", "began", False), ("began", "passed", True))
+
+
 def _read(root: Path, key: str) -> Dict[str, Any]:
     """The captures in the file ``key``. ValueError, without an absolute path, when it is damaged:
     that is never the same as "nothing failed"."""
@@ -185,10 +189,8 @@ def _invalid_entry(entry: Any) -> Optional[str]:
         problem = "an entry is failing with exit code 0"
     if problem is None and (entry["state"] == PASSED) != (entry["passed"] is not None):
         problem = "the state of an entry does not fit the time when it passed"
-    # 1.4.0 did not look at the order, so there a pass can have the second of the failure.
-    if problem is None and entry["state"] == PASSED and not (
-            entry["last"] <= entry["passed"] and ("began" not in entry or entry["last"] < entry["began"] <= entry["passed"])):
-        problem = "an entry passed before it failed"
+    if problem is None:
+        problem = verify.out_of_order(_ORDER, entry)
     return problem
 
 
@@ -288,7 +290,7 @@ def _stored(command: Union[str, Sequence[str]]) -> str:
     """The text that is kept: secrets masked, length bounded."""
     command = masked(command.strip() if isinstance(command, str) else command)
     if len(command) > COMMAND_CHARS:  # the hash keeps two long commands apart
-        command = f"{command[:COMMAND_CHARS]}… ({hashlib.sha256(command.encode('utf-8', 'replace')).hexdigest()[:8]})"
+        command = f"{cut(command, COMMAND_CHARS)}… ({hashlib.sha256(command.encode('utf-8', 'replace')).hexdigest()[:8]})"
     return command
 
 
@@ -368,7 +370,7 @@ def wait_for_next_second(root: Path, command: str, folder: str) -> None:
     now = verify.stamp()
     failed = [_entry_identity(entry) for store in stores(root) for entry in store.captures
               if entry["state"] == FAILING and entry["last"] == now]
-    failed += [check_identity(root, check) for check in verify.failed_at(root, now)]
+    failed += [check_identity(root, check) for check in (item for _, item in verify.failures(root) if item["recorded"] == now)]
     if failed and identity(root, command, folder) in failed:
         time.sleep(1.01 - time.time() % 1)
 
@@ -392,6 +394,23 @@ def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: st
     verify.note_pass(root, lambda check: check_identity(root, check) == same, task_id, now, began)
 
 
+def from_the_future(root: Path, same: Tuple[str, str], task_id: Optional[str]) -> List[str]:
+    """``same`` passed here, but a failure that this pass would close has a time after now, so no pass closes
+    it: what to do about each. The clock was wrong once."""
+    now, here = verify.stamp(), _key(root)
+    found = [(f"capture {entry['number']}", entry["last"], f"`lliki capture drop {entry['number']}"
+              + ("`" if store.here else f" --worktree {shlex.quote(store.name)}`"))
+             for store in stores(root) for entry in store.captures
+             if entry["state"] == FAILING and entry["last"] > now and (store.here or task_id is not None and entry["task"] == task_id)
+             and _entry_identity(entry) == same]
+    found += [(f"check {check['number']} of {owner}", check["recorded"], f"`lliki task verify forget {owner} {check['number']}`, then run "
+               "the check again") for owner, check in verify.failures(root)
+              if check["recorded"] > now and (owner == task_id or (check.get("worktree") or {}).get("id") == here)
+              and check_identity(root, check) == same]
+    return [f"it passed, but the failure of {what} has a time in the future ({moment}), so it stays. The clock was probably wrong "
+            f"then. Remove it with {command}" for what, moment, command in found]
+
+
 def folder_of(root: Path, cwd: Optional[Path]) -> str:
     """The folder relative to the root. Without ``cwd``: the current one, or the root when
     ``--root`` points elsewhere."""
@@ -403,10 +422,11 @@ def folder_of(root: Path, cwd: Optional[Path]) -> str:
 
 
 def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, output: str = "", *, cwd: Optional[Path] = None,
-           summary_failed: Optional[bool] = None, began: Optional[str] = None) -> Optional[Dict[str, Any]]:
+           summary_failed: Optional[bool] = None, began: Optional[str] = None,
+           notes: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
     """Store a failure, or mark an earlier failure of the same command as passed. ``began``: when the
-    run began, if known; else now. Returns the entry, or ``None`` when there was nothing to store. After
-    a pass, an entry that is still failing was recorded too late to be sure (:func:`unclear_pass`)."""
+    run began, if known; else now. Returns the entry, or ``None`` when there was nothing to store. ``notes``
+    gets a line for each failure that stays after a pass."""
     whole, command = command if isinstance(command, str) else verify.command_text(command), _stored(command)
     if not command or "\0" in command:
         raise CaptureError("Give the command that ran")
@@ -422,8 +442,15 @@ def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, outpu
             return None  # exit code 0, but the tests did not pass (DEC-075)
         before = next((item for item in _load(root)["captures"] if item["state"] == FAILING
                        and _entry_identity(item) == same), None)
-        note_pass(root, same, _active_task(root), now, began or now)
-        return find(root, before["number"]) if before else None
+        task_id = _active_task(root)
+        note_pass(root, same, task_id, now, began or now)
+        entry = find(root, before["number"]) if before else None
+        if notes is not None:
+            notes += from_the_future(root, same, task_id)
+            if entry and entry["state"] == FAILING and entry["last"] <= verify.stamp():
+                notes.append(f"it passed, but this run began before capture {entry['number']} failed or in the same second, so the "
+                             "capture stays failing: run the command once more")
+        return entry
     with localstate.lock_for(root, KIND, key):
         data = _load(root)
         entry = next((item for item in data["captures"] if _entry_identity(item) == same), None)
@@ -443,17 +470,6 @@ def record(root: Path, command: Union[str, Sequence[str]], exit_code: int, outpu
             data["captures"].remove(next((i for i in data["captures"] if i["state"] == PASSED), data["captures"][0]))
         _write(root, key, data)
     return entry
-
-
-def unclear_pass(entry: Optional[Dict[str, Any]], exit_code: int) -> Optional[str]:
-    """What to say when :func:`record` got a pass and the failure stays."""
-    if entry is None or exit_code != 0 or entry["state"] != FAILING:
-        return None
-    if entry["last"] > verify.stamp():
-        return (f"it passed, but capture {entry['number']} has a time in the future ({entry['last']}), so it stays failing. The clock "
-                f"was probably wrong then. Remove it with `lliki capture drop {entry['number']}`")
-    return (f"it passed, but this run began before capture {entry['number']} failed or in the same second, so the capture stays "
-            "failing: run the command once more")
 
 
 def run(command: Sequence[str], *, copy_to: BinaryIO) -> Ran:
@@ -700,7 +716,7 @@ def public_task(root: Path, entry: Dict[str, Any]) -> Optional[str]:
 
 def format_line(entry: Dict[str, Any], *, full: bool = False) -> str:
     command = shown(entry["command"]).replace("\n", " ")
-    command = command if full or len(command) <= 100 else command[:99] + "…"
+    command = command if full or len(command) <= 100 else cut(command, 99) + "…"
     folder = entry["cwd"]
     where = "" if folder == "." else " (outside the repository)" if folder is None or outside(folder) else f" (in {folder})"
     task = f"  {entry['task']}" if entry.get("task") else ""
@@ -714,7 +730,7 @@ def advisory(root: Path, task_id: str) -> Optional[str]:
     elsewhere = sum(e["state"] == FAILING and e["task"] == task_id for store in others for e in store.captures)
     notes = []
     if open_ones:
-        named = "; ".join(f"{e['number']}: {shown(e['command']).splitlines()[0][:60]}" for e in open_ones[-3:])
+        named = "; ".join(f"{e['number']}: {cut(shown(e['command']).splitlines()[0], 60)}" for e in open_ones[-3:])
         more = f" and {len(open_ones) - 3} older" if len(open_ones) > 3 else ""
         notes.append(f"{len(open_ones)} captured command(s) failed and did not pass later ({named}{more}). For a real problem run "
                      "`lliki issues new --from-capture N --title ...`, otherwise `lliki capture drop N`")

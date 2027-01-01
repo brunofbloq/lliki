@@ -105,6 +105,7 @@ from .fsutil import PathSafetyError, read_regular_bytes, read_regular_text, reso
 from .indexing import is_private_document
 from .knowledge import SCOPES, KnowledgeDocument, discover, selection_policy
 from .links import ENDINGS, WIKI_LINK, resolve_wiki_link, visible_text
+from .masking import cut
 from .paths import missing_wiki_warnings, scratchpad_path
 from .search import fold, is_replaced_status, tokenize
 from .tasks import TaskRecord, canonical_status, find_task, shown_id
@@ -296,7 +297,7 @@ def one_line(text: str, limit: int = MAX_LINE) -> str:
     Shared by the take-over view and the export, so the TASK-136 short decision form
     reads the same in both."""
     text = " ".join("".join(char if char.isprintable() else " " for char in text).split())
-    return text if len(text) <= limit else text[:limit].rstrip() + " [cut]"
+    return text if len(text) <= limit else cut(text, limit).rstrip() + " [cut]"
 
 
 def short_decisions(root: Path, text: str) -> List[Dict[str, Any]]:

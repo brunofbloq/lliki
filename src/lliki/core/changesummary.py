@@ -19,6 +19,7 @@ from .fsutil import is_markdown, read_text_exact
 from .gitinfo import _git, no_answer
 from .indexing import is_private_document
 from .lifecycle import _locate_section, _summary_key
+from .masking import cut
 from .tasks import TaskRecord
 
 SCHEMA_VERSION = 1
@@ -128,11 +129,11 @@ def _order(item: change.ChangedFile) -> Tuple[bool, bool, str]:
     return is_markdown(item.path), change.is_test(item.path), item.path
 
 
-def _shared_checks(text: str, checks: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+def _shared_checks(root: Path, record: TaskRecord, text: str) -> Optional[List[Dict[str, Any]]]:
     from . import takeover  # it loads the export, which most commands do not need
 
     try:
-        return takeover._shared_checks(text, checks)
+        return takeover._shared_checks(root, record, text)
     except ValueError:  # duplicate or unbalanced markers
         return None
 
@@ -186,7 +187,7 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
             holds = contrast.still_holds(root, check["contrast"])
             check["contrast"] = {**check["contrast"], "holds": holds}
             check["contrast"].pop("files", None)
-    shared = _shared_checks(text, checks)
+    shared = _shared_checks(root, record, text)
     checks = [verify.shareable(check) for check in checks]
     missing: List[str] = []
     counts = state["counts"] if state else {name: 0 for name in verify.STATES}
@@ -276,7 +277,7 @@ class _Lists:
         text = " ".join(text.split())
         if len(text) > 160:
             self.cut = True
-            text = text[:157] + "..."
+            text = cut(text, 157) + "..."
         fence = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
         pad = " " if "`" in text else ""
         return f"{fence}{pad}{text}{pad}{fence}"

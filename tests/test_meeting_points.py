@@ -130,14 +130,14 @@ class SharedFolderTests(Case):
         self.assertEqual(self.verified(*self.COMMAND, extra=("--shared",))[0], 0)
         lines = self.shared_lines()
         self.assertEqual(len(lines), 2)
-        self.assertTrue(lines[0].endswith(" in `wiki`") and "failed" in lines[0], lines)
-        self.assertTrue(lines[1].endswith(" in `.`") and "passed" in lines[1], lines)
+        self.assertRegex(lines[0], r": failed.* in `wiki`, id [0-9a-f]{8}$")
+        self.assertRegex(lines[1], r": passed.* in `\.`, id [0-9a-f]{8}$")
         self.verified(*self.COMMAND, extra=("--shared",))
         self.assertEqual(len(self.shared_lines()), 2)
 
     def as_1_4_0(self):
         """The lines as 1.4.0 wrote them: without a folder, and with the whole command, home folder included."""
-        text = re.sub(r"\) in `[^`]*`$", ")", self.read(REL), flags=re.MULTILINE)
+        text = re.sub(r"\) in `[^`]*`, id \w{8}$", ")", self.read(REL), flags=re.MULTILINE)
         for check in self.checks():
             text = text.replace(f"- `{capture.shown(check['command'])}`: ", f"- `{verify.command_text(check['command'])}`: ")
         self.write(REL, text)
@@ -149,18 +149,24 @@ class SharedFolderTests(Case):
         self.forget(1)
         code, _, err = self.verified(*self.COMMAND, extra=("--shared",))
         self.assertEqual(code, 0)
-        self.assertIn("names no folder, so it stays", err)
+        self.assertIn("keeps 1 failed line(s) that look like this check", err)
         self.assertEqual(len(self.shared_lines()), 2)
         self.assertIn("surely the same", self.summary("--base", "HEAD"))
         self.assertIn("(from the task file)", self.view())
 
-    def test_a_line_of_1_4_0_is_replaced_by_its_own_record(self):
+    def test_a_line_of_1_4_0_is_replaced_when_it_passed_and_kept_when_it_failed(self):
         flag = self.root / "flag"
         command = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)")
         self.verified(*command, extra=("--shared",))
         self.as_1_4_0()
         flag.write_bytes(b"")
-        self.assertEqual(self.verified(*command, extra=("--shared",))[0], 0)
+        code, _, err = self.verified(*command, extra=("--shared",))
+        self.assertEqual(code, 0)
+        self.assertIn("delete them by hand", err)  # nobody can tell its folder
+        self.assertEqual([": failed" in line for line in self.shared_lines()], [True, False])
+        self.write(REL, self.read(REL).replace(self.shared_lines()[0] + "\n", ""))
+        self.as_1_4_0()
+        self.assertNotIn("by hand", self.verified(*command, extra=("--shared",))[2])
         self.assertEqual(len(self.shared_lines()), 1)
 
     def test_two_commands_with_another_secret_have_two_lines(self):
@@ -190,13 +196,45 @@ class SharedFolderTests(Case):
 
     def test_a_record_replaces_such_a_line_only_when_it_wrote_it(self):
         command = self.files_of_two_accounts()[0]
-        self.verified(*command, extra=("--shared",))
+        for options in (("--shared",), (), ("--shared",)):  # one that is not shared does not forget the line
+            self.verified(*command, extra=options)
+            self.assertEqual(len(self.shared_lines()), 1)
         self.forget(1)
-        self.verified(*command)  # the same words and result, and not written to the file
-        self.verified(*command, extra=("--shared",))
-        self.assertEqual(len(self.shared_lines()), 2)
-        self.verified(*command, extra=("--shared",))
-        self.assertEqual(len(self.shared_lines()), 2)
+        for count in (2, 2):
+            self.verified(*command, extra=("--shared",))
+            self.assertEqual(len(self.shared_lines()), count)
+
+    def test_a_failure_of_another_worktree_or_a_copied_line_stays(self):
+        flag = self.root / "flag"
+        commands = [(sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)", f"--token={secret}") for secret in "ab"]
+        other = self.worktree()
+        self.verified(*commands[0], extra=("--shared",))
+        run("task", "verify", "run", "TASK-001", "--root", str(other), "--watch", "src/a.py", "--shared", "--", *commands[1])
+        flag.write_bytes(b"")
+        self.verified(*commands[1], extra=("--shared",))
+        self.assertEqual([": failed" in line for line in self.shared_lines()], [True, False])
+        # A merge can bring a line with the id of another one.
+        line = self.shared_lines()[0]
+        self.write(REL, self.read(REL).replace(line, f"{line}\n{line}"))
+        code, _, err = self.verified(*commands[0], extra=("--shared",))
+        self.assertEqual(code, 0)
+        self.assertIn("keeps 2 failed line(s)", err)
+        self.assertEqual(sum(": failed" in line for line in self.shared_lines()), 2)
+        self.assertIn("2 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+
+    def test_the_id_of_a_line_is_in_no_output(self):
+        self.verified(*self.files_of_two_accounts()[0], extra=("--shared",))
+        ident = self.checks()[0]["line"]
+        self.assertTrue(self.shared_lines()[0].endswith(f", id {ident}"))
+        for _ in range(2):  # with the record, and with the line alone
+            for text in (self.view(), self.view("--json"), self.summary("--base", "HEAD"), self.summary("--base", "HEAD", "--json"),
+                         *self.make("task", "verify", "status", "TASK-001", "--json"), *self.make("status", "--json")):
+                self.assertNotIn(ident, str(text))
+            self.make("task", "verify", "forget", "TASK-001", "1")
+        self.verified("git", "--version", extra=("--shared",))
+        for wrong in ("x", "ABCDEF12", 7, None):
+            self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][0].update(line=wrong))
+            self.assertEqual(self.make("task", "verify", "status", "TASK-001")[0], 2, wrong)
 
     def test_what_a_shown_command_can_stand_for(self):
         for text, lossy in (("cat ~/file", True), ("cat ~", True), ("cat '~/a b'", True), ("run --token=[masked]", True),
@@ -325,6 +363,17 @@ class OrderTests(Case):
         self.assertIn(f"time in the future ({LATER})", out)
         self.assertIn("`lliki capture drop 1`", out)
         self.assertNotIn("once more", out)
+        # the same line when the other tool ran it
+        self.verified("git", "other")
+        self.record("git --version", 1)
+        self.edit(self.records(capture.KIND), lambda data: data["captures"][1].update(last=LATER))
+        self.edit(self.records(verify.VERIFY, "TASK-001"), lambda data: data["checks"][1].update(recorded=LATER, command=["make", "that"]))
+        err = self.verified("git", "--version")[2]
+        self.assertIn("`lliki capture drop 2`", err)
+        self.assertIn("`lliki task verify forget TASK-001 1`", err)
+        self.assertIn("`lliki task verify forget TASK-001 2`", self.record("make that", 0)[1])
+        self.assertEqual(self.make("capture", "drop", "2")[0], 0)
+        self.assertEqual(self.make("task", "verify", "forget", "TASK-001", "2")[0], 0)
         # the way out works
         self.assertEqual(self.make("task", "verify", "forget", "TASK-001", "1")[0], 0)
         self.assertEqual(self.verified("git", "--version")[0], 0)
@@ -345,10 +394,20 @@ class OrderTests(Case):
         check, entry = self.checks()[0]["recorded"], self.captures()[0]["last"]
         wrong = ("yesterday", "", "2999", "2999-02-30T00:00:00Z", "2999-01-01 00:00:00", "2999-01-01T00:00:00+00:00", "2999-1-1T0:0:0Z",
                  "2999-01-01T00:00:00.5Z", "2999-01-01T00:00:00Z\n", 7, True, [])
+        early, late = "2000-01-01T00:00:00Z", "2999-06-01T00:00:00Z"  # each pair of the two tables of the order
+        for kind, base, order in ((verify.VERIFY, {"passed_later": LATER}, verify._CHECK_ORDER),
+                                  (capture.KIND, {"state": capture.PASSED, "passed": LATER, "began": LATER}, capture._ORDER)):
+            stored = {**(self.checks() if kind == verify.VERIFY else self.captures())[0], **base}
+            self.assertIsNone(verify.out_of_order(order, stored))
+            for before, after, same in order:
+                self.assertEqual(verify.out_of_order(order, {before: late, after: early}), f"its {after} is not after its {before}")
+                self.assertEqual(verify.out_of_order(order, {before: late, after: late}) is None, same)
+                self.assertIsNone(verify.out_of_order(order, {before: late}))
         cases = [(verify.VERIFY, {name: value}) for name in ("recorded", "started", "passed_later") for value in wrong]
         cases += [(verify.VERIFY, {"passed_later": check}), (verify.VERIFY, {"started": LATER}), (verify.VERIFY, {"seconds": -9.0}),
                   (verify.VERIFY, {"result": "passed", "passed_later": LATER})]
         passed = {"state": capture.PASSED, "passed": LATER}
+        cases += [(capture.KIND, {"first": LATER}), (capture.KIND, {**passed, "last": late, "passed": early}), (capture.KIND, {**passed, "last": late})]
         cases += [(capture.KIND, {**passed, name: value}) for name in ("first", "last", "passed", "began") for value in wrong]
         cases += [(capture.KIND, {**passed, "began": entry}), (capture.KIND, {**passed, "began": "2999-12-31T00:00:00Z"}),
                   (capture.KIND, {"id": "x"})]
