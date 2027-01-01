@@ -69,18 +69,18 @@ Out of scope: a deprecation warning, removing a command, and the templates ([[ta
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_fold_names.py`: passed, 15 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_append.py`: passed, 30 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_group_documents.py`: passed, 7 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_index_consistency.py`: passed, 24 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 12 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_private_routes.py`: passed, 11 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `0a4ba6b7e7ab` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `0a4ba6b7e7ab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_fold_names.py`: passed, 21 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_append.py`: passed, 30 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_group_documents.py`: passed, 7 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_index_consistency.py`: passed, 24 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 12 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_private_routes.py`: passed, 11 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `2315e8553a7a` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -95,30 +95,34 @@ Leftover of TASK-150: with only `wiki/wiki-index.md` missing, the short status o
 
 Validated: affected modules on 3.14 and 3.9; the full suite by module on 3.14; templates validate; `check --strict` in a clean clone.
 
+Corrections after the review of 51fa85b: with only `wiki/wiki-index.md` missing the short status says `wiki/wiki-index.md is missing.` (never the false `No lliki wiki in this folder.`) and keeps `Next: lliki update`; an ID-like name keeps the partial matches below `wiki/docs/` (`doc append TASK-001` with a `wiki/docs/TASK-001-design.md` and the task refuses naming both; `doc append DEC-004` still writes a docs document); a symlinked document in `wiki/docs/` is refused and named; a task file that is not UTF-8 no longer blocks `doc append` (a clear docs, note or readable task target resolves; an ID-like name that no readable task has names the unreadable file with its relative path); `doc append decision.md` and `lesson.md` behave like the words (loose text refused), while `decisions.md` keeps the path behaviour; a damaged generated region stops `status`, `status --fix` and `index` with an error that names the index file to repair first, and `status --fix` writes nothing; a refusal of `doc append` counts a private note without naming it (`and 1 private note (give its path to write there)`), while `lliki append` keeps the output of 8c7993e; FIRST_USE.md and the cheat sheet use `lliki status`.
+
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `39056a38a105` to `0a4ba6b7e7ab`
-- Files changed: 19, fingerprint `ce6addf71e4f`
-  - `CHANGELOG.md` @ `3f783768c03b`
+- Commits: `39056a38a105` to `2315e8553a7a`
+- Files changed: 21, fingerprint `cad2e270b977`
+  - `CHANGELOG.md` @ `e25a89eb3bf4`
   - `EXTENSIONS.md` @ `d0ce3793261e`
-  - `src/lliki/cli.py` @ `bd41aef7df52`
-  - `src/lliki/core/append.py` @ `d01ba13c488a`
+  - `src/lliki/cli.py` @ `995953e29a73`
+  - `src/lliki/core/append.py` @ `18ba7035e7aa`
   - `src/lliki/core/doctor.py` @ `60474eee3893`
   - `src/lliki/core/indexcheck.py` @ `a51292cb9d64`
-  - `src/lliki/core/overview.py` @ `aa226728e9ba`
+  - `src/lliki/core/indexing.py` @ `1d23895e6b8c`
+  - `src/lliki/core/overview.py` @ `d0ef781cd2fc`
   - `src/lliki/core/records.py` @ `2be09ee0f6b7`
-  - `tests/test_fold_names.py` @ `1d824cd3c3b7`
+  - `tests/test_fold_names.py` @ `0e6a5fa28f8e`
   - `tests/test_lliki.py` @ `b09c5cf5e69d`
-  - `tests/test_status_command.py` @ `3c88b048e04f`
+  - `tests/test_status_command.py` @ `f49835e1e23b`
   - `tests/test_ux1_help.py` @ `675734766d42`
   - `tests/test_validation_hints.py` @ `b90dc812cb97`
-  - `wiki/docs/COMMANDS.md` @ `3ce6fdaf321e`
+  - `wiki/docs/COMMANDS.md` @ `a342a2b0cfb0`
   - `wiki/docs/CONFIGURATION.md` @ `eb3b1c018104`
+  - `wiki/docs/FIRST_USE.md` @ `98033a9f3908`
   - `wiki/docs/INTEGRATIONS.md` @ `99b17f9956ba`
   - `wiki/docs/KNOWLEDGE_SEARCH.md` @ `659ad59bf2af`
   - `wiki/docs/development-workflow.md` @ `fb90ba20e7fc`
-  - `wiki/docs/lliki-demo-cheatsheet.md` @ `cbb259064b6a`
+  - `wiki/docs/lliki-demo-cheatsheet.md` @ `b03689741c51`
 - Checks: 12 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI.
 <!-- lliki:managed:end id=task-completion -->
