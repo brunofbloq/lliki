@@ -123,13 +123,13 @@ Full suite, split by module: 88 modules and 1940 tests, green on Python 3.14 and
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `79f65ce0771a` to `6d0c4d9732d9`
-- Files changed: 43, fingerprint `7d8ad369ef09`
-  - `CHANGELOG.md` @ `0cdeaf46c08d`
+- Commits: `79f65ce0771a` to `69e50e0030a9`
+- Files changed: 44, fingerprint `4d365d9520be`
+  - `CHANGELOG.md` @ `177589e57356`
   - `EXTENSIONS.md` @ `dffe56d9f573`
   - `src/lliki/cli.py` @ `ead80ae71b4c`
   - `src/lliki/core/append.py` @ `17bf9fe8dda7`
-  - `src/lliki/core/capture.py` @ `40637620ce9a`
+  - `src/lliki/core/capture.py` @ `6040f7384218`
   - `src/lliki/core/change.py` @ `957fd04af015`
   - `src/lliki/core/changesummary.py` @ `6c7f72b64e1b`
   - `src/lliki/core/checkpoint.py` @ `91bf1cdf9bd2`
@@ -147,15 +147,15 @@ Full suite, split by module: 88 modules and 1940 tests, green on Python 3.14 and
   - `src/lliki/core/lifecycle.py` @ `3749f5804161`
   - `src/lliki/core/links.py` @ `14b4378fa401`
   - `src/lliki/core/localstate.py` @ `c44f8fbf61cc`
-  - `src/lliki/core/masking.py` @ `44db44c366ea`
+  - `src/lliki/core/masking.py` @ `429bfa7423b2`
   - `src/lliki/core/notes.py` @ `c5098b6d721d`
   - `src/lliki/core/overview.py` @ `3bfb9db64408`
   - `src/lliki/core/takeover.py` @ `159e56424373`
   - `src/lliki/core/taskids.py` @ `20bcefc52959`
   - `src/lliki/core/tasks.py` @ `988373df2473`
-  - `src/lliki/core/verify.py` @ `c6c5b2c47d2e`
-  - `tests/test_capture.py` @ `610ef8126df7`
-  - and 13 more (`git diff --stat 79f65ce0771a 6d0c4d9732d9`)
+  - `src/lliki/core/verify.py` @ `e334feb14866`
+  - `tests/bench_handover.py` @ `86a9ba8396d5`
+  - and 14 more (`git diff --stat 79f65ce0771a 69e50e0030a9`)
 - Checks: 6 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no agent session ran with these changes.
 <!-- lliki:managed:end id=task-completion -->
