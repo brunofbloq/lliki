@@ -9,8 +9,8 @@ compatibility: Needs the lliki command (Python 3.9 or newer) and Git.
 # Lliki Workflow
 
 The repository instruction file (`AGENTS.md`, `CLAUDE.md` or the one your tool
-reads) is the contract; this skill shows the command for each step; follow it where
-they differ.
+reads) is the contract; this skill shows each command. Where they differ, the
+instruction file wins.
 
 - `lliki doc new "API"`, `lliki doc list`, `lliki doc show api`, `lliki explore show experiment` work by name. `lliki doc append <target> "text"` takes Markdown, `--stdin` or `--file PATH`, for any target.
 - Search with `lliki search --scope docs TERM`; group searches work.

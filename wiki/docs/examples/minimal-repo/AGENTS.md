@@ -3,7 +3,7 @@
 
 This section is the stable repository-wide contract for coding agents.
 
-Take over: `lliki context --no-json` (the text view; plain `lliki context` is JSON when
+Take over: `lliki context --no-json` (text view; plain `lliki context` is JSON when
 `LLIKI_AGENT=1`). It names the goal, open criteria, next action, blocker (private),
 commits, files, uncommitted files, failed/outdated checks, last failed command,
 named decisions, files to read with size.
@@ -19,7 +19,7 @@ obsolete content, no transcripts or copied specs. Update the next action and wha
 failed after each step, and commit half-finished work with a clear message.
 
 Use the `lliki` CLI internally for inspection, validation, routing, template sync or
-refresh; the user need not run it. From a script or non-interactive agent set
+index refresh; the user need not run it. From a script or non-interactive agent set
 `LLIKI_NO_INPUT=1` (or `--non-interactive`) so a prompt fails fast; supply text inline,
 with `--file` or `--stdin`. `--json` output is compact.
 

@@ -292,6 +292,15 @@ class InstructionConsistencyTests(unittest.TestCase):
                 self.assertIn("The active task comes from `lliki context --no-json`", text)
                 self.assertNotIn("prints the active task", text)
 
+    def test_the_instruction_file_wins_over_the_skill(self):
+        for path in (REPO / "skills/lliki/SKILL.md",
+                     REPO / "src/lliki/templates/integrations/claude/SKILL.md"):
+            text = " ".join(path.read_text(encoding="utf-8").split())
+            self.assertIn("Where they differ, the instruction file wins.", text)
+            self.assertNotIn("follow it where they differ", text)
+        for name in ("integrations/generic/AGENTS.md", "integrations/hermes/HERMES.md"):
+            self.assertIn("index refresh", read_template(name))
+
     def test_the_skill_separates_no_wiki_from_a_wiki_without_its_index(self):
         for path in (REPO / "skills/lliki/SKILL.md",
                      REPO / "src/lliki/templates/integrations/claude/SKILL.md"):

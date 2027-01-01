@@ -328,8 +328,8 @@ call with `-c`.
 The 1.5.0 contract replaces the two routing lists and the focus files by one call,
 `lliki context --no-json`, then names the task and the files the view lists with their
 estimated size. `CLAUDE.md` falls from 6688 to 6330 bytes (89.5 estimated tokens); the
-other templates stay within their 1.4.0 bytes: `AGENTS.md` 2613 to 2609, `HERMES.md`
-2576 to 2573, `SKILL.md` 4362 to 4352. The script's call profile `1.5.0` is chosen by
+other templates stay within their 1.4.0 bytes: `AGENTS.md` 2613 to 2611, `HERMES.md`
+2576 to 2575, `SKILL.md` 4362 to 4356. The script's call profile `1.5.0` is chosen by
 the contract's own sentences; `--profile 1.4.0` and `--ref 8c7993e` keep the baseline.
 
 | Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-138 | Difference | Facts lost |

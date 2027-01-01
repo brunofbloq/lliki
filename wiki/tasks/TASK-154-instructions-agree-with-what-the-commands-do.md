@@ -2,13 +2,12 @@
 id: "TASK-154"
 type: task
 title: "Instructions agree with what the commands do"
-status: completed
+status: active
 priority: normal
 created: "2027-01-01"
 updated: "2027-01-01"
 tags: []
 base_commit: "7b116f9d5d96"
-completed: "2027-01-01"
 ---
 
 # Goal
@@ -75,7 +74,7 @@ Out of scope: behaviour changes in `src/lliki/core` (TASK-152 and TASK-153 work 
 
 The instructions now agree with the commands. Both SKILL.md copies say bare `lliki` prints the short status (failed or outdated checks and the next command) and the active task comes from `lliki context --no-json`; they separate no `wiki/` folder (ask before `lliki init`) from an existing wiki without `wiki/wiki-index.md` (`lliki update`). Finishing instructions use `lliki task complete <id> --no-json --not-verified "..."` in the contracts, skill, prompt and `wiki-rules.md`; no instruction resets the scratchpad before completing, and successful completion clears it (a failed one keeps it), with a manual reset only without the CLI after completing. `prompts/complete-task.md`, `CLAUDE.md`, `wiki-rules.md` (Promotion and Scratchpad workflows), `README.md`, `wiki/docs/OBSIDIAN.md` and `wiki/docs/INTEGRATIONS.md` were corrected; wiki-rules is about 15 KB. `tests/test_agent_context_contract.py` scans every instruction file and wiki doc for a reset before completion (with samples that the old text fails), and checks that a failed completion keeps the scratchpad and a successful one clears it. No change in `src/lliki/core`.
 
-Numbers: normal 2107.2, large 4700.8, stopped 2078.8, linked 2171.2, clone 2083.0, review 2249.2 estimated tokens; all at or below 1.4.0 and no fact lost. CLAUDE.md 6330 bytes, AGENTS.md 2609, HERMES.md 2573, SKILL.md 4352.
+Numbers: normal 2107.2, large 4700.8, stopped 2078.8, linked 2171.2, clone 2083.0, review 2249.2 estimated tokens; all at or below 1.4.0 and no fact lost. CLAUDE.md 6330 bytes, AGENTS.md 2611, HERMES.md 2575, SKILL.md 4356. The skill says the instruction file wins where they differ, and AGENTS/HERMES say index refresh.
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
