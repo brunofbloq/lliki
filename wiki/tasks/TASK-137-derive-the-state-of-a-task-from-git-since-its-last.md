@@ -85,41 +85,41 @@ Corrections after the second review (`f0ae18c` and the commit after it, rebased 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `416d18d333c0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `416d18d333c0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `416d18d333c0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_worktree_handover.py`: passed, 49 tests at `416d18d333c0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 67 tests at `416d18d333c0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `416d18d333c0` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `416d18d333c0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `6f557311caab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `6f557311caab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `6f557311caab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_worktree_handover.py`: passed, 49 tests at `6f557311caab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `6f557311caab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `6f557311caab` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `6f557311caab` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `39056a38a105` to `416d18d333c0`
-- Files changed: 21, fingerprint `e504c88b4dc1`
-  - `CHANGELOG.md` @ `356c07789f6e`
-  - `EXTENSIONS.md` @ `6e7dc627375b`
-  - `src/lliki/cli.py` @ `9724ad57205e`
+- Commits: `9f80b9b20b69` to `6f557311caab`
+- Files changed: 21, fingerprint `c4fb72f996a2`
+  - `CHANGELOG.md` @ `0000c0f3eecb`
+  - `EXTENSIONS.md` @ `cfeeac04d23d`
+  - `src/lliki/cli.py` @ `027c09f8d4e5`
   - `src/lliki/core/capture.py` @ `73c5bcf611ad`
-  - `src/lliki/core/checkpoint.py` @ `22aa3a393bdd`
+  - `src/lliki/core/checkpoint.py` @ `fe6570ec7154`
   - `src/lliki/core/contextexport.py` @ `388d438c4b74`
   - `src/lliki/core/evidence.py` @ `22d60d2ae9cf`
   - `src/lliki/core/fsutil.py` @ `0c843ecebb6c`
   - `src/lliki/core/lifecycle.py` @ `e33293a98605`
   - `src/lliki/core/localstate.py` @ `2490aea09fba`
-  - `src/lliki/core/takeover.py` @ `93d608a1c5c1`
+  - `src/lliki/core/takeover.py` @ `e367800503ce`
   - `src/lliki/core/verify.py` @ `96326e86fc7b`
-  - `tests/test_checkpoint.py` @ `4d7eb295c427`
+  - `tests/test_checkpoint.py` @ `aec169419ce6`
   - `tests/test_damaged_check_records.py` @ `49c3eb9fc2d6`
   - `tests/test_regular_files.py` @ `0332259c0bdb`
   - `tests/test_takeover_view.py` @ `3c032014f383`
   - `tests/test_worktree_handover.py` @ `0806e06d4978`
   - `wiki/docs/BENCHMARKS.md` @ `49818a61be52`
   - `wiki/docs/CAPTURE.md` @ `91384d3b1b99`
-  - `wiki/docs/COMMANDS.md` @ `e582f757b6e3`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `85c509f3ad5c`
+  - `wiki/docs/COMMANDS.md` @ `4ee63bcf4dc7`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `673a2681036b`
 - Checks: 7 valid (see Recorded checks)
-- Not verified: Windows, macOS and hosted CI; no agent session ran with the new view; the full suite ran on Python 3.14 only, 57 affected modules on 3.9.
+- Not verified: Windows, macOS and hosted CI; no agent session ran with the new view; the full suite ran on Python 3.14 only, 58 affected modules on 3.9.
 <!-- lliki:managed:end id=task-completion -->
