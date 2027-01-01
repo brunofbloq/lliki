@@ -2,12 +2,13 @@
 id: "TASK-139"
 type: task
 title: "Show a reviewer only the work of the task and what no check covers"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "8ad67b76a2f1"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -66,3 +67,55 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 ## Result
 
 - Resolved KI-010: `lliki task summary` and the notes of `task complete` name files of other work (the summary, the completion evidence and the notes of task complete use one scope: the commits of the task)
+
+## Result
+
+`checkpoint.scope` decides which commits and files belong to a task (DEC-083). `lliki task summary`, the completion evidence and the notes of `task complete` use it. The summary for TASK-128 has 17 files; it had 164, and 72 since its start commit. This also holds in a clone, which says that Git cannot tell whether the commits are other work.
+
+New in the summary: the changed files, those that no valid check watched, the commands that repeat the checks, the captured failures of the task that never passed, and `--since COMMIT`. `task complete` ends with a block for the reviewer, in `review` with `--json`.
+
+Deliberate limits: a commit for something else that was made on the same branch while the task was open counts as the task's. In a clone every commit of the range is listed as unsure. After a rebase, `--since` lists a commit with a changed diff as a whole. `verify contrast` still compares with main or `--base`.
+
+Changed on purpose: the completion evidence leaves out files of other work that a merge or a rebase brought in, and without a start commit it counts from the first commit with the task file, not from the branch point. One test of the old note text and one benchmark expectation were changed for this.
+
+Files outside the allowed paths: `src/lliki/core/capture.py` (the rule for a later pass is now shared by the last failed command and the list for the reviewer), `wiki/decisions.md`.
+
+Measured with `tests/bench_handover.py`, tokens as characters / 4: the review of a finished task 2292.2 before and 2462.0 now, and it now shows the last failed command. Plain `lliki context` is unchanged: 2196.8, 4790.2, 2168.2, 2260.8 and 2172.5.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_change_summary.py`: passed, 20 tests at `a30d7b3f492b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_completion_evidence.py`: passed, 14 tests at `a30d7b3f492b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_hidden_failures.py`: passed, 22 tests at `a30d7b3f492b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_review_scope.py`: passed, 36 tests at `a30d7b3f492b` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `a30d7b3f492b` (2027-01-01)
+<!-- lliki:managed:end id=task-checks -->
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `8ad67b76a2f1` to `a30d7b3f492b`
+- Files changed: 19, fingerprint `8f816b2224ac`
+  - `CHANGELOG.md` @ `e546cc072b57`
+  - `EXTENSIONS.md` @ `2e45a7fce44d`
+  - `src/lliki/cli.py` @ `9d97844127f5`
+  - `src/lliki/core/capture.py` @ `c5ca96e07195`
+  - `src/lliki/core/change.py` @ `da55cab10751`
+  - `src/lliki/core/changesummary.py` @ `b33aefc16b4a`
+  - `src/lliki/core/checkpoint.py` @ `61419640cc6e`
+  - `src/lliki/core/completion.py` @ `0d546b6194b2`
+  - `src/lliki/core/gitinfo.py` @ `95e7fb722b54`
+  - `src/lliki/core/lifecycle.py` @ `08a02052e091`
+  - `src/lliki/core/verify.py` @ `85cee020cb8a`
+  - `tests/test_completion_evidence.py` @ `5ee35c6a9376`
+  - `tests/test_git_environment.py` @ `f106092e4103`
+  - `tests/test_handover_benchmark.py` @ `42476c6a7157`
+  - `tests/test_review_scope.py` @ `7663210d378f`
+  - `wiki/docs/BENCHMARKS.md` @ `7b5af2f53360`
+  - `wiki/docs/CHANGE_SUMMARY.md` @ `8d03b52a6fe0`
+  - `wiki/docs/COMMANDS.md` @ `16f9e32951da`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `5214a9bfdf47`
+- Checks: 5 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI; no agent or reviewer session ran with the new page; the full suite ran on Python 3.14, 15 affected modules on 3.9.
+<!-- lliki:managed:end id=task-completion -->
