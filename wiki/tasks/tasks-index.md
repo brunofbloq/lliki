@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
 
 ## Blocked
 
@@ -97,6 +96,7 @@
 - [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139]]
 - [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140]]
 - [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141]]
+- [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142]]
 - [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143]]
 - [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144]]
 - [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145]]
@@ -110,6 +110,6 @@
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->

@@ -66,10 +66,10 @@ A test for each reproduction, as text and JSON, with the public and the private 
 - `python3 -m unittest discover -s tests -p test_criteria_links.py`: passed, 57 tests at `2ccd036ce957` (2027-01-01) in `.`, id e82dd19d
 - `python3 -m unittest discover -s tests -p test_fences.py`: passed, 8 tests at `2ccd036ce957` (2027-01-01) in `.`, id 02a5b26b
 - `python3 -m unittest discover -s tests -p test_hidden_sections.py`: passed, 19 tests at `2ccd036ce957` (2027-01-01) in `.`, id 4c450f3c
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `2ccd036ce957` (2027-01-01) in `.`, id a6e084e0
-- `python3 -m unittest discover -s tests -p test_change_summary.py`: passed, 20 tests at `2ccd036ce957` (2027-01-01) in `.`, id efa7cfbc
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `726fcad8760c` (2027-01-01) in `.`, id a6e084e0
+- `python3 -m unittest discover -s tests -p test_change_summary.py`: passed, 20 tests at `726fcad8760c` (2027-01-01) in `.`, id efa7cfbc
 - `python3 -m unittest discover -s tests -p test_context_resume.py`: passed, 18 tests at `2ccd036ce957` (2027-01-01) in `.`, id 15ae58f3
-- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `2ccd036ce957` (2027-01-01) in `.`, id 544923b6
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `726fcad8760c` (2027-01-01) in `.`, id 544923b6
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -125,6 +125,6 @@ A run reads the task file again after the command, and the links, the private ma
   - `src/lliki/core/records.py` @ `f4a1583cccba`
   - `src/lliki/core/revision.py` @ `582503383bdf`
   - and 21 more (`git diff --stat a97d1d1c8315 1f1a74f87088`)
-- Checks: 4 valid, 3 outdated (see Recorded checks)
+- Checks: 7 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no check is linked to criterion 8, its numbers are in the result.
 <!-- lliki:managed:end id=task-completion -->
