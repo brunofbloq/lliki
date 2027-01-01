@@ -47,6 +47,10 @@ Git hook. A fixture repository sets its own identity.
 [FIRST_USE.md](FIRST_USE.md) and the 90-second demo, and compares the output they show. It uses
 PowerShell only where it is installed. Change those texts and the test together.
 
+The hosted checks run the same suite in four parts side by side on each system:
+`python tests/ci_parts.py 1` runs part 1, and without a number it lists the parts.
+A new test module is put in a part by itself.
+
 Syntax/package checks used by CI:
 
 ```bash
