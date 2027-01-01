@@ -19,11 +19,11 @@ from __future__ import annotations
 import os
 from datetime import date as _date
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
-from .fsutil import atomic_write, file_lock, is_link_like, read_regular_bytes, read_text_exact, safe_join, safe_relative
+from .fsutil import atomic_write, file_lock, is_link_like, read_regular_bytes, safe_join, safe_relative
 from .indexing import is_examples_path, is_private_document, label_from_text, refresh_folder
 from .taskids import is_task_id
 from .tasks import TaskRecord, _is_task_candidate, load_tasks, parse_frontmatter
@@ -163,8 +163,9 @@ def _partial_names(root: Path, wanted: str) -> List[Path]:
 
 
 def _doc_links(root: Path, wanted: str) -> List[Path]:
-    """Symlinked Markdown names in wiki/docs that match ``wanted`` (the whole name or part of it):
-    `doc append` refuses them and names the link, as it refused a symlinked document before."""
+    """Symlinked Markdown names in wiki/docs that match ``wanted`` (the whole name or part of it).
+    Only one whose whole name matches blocks a target; a partial one is the reason to refuse only
+    when nothing else matches (`doc append` names the link, as it refused a symlinked document)."""
     docs = root / "wiki" / "docs"
     found: List[Path] = []
     if not docs.is_dir() or docs.is_symlink():
@@ -214,16 +215,19 @@ def resolve_document_target(root: Path, target: str) -> Path:
     wanted = stem.casefold()
     docs = root / "wiki" / "docs"
     links = _doc_links(root, wanted)
-    if links:  # a symlinked document in wiki/docs: refused, and the link is named
-        raise TargetError("Refusing to use symlinked document: " + ", ".join(_rel(root, p) for p in links))
+    blocking = [p for p in links if p.stem.casefold() == wanted]  # a link whose whole name matches
+    if blocking:
+        raise TargetError("Refusing to use symlinked document: " + ", ".join(_rel(root, p) for p in blocking))
     tasks, broken = _readable_tasks(root)
     exact = _exact_names(root, wanted, tasks, broken)
-    if (broken and is_task_id(stem)
-            and not any(record.task_id.casefold() == wanted for record in tasks)):
+    # An ID-like name: an unreadable task file matters only when its name is the id or starts with id-
+    related = [p for p in broken if p.stem.casefold() == wanted or p.stem.casefold().startswith(wanted + "-")] \
+        if is_task_id(stem) else []
+    if related and not any(record.task_id.casefold() == wanted for record in tasks):
         # no readable task has this id, and the id in an unreadable task file is unknown: name the file
         raise TargetError(
-            f"Cannot tell whether a task has the id {stem!r}: {len(broken)} task file(s) cannot be read "
-            f"({', '.join(_rel(root, p) for p in broken)}); give the path of the file you mean"
+            f"Cannot tell whether a task has the id {stem!r}: {len(related)} task file(s) cannot be read "
+            f"({', '.join(_rel(root, p) for p in related)}); give the path of the file you mean"
         )
     partial = _partial_names(root, wanted) if wanted else []
     if is_task_id(stem):  # an ID-like name keeps the partial matches below wiki/docs (TASK-149)
@@ -245,6 +249,8 @@ def resolve_document_target(root: Path, target: str) -> Path:
             raise _ambiguous_document(root, ref, sorted(set(exact + partial_docs)))
         return exact[0]
     if not partial:
+        if links:  # only a symlinked document matches, in part: it is the reason, named
+            raise TargetError("Refusing to use symlinked document: " + ", ".join(_rel(root, p) for p in links))
         raise _no_match(root, ref)
     if len(partial) > 1:  # in the same folder or in different ones: never guessed
         raise _ambiguous_document(root, ref, partial)
@@ -299,10 +305,17 @@ def check_appendable(root: Path, path: Path) -> str:
 
 
 def _read_checked(path: Path, rel: str) -> str:
-    data = read_regular_bytes(path)
+    """The file's text; refusals name its repository path, never its absolute path."""
+    try:
+        data = read_regular_bytes(path)
+    except OSError as exc:
+        raise TargetError(f"{rel} cannot be read ({exc.strerror or 'unreadable'}); refusing to modify it") from None
     if b"\x00" in data:
         raise TargetError(f"{rel} looks binary (NUL bytes); refusing to modify it")
-    return read_text_exact(path)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise TargetError(f"{rel} is not valid UTF-8 text; refusing to modify it") from None
 
 
 # --------------------------------------------------------------------- append

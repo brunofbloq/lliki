@@ -206,6 +206,56 @@ class DocAppendRuleTests(AppendBase):
         self.refused("doc", "append", "wiki/docs/idea.md", "x", expect="symlink")
         self.assertEqual(tree_hash(self.root), before)
 
+    def test_a_partial_symlinked_name_does_not_block_and_is_named_when_alone(self):
+        guide = self.write("wiki/docs/guide.md", "# Guide\n")
+        try:
+            os.symlink(guide, self.wiki / "docs" / "guide-latest.md")
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks cannot be created here")
+        out = self.ok("doc", "append", "guide", "text")  # 8c7993e wrote guide.md
+        self.assertIn("Appended to wiki/docs/guide.md", out)
+        self.assertTrue(guide.read_text(encoding="utf-8").endswith("text\n"))
+        # the same in notes and with another partial link: idea-two.md + symlink idea-long.md
+        two = self.write("wiki/docs/idea-two.md", "# Two\n")
+        os.symlink(two, self.wiki / "docs" / "idea-long.md")
+        out = self.ok("doc", "append", "idea", "more")
+        self.assertIn("Appended to wiki/docs/idea-two.md", out)
+        self.assertTrue(two.read_text(encoding="utf-8").endswith("more\n"))
+        # a link whose whole name matches still refuses, and names the link
+        err = self.refused("doc", "append", "guide-latest", "x", expect="Refusing to use symlinked document")
+        self.assertIn("wiki/docs/guide-latest.md", err)
+        # a partial link that is the only match is the reason, named (never "no document matches")
+        real = self.write("wiki/notes/real.md", "# Real\n")
+        os.symlink(real, self.wiki / "docs" / "only-long.md")
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "only", "x", expect="Refusing to use symlinked document")
+        self.assertIn("wiki/docs/only-long.md", err)
+        self.assertNotIn("No wiki document matches", err)
+        self.assertEqual(tree_hash(self.root), before)
+
+    def test_an_unrelated_unreadable_task_file_does_not_block_an_id_like_name(self):
+        self.write("wiki/tasks/TASK-900-broken.md", b"\xff\xfe broken\n", binary=True)
+        adr = self.write("wiki/docs/ADR-7.md", "# ADR\n")
+        dec = self.write("wiki/docs/DEC-004-storage.md", "# Storage\n")
+        out = self.ok("doc", "append", "ADR-7", "x")  # unrelated name: the exact document answers
+        self.assertIn("Appended to wiki/docs/ADR-7.md", out)
+        self.assertTrue(adr.read_text(encoding="utf-8").endswith("x\n"))
+        out = self.ok("doc", "append", "DEC-004", "y")
+        self.assertIn("Appended to wiki/docs/DEC-004-storage.md", out)
+        self.assertTrue(dec.read_text(encoding="utf-8").endswith("y\n"))
+        # a task file whose name is the id or starts with id- decides the id, and is named
+        self.write("wiki/tasks/TASK-777-broken.md", b"\xff\xfe broken\n", binary=True)
+        before = tree_hash(self.root)
+        err = self.refused("doc", "append", "TASK-777", "z", expect="cannot be read")
+        self.assertIn("wiki/tasks/TASK-777-broken.md", err)
+        self.assertNotIn("TASK-900-broken", err)
+        self.assertEqual(tree_hash(self.root), before)
+        # the unreadable task file by its own name: relative path, never the absolute one
+        err = self.refused("doc", "append", "TASK-900-broken", "z", expect="not valid UTF-8")
+        self.assertIn("wiki/tasks/TASK-900-broken.md", err)
+        self.assertNotIn(str(self.root), err)
+        self.assertEqual(tree_hash(self.root), before)
+
     def test_an_unreadable_task_file_blocks_only_an_id_like_name(self):
         self.write("wiki/tasks/TASK-900-broken.md", b"\xff\xfe broken\n", binary=True)
         self.write("wiki/tasks/TASK-777-probe.md",
