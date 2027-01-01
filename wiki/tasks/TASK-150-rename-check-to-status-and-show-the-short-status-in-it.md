@@ -66,13 +66,15 @@ Out of scope: the names `index` and `append` ([[tasks/TASK-149-fold-index-into-s
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 11 tests at `99187c962768` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `99187c962768` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `99187c962768` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `99187c962768` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `99187c962768` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `99187c962768` (2026-12-31)
-- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `99187c962768` (2026-12-31)
+- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 11 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 4 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_skip_warning.py`: passed, 21 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `436fbf2f62cc` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `436fbf2f62cc` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -83,22 +85,31 @@ Measured (median of 25 in-process calls, Python 3.14): sound wiki status 154 cha
 
 Validated: `tests/test_status_command.py` and the validation modules on 3.14 and 3.9; the full suite by module; templates validate; `check --strict` in a clean clone.
 
+Corrections after the review of 6576d13: a passed run whose every counted test was skipped counts as "says skipped" in every count line (`lliki status`, plain `lliki`, `lliki context`, `task show`, completion evidence; DEC-077, a partly skipped run is unchanged); in a folder without a wiki the text names `lliki init` only and no `lliki update` hint (exit code and JSON stay); a damaged recorded-check file is never dropped silently or crashes: `verify._load` raises ValueError, plain `lliki` and `status` say `Checks: unknown`, `context` and `task show` say the checks cannot be read, `task verify run|status|rerun|contrast|forget` exit 2 with a clean error naming the record, no command overwrites it, and records of older versions stay readable. `tests/test_damaged_check_records.py` covers the six damaged forms, an unreadable file and an older record (`tests/test_skip_warning.py` the skipped counts).
+
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `ec69602c26a5` to `99187c962768`
-- Files changed: 11, fingerprint `fe9655389c62`
-  - `CHANGELOG.md` @ `3765b05344f9`
+- Commits: `ec69602c26a5` to `436fbf2f62cc`
+- Files changed: 18, fingerprint `9a552569916a`
+  - `CHANGELOG.md` @ `a27f5b5e8f37`
   - `EXTENSIONS.md` @ `81739736e1ca`
   - `README.md` @ `5ccb71201ad3`
-  - `src/lliki/cli.py` @ `4a7b9667ff28`
-  - `src/lliki/core/overview.py` @ `935438122d57`
+  - `src/lliki/cli.py` @ `cca9eb000bd7`
+  - `src/lliki/core/completion.py` @ `c2e8e8813be3`
+  - `src/lliki/core/contextexport.py` @ `6e275f2357cb`
+  - `src/lliki/core/overview.py` @ `85279b90bf57`
+  - `src/lliki/core/takeover.py` @ `1a03e61a3892`
+  - `src/lliki/core/verify.py` @ `c92a3fcc1ca1`
   - `tests/test_combined_check.py` @ `f44d1bc80042`
+  - `tests/test_damaged_check_records.py` @ `6faecdfc375c`
   - `tests/test_everyday_commands.py` @ `296f9122cf7e`
-  - `tests/test_status_command.py` @ `488e755aa46e`
+  - `tests/test_skip_warning.py` @ `f004f606594c`
+  - `tests/test_status_command.py` @ `0e52aa063313`
   - `tests/test_ux1_help.py` @ `2a0ae23bed47`
   - `tests/test_wp07_contract.py` @ `45531937117f`
-  - `wiki/docs/COMMANDS.md` @ `623fe223456e`
-- Checks: 7 valid (see Recorded checks)
+  - `wiki/docs/COMMANDS.md` @ `bb8927b80aaa`
+  - `wiki/docs/VERIFY.md` @ `9a65b15a5135`
+- Checks: 9 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI.
 <!-- lliki:managed:end id=task-completion -->
