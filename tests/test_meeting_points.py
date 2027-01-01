@@ -800,7 +800,8 @@ class ShallowTests(Case):
 @point_tests.without_inherited
 class UnreadableStoreTests(Case):
     def lliki(self, *args, root=None):
-        env = dict(os.environ, PATH=str(self.root.parent / "no-programs"), PYTHONPATH=str(Path(lliki.__file__).resolve().parents[1]))
+        env = dict(os.environ, PATH=str(self.root.parent / "no-programs"), PYTHONUTF8="1",
+                   PYTHONPATH=str(Path(lliki.__file__).resolve().parents[1]))
         return subprocess.run([sys.executable, "-m", "lliki", *args], cwd=str(root or self.root), env=env, capture_output=True,
                               text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
 
@@ -870,8 +871,8 @@ class EndingTests(Case):
     PRIVATE = "---\nprivate: true\n---\n# CLASSIFIED\n"
 
     def test_a_tracked_private_file_is_found_with_any_ending(self):
-        for ending in ("MD", "Md", "mD"):
-            name = f"wiki/docs/probe-{ending}.{ending}"
+        for number, ending in enumerate(("MD", "Md", "mD")):  # names that differ only in case are one file on Windows and macOS
+            name = f"wiki/docs/probe-{number}.{ending}"
             self.write(name, self.PRIVATE)
             self.ok("add", "-f", name)
             code, out, _ = self.make("doctor", "--strict", "--json")

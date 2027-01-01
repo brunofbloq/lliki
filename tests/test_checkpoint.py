@@ -868,7 +868,7 @@ class CutTests(Case):
 
     def test_names_and_subjects(self):
         self.short()
-        name = "/".join(["src", *(letter * 90 for letter in "abcd"), "end.py"])
+        name = "/".join(["src", *(letter * 75 for letter in "ab"), "end.py"])  # Git for Windows reads no path over 260
         self.write(name, "x\n")
         self.shows("uncommitted", name)
         self.commit("y" * 130)
