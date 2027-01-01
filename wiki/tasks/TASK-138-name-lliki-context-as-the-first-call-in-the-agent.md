@@ -2,12 +2,13 @@
 id: "TASK-138"
 type: task
 title: "Name lliki context as the first call in the agent instructions"
-status: active
+status: completed
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "8ad67b76a2f1"
+completed: "2027-01-01"
 ---
 
 # Goal
@@ -72,3 +73,51 @@ Out of scope: new commands and changed output.
 - `python -m lliki templates validate`: passed at `c80c163ec61b` (2027-01-01)
 - `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `c80c163ec61b` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+The contract, the skill, the six prompts and the minimal example name `lliki context --no-json` as the first and only call to take over work, with the scratchpad and `wiki/wiki-index.md` fallback and the facts the view lists; the focus files and the two routing lists are gone. `wiki/wiki-rules.md` gains one `Finish a task` section that can be read alone, and the contracts name it instead of the whole file. The templates stay within their 1.4.0 bytes (CLAUDE.md 6688 to 6158, AGENTS.md 2613 to 2604, HERMES.md 2576, SKILL.md 4362 to 4360); template pack 0.15.0. The examples name `lliki status`, and the maintenance loop names `lliki doc append`, `lliki status --fix` and `lliki status --strict --json`. DEC-084 is in `wiki/decisions.md` (outside the allowed paths), with CHANGELOG and `wiki/docs/BENCHMARKS.md`.
+
+Measured with the script of TASK-135, call profile `1.5.0`: normal 2064.2, large 4657.8, stopped 2035.8, linked 2128.2, clone 2040.0, review 2159.8 estimated tokens, every repository below its own 1.4.0 baseline and no fact lost. A take-over needs 4 calls (3 reads and 1 command), 3 after the instructions. With LLIKI_AGENT=1 plain `lliki context` prints JSON, which is larger, so the contracts name `--no-json`.
+
+Tests: new `tests/test_agent_context_contract.py` (first call, no focus files, byte caps, copies, Finish section, upgrade from 1.3.0 and 1.4.0), the updated benchmark and maintenance-loop tests, and the full suite by module on Python 3.14 (the 8 interactive modules pass when the caller does not set `LLIKI_NO_INPUT=1`, which the caller of this run set).
+
+<!-- lliki:managed:start id=task-completion -->
+# Completion Evidence
+
+- Commits: `8ad67b76a2f1` to `9a69d54b9abf`
+- Files changed: 33, fingerprint `82dab3580ae9`
+  - `AGENTS.md` @ `ea0c6d676692`
+  - `CHANGELOG.md` @ `0b3d84e416e9`
+  - `CLAUDE.md` @ `7e58b06c4910`
+  - `skills/lliki/SKILL.md` @ `9e5b2e3fc2d6`
+  - `src/lliki/templates/CLAUDE.md` @ `7e58b06c4910`
+  - `src/lliki/templates/integrations/claude/SKILL.md` @ `9e5b2e3fc2d6`
+  - `src/lliki/templates/integrations/generic/AGENTS.md` @ `f2218c4ef7d3`
+  - `src/lliki/templates/integrations/hermes/HERMES.md` @ `79bb5bd79b66`
+  - `src/lliki/templates/prompts/complete-task.md` @ `72911c719ea6`
+  - `src/lliki/templates/prompts/explore-impact.md` @ `eed951d0559f`
+  - `src/lliki/templates/prompts/initialize-project.md` @ `c0b061d4ad40`
+  - `src/lliki/templates/prompts/maintenance-loop.md` @ `1ee6b7bd17b0`
+  - `src/lliki/templates/prompts/migrate-legacy.md` @ `97df4e3cd3bd`
+  - `src/lliki/templates/prompts/review-wiki.md` @ `ccd6b726d8cf`
+  - `src/lliki/templates/template-pack.json` @ `c8f71ad7df0c`
+  - `src/lliki/templates/wiki/wiki-rules.md` @ `0eea2f287a5c`
+  - `tests/bench_handover.py` @ `2c0d15bc79e7`
+  - `tests/test_agent_context_contract.py` @ `7c984a599b43`
+  - `tests/test_handover_benchmark.py` @ `b739c45b5328`
+  - `tests/test_maintenance_loop.py` @ `b34054126d75`
+  - `tests/test_onboarding_examples.py` @ `8b81428603fb`
+  - `wiki/docs/AGENT_INTEGRATIONS.md` @ `6d62c701b429`
+  - `wiki/docs/BENCHMARKS.md` @ `bbecfd71bb5f`
+  - `wiki/docs/INTEGRATIONS.md` @ `9475eac046a9`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `29f4dff40dd1`
+  - `wiki/docs/examples/github-actions/lliki-validate.yml` @ `34cb52b691bd`
+  - `wiki/docs/examples/minimal-repo/AGENTS.md` @ `f2218c4ef7d3`
+  - `wiki/docs/examples/minimal-repo/README.md` @ `83b89dd7ddbe`
+  - `wiki/docs/examples/minimal-repo/wiki/docs/development-workflow.md` @ `94c7af1e1f25`
+  - `wiki/docs/examples/minimal-repo/wiki/docs/project-overview.md` @ `5e2a584cf667`
+  - and 3 more (`git diff --stat 8ad67b76a2f1 9a69d54b9abf`)
+- Checks: 6 valid (see Recorded checks)
+- Not verified: Windows, macOS, hosted CI; no agent session ran with the new instructions; the review-block sentence of TASK-139 is added after its merge
+<!-- lliki:managed:end id=task-completion -->
