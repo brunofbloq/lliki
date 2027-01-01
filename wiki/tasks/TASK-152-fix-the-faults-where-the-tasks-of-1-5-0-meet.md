@@ -145,20 +145,19 @@ Full suite, split by module: 88 modules and 1948 tests on Python 3.14 and on 3.9
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `79f65ce0771a` to `833be99be3d4`
-- Files changed: 45, fingerprint `3021c72674cc`
-  - `CHANGELOG.md` @ `89e67699dd8f`
-  - `EXTENSIONS.md` @ `dffe56d9f573`
-  - `src/lliki/cli.py` @ `1eff2f26c6b6`
+- Commits: `79f65ce0771a` to `84f869f010c2`
+- Files changed: 45, fingerprint `fa702439b3d7`
+  - `CHANGELOG.md` @ `4c70ba7ad820`
+  - `EXTENSIONS.md` @ `c3020a6fa3cd`
+  - `src/lliki/cli.py` @ `2b9bf1582204`
   - `src/lliki/core/append.py` @ `17bf9fe8dda7`
-  - `src/lliki/core/capture.py` @ `07825f874500`
+  - `src/lliki/core/capture.py` @ `52ebb0b44f6f`
   - `src/lliki/core/change.py` @ `957fd04af015`
-  - `src/lliki/core/changesummary.py` @ `49e6999b1c87`
+  - `src/lliki/core/changesummary.py` @ `814247d89c7a`
   - `src/lliki/core/checkpoint.py` @ `91bf1cdf9bd2`
   - `src/lliki/core/completion.py` @ `22d00f02326d`
   - `src/lliki/core/context.py` @ `29d29e2ddeaa`
   - `src/lliki/core/contextexport.py` @ `33b4ef30a238`
-  - `src/lliki/core/contrast.py` @ `c6e3b2982814`
   - `src/lliki/core/doctemplates.py` @ `69b40e758425`
   - `src/lliki/core/doctor.py` @ `dd3f38ca3cf8`
   - `src/lliki/core/evidence.py` @ `a72689419f2d`
@@ -173,11 +172,12 @@ Full suite, split by module: 88 modules and 1948 tests on Python 3.14 and on 3.9
   - `src/lliki/core/masking.py` @ `1c974cf5e15d`
   - `src/lliki/core/notes.py` @ `c5098b6d721d`
   - `src/lliki/core/overview.py` @ `3bfb9db64408`
-  - `src/lliki/core/takeover.py` @ `e90367603062`
+  - `src/lliki/core/takeover.py` @ `5c2fe3f1f418`
   - `src/lliki/core/taskids.py` @ `20bcefc52959`
   - `src/lliki/core/tasks.py` @ `988373df2473`
-  - `src/lliki/core/verify.py` @ `cb4dd9f2d670`
-  - and 15 more (`git diff --stat 79f65ce0771a 833be99be3d4`)
+  - `src/lliki/core/testoutput.py` @ `aa9fd795d760`
+  - `src/lliki/core/verify.py` @ `d1be22635eee`
+  - and 15 more (`git diff --stat 79f65ce0771a 84f869f010c2`)
 - Checks: 6 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no agent session ran with these changes.
 <!-- lliki:managed:end id=task-completion -->
