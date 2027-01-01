@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import stat
 import subprocess
 import tempfile
@@ -23,6 +24,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from lliki.core import backups as backups_mod

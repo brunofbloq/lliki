@@ -231,6 +231,30 @@ that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
+A saved handover is never overwritten by different text (DEC-067). When a save
+meets one, the newer text stays in `<task>.json`, which
+`resume` restores, and the other is written to `kept-<task>-<hash>.json` in the same
+folder. The command names that file, and so does a later `resume`. The same text is
+kept once, and the number of kept files has no limit: delete them by hand when you no
+longer need them. An unreadable snapshot stops the command before anything is written.
+
+A text is always newer than the text it was made from, whatever the file times say.
+Each saved text has a stamp: an edit gets the file time, but at least one more than the
+stamp of its source, and a text that nobody edited keeps the stamp of its source. The
+highest stamp is restored. So a touched, copied or checked out old text stays old, and a
+text typed back to an earlier version is new. A scratchpad that holds only the text of
+`start`, `resume` or `reopen` is older than any other. When neither text was made from
+the other, the edit time decides and a warning says so; with equal times the content
+decides, not the order of the saves.
+
+To know the source, `resume` and a takeover write a note, `lliki/handover/base-<task>.json`
+in the Git directory of the worktree itself (`<git-common-dir>/worktrees/<name>/` for a
+linked one): a content hash, the stamp and up to 100 ancestors, without scratchpad text.
+It survives `git worktree move`, is removed when the scratchpad is cleared, and goes away
+with the worktree, so a new worktree never inherits it. Without the note (deleted, or work
+begun with 1.3.0) a text that equals a known ancestor of the other is older. Otherwise
+the order is unknown: both texts are kept, the edit time decides and a warning says so.
+
 Open items that no single task owns are listed once in
 `wiki/tasks/known-issues.md` (entries `KI-nnn`, no front matter, not a task). An
 entry is deleted only when it is resolved, and the fix is recorded in the task or
@@ -260,14 +284,18 @@ active task into this worktree. It is never automatic and only for a task that i
 on standby or blocked here. The copied text carries a banner: taken over from that
 path, unsaved, possibly outdated and not verified. The source's uncommitted files
 are listed by name (the command output and the JSON `takeover` object) and are not
-copied. This worktree's own saved handover is kept, not restored, and any unsaved
-scratchpad content here is preserved as a local snapshot first. The source is never
-changed and still says the task is active, so run `lliki task standby` there to hand
-it over fully. A PATH that is not a linked worktree of this repository, this
-worktree itself, a symlinked or non-regular source scratchpad, or one that does not
-name the task are refused (exit `1`, nothing changed). Outside `resume` the flag is
-a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: c5b2862 -->
+copied. Private wiki files are only counted (`uncommitted_private`, absent when there are none). The saved handover is not restored; the next save keeps it in its own file.
+Any unsaved scratchpad content here is preserved as a local snapshot first. The source
+is never changed and still says the task is active, so run `lliki task standby` there
+to hand it over fully. This is safe before or after a standby here: `resume` restores
+the text edited last, and the other one is kept.
+
+A PATH that is not a linked worktree of this repository, this worktree itself, a
+source scratchpad that is not a regular file or sits behind a symlink (also a linked
+`wiki/` or `wiki/tasks`), and one that does not name the task are refused (exit `1`,
+nothing changed). A path that another repository has taken over since is not a linked
+worktree. Outside `resume` the flag is a usage error.
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 529e7dc -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,
@@ -324,12 +352,15 @@ Exit codes: `0` success (also an idempotent repeat), `1` transition refused
  "task": {"id": "", "title": "", "path": ""}, "from": "active", "to": "standby",
  "changed": true, "idempotent": false, "reason": null,
  "scratchpad": {"action": "unchanged|claimed|restored|cleared", "active_task": null},
- "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null},
+ "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null,
+              "kept": null, "others": []},
  "switched": {"standby": "TASK-001"}, "index": "refreshed", "dry_run": false,
  "warnings": [], "advisories": [], "validation_checked": false}
 ```
 
-(`switched` only with `--standby-current`.) With a summary option, `complete`
+(`switched` only with `--standby-current`. `handover.kept` is the file that this call
+wrote the other text to, `handover.others` lists such files when a handover is
+restored.) With a summary option, `complete`
 adds `"summary": {"result": {"action": "updated|appended|unchanged|conflict", "section": "Result"}}`
 (and/or `"validation"` for the Validation field) only for the supplied field(s);
 without summary options the `summary` key is absent. A refusal prints the same
@@ -355,7 +386,8 @@ repository-relative `/` path. Symlinks, paths outside the repository and
   (`<git-common-dir>/lliki/evidence/<task>.json`), keyed by task id, never in a
   tracked file, omitted from default exports.
 - **Shared** (`--shared`): a Markdown link relative to the task file in the
-  managed section below; a private task cannot have shared references. A
+  managed section below; a private task cannot have shared references, and a
+  private wiki document cannot be one. A
   warning is printed when the file is not tracked by Git.
 
 ```markdown
@@ -413,6 +445,9 @@ repository. Do not edit it by hand.
 - **Checks** counts the [recorded checks](VERIFY.md). The command and test count of a
   check are shown under "Recorded checks" only when it ran with `--shared`.
 - **Not verified** is the author's statement (`--not-verified`), `not stated` without it.
+  Before the first commit or outside Git, completion succeeds and warns that
+  no evidence was written, including the supplied text. An explicit `--base`
+  requires a Git commit and fails before changing the task.
 
 `lliki task evidence capture TASK [--base REF] [--commit REF] [--not-verified TEXT]
 [--dry-run]` writes the block again; with `--commit` it covers exactly that commit

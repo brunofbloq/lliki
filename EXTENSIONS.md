@@ -1,6 +1,6 @@
 # Lliki Extension Contract
 
-**Contract version: 1.0** (document revision 2026-12-20, describes lliki 1.0.0)
+**Contract version: 1.1** (document revision 2026-12-31, describes lliki 1.4.0)
 
 This is the public, versioned specification for building tools **around**
 Lliki without changing its source. An integration is an ordinary program (a
@@ -39,8 +39,8 @@ and are **linked, not repeated**, here:
   package version. Read it from the installed tool:
 
   ```text
-  lliki version --contract            # extension contract 1.0 (lliki 1.0.0)
-  lliki version --json                # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+  lliki version --contract            # extension contract 1.1 (lliki 1.4.0)
+  lliki version --json                # {"schema_version": 1, "version": "...", "extension_contract": "1.1"}
   lliki version --contract --json     # the same JSON document
   ```
 
@@ -177,7 +177,7 @@ understood.
 | `title` | string | Display title. |
 | `created`, `updated` | `YYYY-MM-DD` | `updated` changes with content edits only, never with revision management. |
 | `tags` | list of strings | `[]` when empty. Used by `search --tag` and context ranking. |
-| `private` | boolean | `true` marks a private document (section 9). Absent = shared. |
+| `private` | boolean | `true` marks a private document (section 9). Absent, or `false`, `no`, `off` or `0` (any case, optional quotes or comment) = shared. Read every other value as private. lliki sets it only for notes; read it in every document. |
 
 ### 4.2 Task documents (`wiki/tasks/ID-slug.md`)
 
@@ -189,7 +189,7 @@ understood.
 | `status_reason` | optional, written with a reason for standby, blocked, cancelled. |
 | `completed` | optional date, written by `task complete`. |
 | `base_commit` | optional, the current commit when `task start` ran; the default start of the completion evidence. |
-| `private` | optional boolean; a private task cannot have shared evidence. |
+| `private` | optional boolean, only in files from lliki before 1.4; a private task cannot have shared evidence. |
 
 Body headings used by templates: Goal, Context, Acceptance Criteria,
 Implementation, Validation, Result. Task bodies may also contain the managed
@@ -199,8 +199,8 @@ Implementation, Validation, Result. Task bodies may also contain the managed
 
 `type: note` / `type: exploratory`, plus the common fields. Notes are private
 by default for `-n` and `new` (`documents.notes.private`); the two forms share
-one creation engine and the same defaults. Exploratory documents and
-maintained docs are shared by default. File names follow
+one creation engine and the same defaults. Tasks, exploratory
+documents and maintained docs are always shared; creating a private one exits `2`. File names follow
 `documents.<kind>.filename_pattern`.
 
 ### 4.4 Document revision fields (any document under `wiki/`)
@@ -345,7 +345,9 @@ different existing content is refused (`summary-conflict`, exit `1`, nothing
 changed), and missing/invalid files exit `2`; the text is never verified.
 `resume --from-worktree PATH` (DEC-055) copies another linked worktree's unsaved scratchpad
 labelled as unsaved and possibly outdated; the JSON gains a `takeover` object (`from`,
-`uncommitted` names listed but not copied, `local_snapshot_kept`, `unsaved`) only for that
+`uncommitted` names listed but not copied, `local_snapshot_kept`, `unsaved`, and
+`uncommitted_private`, the number of private wiki files left out of `uncommitted`, only when it is
+not `0`) only for that
 call. Refusals: `takeover-not-linked`, `takeover-unsafe-source`, `takeover-not-active` and
 `takeover-owned` (exit `1`, nothing changed); the flag on another command is a usage error
 (exit `2`).
@@ -384,7 +386,7 @@ state is explicit metadata set by a person or by a tool acting for them.
   error JSON object: `{"code": "...", "message": "...", "hint": "..."?}` (the
   object is compact by default, or indented with `--pretty`). `code` is a
   stable kebab-case string (examples: `usage`, `invalid-input`,
-  `task-not-found`, `learning-not-configured`), `message` explains the
+  `task-not-found`, `no-active-task`, `learning-not-configured`), `message` explains the
   failure, and `hint` is included when a corrective action is known. If a
   failure occurs before a result is produced (bad usage, unknown task, unsafe
   path), **stdout stays empty** and no `ERROR:` text is printed in JSON mode.
@@ -404,7 +406,7 @@ state is explicit metadata set by a person or by a tool acting for them.
   structured results below) keeps that document unchanged; the stderr error
   object describes the same outcome for machine consumers.
 - `--dry-run` (where offered) writes nothing and reports what would change.
-- Read-only commands (`search`, `index --check`, `doctor`, `check`, `context`,
+- Read-only commands (`search`, `index --check`, `doctor`, `check` without `--fix`, `doc list|show`, `explore show`, `context`,
   `task list|show`, `task evidence list`, `config show`, `version`) never
   modify the repository. In an interactive terminal (stdout is a TTY) some
   commands may print a cached PyPI update notice on stderr, which can trigger
@@ -430,15 +432,15 @@ guaranteed ones; additional keys may appear (section 1.3).
 | `lliki index --check --json` | 0, 1, 2 | `schema_version`, `ok`, `created`, `refreshed`, `unchanged`, `stale`, `broken_links`, `skipped`, `warnings`, `hints` | same |
 | `lliki doctor --json` | 0, 2 | `schema_version`, `root`, `ok`, `issues[{severity, code, path, detail?, hint?, fix_command?}]`, `summary{errors, warnings}`, `inspection`; with `--stale` also `stale{count, documents}`; with `--strict` also `strict` | section 6.4 |
 | `lliki check --json` | 0, 1, 2 | `schema_version`, `root`, `ok`, `doctor{ok, strict?, issues[{severity, code, path, detail?, hint?, fix_command?}], summary{errors, warnings}}`, `index{ok, created, refreshed, unchanged, stale, broken_links, skipped, warnings, hints}` | section 6.4 |
-| `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes` | section 8 |
+| `lliki context --json` (routing view, **unversioned**, DEC-029) | 0 | `mode`, `entry`, `scratchpad`, `active_task`, `decisions`, `lessons`, `collections`, `tasks`, `docs`, `exploratory`, `notes`; `active_task` is a path, or only the id for a private task | section 8 |
 | `lliki context --task ID --format json` | 0, 2 | `schema_version`, `task`, `options`, `budget`, `items`, `references`, `omitted`, `warnings` (+ optional `checks` when the task has recorded checks, + optional `resume` with `--include-private`, + optional `session` with `--session`, each only when relevant) | [TASK_CONTINUITY.md](wiki/docs/TASK_CONTINUITY.md) |
 | `lliki task list --json` | 0, 2 | `schema_version`, `filter`, `count`, `tasks[{id, title, status, status_raw, priority, path, private, updated, reason, active}]` | same |
 | `lliki task show TASK --json` | 0, 2 | the task fields above plus `schema_version`, `allowed`, `handover_available`, `active_in_other_worktrees`, `evidence`, `checks` (one line, or null) | same |
 | `lliki task start\|standby\|block\|resume\|complete\|reopen\|cancel ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `from`, `to`, `changed`, `idempotent`, `reason`, `scratchpad`, `handover`, `index`, `dry_run`, `warnings`, `advisories`, `validation_checked` (+ `summary` on `complete` when a summary option is supplied, + `completion{start, end, uncommitted, files}` when it wrote the completion evidence, + `error`, `error_message` when `ok` is false) | same |
 | `lliki task evidence add\|list\|remove ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, ... | same |
 | `lliki task evidence capture TASK --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `start`, `end`, `uncommitted`, `files`, `block`, `changed`, `dry_run`, `warnings` | same |
-| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget) | [VERIFY.md](wiki/docs/VERIFY.md) |
-| `lliki task summary TASK [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
+| `lliki task verify run\|status\|rerun\|contrast\|forget ... --json` | 0, 1, 2 | `schema_version`, `ok`, `command`, `task`, `warnings` + `check`, `shared`, `output_tail` (run), `counts`, `checks` (each with `tests`, `shared`, `reason` or null), `unrecorded`, `evidence{files, listed, changed}` or null, `note` (status), `results` (rerun), `base`, `per_test`, `counts`, `not_run`, `tests`, `reason` (contrast), `number` (forget). Without a task id (all but `forget`) the scratchpad's task is used; without exactly one unfinished task, exit 2 and error code `no-active-task` | [VERIFY.md](wiki/docs/VERIFY.md) |
+| `lliki task summary [TASK] [--base REF] --json` | 0, 2 | `schema_version`, `ok`, `command`, `task`, `base`, `goal`, `decisions`, `open_issues`, `checks`, `missing`, `files`, `allowed_paths`, `outside`, `warnings` | [CHANGE_SUMMARY.md](wiki/docs/CHANGE_SUMMARY.md) |
 | `lliki issues [list] --json` | 0, 2 | the record list of `lliki decisions list`, with `task` per entry; `new` and `resolve` also carry `ok` and `warnings` | [COMMANDS.md](wiki/docs/COMMANDS.md) |
 | `lliki capture [list] --json` | 0, 2 | `schema_version`, `ok`, `command`, `warnings` + `counts{failing, passed_later}`, `captures` (list), `capture` or null (show, record), `dropped` (drop), `exit_code`, `capture` or null (`-- COMMAND`; exits with the code of COMMAND) | [CAPTURE.md](wiki/docs/CAPTURE.md) |
 | `lliki doc stale\|revision-needed\|reviewed PATH --json` | 0, 2 | `schema_version`, `ok`, `path`, `state`, `changed`, `dry_run`, `had_front_matter`, `previous`, `revision`, `index` | [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md) |
@@ -482,7 +484,7 @@ expect shape changes in a minor release. They are promoted to Stable (with
 
 ### 6.4 `doctor --json`
 
-`issues[].severity` is `error` or `warning`; `code` is a stable kebab-case
+`issues[].severity` is `error`, `warning` or `info` (never counted, also not with `--strict`); `code` is a stable kebab-case
 string (examples: `needs-context`, `document-stale`, `revision-status-invalid`,
 `task-evidence-missing`); new codes may be added, so branch on `severity` and
 treat unknown codes generically. `ok` is `false` when any error exists, or
@@ -498,6 +500,15 @@ fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
 convention: one `{code, path, hint, fix_command?}` object per missing
 (`missing-index`) or stale (`stale-index`) index and per broken link
 (`broken-link`, manual).
+
+The additive `doc list --json` uses the notes list fields with `docs` replacing `notes`.
+Private items are included and marked by default. Use `--public` to omit them.
+`doc show` and `explore show` return the same JSON as `notes show` (including the requested text).
+`doc new` uses the `doc -n` contract. The writing commands `task append`, `doc append` and
+`explore append` use the general `append` text options and JSON fields within their respective folders.
+
+`check --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
+`lessons sync` and `task evidence refresh` share the contracts of `learning sync` and `task evidence capture`.
 
 `lliki check --json` composes both reports read-only: top-level
 `schema_version`, `root` and `ok`, nested `doctor` (`ok`, `issues`, `summary`,
@@ -520,7 +531,7 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 
 | Goal | Interface |
 | --- | --- |
-| Create a note, task, exploratory or maintained document | `lliki note -n ...` / `note new ...`, `lliki task -n ...` / `task new ...` (allocates the id from the shared counter), `lliki exploratory -n ...` / `exploratory new ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private/--public`, `--index/--no-index`, `--dry-run`, `--json` |
+| Create a note, task, exploratory or maintained document | `lliki note -n ...` / `note new ...`, `lliki task -n ...` / `task new ...` (allocates the id from the shared counter), `lliki exploratory -n ...` / `exploratory new ...`, `lliki doc -n ...` (a maintained document under `wiki/docs/`); `--private` (notes only), `--public`, `--index/--no-index`, `--dry-run`, `--json` |
 | Change a task's status or scratchpad ownership | `lliki task start|standby|block|resume|complete|reopen|cancel` |
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
@@ -604,7 +615,8 @@ Free-form content outside managed regions (for example your own document under
   generated indexes, search, doctor stale listing, link checks and context
   export unless `--include-private`. An integration MUST treat `private: true`
   as "do not copy, publish, summarize remotely or index into a shared store".
-  Notes are private by default.
+  Notes are private by default. Appending text with private front matter to a
+  document that is shared, or that Git tracks or is not confirmed to ignore, exits `2`.
 - **`wiki/raw/`** holds unprocessed evidence (imported sessions) that may
   contain secrets. It is excluded from indexes, search, doctor and exports.
   Integrations must not read it unless the user pointed them at a file, and
@@ -712,4 +724,5 @@ search, a web dashboard, and competitor-specific migration adapters.
 
 | Contract version | Change |
 | --- | --- |
+| 1.1 | Ships with lliki 1.4.0. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all existing JSON keys are unchanged; the `takeover` object gains the optional `uncommitted_private` (section 5). |
 | 1.0 | First published version, shipped with lliki 1.0.0. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. The unpublished `0.9` release candidate had the same shapes and exit codes. |

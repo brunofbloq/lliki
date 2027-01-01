@@ -29,20 +29,31 @@ refused command never leaves the task active without its scratchpad.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
+from .change import hidden
 from .context import scratchpad_route
-from .fsutil import atomic_write, file_lock, read_text_exact
+from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
 from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
-from .tasks import CANONICAL_STATUSES, TaskRecord, canonical_status, find_task, load_tasks
+from .tasks import (
+    CANONICAL_STATUSES,
+    TaskRecord,
+    canonical_status,
+    find_task,
+    load_tasks,
+    shown_id,
+    shown_path,
+)
 
 SCHEMA_VERSION = 1
 # Largest task file read from another linked worktree (only its status is needed).
@@ -406,7 +417,8 @@ def _result(record: TaskRecord, rel: str, command: str, before: str, after: str,
         "idempotent": False,
         "reason": None,
         "scratchpad": {"action": "unchanged", "active_task": None},
-        "handover": {"saved": False, "restored": False, "orphan_saved": False, "location": None},
+        "handover": {"saved": False, "restored": False, "orphan_saved": False, "location": None,
+                     "kept": None, "others": []},
         "index": None,
         "advisories": [],
         "dry_run": False,
@@ -439,12 +451,22 @@ def _active_rel(root: Path) -> Optional[str]:
     return active if mode == "resume" else None
 
 
+def _linked_part(worktree: Path, relative: str) -> Optional[Path]:
+    """The first link on the way from ``worktree`` to ``relative``, the file included."""
+    current = worktree
+    for part in Path(relative).parts:
+        current = current / part
+        if is_link_like(current):
+            return current
+    return None
+
+
 def other_worktrees_active(root: Path, rel: str) -> List[str]:
     """Other linked worktrees whose own scratchpad names ``rel`` as its active
     task and whose task file says ``active``.
 
-    Read-only, and only to name them: a scratchpad that is a symlink is skipped
-    (never followed), and nothing from it is copied. Scratchpads are per
+    Read-only, and only to name them: a scratchpad that is a symlink, or sits in a
+    linked folder, is skipped (never followed), and nothing from it is copied. Scratchpads are per
     worktree, so this is the only way to see unsaved work elsewhere."""
     here = root.resolve()
     found: List[str] = []
@@ -456,7 +478,7 @@ def other_worktrees_active(root: Path, rel: str) -> List[str]:
         if other == here:
             continue
         scratch = other / SCRATCHPAD_RELATIVE_PATH
-        if scratch.is_symlink() or not scratch.is_file():
+        if _linked_part(other, SCRATCHPAD_RELATIVE_PATH) is not None or not scratch.is_file():
             continue
         mode, active = scratchpad_route(other)
         if mode != "resume" or active != rel:
@@ -519,10 +541,11 @@ TAKEOVER_LISTED_FILES = 10
 class Takeover:
     """A validated ``--from-worktree`` source: read once, nothing written there."""
 
-    def __init__(self, path: Path, text: str, uncommitted: Optional[List[str]]):
+    def __init__(self, path: Path, text: str, uncommitted: Optional[List[str]], private: int):
         self.path = path
         self.text = text
         self.uncommitted = uncommitted
+        self.private = private  # uncommitted private wiki files, counted and not named
 
 
 def takeover_source(root: Path, rel: str, source: str) -> Takeover:
@@ -530,7 +553,8 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
 
     Only a linked worktree of this repository can be a source, never this one, and
     its scratchpad must be a plain, bounded, UTF-8 file that names ``rel`` as its
-    active task. A symlink or other non-regular file is refused, not followed. The
+    active task. A symlink, also one on a folder above the scratchpad, or another
+    non-regular file is refused, not followed. The
     source's uncommitted files are listed by name only and never copied."""
     try:
         wanted = Path(source).expanduser().resolve()
@@ -544,8 +568,9 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
         raise Refused(f"{wanted} is not a linked worktree of this repository (see `git worktree list`); nothing was copied",
                       _takeover_refusal(rel, "takeover-not-linked"))
     scratch = wanted / SCRATCHPAD_RELATIVE_PATH
-    if scratch.is_symlink():
-        raise Refused(f"{scratch} is a symlink; it is refused and not followed, nothing was copied",
+    link = _linked_part(wanted, SCRATCHPAD_RELATIVE_PATH)
+    if link is not None:
+        raise Refused(f"{link} is a symlink; it is refused and not followed, nothing was copied",
                       _takeover_refusal(rel, "takeover-unsafe-source"))
     if not scratch.is_file():
         raise Refused(f"{scratch} is missing or not a regular file; nothing was copied",
@@ -562,7 +587,9 @@ def takeover_source(root: Path, rel: str, source: str) -> Takeover:
     except ValueError:
         raise Refused(f"{scratch} is not valid UTF-8; nothing was copied",
                       _takeover_refusal(rel, "takeover-unsafe-source")) from None
-    return Takeover(wanted, text, uncommitted_paths(wanted))
+    names = uncommitted_paths(wanted)
+    shown = None if names is None else [name for name in names if not hidden(wanted, name)]
+    return Takeover(wanted, text, shown, len(names or ()) - len(shown or ()))
 
 
 def _takeover_refusal(rel: str, error: str) -> Dict[str, Any]:
@@ -570,15 +597,21 @@ def _takeover_refusal(rel: str, error: str) -> Dict[str, Any]:
             "task": {"path": rel}, "changed": False}
 
 
+def _private_files(count: int) -> str:
+    return f"{count} private wiki file(s)"
+
+
 def takeover_banner(takeover: Takeover, today: str) -> str:
     if takeover.uncommitted is None:
         listed = "unknown (Git did not answer)"
-    elif not takeover.uncommitted:
+    elif not takeover.uncommitted and not takeover.private:
         listed = "none"
     else:
-        shown = ", ".join(f"`{name}`" for name in takeover.uncommitted[:TAKEOVER_LISTED_FILES])
+        shown = [f"`{name}`" for name in takeover.uncommitted[:TAKEOVER_LISTED_FILES]]
         extra = len(takeover.uncommitted) - TAKEOVER_LISTED_FILES
-        listed = shown + (f" and {extra} more" if extra > 0 else "")
+        if takeover.private:
+            shown.append(_private_files(takeover.private))
+        listed = ", ".join(shown) + (f" and {extra} more" if extra > 0 else "")
     return (f"Taken over from `{takeover.path}` on {today} with `lliki task resume --from-worktree`. This is that "
             "worktree's unsaved scratchpad, possibly outdated and not verified here: check it against the repository "
             f"and the task before acting on it. Uncommitted files there (listed, not copied): {listed}.")
@@ -593,18 +626,191 @@ def _with_banner_after_task(text: str, banner: str) -> str:
     return f"> {banner}\n\n" + text
 
 
-def _save_snapshot(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str, kind: str = "task") -> str:
-    key = localstate.task_key(record.task_id) if kind == "task" else _orphan_key(text)
-    localstate.write(root, localstate.HANDOVER, key, {
-        "kind": kind,
+# The state text that `_fresh_active` gets when no handover is restored.
+_GENERATED_STATE = re.compile(r"(?:Started|Resumed|Reopened) on \d{4}-\d{2}-\d{2} via `lliki task [a-z]+`\."
+                              r"(?: No saved recovery context was found; verify the repository state\.)?")
+
+
+def _work_hash(text: str) -> str:
+    """Hash of the working state: without the Task section, which lliki writes (with the
+    takeover banner), and without trailing spaces."""
+    matches = list(_SECTION.finditer(text))
+    for index, match in enumerate(matches):
+        if match.group(1).strip().lower() == "task":
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+            text = text[:match.start()] + text[end:]
+            break
+    plain = "\n".join(line.rstrip() for line in text.splitlines()).strip()
+    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+
+
+class _Version:
+    """One state of a task's working text. ``stamp`` orders the versions: the time of the
+    last edit, but always later than the version it was made from, so file times (which a
+    checkout or copy changes) never put a text behind its own source. ``ancestors`` tells
+    whether two versions belong to one line; it is only used to warn, and bounded."""
+
+    def __init__(self, stamp: int, work: str, ancestors: List[str]):
+        self.stamp = stamp
+        self.work = work
+        self.ancestors = ancestors[-ANCESTORS_KEPT:]
+        self.key = f"{stamp}-{work[:12]}"
+
+    def fields(self) -> Dict[str, Any]:
+        return {"edited_ns": self.stamp, "ancestors": self.ancestors}
+
+    def continues(self, other: "_Version") -> bool:
+        """Made from ``other``. Every text was made from the generated one (stamp 0). A text
+        without a known source has only its file time, so its content is compared."""
+        return (other.key in self.ancestors or (other.stamp == 0 and self.stamp > 0)
+                or (not other.ancestors and any(key.endswith(f"-{other.work[:12]}") for key in self.ancestors)))
+
+
+ANCESTORS_KEPT = 100
+
+
+def _stored_version(data: Dict[str, Any], work: str, saved_ns: int) -> _Version:
+    stamp, ancestors = data.get("edited_ns"), data.get("ancestors")
+    if not isinstance(stamp, int):  # saved by 1.3.0 or older: the time of the save
+        stamp = saved_ns
+    known = [item for item in ancestors if isinstance(item, str)] if isinstance(ancestors, list) else []
+    return _Version(stamp, work, known)
+
+
+def _base_key(record: TaskRecord) -> str:
+    return f"base-{localstate.task_key(record.task_id)}"
+
+
+def _save_base(record: TaskRecord, worktree: Path, version: _Version) -> None:
+    """Note which version ``worktree``'s scratchpad holds, in that worktree's Git directory:
+    the note survives a move and is gone with the worktree. The scratchpad itself has no
+    note: a restore is byte for byte, and an edit can replace the whole file."""
+    localstate.write(worktree, localstate.WORKTREE_HANDOVER, _base_key(record),
+                     dict(version.fields(), kind="base", task_id=record.task_id, work=version.work))
+
+
+def _scratch_version(worktree: Path, record: TaskRecord, rel: str, text: str) -> _Version:
+    """The version of the scratchpad ``text`` in ``worktree`` (this one or a takeover source)."""
+    work = _work_hash(text)
+    data = localstate.read(worktree, localstate.WORKTREE_HANDOVER, _base_key(record))
+    base: Optional[_Version] = None
+    if data is not None and data.get("task_id") == record.task_id and isinstance(data.get("work"), str) \
+            and isinstance(data.get("edited_ns"), int):
+        base = _stored_version(data, data["work"], 0)
+        if base.work == work:
+            return base  # nobody edited it, whatever the file time says
+    state = _section_body(text, "Current State")
+    if base is None and _GENERATED_STATE.fullmatch(state) and work == _work_hash(_fresh_active(record, rel, state)):
+        return _Version(0, work, [])
+    try:
+        edited = scratchpad_path(worktree).stat().st_mtime_ns
+    except OSError:
+        edited = 0
+    if base is None:
+        return _Version(max(edited, 1), work, [])
+    return _Version(max(edited, base.stamp + 1), work, [*base.ancestors, base.key])
+
+
+class _HandoverPlan:
+    """What saving a task handover will write: ``main`` is the snapshot that `resume`
+    restores (``None``: leave the saved one), ``kept`` the other text, if it differs, and
+    ``relation`` how the two are related: "newer" (made from the saved one), "older" (the
+    saved one was made from it), "same" (only lliki's own text differs), or "diverged" and
+    "tie" for two lines of work, "tie" with the same edit time, or "unknown" when a text
+    has no known source."""
+
+    def __init__(self, main: Optional[Dict[str, Any]], kept_key: Optional[str] = None,
+                 kept: Optional[Dict[str, Any]] = None, relation: str = "newer"):
+        self.main = main
+        self.kept_key = kept_key
+        self.kept = kept
+        self.relation = relation
+
+
+def _saved_ns(root: Path, key: str) -> int:
+    return localstate.state_path(root, localstate.HANDOVER, key).stat().st_mtime_ns
+
+
+def _plan_snapshot(root: Path, record: TaskRecord, payload: Dict[str, Any]) -> _HandoverPlan:
+    """Compare ``payload`` with the saved handover. All linked worktrees share one snapshot
+    per task, so a different saved text is never dropped, and the one with the highest
+    stamp is restored: an ancestor never replaces what was made from it. Equal stamps are
+    decided by content ("tie"), not by the order of the saves. An unreadable snapshot raises
+    ``ValueError``."""
+    key = localstate.task_key(record.task_id)
+    saved = localstate.read(root, localstate.HANDOVER, key)
+    if saved is None:
+        return _HandoverPlan(payload)
+    text, saved_text = payload["scratchpad"], saved.get("scratchpad")
+    relation, newer_saved = "newer", False
+    if saved.get("task_id") == record.task_id and isinstance(saved_text, str):
+        new = _stored_version(payload, _work_hash(text), 0)
+        old = _stored_version(saved, _work_hash(saved_text), _saved_ns(root, key))
+        saved = dict(saved, **old.fields())
+        newer_saved = (old.stamp, old.work, saved_text) > (new.stamp, new.work, text)
+        if saved_text == text:
+            return _HandoverPlan(dict(payload, **old.fields()) if newer_saved else payload)
+        relation = ("same" if new.key == old.key else "newer" if new.continues(old)
+                    else "older" if old.continues(new) else "tie" if new.stamp == old.stamp
+                    else "diverged" if new.ancestors and old.ancestors else "unknown")
+        if relation in ("newer", "older"):  # also when the stamp of a text without a source says otherwise
+            newer_saved = relation == "older"
+    kept = dict(payload if newer_saved else saved, kind="kept")
+    kept_text = kept.get("scratchpad")
+    if not isinstance(kept_text, str):
+        kept_text = json.dumps(kept, sort_keys=True)
+    kept_key = f"kept-{key}-{hashlib.sha256(kept_text.encode('utf-8')).hexdigest()[:12]}"
+    return _HandoverPlan(None if newer_saved else payload, kept_key, kept, relation)
+
+
+def _handover_payload(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str) -> Dict[str, Any]:
+    return {
+        "kind": "task",
         "task_id": record.task_id,
         "path": rel,
         "saved_status": status,
         "reason": reason,
         "saved_on": date.today().isoformat(),
         "scratchpad": text,
+        **_scratch_version(root, record, rel, text).fields(),
+    }
+
+
+def _save_handover(root: Path, record: TaskRecord, payload: Dict[str, Any]) -> _HandoverPlan:
+    """Save under the lock of the task's snapshot; the kept text is written first."""
+    key = localstate.task_key(record.task_id)
+    with localstate.lock_for(root, localstate.HANDOVER, key):
+        plan = _plan_snapshot(root, record, payload)
+        if plan.kept_key is not None and plan.kept is not None:
+            existing = localstate.read(root, localstate.HANDOVER, plan.kept_key)
+            if existing is None or existing.get("scratchpad") != plan.kept.get("scratchpad"):
+                localstate.write(root, localstate.HANDOVER, plan.kept_key, plan.kept)
+        if plan.main is not None:
+            localstate.write(root, localstate.HANDOVER, key, plan.main, locked=True)
+    return plan
+
+
+def _kept_handovers(root: Path, record: TaskRecord) -> List[str]:
+    """Paths of this task's other saved handovers, the one saved last first."""
+    key = localstate.task_key(record.task_id)
+    folder = localstate.state_path(root, localstate.HANDOVER, key).parent
+    name = re.compile(re.escape(f"kept-{key}-") + r"[0-9a-f]{12}\.json")
+    if not folder.is_dir():
+        return []
+    paths = [path for path in folder.iterdir() if name.fullmatch(path.name) and path.is_file()]
+    return [str(path) for path in sorted(paths, key=lambda path: (-path.stat().st_mtime_ns, path.name))]
+
+
+def _save_orphan(root: Path, record: TaskRecord, rel: str, text: str) -> None:
+    localstate.write(root, localstate.HANDOVER, _orphan_key(text), {
+        "kind": "orphan",
+        "task_id": record.task_id,
+        "path": rel,
+        "saved_status": "orphan",
+        "reason": None,
+        "saved_on": date.today().isoformat(),
+        "scratchpad": text,
     })
-    return key
 
 
 def _snapshot(root: Path, record: TaskRecord) -> Optional[Dict[str, Any]]:
@@ -636,6 +842,7 @@ def transition(
     from_worktree: Optional[str] = None,
     base: Optional[str] = None,
     not_verified: Optional[str] = None,
+    pending: Optional[Tuple[TaskRecord, str]] = None,
 ) -> Dict[str, Any]:
     """Apply one lifecycle command; see the module docstring.
 
@@ -671,8 +878,16 @@ def transition(
         _summary_entries(result, result_file, validation, validation_file)
         if command == "complete" else []
     )
-    record = resolve_target(root, ref, command)
+    if pending is None:
+        record = resolve_target(root, ref, command)
+    else:
+        # Creation can check the rendered document before reserving its ID.
+        if command != "start" or not dry_run or standby_current:
+            raise LifecycleError("A pending task only supports a start preview")
+        record = find_task(root, pending[0].task_id, candidate=pending[0])
     rel = record.path.relative_to(root).as_posix()
+    for _field, _title, content in summary_entries:
+        docappend.refuse_private(content, read_text_exact(record.path), rel, record.path)
     before = canonical_status(record.status)
     if before not in CANONICAL_STATUSES:
         raise Refused(
@@ -702,15 +917,16 @@ def transition(
             )
         takeover = takeover_source(root, rel, from_worktree)
     result = _result(record, rel, command, before, final, reason=reason, dry_run=dry_run, idempotent=already)
-    result["scratchpad"]["active_task"] = active_rel
+    # Another task is named as in plain `lliki`: only the id of a private one.
+    result["scratchpad"]["active_task"] = shown_path(root, active_rel) if active_rel and not owns else active_rel
 
     other = find_task(root, Path(active_rel).stem) if activating and active_rel and not owns else None
     if other is not None and not standby_current:
         raise Refused(
-            f"{other.task_id} is the active task in the scratchpad: run `lliki task standby` first, "
+            f"{shown_id(other)} is the active task in the scratchpad: run `lliki task standby` first, "
             f"or pass --standby-current to suspend it and continue with {record.task_id}",
             _result(record, rel, command, before, before, ok=False, error="another-task-active",
-                    active_task={"id": other.task_id, "path": active_rel}),
+                    active_task={"id": shown_id(other), "path": shown_path(root, active_rel)}),
         )
 
     # Preflight every file this call will write, before the first effect.
@@ -719,6 +935,8 @@ def transition(
     if scratch_written:
         targets.append(scratchpad_path(root))
         targets.append(localstate.state_path(root, localstate.HANDOVER, localstate.task_key(record.task_id)))
+        targets += [localstate.state_path(tree, localstate.WORKTREE_HANDOVER, _base_key(record))
+                    for tree in (root, takeover.path if takeover else root)]
     if not already or reason is not None:
         targets.append(index_path_for(record.path.parent))
     if other is not None:
@@ -729,20 +947,29 @@ def transition(
         if previous is not None and not _is_inert(previous):
             targets.append(localstate.state_path(root, localstate.HANDOVER, _orphan_key(previous)))
     _preflight_writes(root, command, record, rel, before, targets)
+    if owns and scratch_written and not activating:
+        leaving = _read_scratchpad(root)
+        if leaving is not None:  # an unreadable saved handover stops here, before any write
+            planned = _plan_snapshot(root, record, _handover_payload(root, record, rel, final, reason, leaving))
+            if planned.kept_key is not None:
+                _preflight_writes(root, command, record, rel, before,
+                                  [localstate.state_path(root, localstate.HANDOVER, planned.kept_key)])
 
     switched: Optional[Dict[str, Any]] = None
     if other is not None:
-        switched = transition(root, "standby", other.task_id, reason=reason or f"Switched to {record.task_id}", dry_run=dry_run)
-        result["switched"] = {"standby": other.task_id}
+        switched = transition(root, "standby", other.task_id, reason=reason or f"Switched to {shown_id(record)}", dry_run=dry_run)
+        result["switched"] = {"standby": shown_id(other)}
         result["handover"]["saved"] = True
+        result["handover"]["kept"] = switched["handover"]["kept"]
+        result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"])
         active_rel, owns = None, False  # the standby above cleared the designation
 
     today = date.today().isoformat()
     claims = other_worktrees_active(root, rel) if activating and not owns else []
 
     task_path = record.path
-    with file_lock(task_path):
-        text = read_text_exact(task_path)
+    with nullcontext() if pending else file_lock(task_path):
+        text = pending[1] if pending else read_text_exact(task_path)
         try:
             if summary_entries:
                 try:
@@ -767,6 +994,12 @@ def transition(
                     if base is not None:
                         raise
                     result["warnings"].append(f"no completion evidence was written: {exc}")
+            elif command == "complete" and not already:
+                if base is not None:
+                    raise LifecycleError("--base requires a Git repository with a commit")
+                if not_verified is not None:
+                    result["warnings"].append(
+                        "no completion evidence was written, including the --not-verified text: no Git HEAD")
             elif command == "complete" and (base is not None or not_verified is not None):
                 raise LifecycleError("the completion evidence was not changed: use `lliki task evidence capture "
                                      f"{record.task_id}` for a completed task, inside a Git repository")
@@ -788,13 +1021,17 @@ def transition(
 
         scratch_text = _read_scratchpad(root)
         new_scratch: Optional[str] = None
+        base: Optional[_Version] = None
         action = "unchanged"
         warnings: List[str] = result["warnings"]
         snapshot_status = before
 
         if activating:
             if not owns:
-                for shown in claims if takeover is None else []:
+                source = None if takeover is None else str(takeover.path)
+                for shown in claims:
+                    if source is not None and str(Path(shown).resolve()) == source:
+                        continue  # named below, with the advice for a takeover
                     warnings.append(
                         f"{record.task_id} is also the active task in another worktree ({shown}). Its unsaved "
                         "scratchpad content stays there and was not copied here; run "
@@ -803,7 +1040,7 @@ def transition(
                 previous = scratch_text
                 if previous is not None and not _is_inert(previous) and not dry_run:
                     # Unsaved working state that belongs to no known task: keep it.
-                    _save_snapshot(root, record, rel, "orphan", None, previous, kind="orphan")
+                    _save_orphan(root, record, rel, previous)
                     result["handover"]["orphan_saved"] = True
                     warnings.append("the previous scratchpad content was saved as a local handover snapshot before replacing it")
                 elif previous is not None and not _is_inert(previous):
@@ -812,21 +1049,29 @@ def transition(
                 if takeover is not None:
                     banner = takeover_banner(takeover, today)
                     new_scratch = _with_banner_after_task(_with_task_section(takeover.text, record, rel), banner)
+                    base = _scratch_version(takeover.path, record, rel, takeover.text)
                     result["takeover"] = {
                         "from": str(takeover.path),
                         "uncommitted": takeover.uncommitted,
                         "local_snapshot_kept": snap is not None,
                         "unsaved": True,
                     }
-                    for shown in claims:
+                    if takeover.private:
+                        result["takeover"]["uncommitted_private"] = takeover.private
+                    if any(str(Path(shown).resolve()) == source for shown in claims):
                         warnings.append(
                             f"{record.task_id} was taken over from {takeover.path}, which still lists it as active and "
-                            f"keeps its scratchpad; run `lliki task standby {record.task_id}` there to hand over fully"
+                            f"keeps its scratchpad; run `lliki task standby {record.task_id}` there to hand over fully. "
+                            "Both worktrees save to the same handover: `lliki task resume` restores the text edited last, "
+                            "the other is kept in its own file, so neither text is lost"
                         )
                     action = "taken-over"
                 elif snap is not None:
                     new_scratch = _with_task_section(snap["scratchpad"], record, rel)
+                    base = _stored_version(snap, _work_hash(snap["scratchpad"]),
+                                           _saved_ns(root, localstate.task_key(record.task_id)))
                     result["handover"]["restored"] = True
+                    result["handover"]["others"] = _kept_handovers(root, record)
                     action = "restored"
                 else:
                     state = f"{'Reopened' if command == 'reopen' else 'Resumed' if command == 'resume' else 'Started'} on {today} via `lliki task {command}`."
@@ -836,8 +1081,25 @@ def transition(
                     action = "claimed"
                 result["scratchpad"]["active_task"] = rel
         elif owns and final in {"standby", "blocked", "completed", "cancelled"}:
-            if scratch_text is not None and not dry_run:
-                _save_snapshot(root, record, rel, final if not already else snapshot_status, reason, scratch_text)
+            if scratch_text is not None:
+                payload = _handover_payload(root, record, rel, final if not already else snapshot_status, reason, scratch_text)
+                saved = _plan_snapshot(root, record, payload) if dry_run else _save_handover(root, record, payload)
+                if saved.kept_key is not None:
+                    kept_path = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
+                    result["handover"]["kept"] = kept_path
+                    if saved.relation == "older" and payload["edited_ns"]:  # generated text needs no warning
+                        warnings.append(
+                            f"the saved handover of {record.task_id} continues from this worktree's text, so "
+                            f"`lliki task resume` restores that one; this worktree's text is in {kept_path}"
+                        )
+                    elif saved.relation in ("diverged", "tie", "unknown"):
+                        restored = "the text saved before" if saved.main is None else "this worktree's text"
+                        why = "both have the same edit time" if saved.relation == "tie" else "by edit time"
+                        order = "neither continues the other" if saved.relation == "diverged" else "their order is unknown"
+                        warnings.append(
+                            f"a different handover of {record.task_id} is already saved, and {order}. "
+                            f"Both are kept: `lliki task resume` restores {restored} ({why}), the other is in {kept_path}"
+                        )
             result["handover"]["saved"] = True
             new_scratch = _pointer(record, final, reason) if final in {"standby", "blocked"} else INACTIVE_SCRATCHPAD
             action = "cleared"
@@ -858,12 +1120,22 @@ def transition(
         if not dry_run:
             if new_text != text:
                 safe_update(root, task_path, new_text, operation="task-lifecycle")
+            if activating and not owns:
+                # Before the scratchpad: a note without its text is harmless, the reverse is not.
+                if base is not None:
+                    _save_base(record, root, base)
+                    if takeover is not None:
+                        _save_base(record, takeover.path, base)
+                else:
+                    localstate.delete(root, localstate.WORKTREE_HANDOVER, _base_key(record))
             if new_scratch is not None and new_scratch != scratch_text:
                 path = scratchpad_path(root)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with file_lock(path):
                     atomic_write(path, new_scratch)
                 result["changed"] = True
+                if not activating:
+                    localstate.delete(root, localstate.WORKTREE_HANDOVER, _base_key(record))
             elif new_scratch is not None:
                 result["scratchpad"]["action"] = "unchanged"
             if result["changed"] or switched is not None:
@@ -924,6 +1196,8 @@ def completion_advisories(root: Path) -> List[str]:
         try:
             text = read_text_exact(doc)
         except (OSError, ValueError):
+            continue
+        if frontmatter.is_private(text):
             continue
         rel = doc.relative_to(root).as_posix()
         if changed:
@@ -1021,19 +1295,28 @@ def format_result(result: Dict[str, Any]) -> str:
     }
     if scratch["action"] in labels:
         lines.append(labels[scratch["action"]])
+    handover = result["handover"]
+    if handover["kept"]:
+        lines.append(f"  other handover text {'would be kept' if result['dry_run'] else 'kept'} in: {handover['kept']}")
+    if handover["others"]:
+        more = len(handover["others"]) - 1
+        lines.append(f"  restored the text with the latest edit time; other saved text: {handover['others'][0]}"
+                     + (f" (and {more} more beside it)" if more else ""))
     if result.get("switched"):
         lines.append(f"  suspended {result['switched']['standby']} first (--standby-current)")
     takeover = result.get("takeover")
     if takeover:
         lines.append(f"  taken over from: {takeover['from']} (unsaved; not verified here)")
+        private = takeover.get("uncommitted_private", 0)
         if takeover["uncommitted"] is None:
             lines.append("  uncommitted there: unknown (Git did not answer); nothing was copied")
-        elif takeover["uncommitted"]:
-            lines.append("  uncommitted there (listed, not copied): " + ", ".join(takeover["uncommitted"]))
+        elif takeover["uncommitted"] or private:
+            names = takeover["uncommitted"] + ([_private_files(private)] if private else [])
+            lines.append("  uncommitted there (listed, not copied): " + ", ".join(names))
         else:
             lines.append("  uncommitted there: none")
         if takeover["local_snapshot_kept"]:
-            lines.append("  this worktree's own saved handover was kept, not restored")
+            lines.append(f"  the saved handover of {task['id']} was not restored; the next save keeps both texts")
     for field, title in (("result", "Result"), ("validation", "Validation")):
         entry = (result.get("summary") or {}).get(field)
         if not entry:

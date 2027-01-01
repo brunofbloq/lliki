@@ -5,8 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import runpy
 import unittest
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 try:
     from wp03_support import IsolatedHome, git, snapshot
@@ -380,6 +383,23 @@ class ScratchpadRuleTests(unittest.TestCase):
             self.assertIn(self.RULE, path.read_text(encoding="utf-8"), path)
 
 
+class LocalAgentFolderTests(IsolatedHome):
+    """KI-002: Claude Code creates an untracked ``.claude/`` folder in a worktree."""
+    use_git = True
+
+    def test_a_local_claude_folder_does_not_change_the_result(self):
+        (self.root / "wiki" / "docs" / "setup.md").write_text(
+            "# Setup\n\nHooks go to `.claude/settings.json`, commands to `.claude/commands/x.md`.\n", encoding="utf-8")
+
+        def missing():
+            return [i.get("detail") for i in json.loads(self.make("doctor", "--json")[1])["issues"]
+                    if i["code"] == "doc-missing-path"]
+
+        self.assertEqual(missing(), [])
+        (self.root / ".claude").mkdir()
+        self.assertEqual(missing(), [])
+
+
 class BackingMarkerParserTests(unittest.TestCase):
     def test_markers_name_their_files_and_reviewed_commit_outside_fences(self):
         text = (
@@ -388,6 +408,28 @@ class BackingMarkerParserTests(unittest.TestCase):
             "No marker here.\n"
         )
         self.assertEqual(docrefs.backing_markers(text), [(["src/a.py", "tests/test_a.py"], "abc1234")])
+
+    def test_a_marker_inside_inline_code_is_an_example(self):
+        marker = "<!-- backed-by: src/a.py; reviewed: abc1234 -->"
+        real = [(["src/a.py"], "abc1234")]
+        for text in (f"Write `{marker}` below the claim.", f"Write ``a ` b {marker}`` here.", f"Use `x` or `{marker}`."):
+            self.assertEqual(docrefs.backing_markers(text), [], text)
+        for text in (f"The `retry` limit is three. {marker}", f"`a` {marker} `b`", f"A lone ` tick. {marker}",
+                     f"An escaped \\` tick. {marker} `b`"):
+            self.assertEqual(docrefs.backing_markers(text), real, text)
+
+    def test_a_marker_inside_a_code_span_over_several_lines_is_an_example(self):
+        marker = "<!-- backed-by: src/a.py; reviewed: abc1234 -->"
+        real = [(["src/a.py"], "abc1234")]
+        for text in (f"Write `claim\n{'text'} {marker}` here.", f"Write `claim {marker}\nmore` here.",
+                     f"Write ``one\ntwo {marker} three\nfour`` here."):
+            self.assertEqual(docrefs.backing_markers(text), [], text)
+        # A code span ends with its paragraph, list item or heading, and a line that starts
+        # with a comment is an HTML block, which interrupts a paragraph (CommonMark).
+        for text in (f"A lone ` tick.\n\nClaim. {marker}\n\nAnother ` tick.", f"- lone ` tick\n- claim {marker}\n- lone ` tick",
+                     f"# Lone ` tick\nClaim. {marker} and ` tick", f"Lone `\n```\ncode\n```\nClaim. {marker} `",
+                     f"A lone ` tick.\n{marker}\nAnother ` tick."):
+            self.assertEqual(docrefs.backing_markers(text), real, text)
 
     def test_a_marker_without_a_reviewed_commit_is_not_a_marker(self):
         self.assertEqual(docrefs.backing_markers("Claim. <!-- backed-by: src/a.py -->"), [])
@@ -441,6 +483,64 @@ class BackingMarkerDoctorTests(IsolatedHome):
         self.write_doc(self.head())
         self.commit_all("doc")
         (self.root / "tests" / "test_retry.py").write_text("# edited\n", encoding="utf-8")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
+    def change_and_commit(self, text, message="change"):
+        (self.root / "src" / "retry.py").write_text(text, encoding="utf-8")
+        self.commit_all(message)
+
+    def test_the_content_decides_not_the_history(self):
+        """A revert restores the reviewed content; a squash or amend replaces the commits."""
+        reviewed = self.head()
+        self.write_doc(reviewed)
+        self.commit_all("doc")
+        self.change_and_commit("ATTEMPTS = 5\n")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+        self.assertEqual(git(self.root, "revert", "--no-edit", "HEAD").returncode, 0)
+        self.assertEqual(self.backing(), [])
+
+    def test_a_squashed_or_amended_review_commit_with_the_same_content_is_quiet(self):
+        base = self.head()
+        self.change_and_commit("ATTEMPTS = 4\n")
+        reviewed = self.head()
+        self.assertEqual(git(self.root, "commit", "-q", "--amend", "-m", "amended").returncode, 0)
+        self.assertEqual(git(self.root, "reset", "-q", "--soft", base).returncode, 0)
+        self.write_doc(reviewed)
+        self.commit_all("squashed")
+        self.assertEqual(self.backing(), [])
+
+    def test_different_content_on_the_reviewed_branch_warns(self):
+        self.assertEqual(git(self.root, "checkout", "-q", "-b", "review").returncode, 0)
+        self.change_and_commit("ATTEMPTS = 7\n")
+        reviewed = self.head()
+        self.assertEqual(git(self.root, "checkout", "-q", "-").returncode, 0)
+        self.write_doc(reviewed)
+        self.commit_all("doc")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
+    def test_a_path_with_brackets_is_a_name_not_a_pattern(self):
+        for name in ("[id].py", "i.py"):
+            (self.root / "src" / name).write_text("one\n", encoding="utf-8")
+        self.commit_all("pages")
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            f"Claim. <!-- backed-by: src/[id].py; reviewed: {self.head()} -->\n", encoding="utf-8")
+        self.commit_all("doc")
+        (self.root / "src" / "i.py").write_text("two\n", encoding="utf-8")
+        self.assertEqual(self.backing(), [])
+        self.commit_all("the other file")
+        self.assertEqual(self.backing(), [])
+        (self.root / "src" / "[id].py").write_text("two\n", encoding="utf-8")
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+
+    def test_staged_and_untracked_changes_count(self):
+        self.write_doc(self.head())
+        self.commit_all("doc")
+        (self.root / "src" / "retry.py").write_text("ATTEMPTS = 9\n", encoding="utf-8")
+        self.assertEqual(git(self.root, "add", "src/retry.py").returncode, 0)
+        self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
+        (self.root / "src" / "new.py").write_text("new\n", encoding="utf-8")  # not in the reviewed commit
+        (self.root / "wiki" / "docs" / "claims.md").write_text(
+            f"Claim. <!-- backed-by: src/new.py; reviewed: {self.head()} -->\n", encoding="utf-8")
         self.assertEqual([code for _, code, _ in self.backing()], ["doc-backing-changed"])
 
     def test_an_unknown_reviewed_commit_is_information_not_a_warning(self):

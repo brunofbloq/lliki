@@ -3,23 +3,88 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import unittest
 from datetime import datetime
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core.context import context_routes
 from lliki.core.creation import CreateOptions, create
 from lliki.core.tasks import load_tasks, parse_frontmatter
 
 try:
-    from wp03_support import IsolatedHome, run, snapshot
+    from wp03_support import IsolatedHome, mark_private, run, snapshot
 except ImportError:
-    from tests.wp03_support import IsolatedHome, run, snapshot
+    from tests.wp03_support import IsolatedHome, mark_private, run, snapshot
 
 NOW = datetime(2026, 12, 19, 9, 0, 0)
 
 
 class TaskCreationTests(IsolatedHome):
+    def test_create_and_start_preview_and_json(self):
+        before = snapshot(self.root)
+        code, out, err = self.make("task", "new", "Example", "--start", "--dry-run", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(json.loads(out)["start"]["dry_run"])
+        self.assertEqual(snapshot(self.root), before)
+        code, out, err = self.make("task", "new", "Example", "--start", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["start"]["to"], "active")
+        self.assertEqual(data["start"]["scratchpad"]["active_task"], data["path"])
+        self.assertIn("status: active", self.read(data["path"]))
+        self.assertIn(data["path"], self.read("wiki/tasks/scratchpad.md"))
+
+    def test_same_title_starts_only_the_new_task(self):
+        first = self.task("Example")
+        second = self.task("Example", start=True)
+        self.assertEqual(second["warnings"], [])
+        self.assertEqual(second["start"]["task"]["id"], second["id"])
+        self.assertIn("status: active", self.read(second["path"]))
+        self.assertIn("status: planned", self.read(first["path"]))
+
+    def test_start_needs_wiki(self):
+        empty = self.root / "empty"
+        empty.mkdir()
+        code, _, err = run("task", "-n", "Example", "--start", "--root", str(empty))
+        self.assertNotEqual(code, 0)
+        self.assertIn("wiki", err)
+        self.assertEqual(list(empty.iterdir()), [])
+
+    def test_start_refusals_create_nothing(self):
+        for kind in ("note", "doc", "explore"):
+            before = snapshot(self.root)
+            with self.assertRaises(SystemExit) as refused:
+                self.make(kind, "-n", "Example", "--start")
+            self.assertEqual(refused.exception.code, 2)
+            self.assertEqual(snapshot(self.root), before)
+        self.assertNotEqual(self.make("task", "-n", "Example", "--private", "--start")[0], 0)
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(self.make("task", "-n", "First", "--start")[0], 0)
+        before = snapshot(self.root)
+        code, _, err = self.make("task", "new", "Second", "--start")
+        self.assertNotEqual(code, 0)
+        self.assertIn("TASK-001", err)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_unsafe_scratchpad_prevents_creation(self):
+        pad = self.root / "wiki/tasks/scratchpad.md"
+        pad.unlink()
+        pad.mkdir()
+        before = snapshot(self.root)
+        self.assertNotEqual(self.make("task", "-n", "Example", "--start")[0], 0)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_late_start_failure_names_existing_task(self):
+        with mock.patch("lliki.core.lifecycle.safe_update", side_effect=OSError("write failed")):
+            code, _, err = self.make("task", "-n", "Example", "--start")
+        self.assertNotEqual(code, 0)
+        self.assertIn("lliki task start TASK-001", err)
+        self.assertEqual([task.task_id for task in load_tasks(self.root)], ["TASK-001"])
+
     def task(self, text=None, **kw):
         return create(self.root, CreateOptions(kind="task", text=text, **kw), now=NOW)
 
@@ -104,7 +169,8 @@ class TaskCreationTests(IsolatedHome):
 
     def test_private_task_never_appears_in_tracked_index(self):
         self.task("# Visible one")
-        result = self.task("# Hidden one", private=True)
+        result = self.task("# Hidden one", index=False)
+        mark_private(self.root, result["path"])
         run("index", "tasks", "--root", str(self.root))
         index = self.read("wiki/tasks/tasks-index.md")
         self.assertIn("visible-one", index)
@@ -195,6 +261,71 @@ class ExploratoryCreationTests(IsolatedHome):
         run("config", "set", "documents.exploratory.filename_pattern", "{date}-{slug}.md")
         result = create(self.root, CreateOptions(kind="exploratory", text="# Dated"), now=NOW)
         self.assertEqual(result["path"], "wiki/exploratory/2026-12-19-dated.md")
+
+
+class StartRecoveryTests(IsolatedHome):
+    use_git = True
+
+    def test_issue_link_failure_explains_manual_recovery(self):
+        self.assertEqual(self.make("issues", "new", "--title", "Example", "--reproduce", "Try it")[0], 0)
+        with mock.patch("lliki.core.issues.assign", side_effect=OSError("write failed")):
+            code, _, err = self.make("task", "new", "--from-issue", "KI-001", "--start")
+        self.assertEqual(code, 2)
+        self.assertNotIn("start failed", err)
+        self.assertIn("KI-001", err)
+        self.assertIn("wiki/tasks/known-issues.md", err)
+        self.assertIn("- **Task:** [[tasks/TASK-001-example]]", err)
+        self.assertIn("lliki task start TASK-001", err)
+
+    def test_damaged_index_preserves_number(self):
+        index = self.root / "wiki/tasks/tasks-index.md"
+        original = index.read_text(encoding="utf-8")
+        index.write_text(original.replace("lliki:generated:end", "missing"), encoding="utf-8")
+        for flags in ([], ["--no-index"]):
+            self.assertEqual(self.make("task", "new", "Example", "--start", *flags)[0], 2)
+            self.assertEqual(load_tasks(self.root), [])
+        index.write_text(original, encoding="utf-8")
+        self.assertIn("TASK-001", self.make("task", "new", "Example", "--start")[1])
+
+    def test_late_refresh_failure_reports_task(self):
+        def refresh(root, folder, *, dry_run=False):
+            if not dry_run:
+                raise OSError("index write failed")
+
+        self.assertEqual(self.make("issues", "new", "--title", "Example", "--reproduce", "Try it")[0], 0)
+        with mock.patch("lliki.core.creation.refresh_folder", refresh):
+            code, _, err = self.make("task", "new", "--from-issue", "KI-001", "--start")
+        self.assertIn("[[tasks/TASK-001-example]]", self.read("wiki/tasks/known-issues.md"))
+        self.assertEqual(code, 2)
+        self.assertIn("wiki/tasks/TASK-001-example.md", err)
+        self.assertIn("lliki task start TASK-001", err)
+
+    def test_late_start_failure_keeps_issue_link(self):
+        self.assertEqual(self.make("issues", "new", "--title", "Example", "--reproduce", "Try it")[0], 0)
+        with mock.patch("lliki.core.lifecycle.safe_update", side_effect=OSError("write failed")):
+            code, _, err = self.make("task", "new", "--from-issue", "KI-001", "--start")
+        self.assertEqual(code, 2)
+        self.assertIn("lliki task start TASK-001", err)
+        self.assertIn("[[tasks/TASK-001-example]]", self.read("wiki/tasks/known-issues.md"))
+
+    def test_active_task_refusal_only_names_existing_task(self):
+        self.assertEqual(self.make("task", "new", "First", "--start")[0], 0)
+        code, _, err = self.make("task", "new", "Second", "--start")
+        self.assertEqual(code, 2)
+        self.assertIn("lliki task standby", err)
+        self.assertNotIn("--standby-current", err)
+        self.assertNotIn("TASK-002", err)
+
+    def test_bad_status_directs_user_to_template(self):
+        path = self.root / "wiki/templates/tasks/bad.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for status in ("completed", "unknown"):
+            path.write_text('---\nid: "{id}"\ntitle: "{title}"\nstatus: ' + status + '\n---\n# Goal\n', encoding="utf-8")
+            code, _, err = self.make("task", "new", "Example", "--template", "bad", "--start")
+            self.assertEqual(code, 2)
+            self.assertIn("template", err)
+            self.assertIn("status", err)
+            self.assertNotIn("TASK-001", err)
 
 
 if __name__ == "__main__":

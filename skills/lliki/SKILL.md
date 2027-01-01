@@ -12,6 +12,14 @@ The repository's own instruction file (`AGENTS.md`, `CLAUDE.md` or the one your 
 reads) is the contract; this skill shows which command does each step. Where they
 differ, follow the instruction file.
 
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show api` and `lliki explore show experiment`.
+- `task append` takes a task ID or full file name. Like `explore append` and `doc append`,
+  it accepts Markdown as text, `--stdin` or `--file PATH` using the general `append` rules.
+- Search with `lliki search --scope docs TERM`. Group searches still work.
+- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki lessons sync` and `lliki task evidence refresh TASK-001` also work as
+  `lliki learning sync` and `lliki task evidence capture TASK-001`.
+
 ## Before the first command
 
 - `lliki version` fails: lliki is not installed. Ask the user before you install it
@@ -27,8 +35,8 @@ differ, follow the instruction file.
    that the recorded branch and commit still match, and continue from its next action.
 2. Otherwise start from `wiki/wiki-index.md` and open only the pages the work needs.
    `lliki search "words"` finds a page.
-3. New work: `lliki task -n "Title" --json`, write its goal and acceptance criteria,
-   then `lliki task start <id>`. To fix a known issue: `lliki task new --from-issue KI-003`.
+3. New work: `lliki task -n "Title" --start`, then write its goal and acceptance criteria.
+   To fix a known issue: `lliki task new --from-issue KI-003`.
 4. `lliki context --task <id> --format json` exports the task with the decisions,
    lessons and known issues it needs.
 
@@ -36,8 +44,11 @@ differ, follow the instruction file.
 
 - After each meaningful step, overwrite `wiki/tasks/scratchpad.md` with the current state
   and the next action. It is the only handover file; do not keep a log in it.
-- Record a check: `lliki task verify run <id> --shared -- <command>`. Before you repeat
-  one, `lliki task verify status <id>`: a `valid` result does not need another run.
+- Record a check: `lliki task verify run <id> --shared -- <command>`. Give it the
+  test command itself, no pipe and no `|| true`. Before you repeat one,
+  `lliki task verify status <id>`: a `valid` result does not need another run.
+  These two and `lliki task summary` use the scratchpad's task when you leave `<id>` out.
+- `lliki` alone prints the active task, checks that failed or are outdated, and the next command.
 - A command fails and you do not fix it at once: `lliki capture -- <command>` keeps the
   error on this machine. `lliki capture` shows what still fails and what passed later.
 - A failure is a real problem that stays open:
@@ -56,7 +67,7 @@ output to the wiki, or put a secret in a recorded command.
 2. `lliki task complete <id> --json --not-verified "what was not checked"`. It writes the
    evidence (commits, file hashes, checks), so do not write that by hand. Read its notes.
 3. `lliki task summary <id>` prints a summary for the reviewer.
-4. `lliki doctor --strict --json` and `lliki index --check --json`.
+4. `lliki check --strict --json`.
 
 Never report a check that did not run. Work that stops before it is finished:
 `lliki task standby <id>` saves the handover.

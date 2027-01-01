@@ -11,8 +11,12 @@ import argparse
 import io
 import json
 import os
+import runpy
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 import lliki
 from lliki.cli import build_parser, main

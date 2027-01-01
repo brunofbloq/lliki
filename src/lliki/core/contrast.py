@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import localstate, verify
 from .change import Base, ChangeError, changed_files, find_base, is_test
-from .gitinfo import _git, git_info
+from .gitinfo import _git, clean_environment, git_info
 from .tasks import TaskRecord
 
 FAILS, PASSES, INCONCLUSIVE = "fails", "passes", "inconclusive"
@@ -210,8 +210,9 @@ class OldCode:
 
 
 def _environment(root: Path, old: Path) -> Dict[str, str]:
-    """``PYTHONPATH`` that finds the old code before an editable install of the new code."""
-    env = dict(os.environ)
+    """``PYTHONPATH`` that finds the old code before an editable install of the new code, and no
+    Git variables of a hook: a check that runs ``git add`` would change the commit in progress."""
+    env = clean_environment()
     entries = [str(old / "src")] if (old / "src").is_dir() else []
     entries.append(str(old))
     for entry in (env.get("PYTHONPATH") or "").split(os.pathsep):

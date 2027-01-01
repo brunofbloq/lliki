@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import runpy
 import shlex
 import subprocess
 import sys
@@ -14,8 +15,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
 from lliki.cli import main
 from lliki.core import capture
+
+from wp03_support import mark_private
 
 SRC = str(Path(__file__).resolve().parents[1] / "src")
 
@@ -50,8 +55,8 @@ class CaptureCase(unittest.TestCase):
     def captures(self):
         return self.data("capture", "list")["captures"]
 
-    def start_task(self, *extra: str) -> None:
-        self.assertEqual(self.lliki("task", "-n", "Alpha", *extra)[0], 0)
+    def start_task(self) -> None:
+        self.assertEqual(self.lliki("task", "-n", "Alpha")[0], 0)
         self.assertEqual(self.lliki("task", "start", "TASK-001")[0], 0)
 
     def run_capture(self, *command: str, options=()):
@@ -61,6 +66,15 @@ class CaptureCase(unittest.TestCase):
 
 
 class RunTests(CaptureCase):
+    def test_long_log_after_failure_does_not_close_capture(self):
+        command = (sys.executable, "-c", "import os; print('FAILED (failures=1)'); "
+                   "print('x' * 70000); raise SystemExit(0 if os.path.exists('ok') else 1)")
+        self.assertEqual(self.run_capture(*command).returncode, 1)
+        (self.root / "ok").touch()
+        self.assertEqual(self.run_capture(*command).returncode, 0)
+        self.assertEqual(self.captures()[0]["state"], "failing")
+
+
     def test_a_failure_is_kept_and_the_exit_code_and_output_pass_through(self):
         self.start_task()
         command = (sys.executable, "-c", "import os,sys; print('out'); print('bad --json', file=sys.stderr); sys.exit(0 if os.path.exists('ok') else 3)")
@@ -213,7 +227,8 @@ class FollowUpTests(CaptureCase):
         self.assertEqual(len(self.captures()), 3)
 
     def test_a_private_task_is_not_named(self):
-        self.start_task("--private")
+        self.start_task()
+        mark_private(self.root, "wiki/tasks/TASK-001-alpha.md")
         self.assertEqual(self.record("make", 2)["task"], "TASK-001")
         self.data("issues", "new", "--title", "T", "--from-capture", "1")
         self.assertNotIn("TASK-001", (self.root / "wiki/tasks/known-issues.md").read_text(encoding="utf-8"))

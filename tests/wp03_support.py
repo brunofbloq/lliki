@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import os
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -10,8 +11,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
 from lliki.cli import main
 from lliki.core.bootstrap import initialize_repository
+from lliki.core.gitinfo import exclude_locally
 from lliki.core.models import SetupConfig
 
 
@@ -40,6 +44,17 @@ def snapshot(root: Path) -> dict:
         for p in sorted(root.rglob("*"))
         if p.is_file()
     }
+
+
+def mark_private(root: Path, relative: str) -> None:
+    """Make a document private the way older versions did for every kind (now only notes, DEC-074)."""
+    path = root / relative
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        text = "---\n---\n" + text
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text.replace("---\n", "---\nprivate: true\n", 1))
+    exclude_locally(root, path)
 
 
 class IsolatedHome(unittest.TestCase):

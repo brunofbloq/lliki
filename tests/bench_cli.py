@@ -25,6 +25,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import shutil
 import statistics
 import subprocess
@@ -33,6 +34,8 @@ import tarfile
 import tempfile
 import time
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -352,6 +355,8 @@ def measure_pair(baseline_source, current_source, fixture, commands, repeat):
             "baseline_ms": round(statistics.median(base_times), 2),
             "current_ms": round(statistics.median(cur_times), 2),
             "delta_ms": round(statistics.median(cur_times) - statistics.median(base_times), 2),
+            "baseline_samples_ms": [round(value, 2) for value in base_times],
+            "current_samples_ms": [round(value, 2) for value in cur_times],
             "baseline_bytes": base_last["bytes"],
             "current_bytes": cur_last["bytes"],
             "delta_bytes": cur_last["bytes"] - base_last["bytes"],

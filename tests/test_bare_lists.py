@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -14,9 +15,13 @@ from pathlib import Path
 from typing import Tuple
 from unittest import mock
 
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
 from lliki.cli import main
 from lliki.core.bootstrap import initialize_repository
 from lliki.core.models import SetupConfig
+
+from wp03_support import mark_private
 
 
 def cli(*argv: str) -> Tuple[int, str, str]:
@@ -194,7 +199,8 @@ class BareHelpAndListTests(BareBase):
 class ExploreListTests(BareBase):
     def test_list_reads_the_folder_and_marks_private_documents(self):
         self.assertEqual(cli("explore", "-n", "# Shared idea", "--public", *self.r)[0], 0)
-        self.assertEqual(cli("explore", "-n", "# Secret idea", "--private", *self.r)[0], 0)
+        self.assertEqual(cli("explore", "-n", "# Secret idea", *self.r)[0], 0)
+        mark_private(self.root, "wiki/exploratory/secret-idea.md")
         (self.root / "wiki/exploratory/by-hand.md").write_text('---\ncreated: "2026-12-01"\ntags: [hw]\n---\n# By hand\n', encoding="utf-8")
         code, out, _ = cli("explore", "list", *self.r)
         self.assertEqual(code, 0)

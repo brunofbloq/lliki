@@ -28,9 +28,24 @@ budget, later ones are reported as omitted):
 6. ranked decisions and lessons, then ranked docs: lexical match of the task
    title and tags (fixed weights, see :func:`_rank`), top few per kind.
 
-A decision whose Status starts with ``Superseded`` is never ranked. When the
-task names it, one line with its Status is exported instead of the entry
-(``compact`` in JSON), so replaced text is not presented as current (DEC-057).
+A fully replaced decision (see :func:`lliki.core.search.is_replaced_status`:
+a Status that begins with ``Superseded`` with no whole-word ``in part``,
+``partly`` or ``partially`` after it) is never ranked. When the task names it,
+one line with its Status is exported
+instead of the entry (``compact`` in JSON), so replaced text is not presented
+as current (DEC-057).
+
+Ranked selection walks the ``docs`` scope, never ``wiki/notes``. When notes
+match the task terms and were not considered, one ``warnings`` notice names the
+visible ones and the commands that reach them: a notice only — no note is
+exported and no ranking changes (KI-008). A note matches only on its title,
+tags and headings, never its body, path or folder, and task tags go through the
+common-word list. Every command in the notice works when copied as printed:
+one search with ``--limit 0`` finds every named note, or no search is printed
+and the export command names the files; with ``--include-private`` both
+commands carry the
+flag. Without ``--include-private`` a private note is never revealed by the
+notice, not by title, path or a count that includes it.
 
 Revision state follows :func:`lliki.core.knowledge.selection_policy`.
 Private documents (``private: true``) and ``wiki/raw`` are never included by
@@ -57,18 +72,21 @@ from __future__ import annotations
 
 import math
 import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, resolve_alias_components
 from .indexing import is_private_document
-from .knowledge import KnowledgeDocument, discover, selection_policy
+from .knowledge import SCOPES, KnowledgeDocument, discover, selection_policy
+from .links import WIKI_LINK, resolve_wiki_link, visible_text
 from .paths import missing_wiki_warnings, scratchpad_path
-from .search import fold, tokenize
-from .tasks import TaskRecord, canonical_status, find_task
+from .search import fold, is_replaced_status, tokenize
+from .tasks import TaskRecord, canonical_status, find_task, shown_id
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_TOKENS = 6000
@@ -101,8 +119,10 @@ _ENTRY_KINDS = frozenset(_KIND_ORDER)
 _RECORD_SCOPES = frozenset({"decisions", "lessons"})
 
 _NON_NEGATIVE_INT = re.compile(r"^[0-9]+$")
-_WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
-_MDLINK = re.compile(r"\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
+_MDLINK = re.compile(
+    r'\]\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))'
+    r"""(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)"""
+)
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _ENTRY_ID = re.compile(r"\b(DEC|LL)-(\d{1,4})\b")
 _STOPWORDS = {
@@ -110,6 +130,9 @@ _STOPWORDS = {
     "wp06", "wp07", "and", "the", "for", "not", "are", "all", "development", "implementation", "feature",
     "support", "command", "commands", "lliki", "wiki", "update", "project", "knowledge",
 }
+# Words that name a knowledge scope: as task tags they would match every note
+# in the folder they name, so the notes notice ignores them too (KI-008).
+_SCOPE_WORDS = frozenset(SCOPES) | {"note", "notes", "doc", "docs", "task", "tasks"}
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SECTION_HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _RESUME_NONE = {"", "none", "none.", "- none", "- none."}
@@ -231,8 +254,11 @@ def _entries(doc: KnowledgeDocument) -> List[Tuple[str, str, str, str]]:
 
 
 def _is_replaced(status: str) -> bool:
-    """True for a fully replaced decision; ``Accepted; partly superseded by ...`` is still in force."""
-    return status.casefold().startswith("superseded")
+    """True for a fully replaced decision. One rule with search (KI-007):
+    ``Accepted; partly superseded by ...``, ``Superseded in part by ...`` and
+    the ``partly``/``partially`` wording all stay in force; ``**Superseded**``
+    with emphasis counts. See :func:`lliki.core.search.is_replaced_status`."""
+    return is_replaced_status(status)
 
 
 def _sort_key(item: "Item") -> Tuple[int, int, str, str]:
@@ -286,46 +312,98 @@ def _rank(title: str, tags: Sequence[str], rel: str, headings: str, body: str,
     return 0
 
 
+def _note_match_terms(doc: KnowledgeDocument, title_terms: List[str], tag_terms: List[str]) -> List[str]:
+    """Task terms found in a note's title, tags or headings — never its body,
+    path or folder (KI-008): ``wiki/notes/`` is in every path, so matching on
+    the path made every task with such a word match every note. Two distinct
+    terms qualify, or one matching task tag; task tags are already filtered
+    with the ranking's common-word list by the caller."""
+    headings = " ".join(
+        m.group(1) for m in re.finditer(r"^#{1,6}\s+(.+?)\s*#*\s*$", _strip_fences(_body(doc)), re.MULTILINE)
+    )
+    fields = (fold(doc.title), fold(" ".join(doc.tags)), fold(headings))
+    matched: List[str] = []
+    for term in title_terms + [t for t in tag_terms if t not in title_terms]:
+        if term not in matched and any(term in value for value in fields):
+            matched.append(term)
+    if len(matched) >= 2 or any(term in tag_terms for term in matched):
+        return matched
+    return []
+
+
 def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, KnowledgeDocument],
-                   hidden: Set[str]) -> Tuple[List[str], List[str], int]:
+                   hidden: Set[str], warnings: List[str]) -> Tuple[List[str], List[str], int]:
     """Candidate repository paths named by the task text: ``(wiki documents,
     other repository files)``; both repository-relative, posix, deduplicated,
     in order of first appearance."""
     visible = _strip_fences(text)
-    raw: List[str] = []
-    for match in _WIKILINK.finditer(visible):
+    raw: List[Tuple[str, str]] = []
+    prose = visible_text(visible)
+    for match in WIKI_LINK.finditer(prose):
         raw.append(("wikilink", match.group(1).strip()))
+    # Selection starts at ]( so nested labels, badges and line breaks work.
+    # Require an unambiguous label in prose only when reporting a miss.
+    notice_targets = set()
+    for label in re.finditer(r"(?<!\w)\[[^\[\]\n]*(?=\]\()", prose):
+        destination = _MDLINK.match(prose, label.end())
+        if destination:
+            notice_targets.add(destination.group())
     for match in _MDLINK.finditer(visible):
-        raw.append(("md", match.group(1).strip()))
+        target = match.group(1) or match.group(2)
+        kind = "md" if match.group() in notice_targets else "md-silent"
+        raw.append((kind, unquote(re.split(r"[?#]", target, 1)[0])))
     for match in _BACKTICK.finditer(visible):
         value = match.group(1).strip()
         if "/" in value and " " not in value and not value.startswith(("-", "http")):
             raw.append(("code", value))
     stems = {Path(rel).stem.lower(): rel for rel in known}
+    hidden_paths = {os.path.normcase(rel): rel for rel in hidden}
+    hidden_aliases = {}
+    for rel in sorted(hidden):
+        for alias in (rel, rel.removeprefix("wiki/"), Path(rel).name):
+            hidden_aliases[alias.casefold()] = rel
+            hidden_aliases[posixpath.splitext(alias)[0].casefold()] = rel
     docs: List[str] = []
     others: List[str] = []
     private: Set[str] = set()
     task_dir = record.path.parent
+    resolved_root = root.resolve()
     for kind, value in raw:
-        if "://" in value or value.startswith("#") or ":" in value.replace("\\", "/").split("/")[0]:
+        value = re.sub(r":\d+$", "", value.replace("\\", "/"))
+        if not value or value.startswith(("//", "~", "#", "-")) or ":" in value or any(
+                ord(c) < 32 for c in value):
             continue
-        value = value.replace("\\", "/")
-        candidates: List[str] = []
+        rooted = value.startswith("/")
+        value = value.lstrip("/")
+        if not value or value.endswith("/"):
+            continue
+        candidates = []
         if kind == "wikilink":
-            candidates += [f"wiki/{value}.md", f"wiki/{value}"]
+            prefix = "" if value.startswith("wiki/") else "wiki/"
+            candidates += [f"{prefix}{value}.md", f"{prefix}{value}"]
             if value.lower() in stems:
                 candidates.append(stems[value.lower()])
-        elif kind == "md":
-            try:
-                candidates.append((task_dir / value).resolve().relative_to(root.resolve()).as_posix())
-            except (ValueError, OSError):
-                pass
-            candidates.append(value.lstrip("./"))
+        elif kind.startswith("md") and not rooted:
+            candidates.append(f"{task_dir.relative_to(root).as_posix()}/{value}")
+            if ".." not in value.split("/"):
+                candidates.append(value)
         else:
-            candidates.append(value.lstrip("./"))
+            candidates.append(value)
+        candidates = [posixpath.normpath(path) for path in candidates]
+        if any(path == ".." or path.startswith("../") for path in candidates):
+            continue
+        if kind.startswith("md"):
+            candidates += [path + ".md" for path in candidates if not Path(path).suffix]
         for candidate in candidates:
-            if candidate in hidden or candidate.startswith("wiki/raw/"):
-                private.add(candidate)
+            # Classify the destination, never a folder alias that could mask
+            # a private document. Do not retry an escaping link as a file.
+            try:
+                candidate = (resolved_root / candidate).resolve().relative_to(resolved_root).as_posix()
+            except (OSError, RuntimeError, ValueError):
+                break
+            private_path = hidden_paths.get(os.path.normcase(candidate))
+            if private_path or candidate.startswith("wiki/raw/"):
+                private.add(private_path or candidate)
                 break
             if candidate in known:
                 if candidate not in docs:
@@ -342,6 +420,27 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
                 if candidate not in others and candidate not in docs:
                     others.append(candidate)
                 break
+        else:
+            aliases = [*candidates, value]
+            private_match = next((hidden_aliases[a.casefold()] for a in aliases
+                                  if a.casefold() in hidden_aliases), None)
+            if private_match:
+                private.add(private_match)
+                continue
+            # Warn only for explicit links, never guesses from inline code.
+            if kind in {"code", "md-silent"} or re.fullmatch(r"[A-Za-z]+-\d+", value):
+                continue
+            if kind == "md" and not Path(value).suffix:
+                continue
+            if kind == "wikilink" and resolve_wiki_link(root, record.path, value):
+                continue
+            if any((root / candidate).exists() for candidate in candidates):
+                continue
+            if kind == "md" and ".." in value.split("/"):
+                value = candidates[0]
+            warning = f"missing linked file: {value}"
+            if warning not in warnings:
+                warnings.append(warning)
     return docs, others, len(private)
 
 
@@ -555,7 +654,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         selected_by = "scratchpad" if record else "none"
     if record is not None and record.private and not options.include_private:
         raise ContextError(
-            f"{record.task_id} is a private task; pass --include-private to export it (local use only)"
+            f"{shown_id(record)} is a private task; pass --include-private to export it (local use only)"
         )
     if record is None:
         warnings.append("no task selected and no active task in the scratchpad: repository-level context only")
@@ -572,7 +671,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     # One discovery pass serves both roles: private documents are loaded with
     # the rest, then either kept selectable (--include-private) or restricted
     # to the hidden count, where they are counted but never named.
-    discovered, discovery_warnings = discover(root, include_private=True)
+    discovered, discovery_warnings = discover(root, include_private=True, name_private=options.include_private)
     warnings.extend(discovery_warnings)
     hidden: Set[str] = set()
     if options.include_private:
@@ -663,7 +762,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
                            "", task_doc.text, flags=re.DOTALL)
         # The files a finished task changed are evidence, not things to read next.
         link_text = completion.without(link_text)
-        linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden)
+        linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden, warnings)
         private_omitted += hidden_links
         for rel in linked:
             if rel == task_doc.rel:
@@ -775,6 +874,54 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             if consider(doc, ["ranked"], PRIORITY["ranked"], explicit_all):
                 items[rel].score = score
                 taken += 1
+
+    # Notes take no part in the ranked selection (it walks the docs scope). When
+    # a note matches the task terms and the selection never considered it, say
+    # so and name the commands that reach it: a notice only — no note is
+    # exported and no ranking changes (KI-008). A note matches only on its own
+    # title, tags and headings — never the body, path or folder, and task tags
+    # go through the same common-word list — so no everyday wording triggers a
+    # notice for every note. Private notes are not among `documents` without
+    # --include-private, so the notice cannot reveal their title, path or a
+    # count that includes them; notes already linked or included were
+    # considered and do not count.
+    notice_tag_terms = [t for t in tag_terms if t not in _STOPWORDS and t not in _SCOPE_WORDS]
+    if record is not None and (title_terms or notice_tag_terms):
+        reported = set(items) | {str(entry.get("path") or "") for entry in omitted}
+        note_matches: List[Tuple[int, KnowledgeDocument, List[str]]] = []
+        for doc in documents:
+            if doc.scope != "notes" or doc.rel in reported:
+                continue
+            terms = _note_match_terms(doc, title_terms, notice_tag_terms)
+            if terms:
+                note_matches.append((len(terms), doc, terms))
+        if note_matches:
+            note_matches.sort(key=lambda m: (-m[0], m[1].rel))
+            named = note_matches[:3]
+            labels = []
+            for _, doc, _ in named:
+                state = doc.revision.status
+                label = doc.rel + (f" ({state})" if state in {"stale", "revision-needed"} else "")
+                labels.append(label)
+            more = f" and {len(note_matches) - 3} more" if len(note_matches) > 3 else ""
+            flag = " --include-private" if options.include_private else ""
+            parts = [
+                f"{len(note_matches)} note(s) in wiki/notes match the task but were not considered: "
+                + ", ".join(labels) + more + "."
+            ]
+            common = set(named[0][2])
+            for _, _, terms in named[1:]:
+                common &= set(terms)
+            shared = [t for t in named[0][2] if t in common][:3]
+            if shared:  # one printed search must find every named note, or it is not printed
+                parts.append(
+                    f'Find them with: lliki search "{" ".join(shared)}" --scope notes{flag} --limit 0;'
+                )
+            includes = " ".join(f'--include "{doc.rel}"' for _, doc, _ in named)
+            verb = "export" if len(parts) > 1 else "Export"
+            # The notice ends with the command so a copy of the line is exact.
+            parts.append(f"{verb} them with: lliki context --task {record.task_id} {includes}{flag}")
+            warnings.append(" ".join(parts))
 
     # repository instructions
     for name in ("AGENTS.md", "CLAUDE.md"):
@@ -913,6 +1060,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         "approximation": TOKEN_APPROXIMATION,
         "truncated": truncated_any,
     }
+    if resume_info:
+        data["budget"]["resume_tokens_outside_budget"] = estimate_tokens(_resume_text(resume_info))
     data["items"] = [i.as_dict() for i in included]
     data["references"] = {"files": reference_files, "evidence": references}
     if checks is not None:
@@ -923,6 +1072,12 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- render
+
+def _resume_text(resume: Dict[str, Any]) -> str:
+    labels = {"summary": "Current State", "next_action": "Next Action"}
+    return "\n".join(f"{labels.get(key, key.replace('_', ' ').capitalize())}: {value}"
+                     for key, value in resume.items())
+
 
 def _fence_for(text: str) -> str:
     longest = max((len(m.group(0)) for m in re.finditer(r"~+", text)), default=0)
@@ -962,6 +1117,13 @@ def render_markdown(data: Dict[str, Any]) -> str:
     for warning in data["warnings"]:
         lines.append(f"- WARNING: {warning}")
     lines.append("")
+    resume = data.get("resume")
+    if resume:
+        content = _resume_text(resume)
+        fence = _fence_for(content)
+        size = budget["resume_tokens_outside_budget"]
+        lines.extend(["## Resume (private)", "", f"About {size} estimated tokens outside the item budget.",
+                      "", f"{fence}markdown", content, fence, ""])
     for item in data["items"]:
         lines.append(f"## [{item['kind']}] {item['title']}")
         lines.append("")

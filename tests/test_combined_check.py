@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import runpy
 import unittest
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki import JSON_SCHEMA_VERSION
 
@@ -30,6 +33,39 @@ class CombinedCheckTests(IsolatedHome):
         code, out, err = self.make("check", "--json", *args)
         self.assertIn(code, (0, 1, 2), err)
         return code, json.loads(out), err
+
+    def test_fix_refreshes_once_and_reports_remaining_links(self):
+        put(self.root, "wiki/docs/new.md", "# New\n\n[[missing-page]]\n")
+        code, data, _ = self.check("--fix", "--strict")
+        self.assertEqual(code, 2)
+        self.assertFalse(data["index"]["stale"])
+        self.assertTrue(data["index"]["broken_links"])
+        before = snapshot(self.root)
+        _, _, err = self.check("--fix")
+        self.assertNotIn("lliki index", err)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_interrupted_fix_names_completed_indexes(self):
+        from unittest.mock import patch
+        from lliki.core.indexing import refresh_folder
+
+        def interrupt(root, folder, *, dry_run=False):
+            if not dry_run and folder != root / "wiki":
+                raise PermissionError("locked folder")
+            return refresh_folder(root, folder, dry_run=dry_run)
+
+        (self.root / "wiki/wiki-index.md").unlink()
+        with patch("lliki.core.indexing.refresh_folder", interrupt):
+            code, _, err = self.make("check", "--fix", "--json")
+        self.assertEqual(code, 2)
+        self.assertIn("Already refreshed: wiki/wiki-index.md", err)
+
+    def test_sync_and_refresh_aliases(self):
+        for old, new in [(("learning", "sync"), ("lessons", "sync")),
+                         (("task", "evidence", "capture", "TASK-999"),
+                          ("task", "evidence", "refresh", "TASK-999"))]:
+            self.assertEqual(self.make(*old, "--dry-run", "--json"),
+                             self.make(*new, "--dry-run", "--json"))
 
     def home_snapshot(self):
         return snapshot(self.home) if self.home.exists() else None

@@ -2,8 +2,10 @@
 that nothing runs a stored command except ``verify run`` and ``verify rerun``."""
 from __future__ import annotations
 
+import io
 import json
 import os
+import runpy
 import sqlite3
 import subprocess
 import sys
@@ -11,6 +13,8 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core import localstate, verify, verifyhook
 
@@ -145,7 +149,7 @@ class WatchedFilesTests(VerifyCase):
 
     def test_tracked_file_rewritten_with_the_same_content_still_counts(self):
         self.write("src/other.py", "x = 5\n")  # an uncommitted edit is the starting point, not a change
-        code = "text = open('src/other.py').read(); open('src/other.py', 'w').write(text)"
+        code = "data = open('src/other.py', 'rb').read(); open('src/other.py', 'wb').write(data)"
         self.assertEqual(self.record(PY, "-c", code)["check"]["state"], "valid")
         self.write("src/other.py", "x = 6\n")
         self.assertEqual(self.states(), ["outdated"])
@@ -334,7 +338,8 @@ class SafetyTests(VerifyCase):
             self.lliki("task", "show", "TASK-001")
             self.lliki("task", "start", "TASK-001")
             for event in ("claude-session-start", "claude-task-completed", "claude-stop"):
-                run("integration", "hook", event, "--root", str(self.root))
+                with mock.patch("sys.stdin", io.StringIO()):  # the hook reads it to the end
+                    run("integration", "hook", event, "--root", str(self.root))
             out = self.lliki("task", "complete", "TASK-001")
         self.assertIn("recorded checks: 0 failed, 1 outdated", out)
 

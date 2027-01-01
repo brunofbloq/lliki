@@ -17,8 +17,9 @@ from typing import Any, Dict, List, Mapping, Optional, TextIO, Tuple
 
 from . import config as cfg
 from . import doctemplates as dtpl
-from . import interaction
+from . import interaction, issues, lifecycle
 from . import taskids
+from .frontmatter import is_private
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
 from .indexing import refresh_folder
@@ -123,6 +124,8 @@ class CreateOptions:
     index: Optional[bool] = None
     private: Optional[bool] = None
     dry_run: bool = False
+    start: bool = False
+    issue_id: Optional[str] = None
 
 
 @dataclass
@@ -163,7 +166,7 @@ def capture_input(
         )
         return read_stdin_text(stdin), None
     if options.text:
-        return options.text.replace("\r\n", "\n").replace("\r", "\n"), None
+        return options.text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n"), None
     interaction.refuse_prompt(
         f"{options.kind} content",
         "Pass the content as inline text, with --file or with --stdin instead.",
@@ -443,8 +446,17 @@ def create(
     folder = safe_join(root, f"wiki/{KIND_FOLDER[kind]}", label="wiki folder")
     if not folder.is_dir():
         raise FileNotFoundError(f"Missing wiki folder: wiki/{KIND_FOLDER[kind]} (run lliki init/update first)")
+    if kind != "note":
+        if options.private:
+            _refuse_private(kind, "--private was given")
+        if settings["private"] and options.private is None:
+            key = f"documents.{KIND_FOLDER[kind]}.private"
+            _refuse_private(kind, f"{key} is true in config.json (`lliki config set {key} false`, "
+                                  "or --public for one document)")
     if kind != "task" and (options.priority or options.prefix):
         raise ValueError("--priority and --prefix apply to tasks only")
+    if options.start and kind != "task":
+        raise ValueError("--start applies to tasks only")
     priority = None
     if options.priority:
         priority = options.priority.strip().lower()
@@ -459,6 +471,9 @@ def create(
     problems, _ = dtpl.validate_template_text(kind, template.text)
     if problems:
         raise ValueError(f"Template {template.name!r} ({template.source}) is invalid: " + "; ".join(problems))
+
+    if kind != "note" and is_private(template.text.replace("{private}", "false")):
+        _refuse_private(kind, f"template {template.name!r} ({template.source}) has a `private` key that is not false")
 
     warnings: List[str] = []
     answers: Optional[Dict[int, str]] = None
@@ -482,6 +497,12 @@ def create(
             options, stdin=stdin, interactive=interactive, non_interactive=non_interactive
         )
     front, body = split_body_frontmatter(content)
+    asked = options.private
+    if asked is None and is_private(content):
+        if kind != "note":
+            _refuse_private(kind, "the text has a `private` key that is not false in its front matter "
+                                  "(remove it, or pass --public)")
+        asked = True  # a note stays private, also when the configuration shares notes
     if front:
         warnings.append("front matter in the supplied content was not kept (only its title is used): " + ", ".join(sorted(front)))
     forced_name = validate_filename(options.filename) if options.filename else None
@@ -490,11 +511,12 @@ def create(
     explicit_title = options.title if (options.title and options.title.strip()) else prompted_title
     title = resolve_title(body, explicit_title, forced_stem or source_stem, front.get("title"), kind, now)
 
-    private = settings["private"] if options.private is None else options.private
+    private = settings["private"] if asked is None else asked
     index = settings["auto_index"] if options.index is None else options.index
     if private and options.index:
-        if options.private:
-            raise ValueError("A private document cannot be indexed (indexes are tracked); drop --private or --index")
+        if asked:
+            raise ValueError("A private document cannot be indexed (indexes are tracked); drop --index, or "
+                             "--private and any `private` key in the text")
         private = False  # an explicit --index beats the configured privacy default
         warnings.append("indexed documents are shared, so this one is not private")
     elif private:
@@ -533,6 +555,8 @@ def create(
             text = _set_frontmatter_key(text, "private", "true", replace=True)
         if priority:
             text = _set_frontmatter_key(text, "priority", priority, replace=True)
+        if kind != "note" and is_private(text):
+            _refuse_private(kind, "the new file would have a `private` key that is not false")
         return folder / name, ident or Path(name).stem, text
 
     result: Dict[str, Any] = {
@@ -562,6 +586,31 @@ def create(
                 target, ident, text = build(number)
                 if os.path.lexists(target):
                     raise conflict(target)
+                if options.start:
+                    from .tasks import parse_task_text
+
+                    record = parse_task_text(target, text)
+                    if record is None or record.task_id != ident:
+                        raise ValueError(f"--start requires the task template to give the task ID {ident}")
+                    try:
+                        result["start"] = lifecycle.transition(
+                            root, "start", dry_run=True, pending=(record, text)
+                        )
+                    except lifecycle.Refused as exc:
+                        error = exc.result.get("error")
+                        if error == "another-task-active":
+                            active = exc.result["active_task"]["id"]
+                            raise ValueError(
+                                f"{active} is active. Run `lliki task standby`, then repeat this command."
+                            ) from exc
+                        if error in {"unknown-status", "transition-not-allowed"}:
+                            raise ValueError(
+                                f"Correct the status in task template {template.name!r} "
+                                f"from {record.status!r} to 'planned', then repeat this command."
+                            ) from exc
+                        raise ValueError(str(exc)) from exc
+                    # Start refreshes the index even when creation uses --no-index.
+                    refresh_folder(root, folder, dry_run=True)
                 warnings.extend(alloc.warnings)
                 if not options.dry_run:
                     try:
@@ -589,10 +638,38 @@ def create(
             result["excluded"] = None
         if result["excluded"] is None and not any("exclude" in w for w in warnings):
             warnings.append("not inside a Git repository (or Git is unavailable): the private file was not added to the local ignore list")
-    if index:
-        refresh_folder(root, folder)
-        result["index_refreshed"] = KIND_FOLDER[kind]
+    if options.issue_id:
+        try:
+            issues.assign(root, options.issue_id, Path(result["path"]))
+        except (ValueError, OSError) as exc:
+            raise ValueError(
+                f"Created {ident} at {result['path']}, but linking {options.issue_id} failed: {exc}. "
+                f"Add `- **Task:** [[tasks/{target.stem}]]` to {options.issue_id} in "
+                f"wiki/tasks/known-issues.md, then run `lliki task start {ident}`."
+            ) from exc
+    try:
+        if index:
+            refresh_folder(root, folder)
+            result["index_refreshed"] = KIND_FOLDER[kind]
+        if options.start:
+            result["start"] = lifecycle.transition(root, "start", ident)
+    except (lifecycle.Refused, ValueError, OSError) as exc:
+        if not options.start:
+            raise
+        raise ValueError(
+            f"Created {ident} at {result['path']}, but start failed: {exc}. "
+            f"Retry with `lliki task start {ident}`."
+        ) from exc
     return result
+
+
+def _refuse_private(kind: str, cause: str) -> None:
+    """Only notes can be private (DEC-074). Never fall back to a shared file silently."""
+    name = {"exploratory": "an exploratory document", "doc": "a maintained document"}.get(kind, f"a {kind}")
+    raise ValueError(
+        f"Nothing was created: {cause}, but {name} is always shared. Only notes can be private: "
+        "use `lliki note -n`, or put raw material in wiki/raw/"
+    )
 
 
 class _null_lock:

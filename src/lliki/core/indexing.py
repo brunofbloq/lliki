@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 from .backups import safe_update
-from .frontmatter import legacy_block
+from .frontmatter import is_private, legacy_block
 from .fsutil import atomic_write, file_lock
 from .patching import extract_section, replace_section
 from .paths import index_name_for
@@ -134,14 +134,21 @@ def _label_from_text(text: str) -> Optional[str]:
 label_from_text = _label_from_text  # public: the label a document gets in its folder index
 
 
-def _is_private_text(text: str) -> bool:
-    value = frontmatter_value(text, "private")
-    return value is not None and value.lower() in {"true", "yes", "1"}
+_PRIVACY_BYTES = 2 * 1024 * 1024  # a larger file is judged by its start, so it is never loaded whole
 
 
 def is_private_document(path: Path) -> bool:
-    """True when the document's front matter says ``private: true``."""
-    return _is_private_text(_read_text(path))
+    """:func:`frontmatter.is_private` of a file, also of one that is not valid UTF-8.
+    A file that exists and cannot be read counts as private."""
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(_PRIVACY_BYTES + 1)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+    return is_private(data.decode(encoding, errors="replace"), complete=len(data) <= _PRIVACY_BYTES)
 
 
 def revision_suffix(path: Path) -> str:
@@ -221,16 +228,17 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
             grouped = [t for t in tasks if _group_of(t.status) == group and not t.private]
             if grouped:
                 for task in grouped:
-                    label = task.task_id if group == "Closed" else f"{task.task_id} - {task.title}"
+                    link = (f"[[tasks/{task.path.stem}|{task.task_id}]]" if group == "Closed" else task.link)
                     suffix = f" — priority: {task.priority}" if group != "Closed" and task.priority not in {"", "normal"} else ""
-                    lines.append(f"{link_line(f'tasks/{task.path.stem}', label)}{suffix}{revision_suffix(task.path)}")
+                    lines.append(f"- {link}{suffix}{revision_suffix(task.path)}")
             else:
                 lines.append("- None.")
             lines.append("")
         lines.append("## Current Task")
         lines.append("")
         task = active_task_record(root)
-        lines.append(f"- **Task:** {task.link}" if task else "- None.")
+        # The index is shared, so a private task is not named here either (DEC-074).
+        lines.append(f"- **Task:** {task.link}" if task and not task.private else "- None.")
         # No link to the gitignored scratchpad (DEC-038): its presence differs per
         # clone, so linking it would make the tracked index non-deterministic and
         # break links in clean clones. Routing still reads the local scratchpad.
@@ -243,7 +251,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         has_public = False
         for path in documents:
             text = _read_text(path)
-            if _is_private_text(text):
+            if is_private(text) or not text and is_private_document(path):
                 continue  # private documents never appear in tracked indexes
             has_public = True
             target_rel = f"{prefix}{path.stem}"

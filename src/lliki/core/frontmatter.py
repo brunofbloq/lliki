@@ -98,6 +98,40 @@ def legacy_block(text: str) -> Optional[str]:
     return match.group(1) if match else None
 
 
+_LINE = re.compile(r"\r\n|\r|\n")
+_START = re.compile(r"---[ \t]*(?=[\r\n]|\Z)")
+_END = re.compile(r"[\r\n](?:---|\.\.\.)[ \t]*(?=[\r\n]|\Z)")
+_BLANK = re.compile(r"(?:\r\n|\r|\n)[ \t]*(?=[\r\n]|\Z)")
+_CLEARLY_FALSE = re.compile(r"""(["']?)(false|no|off|0)\1(\s+#.*)?""", re.IGNORECASE)
+
+
+def is_private(text: str, *, complete: bool = True) -> bool:
+    """Whether a document's front matter marks it private. The only reader of that flag (DEC-074).
+
+    In doubt it is private: every ``private`` key, in any case, quoted or indented, whose value is
+    not clearly false counts, also when it is empty or repeated. BOMs and blank lines before the
+    front matter and any line ending are accepted. Without a closing delimiter the lines up to
+    the first blank line count. With ``complete=False`` the text is only the start of a document,
+    which is private when its front matter does not end there."""
+    text = text.lstrip("\ufeff \t\r\n")
+    if not complete and len(text) <= len("---"):
+        return True
+    if not _START.match(text):
+        return False
+    end = _END.search(text)
+    if not end and not complete:
+        return True
+    end = end or _BLANK.search(text)
+    block = text[3:end.start()] if end else text[3:]
+    if "private" not in block.lower():
+        return False
+    for line in _LINE.split(block):
+        key, separator, value = line.partition(":")
+        if separator and key.strip().strip("\"'").lower() == "private" and not _CLEARLY_FALSE.fullmatch(value.strip()):
+            return True
+    return False
+
+
 def _unquote(raw: str) -> str:
     raw = raw.strip()
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":

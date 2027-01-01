@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import frontmatter
-from .indexing import RAW_FOLDER, is_examples_path, is_index_file
+from .indexing import RAW_FOLDER, is_examples_path, is_index_file, is_private_document
 from .tasks import IGNORED_TASK_FILENAMES
 
 SCOPES = ("docs", "notes", "tasks", "exploratory", "decisions", "lessons", "wiki", "index")
@@ -168,10 +168,6 @@ def scope_of(wiki: Path, path: Path) -> str:
     return first if first in {"docs", "notes", "tasks", "exploratory"} else "wiki"
 
 
-def _is_true(value: str) -> bool:
-    return value.strip().lower() in {"true", "yes", "1"}
-
-
 def _title_of(front: Dict[str, frontmatter.Value], body: str, stem: str) -> str:
     title = frontmatter.scalar(front, "title").strip()
     if title:
@@ -197,7 +193,7 @@ def load_document(root: Path, path: Path, scope: str, text: str) -> KnowledgeDoc
         front=front,
         title=_title_of(front, body, path.stem),
         tags=frontmatter.tag_list(front),
-        private=_is_true(frontmatter.scalar(front, "private")),
+        private=frontmatter.is_private(text),
         revision=revision_from(front),
         body_offset=offset,
         lines=text.split("\n"),
@@ -236,29 +232,38 @@ def discover(
     scopes: Optional[Sequence[str]] = None,
     *,
     include_private: bool = False,
+    name_private: Optional[bool] = None,
 ) -> Tuple[List[KnowledgeDocument], List[str]]:
     """Load documents in ``scopes`` (default: every scope except ``index``).
 
     Returns ``(documents, warnings)``; unreadable, non-UTF-8 and oversized
     files are skipped with a warning (never read partially, never modified).
+    A warning names a private file only with ``name_private`` (default: ``include_private``).
     """
+    if name_private is None:
+        name_private = include_private
     wanted = set(normalize_scopes(scopes))
     documents: List[KnowledgeDocument] = []
     warnings: List[str] = []
+
+    def skip(path: Path, rel: str, why: str) -> None:
+        if name_private or not is_private_document(path):
+            warnings.append(f"skipped {rel}: {why}")
+
     for path, scope in iter_markdown(root):
         if scope not in wanted:
             continue
         rel = path.relative_to(root).as_posix()
         try:
             if path.stat().st_size > MAX_BYTES:
-                warnings.append(f"skipped {rel}: larger than {MAX_BYTES // 1024} KiB")
+                skip(path, rel, f"larger than {MAX_BYTES // 1024} KiB")
                 continue
             text = path.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
-            warnings.append(f"skipped {rel}: not valid UTF-8")
+            skip(path, rel, "not valid UTF-8")
             continue
         except OSError as exc:
-            warnings.append(f"skipped {rel}: {exc.strerror or exc}")
+            skip(path, rel, str(exc.strerror or exc))
             continue
         document = load_document(root, path, scope, text)
         if document.private and not include_private:

@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import json
+import runpy
 import unittest
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from wp03_support import IsolatedHome, git, run
 

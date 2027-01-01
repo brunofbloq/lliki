@@ -72,7 +72,9 @@ This is the authoritative location for project-specific modification boundaries.
   The only allowed exceptions are the task counter (DEC-011):
   `.git/lliki/task-counter.json` and `.git/lliki/locks/`, resolved through Git,
   and local task metadata (DEC-031): handover snapshots in
-  `<git-common-dir>/lliki/handover/` and private evidence references in
+  `<git-common-dir>/lliki/handover/`, a note on the source of each active
+  scratchpad in `lliki/handover/` of its worktree's own Git directory (DEC-067),
+  and private evidence references in
   `<git-common-dir>/lliki/evidence/`, with the self-ignoring `.lliki-state/`
   directory as the non-Git fallback, and recorded checks (DEC-058) in
   `<git-common-dir>/lliki/verify/`, without command output, and failed

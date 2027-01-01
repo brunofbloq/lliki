@@ -1,7 +1,11 @@
 """Regression coverage for the v1 title adapters and maintained docs."""
 import io
 import json
+import runpy
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from wp03_support import IsolatedHome, git, run, snapshot
 
@@ -44,6 +48,9 @@ class CreationTests(IsolatedHome):
                 if kind == "doc" and mode[0] == "new":
                     continue
                 args = (kind, *mode, "--private")
+                if kind != "note":  # only notes can be private (DEC-074)
+                    self.assertEqual(self.make(*args)[0], 2)
+                    continue
                 self.assertEqual(self.make(*args, "--index")[0], 2)
                 self.success(*args)
                 name = mode[1].lower()
@@ -55,9 +62,13 @@ class CreationTests(IsolatedHome):
                 self.assertEqual(self.make(kind, "-n", "Changed", "--filename", path.name)[0], 2)
                 self.assertEqual(path.read_bytes(), original)
             run("config", "set", f"documents.{folder}.private", "true")
-            result = json.loads(self.success(kind, "-n", "Hidden", "--json"))
-            self.assertTrue(result["private"])
-            self.success(kind, "-n", "Shared", "--index")
+            if kind == "note":
+                result = json.loads(self.success(kind, "-n", "Hidden", "--json"))
+                self.assertTrue(result["private"])
+                self.success(kind, "-n", "Shared", "--index")
+            else:
+                self.assertEqual(self.make(kind, "-n", "Hidden")[0], 2)
+                self.success(kind, "-n", "Shared", "--public")
             self.assertIn("shared", self.read(index))
 
     def test_docs_capture_discovery_and_revision(self):
@@ -90,6 +101,5 @@ class CreationTests(IsolatedHome):
         (templates / "default.md").write_text(
             "---\nprivate: false\n---\n# {title}\n{body}", encoding="utf-8"
         )
-        self.success("doc", "-n", "# Confidential", "--private")
-        self.assertIn("private: true", self.read("wiki/docs/spec-confidential.md"))
-        self.assertNotIn("confidential", self.read("wiki/docs/docs-index.md"))
+        self.success("doc", "-n", "# Open")
+        self.assertIn("private: false", self.read("wiki/docs/spec-open.md"))

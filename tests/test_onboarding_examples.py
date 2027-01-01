@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import build_parser, main
 
@@ -131,7 +134,7 @@ class GitHubActionsExampleTests(unittest.TestCase):
         self.assertNotIn(".github", WORKFLOW.relative_to(REPO).parts)
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("contents: read", text)
-        self.assertEqual(workflow_commands(), [["doctor", "--strict"], ["index", "--check"]])
+        self.assertEqual(workflow_commands(), [["check", "--strict"]])
 
     def test_workflow_commands_match_supported_cli(self):
         parser = build_parser()
@@ -158,7 +161,8 @@ class GitHubActionsExampleTests(unittest.TestCase):
             (root / "wiki/notes").joinpath("extra.md").write_text(
                 "---\ntitle: Extra\n---\n# Extra\n", encoding="utf-8"
             )
-            self.assertEqual(cli("index", "--check", cwd=root).returncode, 1)
+            self.assertEqual(cli("check", cwd=root).returncode, 1)  # index-only problem
+            self.assertEqual(cli("check", "--strict", cwd=root).returncode, 2)  # strict also fails on the new document's warnings
 
 
 if __name__ == "__main__":

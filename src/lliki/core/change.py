@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence
 
 from .gitinfo import _git, git_info
+from .indexing import is_private_document
 
 _BASES = ("main", "master", "origin/main", "origin/master")
 _TEST_FOLDERS = {"test", "tests", "__tests__", "spec", "specs"}
@@ -68,7 +69,12 @@ def changed_files(root: Path, base: Base) -> List[ChangedFile]:
                 continue
             lines = None if b"\0" in data[:8000] else len(data.splitlines())
             found[path] = ChangedFile(path, "added", lines, None if lines is None else 0)
-    return [found[path] for path in sorted(found)]
+    return [found[path] for path in sorted(found) if not hidden(root, path)]
+
+
+def hidden(root: Path, path: str) -> bool:
+    """A private wiki document: what is made from a change is shared, so it is not named."""
+    return path.startswith("wiki/") and path.endswith(".md") and is_private_document(root / path)
 
 
 def is_test(path: str) -> bool:

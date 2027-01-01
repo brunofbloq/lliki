@@ -19,7 +19,7 @@ from . import patching, records
 from .docappend import append_to_text, touch_updated
 from .fsutil import atomic_write, file_lock, read_text_exact
 from .gitinfo import linked_worktrees
-from .tasks import TaskRecord, canonical_status, find_task, load_tasks
+from .tasks import TaskRecord, canonical_status, find_task, load_tasks, shared_link
 
 ISSUE = records.RecordKind(
     "issue", "issues", "KI", "wiki/tasks/known-issues.md",
@@ -92,10 +92,6 @@ def _highest_used(root: Path) -> int:
     return max((int(ident.split("-")[1]) for text in texts for ident in references(text)), default=0)
 
 
-def _link(record: TaskRecord) -> str:
-    return f"[[tasks/{record.path.stem}]]"
-
-
 def create(root: Path, *, title: str, found_in: Optional[str] = None, impact: Optional[str] = None,
            reproduce: Optional[str] = None, workaround: Optional[str] = None, body: Optional[str] = None,
            dry_run: bool = False, today: Optional[date] = None) -> Dict[str, Any]:
@@ -105,7 +101,7 @@ def create(root: Path, *, title: str, found_in: Optional[str] = None, impact: Op
         raise records.RecordError("Give --reproduce: the command or steps that show the issue (only confirmed issues are listed)")
     values = {"Impact": impact or "", "Reproduce": reproduce or "", "Workaround": workaround or ""}
     if found_in:
-        values["Found in"] = f"{_link(find_task(root, found_in))} ({(today or date.today()).isoformat()})"
+        values["Found in"] = f"{shared_link(find_task(root, found_in))} ({(today or date.today()).isoformat()})"
     return records.create_record(root, ISSUE, title=title, values=values, body=body, dry_run=dry_run,
                                  today=today, used=_highest_used(root))
 

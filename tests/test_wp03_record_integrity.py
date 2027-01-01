@@ -1,7 +1,10 @@
 """Doctor checks record IDs without editing the logs."""
 import json
+import runpy
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core import records
 from wp03_support import IsolatedHome, snapshot

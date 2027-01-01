@@ -34,7 +34,7 @@ from . import search as knowledge_search
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 from .knowledge import KnowledgeDocument, KnowledgeError, Revision, UNSPECIFIED
 from .patching import append_block
-from .tasks import TaskLookupError, find_task
+from .tasks import TaskLookupError, find_task, shared_link
 
 TBD = "TBD"
 SHARE_FIELD = "Share learning"
@@ -379,6 +379,10 @@ def search_records(root: Path, kind: RecordKind, query: str, *, limit: int = DEF
         score, matched, snippet = scored
         item = _summary(entry)
         item.update(score=score, matched=matched, snippet=snippet)
+        if knowledge_search.is_replaced_status(entry.status):
+            # KI-007: say so in text and name the ids the Status records after
+            # "by" ("" if it names none); _summary carries the status itself.
+            item["superseded_by"] = knowledge_search.named_replacement(entry.status, entry.id)
         hits.append(item)
     hits.sort(key=lambda hit: (-int(hit["score"]), int(hit["number"]), int(hit["line"])))
     shown = hits if limit == 0 else hits[:limit]
@@ -414,17 +418,22 @@ def _check_text(label: str, text: str) -> None:
 
 
 def _task_links(root: Path, refs: Sequence[str]) -> str:
-    """``[[tasks/<file>]]`` for a task that exists, the given text otherwise."""
+    """``[[tasks/<file>]]`` for a task that exists (only the id of a private one), the given text otherwise."""
     parts: List[str] = []
     for ref in refs:
         ref = (ref or "").strip()
         if not ref:
             continue
         if ref.startswith("[["):
-            parts.append(ref)
+            named = re.fullmatch(r"\[\[(?:tasks/)?([^\]|#]+)[^\]]*\]\]", ref)
+            try:
+                record = find_task(root, named.group(1)) if named else None
+            except TaskLookupError:
+                record = None
+            parts.append(shared_link(record) if record is not None and record.private else ref)
             continue
         try:
-            parts.append(f"[[tasks/{find_task(root, ref).path.stem}]]")
+            parts.append(shared_link(find_task(root, ref)))
         except TaskLookupError as exc:
             if "ambiguous" in str(exc):
                 raise RecordError(str(exc)) from None

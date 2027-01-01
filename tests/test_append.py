@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import subprocess
 import tempfile
 import threading
@@ -14,6 +15,8 @@ from datetime import date
 from pathlib import Path
 from typing import Tuple
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from lliki.core import append as append_core

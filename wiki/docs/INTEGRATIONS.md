@@ -6,7 +6,7 @@ How lliki connects to coding agents, and how to build your own integration aroun
 
 | Agent | How it connects |
 | --- | --- |
-| Claude Code | `CLAUDE.md` + `.claude/skills/lliki/` (optional hooks) |
+| Claude Code | `CLAUDE.md`; with `--integrate claude` or the custom setup also `.claude/skills/lliki/` (optional hooks) |
 | Gemini CLI | `GEMINI.md`, which imports `AGENTS.md` |
 | Hermes | `.hermes.md` (legacy adapter) |
 | Codex, Cursor, OpenCode, Pi, JetBrains Junie | `AGENTS.md`, read natively |
@@ -33,9 +33,10 @@ selected, and user-written content in `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` i
 preserved (only the managed section is edited, with a backup). Codex, Cursor,
 OpenCode, Pi, JetBrains Junie and GitHub Copilot (partially) read `AGENTS.md`
 natively and need no extra files, so they are not menu entries.
-`lliki update` also refreshes an already-installed Claude skill.
+`lliki update` also refreshes the managed text of an already-installed Claude skill.
 
-Scripts keep the non-interactive flags:
+Scripts keep the non-interactive flags. `--integrate claude` creates `CLAUDE.md` and the
+skill; `--agent claude` creates only `CLAUDE.md` and prints the command that adds the skill:
 
 ```bash
 lliki init --custom --integrate generic,claude,hermes --yes
@@ -63,8 +64,7 @@ task (`lliki task -n` / `lliki task start`), export context
 record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
 append a result (`lliki append TASK-... --heading Result --file ...`), record
 a check (`lliki task verify run`), summarise a change (`lliki task summary`), complete
-(`lliki task complete --json`, which writes the evidence), validate with `lliki doctor --strict --json`
-and `lliki index --check --json`, and run non-interactively with
+(`lliki task complete --json`, which writes the evidence), validate with `lliki check --strict --json`, and run non-interactively with
 `LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`; the
 `LLIKI_AGENT=1` profile enables those defaults together. Ordinary
 Markdown is edited directly under repository rules; the CLI is used for IDs,
@@ -114,9 +114,10 @@ Or copy the folder to where your agent reads skills. `skills` is a third-party t
 collects usage data unless `DISABLE_TELEMETRY=1` is set; lliki does not use it.
 
 Keep the contract in `AGENTS.md` or `CLAUDE.md`: an agent always reads that file, and
-opens a skill only when it decides to. `lliki update` refreshes the copy in
-`.claude/skills/lliki/`, except its description line. Update other copies with the tool
-that installed them. See DEC-065.
+opens a skill only when it decides to. `lliki update` refreshes the managed text of the copy in
+`.claude/skills/lliki/` and keeps its front matter, so an older copy keeps its old description.
+To get the new one, delete that `SKILL.md` and run `lliki integration install claude`. Update
+other copies with the tool that installed them. See DEC-065.
 
 ### Managing integrations
 
@@ -142,7 +143,7 @@ source; there is no plugin loader and lliki never runs or downloads third-party
 code. Integrations are opt-in and repository-local.
 
 ```bash
-lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.0"}
+lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.1"}
 python wiki/docs/examples/extension-integration/wiki_health_report.py --root .
 ```
 

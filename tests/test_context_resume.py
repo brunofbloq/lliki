@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import json
+import runpy
 import unittest
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 try:
     from wp03_support import IsolatedHome
@@ -67,6 +71,19 @@ class ScratchpadResumeTests(ResumeBase):
         # Deterministic output and key order.
         self.assertEqual(self.export("--include-private"), data)
 
+    def test_large_resume_is_fenced_and_disclosed_outside_budget(self):
+        self.assertEqual(self.make("task", "start", self.task_id)[0], 0)
+        self.write_scratchpad(self.task_rel, summary="x" * 40000 + "\n~~~~")
+        args = ("context", "--task", self.task_id, "--include-private", "--max-tokens", "2000")
+        data = json.loads(self.make(*args, "--json")[1])
+        size = data["budget"]["resume_tokens_outside_budget"]
+        self.assertGreater(size, 10000)
+        markdown = self.make(*args)[1]
+        self.assertIn(f"{size} estimated tokens outside the item budget", markdown)
+        self.assertIn("~~~~~markdown", markdown)
+        self.assertIn("\n~~~~\n~~~~~\n", markdown)
+        self.assertLess(markdown.index("~~~~~markdown"), markdown.index("## [task]"))
+
     def test_placeholder_sections_are_absent(self):
         self.assertEqual(self.make("task", "start", self.task_id)[0], 0)
         self.write_scratchpad(self.task_rel, summary="None.", next_action="None.")
@@ -129,11 +146,11 @@ class ScratchpadResumeTests(ResumeBase):
         self.write_scratchpad(self.task_rel, summary="OTHER_LOCAL_STATE", next_action="OTHER_LOCAL_ACTION")
         self.assertEqual(json.dumps(self.export()), text)
         markdown = self.export(fmt="markdown")
-        self.assertNotIn("PRIVATE_LOCAL_STATE", markdown)
-        # Markdown is unchanged even with --include-private: resume is JSON-only.
+        self.assertNotIn("OTHER_LOCAL_STATE", markdown)
+        self.assertNotIn("OTHER_LOCAL_ACTION", markdown)
         gated_markdown = self.export("--include-private", fmt="markdown")
-        self.assertEqual(gated_markdown, markdown)
-        self.assertNotIn("PRIVATE_LOCAL_ACTION", gated_markdown)
+        self.assertIn("OTHER_LOCAL_STATE", gated_markdown)
+        self.assertIn("OTHER_LOCAL_ACTION", gated_markdown)
 
     def test_private_task_still_requires_include_private(self):
         path = self.root / self.task_rel
@@ -162,6 +179,9 @@ class HandoverResumeTests(ResumeBase):
 
     def test_saved_handover_summary_when_task_is_not_active(self):
         data = self.export("--include-private")
+        markdown = self.export("--include-private", fmt="markdown")
+        self.assertIn("Finish the refactor.", markdown)
+        self.assertIn("HANDOVER_STATE", markdown)
         self.assertEqual(data["resume"], {
             "source": "handover",
             "saved_status": "standby",

@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import runpy
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki import JSON_SCHEMA_VERSION
 
@@ -53,7 +56,7 @@ BOUNDS = {
     "search budget --json": (2000, 4000),
     "learning sync --json": (60, 300),
     "version": (5, 40),
-    "--help": (1000, 2500),
+    "--help": (500, 1000),
 }
 
 REQUIRED_KEYS = {

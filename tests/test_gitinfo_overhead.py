@@ -1,9 +1,13 @@
 """Git helper consolidation and per-invocation caching (P2-12)."""
 from __future__ import annotations
 
+import runpy
 import subprocess
 import unittest
 from unittest import mock
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core.gitinfo import git_info, git_info_cache
 from test_bare_lists import cli
@@ -20,6 +24,7 @@ class GitInfoOverheadTests(IsolatedHome):
         self.assertEqual(info.toplevel, self.root)
         self.assertEqual(info.common_dir, self.root / ".git")
         self.assertEqual(info.exclude_file, self.root / ".git" / "info" / "exclude")
+        self.assertEqual(info.git_dir, self.root / ".git")
         self.assertEqual(run.call_count, 1)
         args = run.call_args.args[0]
         self.assertEqual(
@@ -27,6 +32,7 @@ class GitInfoOverheadTests(IsolatedHome):
             [
                 "git", "-C", str(self.root), "rev-parse",
                 "--show-toplevel", "--git-common-dir", "--git-path", "info/exclude",
+                "--absolute-git-dir",
             ],
         )
 

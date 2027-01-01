@@ -5,7 +5,7 @@ A compact, presenter-ready command sheet for demonstrating lliki's continuity, f
 ## Quick start for demo presenters
 
 1. Run from an initialized repository root, or add `--root PATH` to project commands.
-2. Replace `TASK-042` with a real task ID; create one with `lliki task -n "Demo: retry login"`.
+2. Replace `TASK-042` with a real task ID; `lliki task -n "Demo: retry login"` prints the one it created.
 3. Write handover exports to a non-tracked local path and check the exit status before using them.
 4. For scripted or agent demos, set `LLIKI_AGENT=1` (non-interactive defaults plus compact JSON) or `LLIKI_NO_INPUT=1`.
 5. Keep raw sessions and private wiki content out of tracked files and shared output.
@@ -17,6 +17,45 @@ lliki check --strict
 lliki tasks list --brief
 lliki task -n "Demo: retry login"
 ```
+
+## 90-second walkthrough
+
+Shows that a second agent gets the exact next action. `assets/demo.tape` types the same commands.
+There is no recording yet: it needs [VHS](https://github.com/charmbracelet/vhs), then
+`vhs assets/demo.tape` from the root of this repository, in Bash.
+
+Preparation, not shown: an empty Git repository with `app.py` from
+[the minimal example](examples/minimal-repo/README.md), with `lliki` installed
+and `LLIKI_NO_UPDATE_CHECK=1` set. Without it, a command on a terminal may ask PyPI for a newer version.
+
+| Time | Say |
+| --- | --- |
+| 0:00 | "Coding agents forget. This is a small project without any memory. One command adds a local wiki and the instructions for agents." |
+| 0:15 | "I create and start a task in one command. lliki gives it an ID." |
+| 0:35 | "While it works, the agent keeps one private note: the next action. Then its session ends." |
+| 0:55 | "Another agent opens the project. It has no chat history and no task ID. It asks for the context." |
+| 1:10 | "Here is the task, and here is the exact next action. No model was called, and no project content was sent anywhere." |
+
+<!-- demo:start -->
+```bash
+lliki init --yes
+lliki task -n "Add a farewell function" --start
+sed 's/^Read the task, verify.*/Add farewell(name) to app.py, next to greet./' wiki/tasks/scratchpad.md > next.tmp
+mv next.tmp wiki/tasks/scratchpad.md
+lliki
+lliki context --format markdown --include-private | head -20
+```
+<!-- demo:end -->
+
+The output includes:
+
+```text
+## Resume (private)
+...
+Next Action: Add farewell(name) to app.py, next to greet.
+```
+
+[First use in five minutes](FIRST_USE.md) explains each step.
 
 ## 1. Recover after compaction, reset, or agent switch
 

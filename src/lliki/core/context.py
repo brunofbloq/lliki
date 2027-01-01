@@ -62,6 +62,30 @@ def scratchpad_route(root: Path) -> tuple[str, str | None]:
     return "resume", value
 
 
+def scratchpad_problem(root: Path) -> "str | None":
+    """Why the scratchpad does not name exactly one task file, or ``None`` when it does.
+
+    Stricter than :func:`scratchpad_route`, which only chooses what to read: a command
+    that acts on the task must not pick one of several. The reason leaves the file names
+    out, because they repeat the titles of private tasks."""
+    scratchpad = scratchpad_path(root)
+    if not scratchpad.is_file():
+        return f"{SCRATCHPAD_RELATIVE_PATH} does not exist"
+    try:
+        text = scratchpad.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return f"{SCRATCHPAD_RELATIVE_PATH} cannot be read"
+    named = sorted({value for part in re.split(r"(?m)^(?=##\s)", text) for value in _TASK_FILE.findall(_section_text(part, "Task") or "")})
+    if len(named) > 1:
+        return f"{SCRATCHPAD_RELATIVE_PATH} names more than one task"
+    mode, target = scratchpad_route(root)
+    if mode == "resume" and target and Path(target).parent.as_posix() == "wiki/tasks" and (root / target).is_file():
+        return None
+    if named and not _NO_ACTIVE.search(_section_text(text, "Task") or ""):
+        return f"{SCRATCHPAD_RELATIVE_PATH} names a file that is not a task here"
+    return f"{SCRATCHPAD_RELATIVE_PATH} names no task"
+
+
 def discover_collections(root: Path) -> Dict[str, str]:
     """Named folder indexes under wiki/, recursively. Custom folders appear
     automatically; the shared traversal skips excluded trees (hidden/backup,

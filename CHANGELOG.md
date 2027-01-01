@@ -2,26 +2,115 @@
 
 ## Unreleased
 
-- `lliki search`, `context`, `task list` and `task counter` warn when there is no
-  wiki instead of looking like an empty one. Exit codes stay the same. With `--json`
-  the notice is in `warnings`; the plain `context` view keeps its document and prints
-  the notice on stderr. "No such task" also says when there is no wiki.
-- One lliki skill for every agent: `npx skills add brunofbloq/lliki`. It covers the
-  whole task flow with the commands of 1.3.0 and `lliki capture`. `lliki integration
-  install claude` installs the same text, and `lliki update` refreshes an older copy.
-  The agent contracts name `lliki capture`; template pack 0.13.0. See DEC-065.
-- `lliki capture -- COMMAND` runs a command and keeps it when it fails: command,
-  exit code and the end of its output, on this machine only, with recognizable
-  secrets masked. The entry says when the same command passes later.
-  `lliki issues new --from-capture N` turns one into a known issue, and
-  `task complete` names what still fails. `lliki integration install claude
-  --capture-hooks` records failures in the background; `lliki capture record` does
-  it for other agents' hooks. See `wiki/docs/CAPTURE.md` and DEC-064.
-- Fixed: `task verify` could report `valid` after a file opened by compiled code had
-  changed. A SQLite database the check connects to is now watched. A check that
-  loads a compiled module or a `ctypes` library which can open files unseen watches
-  every file, and `verify run` names it; `--watch PATH` narrows it. Results recorded
-  with 1.3.0 are not corrected: run such checks again. See DEC-063 and issue #8.
+After the upgrade, run `lliki update` for the new agent instructions, `lliki index tasks` to remove
+private titles from the tasks index, and `lliki doctor` to find private files that need a decision.
+
+### Changed behaviour and privacy
+
+- Only notes and `wiki/raw/` can be private. `--private` for a task, a maintained document or an
+  exploratory document now exits 2 and creates nothing. So does `private: true` in the
+  configuration, the text or the template; `--public` overrides the first two. Use `lliki note -n`.
+  Existing private files stay protected, and `lliki doctor` says how to share them or move them to
+  a note. The extension contract is now 1.1.
+- Every command reads the `private` key in the same way. Only `false`, `no`, `off` or `0` is shared,
+  with or without quotes or a comment. Any other value is private, for example `true  # note`, `on`
+  or an empty value. Some commands read these as shared before.
+- Appending text whose front matter says private exits 2 and writes nothing when the file is shared,
+  or when Git tracks it, does not ignore it or cannot answer. Remove that front matter to share the
+  text on purpose. A new note whose text says private stays private, also when the configuration
+  shares notes, and is refused with `--index`.
+- Starting a private task no longer writes its ID and title into the shared `tasks-index.md`. Its file
+  name also no longer reaches `known-issues.md` (`issues new --found-in`), the decision and lesson
+  logs (`--task`) or, for a task without an ID, the task that it replaced. Text that is already
+  committed stays in the Git history.
+- Private files are no longer named in messages, change summaries, completion evidence and
+  `lliki doctor`. `lliki context --json` shows the ID, not the path, of a private active task.
+  `task evidence add --shared` refuses a private wiki document. The list of uncommitted files after
+  `task resume --from-worktree` counts private wiki files instead of naming them.
+- Every command uses the repository that contains the project root, also when `GIT_DIR` or
+  `GIT_COMMON_DIR` is set, as in a Git hook. Before, `lliki init --root B` wrote the `wiki/raw`
+  exclusion to the repository they name, so private files in `B` could be committed, and the task
+  counter and other local state went there too. To repair `B`, run `lliki update --root B`. A project
+  that Git reaches only through variables needs `GIT_WORK_TREE` (or `core.worktree`) as well as `GIT_DIR`.
+- Recorded checks are stricter. `lliki task verify run` fails a check with exit code 0 when its last
+  `unittest` or `pytest` summary reports failures or collection errors, or says that no test ran, for
+  example with `bash -c "python -m unittest | tail -3"`. `reason` says why, and the task file, completion
+  evidence, `status`, `rerun` and `contrast` follow. A run with only skipped tests passes and says so.
+  lliki also warns when a shell command can hide a failure. It does not notice a failure that prints no
+  summary, or other test tools. A check that loads a compiled module or a `ctypes` library which can open
+  files unseen now watches every file, and `verify run` names it; `--watch PATH` narrows it. A SQLite
+  database that the check connects to is watched too. Before, such a check could stay `valid` after the
+  file had changed. Older records are not corrected: run those checks again. See `wiki/docs/VERIFY.md`.
+- The agent instructions validate with one call, `lliki check --strict`, instead of `lliki doctor --strict`
+  plus `lliki index --check`. The verdict is the same, but a missing or stale index exits 2, where
+  `index --check` exits 1. Both older commands are unchanged. The instructions also name `lliki capture`
+  and say to record the test command itself. Template pack 0.14.0.
+- Plain `lliki` shows the active task, the recorded checks that failed or are outdated, and the next
+  command, instead of a logo and a command list. It writes nothing, stays offline and works without a
+  wiki, Git or commits. Of a private task it shows only the ID and the state of its checks.
+- `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`, `tasks`,
+  `context`, `capture`, `search` and `check`. `lliki --help --all` lists all of them, and every command
+  still works.
+- `lliki search`, `context`, `task list` and `task counter` warn when there is no wiki instead of
+  looking like an empty one. Exit codes stay the same. With `--json` the notice is in `warnings`; the
+  plain `context` view prints it on stderr. "No such task" also says when there is no wiki.
+- Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
+  no evidence was written. An explicit `--base` still requires a commit.
+
+### New
+
+- `lliki task -n "Title" --start` creates and starts a task. `lliki task new "Title" --start` does the same.
+- `lliki capture -- COMMAND` runs a command and keeps it when it fails: command, exit code and the end
+  of its output, on this machine only, with recognizable secrets masked. The entry says when the same
+  command passes later; exit code 0 does not count when the test summary reports failures.
+  `lliki issues new --from-capture N` turns one into a known issue, and `task complete` names what still
+  fails. `lliki integration install claude --capture-hooks` records failures in the background;
+  `lliki capture record` does it for other agents' hooks. See `wiki/docs/CAPTURE.md`.
+- One lliki skill for every agent: `npx skills add brunofbloq/lliki`. `lliki integration install claude`
+  installs the same text. `lliki update` refreshes the text of an older copy in `.claude/skills/lliki/`
+  and keeps its description and other front matter.
+- The task ID is optional in `task verify run`, `status`, `rerun` and `contrast` and in `task summary`:
+  without it they use the task that this worktree's scratchpad names, and print its name. Without exactly
+  one such task they stop and list the tasks marked active; they also stop when it is completed or
+  cancelled. A check number still needs the ID, and so does `task verify forget`.
+- `lliki context --task ID --include-private` shows the current state and next action in Markdown too. Markdown
+  and JSON report their size separately from the item budget.
+- `lliki context` warns when a linked file is missing, and when notes match the task by title, tags or
+  headings but were left out. That warning gives the commands to find and export the notes. Notes are
+  still not exported automatically, and a private one is named only with `--include-private`.
+- `lliki search` marks a replaced decision or lesson as `SUPERSEDED`, and quotes the entry in force unless
+  the replaced one matches more of your words. `decisions search` and `lessons search` name the entry that
+  replaced it. An entry replaced only in part stays in force. `search --json` gains `entry`, `entry_status`,
+  `superseded_by` and `superseded_target_replaced`. Scores and order are unchanged.
+- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki doc` has `new`, `list` and `show`, and `lliki explore` has `show`, for example `lliki doc show api`.
+- `task append`, `explore append` and `doc append` take Markdown as text, `--stdin` or `--file PATH`, with
+  the rules of `lliki append`. `task append` takes a task ID or full file name.
+- `lliki lessons sync` and `lliki task evidence refresh ID` also work as `lliki learning sync` and
+  `lliki task evidence capture ID`.
+- New guide `wiki/docs/FIRST_USE.md`: install, task and handover in five minutes, for Bash and PowerShell.
+- PyPI lists lliki as `Production/Stable` instead of `Alpha`; it has been stable since 1.0.0.
+
+### Fixed
+
+- A saved task handover could be lost. After `task resume --from-worktree`, the advised `task standby` in
+  the source worktree overwrote the newer text saved by the other one. Different texts are now both kept,
+  `resume` restores the newer one, and the output names the file with the other.
+- `lliki task verify contrast` in a pre-commit hook could change the commit: it could empty it, and a check
+  that runs `git add` put the old code in it. The check now runs without the hook's Git variables, so its
+  Git commands use the temporary checkout of the old code.
+- `task resume --from-worktree` and `task show` accepted an unrelated repository that sits where a deleted
+  worktree was. `resume` also followed a linked `wiki/` or `wiki/tasks` in the source worktree; it now
+  refuses it, like a linked scratchpad.
+- Worktrees made with `git worktree add --relative-paths` were not recognised.
+- `lliki check --strict` could fail only because a local `.claude/` folder exists, as Claude Code creates in
+  a worktree. Paths under `.claude/` are no longer checked.
+- `doc-backing-changed` compares the file with its content in the reviewed commit. It no longer warns after
+  a revert, squash or amend that leaves the same content, reads brackets in a path literally, and sees a
+  difference when that commit is on another branch. A `backed-by` marker inside inline code is ignored.
+- Brackets in task titles no longer break links in the tasks index.
+- `lliki init --agent claude` creates `CLAUDE.md` but not the Claude skill, and did not say so. It now names
+  the command that adds it, `lliki integration install claude`. `--integrate claude` installs both.
 
 ## 1.3.0 - 2026-12-28
 
@@ -41,7 +130,7 @@
   known issue the task was created for is still listed.
 - `lliki task complete` writes the completion evidence into the task file: the
   commits since `task start`, each changed file with its Git hash, the recorded
-  checks and what was not verified (`--not-verified`). `lliki task evidence capture`
+  checks and what was not verified (`--not-verified`). `lliki task evidence capture TASK-001`
   writes it again, for example for a commit range. `task verify status` names the
   files that changed since. See `wiki/docs/TASK_CONTINUITY.md` and DEC-062.
 - `task complete` warns when a task describes a validation but has no recorded check.

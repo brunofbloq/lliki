@@ -26,6 +26,8 @@ lliki capture drop 3                 # not a real problem
 - `issues new --from-capture N` fills in Reproduce with the command and its exit code,
   and Found in with the active task, unless that task is private. Then it drops the
   entry. `--include-error` also copies the one line that names the error.
+- An entry stays failing when the command exits with 0 but its `unittest` or `pytest` summary
+  reports failures or no tests ([VERIFY.md](VERIFY.md#exit-code-0-is-not-always-a-pass)).
 - An entry that passed later was fixed. If the fix is worth remembering, record a lesson.
 - `lliki task complete` names the commands that failed in that task and did not pass
   later. It prints nothing when there are none.

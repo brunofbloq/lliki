@@ -2,9 +2,12 @@
 import json
 import os
 import re
+import runpy
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.core import config, learning, records
 from lliki.core.bootstrap import initialize_repository

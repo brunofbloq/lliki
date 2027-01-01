@@ -55,6 +55,7 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None)
     state = verify.status(root, record)
     checks = state["checks"]
     for check in checks:
+        check["changed"] = [name for name in check["changed"] if not change.hidden(root, name)]
         if check.get("contrast"):
             holds = contrast.still_holds(root, check["contrast"])
             check["contrast"] = {**check["contrast"], "holds": holds}
@@ -126,7 +127,8 @@ def render(data: Dict[str, Any]) -> str:
     rows = []
     for check in data["checks"]:
         where = f"{check['commit'] or 'no commit'}{' with uncommitted changes' if check['uncommitted'] else ''}"
-        row = f"- {check['state']}: {_code(check['command_text'])} ({check['result']} at {where}, {check['recorded'][:10]})"
+        why = f" ({check['reason']})" if check.get("reason") else ""
+        row = f"- {check['state']}: {_code(check['command_text'])} ({check['result']}{why} at {where}, {check['recorded'][:10]})"
         if check["changed"]:
             row += f"; changed since: {', '.join(_code(name) for name in check['changed'][:3])}"
             row += f" and {len(check['changed']) - 3} more" if len(check["changed"]) > 3 else ""

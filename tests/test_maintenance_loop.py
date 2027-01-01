@@ -5,12 +5,15 @@ import io
 import json
 import os
 import re
+import runpy
 import shlex
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Tuple
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import build_parser, main
 from lliki.core.prompts import load_prompts
@@ -37,8 +40,7 @@ REQUIRED_COMMANDS = (
     "--from-capture <n>",
     "lliki task summary <id>",
     'lliki task complete --json --not-verified "..."',
-    "lliki doctor --strict --json",
-    "lliki index --check --json",
+    "lliki check --strict --json",
     "LLIKI_NO_INPUT=1",
     "--non-interactive",
     "--json",
@@ -235,7 +237,7 @@ class UpdateBehaviourTests(unittest.TestCase):
                 text = (root / name).read_text(encoding="utf-8")
                 self.assertIn("## LLIKI Maintenance Loop", text, name)
                 self.assertIn("lliki task -n", text, name)
-                self.assertIn("lliki index --check --json", text, name)
+                self.assertIn("lliki check --strict --json", text, name)
             self.assertTrue((root / "CLAUDE.md").read_text(encoding="utf-8").startswith("# User rules\n\n"))
 
             self.assertEqual(run("templates", "diff", "--root", str(root), "--json")[0], 0)

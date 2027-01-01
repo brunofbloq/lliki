@@ -28,6 +28,7 @@ from . import localstate
 from .backups import safe_update
 from .fsutil import PathSafetyError, check_no_symlink_components, file_lock, read_text_exact, safe_join
 from .gitinfo import git_info, tracked_files
+from .indexing import is_private_document
 from .patching import append_block, extract_section, locate_section, remove_section, replace_section
 from .tasks import TaskRecord
 
@@ -305,6 +306,9 @@ def add(
     visibility = "shared" if shared else "private"
     if shared and record.private:
         raise EvidenceError(f"{record.task_id} is a private task: its evidence references stay private")
+    if shared and relative.startswith("wiki/") and relative.endswith(".md") and is_private_document(root / relative):
+        raise EvidenceError("That document is private, so a shared reference would publish its name; "
+                            "leave out --shared to keep the reference private")
     ref = {"path": relative, "type": kind, "description": text_description, "visibility": visibility}
     result = _base_result(record, rel, "add", reference=ref, dry_run=dry_run)
 

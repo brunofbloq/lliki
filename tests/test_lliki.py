@@ -3,10 +3,13 @@ from __future__ import annotations
 import io
 import json
 import os
+import runpy
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
 from lliki.cli import main
 from lliki.branding import AUTHOR, banner_enabled, render_welcome
@@ -415,7 +418,7 @@ class LlikiTests(unittest.TestCase):
             self.assertIn("HWRD-115", context)
             self.assertLess(len(context), 2000)
 
-    def test_bare_lliki_shows_command_overview_without_writing(self):
+    def test_bare_lliki_shows_the_next_command_without_writing(self):
         cwd = os.getcwd()
         with tempfile.TemporaryDirectory() as temp:
             before = sorted(os.listdir(temp))
@@ -428,9 +431,7 @@ class LlikiTests(unittest.TestCase):
                 os.chdir(cwd)
             text = out.getvalue()
             self.assertEqual(code, 0)
-            self.assertIn("Commands", text)
-            for name in ("init", "update", "doctor", "index", "tasks", "context", "prompt"):
-                self.assertIn(name, text)
+            self.assertIn("Next: lliki init", text)
             self.assertIn("lliki --help", text)
             self.assertEqual(sorted(os.listdir(temp)), before)
 
@@ -438,7 +439,7 @@ class LlikiTests(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             with self.assertRaises(SystemExit):
-                main(["--help"])
+                main(["--help", "--all"])
         text = out.getvalue()
         for name in ("init", "update", "doctor", "prompt", "templates", "tasks",
                      "notes", "explore", "index", "integration", "version", "context", "append"):
@@ -469,13 +470,6 @@ class LlikiTests(unittest.TestCase):
             payload = json.loads(out.getvalue())
             for key in ("created", "refreshed", "unchanged"):
                 self.assertIn(key, payload)
-
-    def test_commands_panel_lines_are_uniform_width(self):
-        from lliki.branding import render_commands_panel
-        commands = [("init", "short"), ("integration", "d" * 90)]
-        for width in (40, 80, 120):
-            lines = render_commands_panel(commands, width=width).splitlines()
-            self.assertEqual(len({len(line) for line in lines}), 1, width)
 
     def test_cli_default_noninteractive(self):
         with tempfile.TemporaryDirectory() as temp:
