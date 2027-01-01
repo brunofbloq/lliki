@@ -69,18 +69,18 @@ Out of scope: a deprecation warning, removing a command, and the templates ([[ta
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_fold_names.py`: passed, 21 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_append.py`: passed, 30 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_group_documents.py`: passed, 7 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_index_consistency.py`: passed, 24 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 12 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_private_routes.py`: passed, 11 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `2315e8553a7a` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `2315e8553a7a` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_fold_names.py`: passed, 23 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_append.py`: passed, 30 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_group_documents.py`: passed, 7 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_combined_check.py`: passed, 10 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_validation_hints.py`: passed, 10 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_index_consistency.py`: passed, 24 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_ux1_help.py`: passed, 9 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_wp07_contract.py`: passed, 24 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_status_command.py`: passed, 12 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_private_routes.py`: passed, 11 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_lliki.py`: passed, 47 tests at `fb190adbcfa4` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_everyday_commands.py`: passed, 48 tests at `fb190adbcfa4` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
@@ -97,21 +97,23 @@ Validated: affected modules on 3.14 and 3.9; the full suite by module on 3.14; t
 
 Corrections after the review of 51fa85b: with only `wiki/wiki-index.md` missing the short status says `wiki/wiki-index.md is missing.` (never the false `No lliki wiki in this folder.`) and keeps `Next: lliki update`; an ID-like name keeps the partial matches below `wiki/docs/` (`doc append TASK-001` with a `wiki/docs/TASK-001-design.md` and the task refuses naming both; `doc append DEC-004` still writes a docs document); a symlinked document in `wiki/docs/` is refused and named; a task file that is not UTF-8 no longer blocks `doc append` (a clear docs, note or readable task target resolves; an ID-like name that no readable task has names the unreadable file with its relative path); `doc append decision.md` and `lesson.md` behave like the words (loose text refused), while `decisions.md` keeps the path behaviour; a damaged generated region stops `status`, `status --fix` and `index` with an error that names the index file to repair first, and `status --fix` writes nothing; a refusal of `doc append` counts a private note without naming it (`and 1 private note (give its path to write there)`), while `lliki append` keeps the output of 8c7993e; FIRST_USE.md and the cheat sheet use `lliki status`.
 
+Last correction after e295572: a symlink in `wiki/docs/` blocks a target only when its whole name matches (with `wiki/docs/guide.md` and a symlink `wiki/docs/guide-latest.md`, `doc append guide` writes `guide.md` as before), and a partial link is the named reason only when nothing else matches; an unreadable task file matters for an ID-like name only when its file name is the id or starts with id- (an unrelated `TASK-900-broken.md` no longer blocks `docs/ADR-7.md` or `docs/DEC-004-storage.md`); refusals of an unreadable or non-UTF-8 file name the repository path, never the absolute path; `Tuple` is imported.
+
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `39056a38a105` to `2315e8553a7a`
-- Files changed: 21, fingerprint `cad2e270b977`
+- Commits: `39056a38a105` to `fb190adbcfa4`
+- Files changed: 21, fingerprint `293821b1c3a2`
   - `CHANGELOG.md` @ `e25a89eb3bf4`
   - `EXTENSIONS.md` @ `d0ce3793261e`
   - `src/lliki/cli.py` @ `995953e29a73`
-  - `src/lliki/core/append.py` @ `18ba7035e7aa`
+  - `src/lliki/core/append.py` @ `b09981f1b467`
   - `src/lliki/core/doctor.py` @ `60474eee3893`
   - `src/lliki/core/indexcheck.py` @ `a51292cb9d64`
   - `src/lliki/core/indexing.py` @ `1d23895e6b8c`
   - `src/lliki/core/overview.py` @ `d0ef781cd2fc`
   - `src/lliki/core/records.py` @ `2be09ee0f6b7`
-  - `tests/test_fold_names.py` @ `0e6a5fa28f8e`
+  - `tests/test_fold_names.py` @ `655eb9fbc5cd`
   - `tests/test_lliki.py` @ `b09c5cf5e69d`
   - `tests/test_status_command.py` @ `f49835e1e23b`
   - `tests/test_ux1_help.py` @ `675734766d42`
