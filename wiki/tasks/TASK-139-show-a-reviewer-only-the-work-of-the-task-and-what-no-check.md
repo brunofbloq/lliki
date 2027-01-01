@@ -2,11 +2,12 @@
 id: "TASK-139"
 type: task
 title: "Show a reviewer only the work of the task and what no check covers"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
+base_commit: "8ad67b76a2f1"
 ---
 
 # Goal
@@ -61,3 +62,7 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 # Dependencies
 
 - [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]] defines the checkpoint.
+
+## Result
+
+- Resolved KI-010: `lliki task summary` and the notes of `task complete` name files of other work (the summary, the completion evidence and the notes of task complete use one scope: the commits of the task)

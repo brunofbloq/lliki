@@ -950,3 +950,14 @@ options (advisory).
 - **Consequences:** A reflog is local and expires, so a clone or an old branch gets the line that Git cannot tell. Work that was fast-forwarded into main counts as on main, also when the task made it. A failed check keeps its state after a pass through lliki capture, because nothing was hashed. A pass can write into the capture file of another worktree of the clone.
 - **Evidence:** `src/lliki/core/checkpoint.py`, `src/lliki/core/capture.py`, `tests/test_checkpoint.py`
 - **Related tasks:** [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]]
+
+## DEC-083: The Summary, the Completion Evidence and the Notes of a Task Use One Scope
+
+- **Date:** 2027-01-01
+- **Status:** Accepted
+- **Context:** lliki task summary and the notes of task complete each compared with main, and the completion evidence with the start commit, so a reviewer saw the files of other tasks: 164 for TASK-128, 72 since its start commit, 17 of its own (KI-010).
+- **Options considered:** Keep the comparison with main and only add a filter for the summary — why not: the notes and the evidence would still name other work, and two rules drift apart; Leave the completion evidence on every file since the start commit — why not: the command that completes a task would print two different file counts; Take the file list of the completion evidence as the files of a completed task — why not: it has at most 30 names and no task records, so it is used only to name files that may be other work; Show worktree names and a --root path in the page — why not: it is made to be shared (DEC-082)
+- **Decision:** checkpoint.scope decides which commits and files belong to a task, with the rule of DEC-082 applied from the start of the task. The summary, the completion evidence and the notes of task complete all use it. The comparison begins before the first own commit. A completed task begins and ends where its completion evidence says; after a squash or rebase it ends at the commit that brought the evidence into the task file. When no commit is known as its own, all of its range are listed and called unsure. --since replaces the start, --base keeps the plain comparison. A check that says it was skipped does not count as watching a file. A failed or outdated check is never cut.
+- **Consequences:** The evidence of a rebased task now lists fewer files than before; DEC-062 said that other work is listed too, which now holds only for commits made on the same branch and uncommitted files. Without a start commit the work counts from the first commit with the task file, not from the branch point. A clone has no reflog and says that Git cannot tell. verify contrast still compares with main or --base.
+- **Evidence:** src/lliki/core/checkpoint.py, src/lliki/core/changesummary.py, tests/test_review_scope.py
+- **Related tasks:** [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]]

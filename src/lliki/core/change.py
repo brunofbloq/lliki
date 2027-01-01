@@ -1,9 +1,10 @@
 """What a change contains, compared with a base commit (DEC-060). Read-only Git queries."""
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Sequence
+from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Set
 
 from .fsutil import read_regular_bytes
 from .gitinfo import _git, git_info
@@ -45,11 +46,13 @@ def find_base(root: Path, ref: Optional[str]) -> Base:
     raise ChangeError(f"No such commit: {ref}" if ref else "No main or master branch found; name the base with --base REF")
 
 
-def changed_files(root: Path, base: Base) -> List[ChangedFile]:
-    """Files that differ between ``base`` and the working tree, new untracked files included."""
-    names = _git(root, "diff", "--no-ext-diff", "--no-renames", "--relative", "--name-status", "-z", base.commit, "--", ".")
-    numbers = _git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--numstat", "-z", base.commit, "--", ".")
-    fresh = _git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", ".")
+def changed_files(root: Path, base: Base, end: Optional[str] = None, *, private: bool = False) -> List[ChangedFile]:
+    """Files that differ between ``base`` and the working tree, new untracked files included, or
+    between ``base`` and the commit ``end``. Private documents only with ``private``."""
+    span = (base.commit, end) if end else (base.commit,)
+    names = _git(root, "diff", "--no-ext-diff", "--no-renames", "--relative", "--name-status", "-z", *span, "--", ".")
+    numbers = _git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--numstat", "-z", *span, "--", ".")
+    fresh = "" if end else _git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", ".")
     if names is None or numbers is None or fresh is None:
         raise ChangeError("Git could not compare the change with its base")
     counts: Dict[str, "tuple[Optional[int], Optional[int]]"] = {}
@@ -70,12 +73,45 @@ def changed_files(root: Path, base: Base) -> List[ChangedFile]:
                 continue
             lines = None if b"\0" in data[:8000] else len(data.splitlines())
             found[path] = ChangedFile(path, "added", lines, None if lines is None else 0)
-    return [found[path] for path in sorted(found) if not hidden(root, path)]
+    return [found[path] for path in sorted(found) if private or not hidden(root, path)]
 
 
 def hidden(root: Path, path: str) -> bool:
     """A private wiki document: what is made from a change is shared, so it is not named."""
     return path.startswith("wiki/") and path.endswith(".md") and is_private_document(root / path)
+
+
+def _prefix(root: Path) -> str:
+    """The folder of ``root`` below the top of the repository, with a slash at the end, or nothing."""
+    info = git_info(root)
+    inside = root.resolve().relative_to(info.toplevel).as_posix() if info is not None else "."
+    return "" if inside == "." else inside + "/"
+
+
+def below(root: Path, names: Iterable[str]) -> Set[str]:
+    """Names relative to the top of the repository as names relative to ``root``; others are left out."""
+    prefix = _prefix(root)
+    return {name[len(prefix):] for name in names if name.startswith(prefix)}
+
+
+def private_among(root: Path, names: Iterable[str], base: str) -> Set[str]:
+    """Those of ``names`` that are counted and never named, as in plain ``lliki context``: also a file
+    that was private before it was renamed or deleted after ``base``."""
+    from . import takeover  # it has the rule, and imports this module
+
+    info = git_info(root)
+    wanted = sorted(set(names))
+    if info is None or not wanted:
+        return set()
+    top, prefix = info.toplevel, _prefix(root)
+    listed = _git(root, "rev-list", "-n2000", "HEAD", f"^{base}", "--") if _git(root, "cat-file", "-t", base) == "commit" \
+        else _git(root, "rev-list", "-n2000", "HEAD", "--")
+    moved = takeover._moved_private(top, (listed or "").split())
+    full = [prefix + name for name in wanted]
+    known = {name for name in full if name in moved and not moved[name] and not os.path.lexists(top / name)}
+    private = takeover._private_paths(top, [name for name in full if name not in known], takeover._renamed_private(root))
+    private |= {name for name in full if moved.get(name)}
+    return {name[len(prefix):] for name in private}
 
 
 def is_test(path: str) -> bool:

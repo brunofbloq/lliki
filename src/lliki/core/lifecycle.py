@@ -38,11 +38,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
-from .change import hidden
+from .change import RECORD_FILES, below, hidden
 from .context import not_regular_scratchpad, scratchpad_route
 from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
-from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
 from .tasks import (
@@ -1013,6 +1012,8 @@ def transition(
         result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"])
         active_rel, owns = None, False  # the standby above cleared the designation
 
+    captured: Optional[completion.Captured] = None
+    given_base = base  # below, this name is used for the handover
     today = date.today().isoformat()
     claims = other_worktrees_active(root, rel) if activating and not owns else []
 
@@ -1202,16 +1203,12 @@ def transition(
     if already and not result["changed"] and switched is None:
         result["idempotent"] = True
     if final == "completed" and not already:
-        result["advisories"] = record_advisories(root, record) + completion_advisories(root)
+        result["advisories"] = record_advisories(root, record) + completion_advisories(root, captured)
+        if captured is not None and not dry_run:
+            from . import changesummary
+
+            result["review"] = changesummary.review(root, record, base=given_base, not_verified=not_verified)
     return result
-
-
-def _is_record(root: Path, path: Path) -> bool:
-    try:
-        rel = path.relative_to(root).as_posix()
-    except ValueError:
-        return False
-    return rel.startswith("wiki/tasks/") or rel in {"wiki/decisions.md", "wiki/lessons_learned.md"}
 
 
 def record_advisories(root: Path, record: TaskRecord) -> List[str]:
@@ -1238,14 +1235,17 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
     return notes
 
 
-def completion_advisories(root: Path) -> List[str]:
+def completion_advisories(root: Path, captured: Optional[completion.Captured]) -> List[str]:
     """Advisory notes for maintained docs in ``wiki/docs/``: a document that names a
-    file changed on this branch or in the working tree, and documents with unticked
-    checkboxes. Nothing is edited; a repository without Git gets only the checkbox
-    notes."""
-    changed = changed_paths(root)
-    if changed:  # the records themselves change on every completion: not evidence of stale docs
-        changed = {path for path in changed if not _is_record(root, path)}
+    file of the completion evidence ``captured``, and documents with unticked
+    checkboxes. Without evidence, as before the first commit, the uncommitted files count.
+    Nothing is edited; a repository without Git gets only the checkbox notes."""
+    if captured is not None:
+        names = {path for path, _ in captured.files}
+    else:  # the records themselves change on every completion: not evidence of stale docs
+        names = {name for name in below(root, uncommitted_paths(root) or ()) if not name.startswith(RECORD_FILES) and not hidden(root, name)}
+    changed = {(root / name).resolve() for name in names}
+    verb = "may have changed" if captured is not None and captured.unsure else "changed"
     top_level = {entry.name for entry in root.iterdir()}
     notes: List[str] = []
     docs_dir = root / "wiki" / "docs"
@@ -1265,7 +1265,7 @@ def completion_advisories(root: Path) -> List[str]:
                 if (root / ref).resolve() in changed or (is_link and (doc.parent / ref).resolve() in changed)
             })
             if named:
-                notes.append(f"{rel} names {', '.join(named)}, which this task changed: check that the text still "
+                notes.append(f"{rel} names {', '.join(named)}, which this task {verb}: check that the text still "
                              "describes it (nothing was edited)")
         boxes = docrefs.unticked_checkboxes(text)
         if boxes:
@@ -1401,4 +1401,8 @@ def format_result(result: Dict[str, Any]) -> str:
         lines.append(f"  WARNING: {warning}")
     for note in result.get("advisories") or []:
         lines.append(f"  NOTE: {note}")
+    if result.get("review"):
+        from . import changesummary
+
+        lines += ["", "For the reviewer, to copy:", "", changesummary.render_review(result["review"])]
     return "\n".join(lines)

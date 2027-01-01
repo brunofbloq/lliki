@@ -21,7 +21,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePath
-from typing import Any, BinaryIO, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, BinaryIO, Callable, Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from .. import JSON_SCHEMA_VERSION
 from . import localstate, testoutput, verify
@@ -510,25 +510,17 @@ def drop(root: Path, numbers: Sequence[int], *, everything: bool = False, worktr
 
 # ----------------------------------------------------------------- the last failed command
 
-def last_failed(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """The command that failed last and did not pass since, from the captures of the clone and the
-    ``checks`` of the task (``None``: they cannot be read).
-
-    One command in one folder is one entry, and its latest result decides; in the same second the
-    capture wins. A capture of another worktree that belongs to another task is only counted:
-    that work is going on there. ``more`` counts the other failing captures; failed checks have
-    their own list in the view. ``records`` is false when nothing was ever recorded here."""
-    found: Dict[Tuple[str, str], Tuple[Tuple[str, int, int], Dict[str, Any]]] = {}
-    captured, unreadable, records = set(), 0, bool(checks)
+def _never_passed(found_stores: Sequence[Store], task_id: str, checks: Optional[List[Dict[str, Any]]]) \
+        -> Tuple[List[Tuple[Store, int, Dict[str, Any], Tuple[str, str]]], Set[Tuple[str, str]]]:
+    """The failing captures of the clone without a later pass that counts for them (see :func:`note_pass`),
+    with their place in the store, and the failed ``checks`` of the task that did pass later."""
     failed = {check_identity(check): check for check in checks or () if check["result"] != "passed"}
     passed = {check_identity(check): check for check in checks or () if check["result"] == "passed"}
     over = {same for same, check in failed.items() if check.get("passed_later")}
-    found_stores = stores(root)
     passes = [(_same(e["command"], e["cwd"]), e["task"], e["passed"] or "") for s in found_stores for e in s.captures
               if e["state"] == PASSED and e["task"] is not None]
+    found = []
     for store in found_stores:
-        unreadable += bool(store.problem)
-        records = records or bool(store.captures)
         for position, entry in enumerate(store.captures):
             same = _same(entry["command"], entry["cwd"])
 
@@ -542,15 +534,50 @@ def last_failed(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]
             if ((related(passed.get(same)) and passed[same]["recorded"] > entry["last"])
                     or any(other == same and task == entry["task"] and time > entry["last"] for other, task, time in passes)):
                 continue
-            captured.add(same)
-            if not store.here and entry["task"] not in (None, task_id):
-                continue
-            order = (entry["last"], 1, position)
-            if same not in found or order > found[same][0]:
-                found[same] = (order, {
-                    "source": "capture", "number": entry["number"], "exit_code": entry["exit_code"], "reason": None,
-                    "time": entry["last"], "command": entry["command"], "folder": entry["cwd"], "task": entry["task"],
-                    "worktree": None if store.here else store.name})
+            found.append((store, position, entry, same))
+    return found, over
+
+
+def task_failures(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Every captured failure of the task that never passed, the latest first, and how many have no
+    task. Made to be shared: no output, no name of a worktree and no folder outside the repository."""
+    found_stores = stores(root)
+    latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    without = set()
+    for store, _, entry, same in _never_passed(found_stores, task_id, checks)[0]:
+        if entry["task"] is None:
+            without.add((store.key, entry["number"]))
+        elif entry["task"] == task_id and (same not in latest or entry["last"] > latest[same]["time"]):
+            latest[same] = {"command_text": entry["command"], "exit_code": entry["exit_code"], "time": entry["last"],
+                            "cwd": None if outside(entry["cwd"]) else entry["cwd"], "other_worktree": not store.here}
+    return {"never_passed": sorted(latest.values(), key=lambda item: item["time"], reverse=True), "without_task": len(without),
+            "unreadable": sum(bool(store.problem) for store in found_stores)}
+
+
+def last_failed(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """The command that failed last and did not pass since, from the captures of the clone and the
+    ``checks`` of the task (``None``: they cannot be read).
+
+    One command in one folder is one entry, and its latest result decides; in the same second the
+    capture wins. A capture of another worktree that belongs to another task is only counted:
+    that work is going on there. ``more`` counts the other failing captures; failed checks have
+    their own list in the view. ``records`` is false when nothing was ever recorded here."""
+    found: Dict[Tuple[str, str], Tuple[Tuple[str, int, int], Dict[str, Any]]] = {}
+    failed = {check_identity(check): check for check in checks or () if check["result"] != "passed"}
+    found_stores = stores(root)
+    open_ones, over = _never_passed(found_stores, task_id, checks)
+    captured = {same for _, _, _, same in open_ones}
+    unreadable = sum(bool(store.problem) for store in found_stores)
+    records = bool(checks) or any(store.captures for store in found_stores)
+    for store, position, entry, same in open_ones:
+        if not store.here and entry["task"] not in (None, task_id):
+            continue
+        order = (entry["last"], 1, position)
+        if same not in found or order > found[same][0]:
+            found[same] = (order, {
+                "source": "capture", "number": entry["number"], "exit_code": entry["exit_code"], "reason": None,
+                "time": entry["last"], "command": entry["command"], "folder": entry["cwd"], "task": entry["task"],
+                "worktree": None if store.here else store.name})
     for same, check in failed.items():
         time = check["recorded"] if _moment(check["recorded"]) else ""
         order = (time, 0, check["number"])

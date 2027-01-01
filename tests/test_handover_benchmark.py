@@ -131,7 +131,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
             self.assertEqual(review["facts"][fact], "present", fact)
         for fact in ("next_action", "blocker", "uncommitted_files"):
             self.assertEqual(review["facts"][fact], "not applicable", fact)
-        self.assertEqual(review["facts"]["last_failed_command"], "missing")
+        self.assertEqual(review["facts"]["last_failed_command"], "present")  # the summary lists it (TASK-139)
         self.assertIn("note", review)
 
     # -- report --------------------------------------------------------------

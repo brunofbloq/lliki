@@ -818,7 +818,7 @@ itself: a pipe or `|| true` can hide a failure. `task verify run`, `status`,
 ```bash
 lliki task verify run -- python -m unittest tests.test_auth   # the active task
 lliki task verify rerun                                       # its checks that are not valid
-lliki task summary --base main
+lliki task summary
 ```
 
 Without an id they use the task that this worktree's scratchpad names, and print its
@@ -829,7 +829,8 @@ form with its id, which still works. A check number needs the id: `lliki task ve
 `task verify forget` always needs it.
 
 ```bash
-lliki task summary TASK-042 --base main             # Markdown for the reviewer; runs nothing
+lliki task summary TASK-042                         # Markdown for the reviewer: only the work of the task; runs nothing
+lliki task summary TASK-042 --since 3b1c0de84a55    # only what changed after this commit
 lliki task verify contrast TASK-042 --yes           # do the new tests fail on the old code?
 ```
 

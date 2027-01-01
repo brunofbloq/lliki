@@ -576,14 +576,16 @@ repository. Do not edit it by hand.
 <!-- lliki:managed:end id=task-completion -->
 ```
 
-- **Commits** start at the `base_commit` that `task start` saved, or at the branch
-  point when there is none in this history (the block says so). When the work began
-  before `task start`, pass `--base REF`.
-- **Files** are every changed file of the working tree since then, with its Git file
+- **Commits** start before the first commit of the task since the `base_commit` that
+  `task start` saved. Without one the work is counted from the first commit with the task
+  file (the block says so). When the work began before `task start`, pass `--base REF`.
+- **Files** are the files that the task changed, by the rule of
+  [CHANGE_SUMMARY.md](CHANGE_SUMMARY.md), or with `--base` every file that differs, with its Git file
   hash, or `deleted`. Files under `wiki/tasks/`, `wiki/decisions.md` and
   `wiki/lessons_learned.md` are left out. At most 30 are listed; the fingerprint
-  covers all of them. Other work on the same branch or tree is included, because
-  Git cannot tell it apart. The file hashes stay valid after a squash or rebase,
+  covers all of them. Files of work that a merge or a rebase brought in are left out.
+  The block says when Git cannot tell. Other commits made on the same branch while the
+  task was open, and other uncommitted changes, are included. The file hashes stay valid after a squash or rebase,
   when the commits no longer exist.
 - **Checks** counts the [recorded checks](VERIFY.md). The command and test count of a
   check are shown under "Recorded checks" only when it ran with `--shared`.

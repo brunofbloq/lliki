@@ -141,7 +141,7 @@ class CompleteTests(EvidenceCase):
         self.lliki("task", "start", "TASK-001")
         self.task_file().write_text(re.sub(r'base_commit: ".*"', 'base_commit: "deadbeefdead"', self.text()), encoding="utf-8")
         self.lliki("task", "complete", "TASK-001")
-        self.assertIn("is not in this history, so the branch point is used", self.text())
+        self.assertIn("(the start commit is gone, so the work is counted from the first commit with the task file)", self.text())
 
 
 class CaptureTests(EvidenceCase):

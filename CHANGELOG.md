@@ -119,6 +119,17 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   task section heading; goal, acceptance criteria, blocker, validation and result are never skipped. Every existing JSON key keeps its
   meaning; `options` gains the three flags and shortened items gain additive keys. The rule and the
   new keys are in `wiki/docs/TASK_CONTINUITY.md`.
+- `lliki task summary` shows only the work of its task. It compared the branch with `main`, so on a branch
+  with several tasks a reviewer saw the files of all of them. Work that a merge, a rebase or a fast forward
+  brought in is counted and not listed, a completed task ends where its completion evidence says, and a line
+  says so when Git cannot tell, for example in a clone. `--base REF` works as before. The completion evidence
+  and the notes of `task complete` about documents follow the same rule.
+- `lliki task summary` also lists the changed files, those that no valid check watched (such as a new test
+  file), the commands that repeat the checks, and the captured failures of the task that never passed. A
+  failed or outdated check is never cut from the page. `--since COMMIT` shows only what changed after that
+  commit, for a second look. `--json` keeps its keys and gains new ones. See `wiki/docs/CHANGE_SUMMARY.md`.
+- `lliki task complete` ends with a short text to copy for the reviewer: commit range, open points and the
+  summary command. With `--json` it is in `review`.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
   no evidence was written. An explicit `--base` still requires a commit.
 - `lliki index` and `lliki append` are the older names of `lliki status` (with `lliki status --fix`

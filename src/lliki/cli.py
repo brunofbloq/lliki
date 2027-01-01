@@ -1386,7 +1386,7 @@ def _task_or_active(args: argparse.Namespace, root: Path, *, numbered: bool = Fa
 def _summary(args: argparse.Namespace) -> int:
     """``lliki task summary``. Exit codes: 0 success, 2 usage or environment error."""
     root = _root(args.root)
-    data = changesummary.summarize(root, _task_or_active(args, root), base_ref=args.base)
+    data = changesummary.summarize(root, _task_or_active(args, root), base_ref=args.base, since=args.since)
     if args.json:
         _print_json(data, args)
     else:
@@ -2906,12 +2906,14 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
 
 def _add_summary_parser(task_sub: argparse._SubParsersAction) -> None:
     parser = task_sub.add_parser(
-        "summary", help="Print a short change summary for reviewers: goal, checks, gaps and out-of-scope files",
+        "summary", help="Print a short change summary for reviewers: goal, checks, gaps and the files of the task",
         description="Markdown for a pull request, built from the task, its recorded checks and Git; runs no check. "
         "Files outside the task's `Allowed Paths` section are listed when it has one. It shows the recorded commands: "
         "read it before you share it.")
     parser.add_argument("task", nargs="?", metavar="TASK", help=OPTIONAL_TASK_HELP)
-    parser.add_argument("--base", metavar="REF", help="Branch or commit the change started from (default: main or master)")
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument("--base", metavar="REF", help="Compare with this branch or commit (default: the commits of the task since it started)")
+    start.add_argument("--since", metavar="COMMIT", help="Only what changed after this commit, for example since the last review")
     parser.add_argument("--root", default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     parser.set_defaults(func=command_tasks)

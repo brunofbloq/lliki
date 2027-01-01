@@ -3,7 +3,8 @@
 ``lliki task complete`` writes one managed block into the task file, and
 ``lliki task evidence capture`` writes it again, for example for a commit range:
 
-* the commits, from the one saved by ``task start`` (front matter ``base_commit``);
+* the commits of the task, as :func:`checkpoint.scope` finds them from the commit saved by
+  ``task start`` (front matter ``base_commit``); with a given base, every commit since then;
 * each changed file with its Git hash, so a later reader sees which one moved on.
   A commit hash alone misses uncommitted edits and is lost in a squash or rebase;
 * how many recorded checks hold (their commands only when recorded with ``--shared``);
@@ -17,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from . import change, verify
 from .fsutil import file_lock, read_text_exact
@@ -32,6 +33,8 @@ HASH_LENGTH = 12
 DELETED = "deleted"
 NOT_STATED = "not stated"
 _FILE = re.compile(r"^  - `(?P<path>.+)` @ `(?P<hash>[0-9a-f]+|deleted)`$")
+_RANGE = re.compile(r"^(- Commits: (?:`([0-9a-f]{7,64})` to |none after |every commit up to )`([0-9a-f]{7,64})`)(, with uncommitted changes)?",
+                    re.MULTILINE)
 _NOT_VERIFIED = re.compile(r"^- Not verified: (.*)$", re.MULTILINE)
 
 
@@ -41,6 +44,8 @@ class Captured(NamedTuple):
     uncommitted: bool
     note: str
     files: List[Tuple[str, str]]  # (path, Git hash or "deleted")
+    others: int = 0  # commits of other work in the range, whose files are left out
+    unsure: int = 0  # commits that may be other work: Git cannot tell
 
 
 def head(root: Path) -> Optional[str]:
@@ -59,56 +64,55 @@ def section_level(text: str) -> int:
     return 2
 
 
-def _base(root: Path, record: TaskRecord, text: str, ref: Optional[str], end: str) -> Tuple[str, str]:
-    """``(start commit, note)``. The saved commit counts only when it is in this history."""
-    from . import frontmatter
+def _commit(root: Path, ref: str) -> str:
+    from . import checkpoint
 
-    if ref:
-        commit = None if ref.startswith("-") else _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-        if commit is None:
-            raise change.ChangeError(f"No such commit: {ref}")
-        return commit, ""
-    saved = str(frontmatter.parse(text).get(BASE_KEY) or "")
-    if re.fullmatch(r"[0-9a-f]{7,64}", saved):
-        commit = _git(root, "rev-parse", "--verify", "--quiet", f"{saved}^{{commit}}")
-        if commit and _git(root, "merge-base", "--is-ancestor", commit, end) is not None:
-            return commit, ""
-        note = "the commit saved by `task start` is not in this history, so the branch point is used"
-    else:
-        note = "no commit was saved by `task start`, so the branch point is used"
-    return change.find_base(root, None).commit, note
+    commit = checkpoint.resolve_ref(root, ref)
+    if commit is None:
+        raise change.ChangeError(f"No such commit: {ref}")
+    return commit
 
 
 def capture(root: Path, record: TaskRecord, text: str, *, base: Optional[str] = None,
             commit: Optional[str] = None) -> Captured:
-    """The files that changed since the start: up to the working tree, or up to ``commit``."""
+    """The files that the task changed: up to the working tree, or up to ``commit``. With ``base``,
+    every file that differs from that commit."""
+    from . import checkpoint  # it reads this module
+
     current = head(root)
     if current is None:
         raise change.ChangeError("Completion evidence needs a Git repository with a commit")
-    if commit:
-        end = None if commit.startswith("-") else _git(root, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}")
-        if end is None:
-            raise change.ChangeError(f"No such commit: {commit}")
+    end = _commit(root, commit) if commit else current
+    others = unsure = 0
+    note = ""
+    if base:
+        start = _commit(root, base)
+        changes = change.changed_files(root, change.Base("start", start), end if commit else None, private=True)
     else:
-        end = current
-    start, note = _base(root, record, text, base, end)
-    if commit:
-        raw = _git(root, "diff", "--no-ext-diff", "--no-renames", "--relative", "--raw", "--no-abbrev", "-z", start, end, "--", ".")
-        if raw is None:
-            raise change.ChangeError("Git could not compare the two commits")
-        tokens = raw.split("\0")
-        # ":100644 100644 <old> <new> M" then the path
-        found = {path: (DELETED if meta.endswith("D") else meta.split()[3]) for meta, path in zip(tokens[0::2], tokens[1::2])}
-        dirty = False
-    else:
-        changes = change.changed_files(root, change.Base("start", start))
-        names = {item.path for item in changes if item.status != "deleted"}
-        hashes = verify.Files(root)._as_git_stores(names)
-        found = {item.path: hashes.get(item.path, DELETED) for item in changes}
-        dirty = change.uncommitted(root)
-    kept = [(path, value) for path, value in sorted(found.items()) if not path.startswith(change.RECORD_FILES)
-            and not change.hidden(root, path)]
-    return Captured(start, end, dirty, note, kept)
+        scope = checkpoint.scope(root, record, text, end, worktree=not commit)
+        start, others, unsure = scope.base, scope.between, scope.work.unsure
+        changes = checkpoint.changes(root, scope)
+        notes = list(scope.notes)
+        if others:
+            notes.append(f"{others} of other work in between, whose files are left out")
+        if unsure:
+            notes.append(f"Git cannot tell whether {unsure} of them are other work")
+        note = "; ".join(notes)
+    private = change.private_among(root, [item.path for item in changes], start)
+    changes = [item for item in changes if item.path not in private and not item.path.startswith(change.RECORD_FILES)]
+    names = {item.path for item in changes if item.status != "deleted"}
+    hashes = _hashes_at(root, end, names) if commit else verify.Files(root)._as_git_stores(names)
+    return Captured(start, end, not commit and change.uncommitted(root), note,
+                    [(item.path, hashes.get(item.path, DELETED)) for item in changes], others, unsure)
+
+
+def _hashes_at(root: Path, commit: str, names: Set[str]) -> Dict[str, str]:
+    listed = _git(root, "ls-tree", "-r", "-z", commit, "--", ".")
+    if listed is None:
+        raise change.ChangeError("Git could not list the files of the commit")
+    # "100644 blob <hash>" then a tab and the path
+    found = {path: meta.split()[2] for meta, _, path in (line.partition("\t") for line in listed.split("\0")) if path}
+    return {name: found[name] for name in names if name in found}
 
 
 def _fingerprint(files: List[Tuple[str, str]]) -> str:
@@ -136,12 +140,16 @@ def _checks_line(root: Path, record: TaskRecord, text: str) -> str:
 
 def render(root: Path, record: TaskRecord, text: str, captured: Captured, not_verified: Optional[str]) -> str:
     """The block. ``not_verified`` ``None`` keeps what the block already says."""
+    from . import checkpoint
+
     if not_verified is None:
         old = _NOT_VERIFIED.search(extract_section(text, SECTION_ID) or "")
         not_verified = old.group(1).strip() if old else NOT_STATED
     begin, end = marker_pair(SECTION_ID)
     start_id, end_id = captured.start[:HASH_LENGTH], captured.end[:HASH_LENGTH]
     commits = f"`{start_id}` to `{end_id}`" if start_id != end_id else f"none after `{start_id}`"
+    if captured.start == checkpoint.empty_tree(root):
+        commits = f"every commit up to `{end_id}`"
     if captured.uncommitted:
         commits += ", with uncommitted changes"
     lines = [begin, "#" * section_level(text) + " Completion Evidence", "", f"- Commits: {commits}"
@@ -153,7 +161,8 @@ def render(root: Path, record: TaskRecord, text: str, captured: Captured, not_ve
     lines += [f"  - `{path}` @ `{value[:HASH_LENGTH]}`" for path, value in listed]
     if len(captured.files) > len(listed):
         span = start_id if captured.uncommitted else f"{start_id} {end_id}"
-        lines.append(f"  - and {len(captured.files) - len(listed)} more (`git diff --stat {span}`)")
+        shown = f"lliki task summary {record.task_id} --json" if captured.others else f"git diff --stat {span}"
+        lines.append(f"  - and {len(captured.files) - len(listed)} more (`{shown}`)")
     lines += [f"- Checks: {_checks_line(root, record, text)}", f"- Not verified: {not_verified}", end]
     return "\n".join(lines)
 
@@ -198,6 +207,30 @@ def summary(captured: Captured) -> Dict[str, Any]:
 
 # ------------------------------------------------------------------- reading
 
+def recorded_range(text: str) -> Optional[Tuple[str, Optional[str], str, bool]]:
+    """``(start of the commits line, commit before the first, last commit, with uncommitted changes)``
+    of the block in ``text``."""
+    match = _RANGE.search(extract_section(text, SECTION_ID) or "")
+    if match is None:
+        return None
+    none_after = match.group(3) if "none after" in match.group(1) else None
+    return match.group(1), match.group(2) or none_after, match.group(3), bool(match.group(4))
+
+
+def _listed(section: str) -> Tuple[int, Dict[str, str]]:
+    """How many files the block counts, and the hash of each one that it lists."""
+    listed = {match.group("path"): match.group("hash")
+              for match in (_FILE.match(line.rstrip("\r")) for line in section.split("\n")) if match}
+    total = re.search(r"^- Files changed: (\d{1,9})\b", section, re.MULTILINE)
+    return int(total.group(1)) if total else len(listed), listed
+
+
+def not_in_evidence(text: str, names: List[str]) -> List[str]:
+    """Those of ``names`` that the block in ``text`` does not list. Nothing when its list is cut and the numbers agree."""
+    total, listed = _listed(extract_section(text, SECTION_ID) or "")
+    return [name for name in names if name not in listed] if total == len(listed) or len(names) > total else []
+
+
 def moved_on(root: Path, text: str) -> Optional[Dict[str, Any]]:
     """``{"files", "listed", "changed"}`` for the block in ``text``: the listed files that
     are different now. ``None`` without a block. Finished work may move on, so this
@@ -205,15 +238,13 @@ def moved_on(root: Path, text: str) -> Optional[Dict[str, Any]]:
     section = extract_section(text, SECTION_ID)
     if not section:
         return None
-    listed = {match.group("path"): match.group("hash")
-              for match in (_FILE.match(line.rstrip("\r")) for line in section.split("\n")) if match}
-    total = re.search(r"^- Files changed: (\d+)", section, re.MULTILINE)
+    total, listed = _listed(section)
     # The task file may come from someone else: look only inside the repository.
     inside = {name for name in listed if not name.startswith("/") and ".." not in Path(name).parts}
     present = {name for name in inside if (root / name).is_file() and not (root / name).is_symlink()}
     now = verify.Files(root)._as_git_stores(present) if git_info(root) is not None else {}
     changed = sorted(name for name, known in listed.items() if not now.get(name, DELETED).startswith(known))
-    return {"files": int(total.group(1)) if total else len(listed), "listed": len(listed), "changed": changed}
+    return {"files": total, "listed": len(listed), "changed": changed}
 
 
 def line(state: Dict[str, Any]) -> str:

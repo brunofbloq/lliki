@@ -767,21 +767,31 @@ def _share(record: TaskRecord, check: Dict[str, Any]) -> None:
 
 # ------------------------------------------------------------------- reading
 
-def status(root: Path, record: TaskRecord) -> Dict[str, Any]:
-    """The state of every recorded check. Runs nothing but read-only Git commands."""
+def status(root: Path, record: TaskRecord, among: Optional[Iterable[str]] = None) -> Dict[str, Any]:
+    """The state of every recorded check. Runs nothing but read-only Git commands.
+
+    With ``among``, ``unwatched`` has those of these files that no valid check watched. A check that
+    says it was skipped looked at nothing, so it does not count there."""
     from . import completion
 
     root = root.resolve()
     files = Files(root)
-    checks = [_public(check, *_judge(files, check)) for check in _load(root, record)]
+    stored = _load(root, record)
+    checks = [_public(check, *_judge(files, check)) for check in stored]
     counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
     text = read_text_exact(record.path)
     unrecorded = not checks and _has_validation(text) and extract_section(text, SECTION_ID) is None
-    return {
+    result = {
         "schema_version": SCHEMA_VERSION, "ok": True, "command": "verify status", "task": record.task_id,
         "counts": counts, "checks": checks, "unrecorded": unrecorded,
         "evidence": completion.moved_on(root, text), "note": SCOPE_NOTE, "warnings": [],
     }
+    if among is not None:
+        hold = [old for old, check in zip(stored, checks) if check["state"] == "valid" and not says_skipped(check)]
+        seen = {name for old in hold for name in old["files"]}
+        everything = any(old["everything"] for old in hold)
+        result["unwatched"] = [name for name in among if name not in seen and not (everything and not name.startswith("wiki/tasks/"))]
+    return result
 
 
 def has_records(root: Path, record: TaskRecord, text: str) -> bool:

@@ -1,35 +1,80 @@
 ---
 title: "Change Summary"
 created: "2026-12-27"
-updated: "2026-12-27"
+updated: "2027-01-01"
 tags: []
 ---
 
 # Change Summary
 
 `lliki task summary` gives the reviewer of a change one short page: what was asked,
-which checks still hold, what is missing and which files are out of scope. It is
-built from the task, its recorded checks ([VERIFY.md](VERIFY.md)) and Git, without a
-language model and without running a check. See DEC-060 and DEC-061.
+which files the task changed, which checks still hold, what no check covers and what is
+missing. It is built from the task, the records on this machine ([VERIFY.md](VERIFY.md),
+[CAPTURE.md](CAPTURE.md)) and Git, without a language model and without running a check.
+See DEC-060, DEC-061 and DEC-083.
 
 ```bash
-lliki task summary TASK-042 --base main > summary.md
-lliki task summary --base main > summary.md            # the active task; its name goes to stderr
+lliki task summary TASK-042 > summary.md               # the work of the task
+lliki task summary > summary.md                        # the active task; its name goes to stderr
+lliki task summary TASK-042 --since 3b1c0de84a55       # only what changed after this commit
+lliki task summary TASK-042 --base main                # everything that differs from main
 ```
 
 | Part | Source |
 | --- | --- |
 | Goal | First paragraph of the task's Goal section |
 | Decisions that apply | `DEC-nnn` ids the task names |
-| Checks | Recorded checks with their state now |
-| Missing or open | No check, a failed or outdated check, no changed test file, open `KI-nnn` issues the task names |
-| Files | Everything that differs from the point where the branch left `--base`, committed or not |
+| Checks | Recorded checks with their state now, the shared lines of the task file without a record here, and the command that repeats them |
+| Missing or open | No check, a failed, outdated or skipped check, no changed test file, open `KI-nnn` issues the task names |
+| Captured failures of this task that never passed | `lliki capture`, all worktrees of the clone: command, exit code and time, no output. Failures without a task are counted |
+| Files and Commits | The work of the task, see below |
+| Changed files that no valid check watched | For example a new test file: a check that passed before it existed stays valid. A check whose tests were all skipped does not count |
 | Outside the paths this task may change | See below |
 
-Without `--base`, the first of `main`, `master`, `origin/main` and `origin/master`
-is used. The page shows the recorded command lines, so read it before you share it.
-A private task is refused. The summary reports facts; it does not say that a change
-is correct.
+Valid means that a check passed and the files it watched are unchanged, so it can be
+skipped. It does not mean that somebody looked at the code.
+
+A failed or outdated check is never cut from the page. Any other list that is cut says how
+many entries are missing, and the page names the `--json` command that prints all of them.
+Private files are counted and not named. The page shows command lines, so read it before
+you share it. A private task is refused. The summary reports facts; it does not say that a
+change is correct.
+
+## Which files belong to the task
+
+The work starts where `task start` ran and ends at the current state, or, for a completed
+task, where its [completion evidence](TASK_CONTINUITY.md) says. Later commits on the same
+branch are then counted only, with the `--since` command that shows them. Of the commits in
+between, those that came by a merge, a rebase or a fast forward from another branch, or that
+are on main, are counted and their files are not listed. This is the rule of plain
+`lliki context` (DEC-082), and the completion evidence and the notes of `task complete`
+use it too.
+
+The page says so when Git cannot separate the work:
+
+- a clone has no reflog, so nothing says which commits were made on the branch;
+- other work changed the same file, so the line counts include it;
+- a completed task was squashed, and a file is not in its completion evidence;
+- the start commit is gone, or no start is known. Then name it with `--base`.
+
+Not noticed: a commit for something else that was made on the same branch while the task was
+open. `--since` takes the commit that was read last. After a rebase, a commit with an
+unchanged diff is not listed again; one that changed is listed as a whole.
+
+## The block of `task complete`
+
+`lliki task complete` ends with a short text to copy for the reviewer: the commit range, the
+open points and the summary command, to run in the project folder. With `--json` it is in
+`review`. A private task has none, and so does a repository without a commit.
+
+```text
+TASK-042: Fix the parser
+- Commits: `f1064ae917d9..3b1c0de84a55` (2 commits, 3 files)
+- Open points:
+  - 1 changed file that no valid check watched
+  - not verified: Windows
+- In the project folder: `lliki task summary TASK-042`
+```
 
 ## Allowed paths
 
@@ -76,4 +121,4 @@ name (`test_*.py`, `*.test.ts`, `*_test.go`).
 
 ## Tests
 
-`tests/test_change_summary.py`.
+`tests/test_change_summary.py`, `tests/test_review_scope.py`.

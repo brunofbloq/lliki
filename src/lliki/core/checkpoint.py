@@ -13,6 +13,9 @@ other work. :func:`work` sorts them by what this clone knows:
   forward, or they are on main. They are counted, never named as work of the task;
 * **unsure**: nothing says which, for example in a fresh clone, which has no reflog. They are
   listed, and ``unsure`` counts them, so a view can say so.
+
+:func:`scope` is the same for the whole task: what a reviewer reads, what the completion evidence
+lists and what the notes of ``task complete`` look at (DEC-083).
 """
 from __future__ import annotations
 
@@ -23,9 +26,9 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tu
 from . import change, completion, frontmatter, localstate
 from .fsutil import read_regular_text
 from .gitinfo import _git, git_info, run_git
-from .tasks import TaskRecord
+from .tasks import TaskRecord, canonical_status
 
-SAVED, STARTED, BRANCHED, FILED, UNKNOWN = "save", "start", "branch", "file", "unknown"
+SAVED, STARTED, BRANCHED, FILED, UNKNOWN, SINCE = "save", "start", "branch", "file", "unknown", "since"
 MAX_RANGE = 2000  # commits looked at; more is no single task
 MAX_MOVES = 1000  # reflog entries
 MAX_REBASES = 20
@@ -213,6 +216,127 @@ def files(root: Path, commits: Iterable[str]) -> Optional[List[str]]:
     if done is None or done.returncode != 0:
         return None
     return sorted({name for name in done.stdout.decode("utf-8", errors="replace").split("\0") if name})
+
+
+# --------------------------------------------------------------- the whole task
+
+class Scope(NamedTuple):
+    point: Checkpoint  # where the work starts
+    base: str  # what to compare with: the commit before the first one of the task, or the empty tree
+    end: str  # the last commit
+    worktree: bool  # uncommitted changes belong to it too
+    work: Work
+    names: Set[str]  # files of the task's own commits, relative to the root
+    shared: Set[str]  # those that other work between ``base`` and ``end`` changed too
+    between: int  # commits of other work between ``base`` and ``end``
+    notes: Tuple[str, ...]
+
+
+class Finish(NamedTuple):
+    end: str
+    worktree: bool
+    note: str
+    known: bool  # ``end`` is where the task ended, not only the current commit
+    start: Optional[str] = None  # where the evidence begins: it also holds after a rebase and in a clone without a reflog
+
+
+def empty_tree(root: Path) -> Optional[str]:
+    """What the first commit of a repository is compared with. Its id depends on the hash of the repository."""
+    done = run_git(root, "hash-object", "-t", "tree", "--stdin", input=b"")
+    return done.stdout.decode("ascii", "replace").strip() if done is not None and done.returncode == 0 else None
+
+
+def finish(root: Path, record: TaskRecord, text: str, head: str) -> Optional[Finish]:
+    """Where a completed task ended, from its completion evidence; ``None`` for a task that is not
+    completed. Work on the next task of the branch comes after it. With uncommitted changes, or after a
+    rebase or squash, it is the commit that brought the evidence into the task file."""
+    if canonical_status(str(frontmatter.parse(text).get("status") or "")) != "completed":
+        return None
+    block = completion.recorded_range(text)
+    if block is None:
+        return Finish(head, True, "the task has no completion evidence, so later work counts too", False)
+    line, first, last_commit, dirty = block
+    start = _resolve(root, first)
+
+    def ended(end: str) -> Finish:
+        return Finish(end, False, "", True, start if start is not None and _inside(root, start, end) else None)
+
+    commit = _resolve(root, last_commit)
+    if commit is not None and not dirty and _inside(root, commit, head):
+        return ended(commit)
+    found = _git(root, "log", f"-S{line}", "--no-renames", "--no-ext-diff", "--no-show-signature", "--no-color", "--format=%H",
+                 head, "--", f":(literal){record.path.relative_to(root).as_posix()}")
+    if found and found.split():
+        return ended(found.split()[-1])
+    return Finish(head, True, "" if dirty else "the last commit of the task is not in this history, so later work counts too", False)
+
+
+def scope(root: Path, record: TaskRecord, text: str, end: str, *, since: Optional[str] = None, worktree: bool = True,
+          finished: Optional[Finish] = None) -> Scope:
+    """The work of ``record`` up to ``end``, and with ``since`` only what came after that commit.
+
+    ``finished``: ``end`` is where the task ended, and its evidence may say where it began. When none
+    of the commits up to there is known as its own, as after a fast forward of another branch, all of
+    them are ``unsure`` instead of left out."""
+    point = Checkpoint(STARTED, finished.start, ()) if finished and finished.start else started(root, record, text, end)
+    if since is not None:
+        inside = _inside(root, since, end)
+        if point.commit is not None and point.inside and inside and since != point.commit and _inside(root, since, point.commit):
+            point = point._replace(notes=point.notes + ("the task started after the commit of --since",))
+        else:
+            point = Checkpoint(SINCE, since, () if inside else (
+                "the commit of --since was rewritten or is on another branch, so a commit that changed since is listed as a whole",), inside)
+    found: Optional[Work] = Work([], 0, 0) if point.kind == UNKNOWN else work(root, point, end)
+    if found is None:
+        raise change.ChangeError("Git could not list the commits of the task")
+    if finished and since is None and not found.commits and found.other:
+        every = (_range(root, point, end) or [])[:MAX_RANGE]
+        found = Work(every, 0, len(every), found.minimum)
+    notes = point.notes
+    if point.kind == UNKNOWN:
+        why = notes[0].split(",", 1)[0]
+        notes = (f"{why}, so the start of the task is unknown and only uncommitted changes are listed: name the start with --base",)
+    if point.kind == FILED:
+        notes = (*notes[:-1], f"{notes[-1]}, so the work is counted from the first commit with the task file")
+    if worktree and resolve_ref(root, "MERGE_HEAD") is not None:
+        notes += ("a merge is not finished, so the uncommitted changes include the merged work",)
+    names = files(root, found.commits)
+    base, other = _base(root, point, found.commits, end)
+    touched = files(root, other)
+    if names is None or touched is None or base is None:
+        raise change.ChangeError("Git could not list the files of the task")
+    own = change.below(root, names)
+    return Scope(point, base, end, worktree, found, own, own & change.below(root, touched), len(other), notes)
+
+
+def changes(root: Path, found: Scope) -> List[change.ChangedFile]:
+    """What the work of ``found`` changed, private documents included: its files as they differ from the base."""
+    wanted = set(found.names)
+    if found.worktree:
+        wanted |= {item.path for item in change.changed_files(root, change.Base("", found.end), private=True)}
+    items = change.changed_files(root, change.Base("", found.base), None if found.worktree else found.end, private=True)
+    return [item for item in items if item.path in wanted]
+
+
+def resolve_ref(root: Path, name: str) -> Optional[str]:
+    return None if name.startswith("-") else _git(root, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+
+
+def _base(root: Path, point: Checkpoint, own: List[str], end: str) -> Tuple[Optional[str], List[str]]:
+    """The commit before the first one in ``own``, and the commits of other work after it. A commit that
+    is not after the parent of the oldest one, by a side branch, moves it back to the start."""
+    if not own:
+        return end, []
+    starts = [_resolve_parent(root, own[-1])]
+    if point.commit is not None:
+        starts.append(point.commit if point.inside else _git(root, "merge-base", point.commit, end))
+    starts.append(None)
+    for start in starts:
+        span = _list(root, f"{start}..{end}" if start else end)
+        if span is not None and set(own) <= set(span):
+            mine = set(own)
+            return start or empty_tree(root), [commit for commit in span if commit not in mine]
+    return None, []
 
 
 # --------------------------------------------------------------- is the note older

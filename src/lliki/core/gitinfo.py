@@ -14,7 +14,7 @@ import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Sequence, Set
+from typing import Dict, Iterator, List, Optional, Sequence
 
 from .backups import find_git_dir
 from .fsutil import atomic_write, file_lock, read_text_exact
@@ -190,30 +190,6 @@ def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
     completed = run_git(info.toplevel, "--no-optional-locks", "diff", "--quiet", "--no-ext-diff",
                         "--no-textconv", ref, "--", f":(literal){relative}")
     return {0: "unchanged", 1: "changed"}.get(completed.returncode) if completed is not None else None
-
-
-def changed_paths(root: Path) -> Optional[Set[Path]]:
-    """Absolute paths changed in the working tree (staged, unstaged or untracked)
-    or on this branch since it forked from ``main`` or ``master``. ``None``
-    outside Git. Read-only."""
-    info = git_info(root)
-    if info is None:
-        return None
-    top = info.toplevel
-    names: Set[str] = set()
-    for line in (_git(top, "status", "--porcelain=v1", "--untracked-files=all") or "").splitlines():
-        body = line[3:]
-        if " -> " in body:
-            body = body.split(" -> ", 1)[1]
-        if body.strip():
-            names.add(body.strip().strip('"'))
-    for ref in ("main", "master"):
-        base = _git(top, "merge-base", "HEAD", ref)
-        if base:
-            names.update(line.strip() for line in (_git(top, "diff", "--name-only", f"{base}...HEAD") or "").splitlines()
-                         if line.strip())
-            break
-    return {(top / name).resolve() for name in names}
 
 
 def _resolve(root: Path, value: str) -> Path:
