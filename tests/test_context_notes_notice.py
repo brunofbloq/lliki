@@ -203,7 +203,7 @@ class ContextNotesNoticeTests(IsolatedHome):
             self.assertIn(path, markdown)
 
     def test_include_private_carries_the_flag_in_both_commands(self):
-        self.new_note("Private meter drift calibration diary", "--private")
+        note = self.new_note("Private meter drift calibration diary", "--private")
         task = self.new_task("Meter drift calibration study")
         notice = self.notices(self.context(task, "--include-private"))[0]
         self.assertIn("--include-private", notice)
@@ -213,7 +213,7 @@ class ContextNotesNoticeTests(IsolatedHome):
         export_cmd = notice[notice.index("lliki context"):]
         self.assertIn("--include-private", export_cmd)
         markdown = self.run_printed(export_cmd)
-        self.assertIn("wiki/notes/2026-12-31-private-meter-drift-calibration-diary.md", markdown)
+        self.assertIn(note, markdown)
 
     def test_printed_search_covers_more_than_its_default_page(self):
         # Review B2-3: search stops at 20 results; with 40 matching notes the
