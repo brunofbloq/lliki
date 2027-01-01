@@ -235,7 +235,8 @@ of the same content, leaves a result valid.
 - A default context export shows only counts; `--include-private` adds the commands.
 - A pass replaces a failure only when its run began in a later second. When the same check failed in this
   very second, lliki waits for the next one before it starts. When another process records a failure
-  during the run, the record stays failed: run it once more.
+  during the run, the record stays failed: run it once more. A failure with a time in the future, because
+  the clock was wrong once, stays too: remove it with `lliki task verify forget TASK N`, then run the check again.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
 repository that would hide an edit of the same size made in the same second.

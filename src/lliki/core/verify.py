@@ -837,7 +837,11 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
     check, old = _store(root, record, ran)
     kept = check is not ran
     warnings: List[str] = []
-    if kept:
+    if kept and check["recorded"] > stamp():
+        warnings.append(f"this run passed, but the recorded failure has a time in the future ({check['recorded']}), so the record "
+                        "stays failed. The clock was probably wrong then. Remove the record with `lliki task verify forget "
+                        f"{record.task_id} {check['number']}`, then run the check again")
+    elif kept:
         warnings.append("this run passed, but the same check failed in the second in which it began or later, so the record stays "
                         "failed: run it once more")
     if outcome.result == "passed":

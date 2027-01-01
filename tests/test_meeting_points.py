@@ -309,6 +309,28 @@ class OrderTests(Case):
                     self.make("capture", "drop", "--all")
                     self.make("task", "verify", "forget", "TASK-001", "1")
 
+    def test_a_failure_with_a_time_in_the_future_names_the_way_out(self):
+        self.verified("git", "--version")
+        self.record("make it", 2)
+        self.edit(self.records(verify.VERIFY, "TASK-001"),
+                  lambda data: data["checks"][0].update(result="failed", exit_code=1, recorded=LATER))
+        self.edit(self.records(capture.KIND), lambda data: data["captures"][0].update(last=LATER))
+        code, out, err = self.verified("git", "--version")
+        self.assertEqual((code, self.checks()[0]["result"]), (1, "failed"))
+        self.assertIn(f"time in the future ({LATER})", err)
+        self.assertIn("`lliki task verify forget TASK-001 1`", err)
+        self.assertNotIn("once more", out + err)
+        out = self.record("make it", 0)[1]
+        self.assertEqual(self.captures()[0]["state"], capture.FAILING)
+        self.assertIn(f"time in the future ({LATER})", out)
+        self.assertIn("`lliki capture drop 1`", out)
+        self.assertNotIn("once more", out)
+        # the way out works
+        self.assertEqual(self.make("task", "verify", "forget", "TASK-001", "1")[0], 0)
+        self.assertEqual(self.verified("git", "--version")[0], 0)
+        self.assertEqual(self.make("capture", "drop", "1")[0], 0)
+        self.assertEqual(self.captures(), [])
+
     def test_only_a_failure_of_this_second_makes_it_wait(self):
         self.verified("git", "no-such-command")
         for now, command, waits in ((self.checks()[0]["recorded"], "git no-such-command", 1), (LATER, "git no-such-command", 0),

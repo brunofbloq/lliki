@@ -449,6 +449,9 @@ def unclear_pass(entry: Optional[Dict[str, Any]], exit_code: int) -> Optional[st
     """What to say when :func:`record` got a pass and the failure stays."""
     if entry is None or exit_code != 0 or entry["state"] != FAILING:
         return None
+    if entry["last"] > verify.stamp():
+        return (f"it passed, but capture {entry['number']} has a time in the future ({entry['last']}), so it stays failing. The clock "
+                f"was probably wrong then. Remove it with `lliki capture drop {entry['number']}`")
     return (f"it passed, but this run began before capture {entry['number']} failed or in the same second, so the capture stays "
             "failing: run the command once more")
 

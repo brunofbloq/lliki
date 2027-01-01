@@ -87,6 +87,7 @@ A pass counts only when its run began after the second in which the failure was 
 nobody knows whether it ran the same code, so the failure stays and a line says so: run the command
 once more. `lliki capture -- COMMAND` and `task verify run` wait for the next second, at most one, when the
 same command failed in this one, so a quick repeat counts. The hooks know only when a command ended.
+A failure with a time in the future, because the clock was wrong once, stays too: the line then names `lliki capture drop N`.
 
 Recognizable secrets are masked before anything is stored ([the list](VERIFY.md#what-is-masked)). Two commands that differ only in such a part are still
 two commands. To tell them apart, the entry holds a hash of the whole command, made with a random text
