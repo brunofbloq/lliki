@@ -379,6 +379,14 @@ def _number(value: Any) -> bool:
     return not isinstance(value, bool) and isinstance(value, (int, float))
 
 
+def _whole(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, int)
+
+
+def _place(value: Any) -> bool:
+    return isinstance(value, dict) and all(isinstance(value.get(key), str) for key in ("id", "name"))
+
+
 def _flag(value: Any) -> bool:
     return isinstance(value, bool)
 
@@ -422,7 +430,8 @@ def _contrast_counts(value: Any) -> bool:
 # the way its value is checked and whether 1.3.0, the first version that wrote records, always
 # wrote it: no reader adds a check of its own (TASK-150). A field that only newer versions write
 # is optional, so 1.3.0 and 1.4.0 records stay readable: `reason` came with 1.4.0, `skip_hint`
-# with 1.5.0, and `contrast` is there only after `verify contrast`.
+# with 1.5.0, as did `worktree`, where the check ran, and `passed_later`, when the same command
+# passed outside this record (DEC-082). `contrast` is there only after `verify contrast`.
 _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("number", _count, True),
     ("command", _command, True),
@@ -441,6 +450,8 @@ _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("shared", _flag, True),
     ("reason", _may_be(_text), False),
     ("skip_hint", _may_be(_text), False),
+    ("worktree", _place, False),
+    ("passed_later", _may_be(_text), False),
     ("contrast", _object, False),
 )
 _CONTRAST_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
@@ -467,17 +478,21 @@ def _invalid_field(fields: Sequence[Tuple[str, Callable[[Any], bool], bool]],
 
 
 def _load(root: Path, record: TaskRecord) -> List[Dict[str, Any]]:
-    """The stored checks of ``record``; ValueError when the record is damaged.
+    return _load_id(root, record.task_id)
+
+
+def _load_id(root: Path, ident: str) -> List[Dict[str, Any]]:
+    """The stored checks of the task ``ident``; ValueError when the record is damaged.
 
     One validator, driven by the field lists above, checks every field that a reader uses. A
     damaged record is never dropped silently and never crashes a reader: every reader either
     says that the checks cannot be read or gives a clean error, and nothing overwrites the file.
     The message names no path, which would carry the home folder's name; it names the record's
     place with :func:`localstate.describe_location` instead."""
-    key = localstate.task_key(record.task_id)
+    key = localstate.task_key(ident)
 
     def damaged(what: str) -> VerifyError:
-        return VerifyError(f"the recorded checks of {record.task_id} are damaged ({what}); "
+        return VerifyError(f"the recorded checks of {ident} are damaged ({what}); "
                            f"the file is in {localstate.describe_location(root)}")
 
     try:
@@ -487,7 +502,7 @@ def _load(root: Path, record: TaskRecord) -> List[Dict[str, Any]]:
     if data is None:
         return []
     task_id = data.get("task_id")
-    if task_id != record.task_id:
+    if task_id != ident:
         raise damaged("the file names another task" if task_id else "the file does not name this task")
     if "checks" not in data:
         raise damaged("the file has no checks list")
@@ -526,6 +541,37 @@ def _store(root: Path, record: TaskRecord, check: Dict[str, Any]) -> Dict[str, A
         checks = sorted([item for item in checks if item is not old] + [check], key=lambda item: item["number"])
         localstate.write(root, VERIFY, key, {"task_id": record.task_id, "checks": checks}, locked=True)
     return check
+
+
+def note_pass(root: Path, same: Callable[[Dict[str, Any]], bool], task_id: Optional[str], now: str) -> None:
+    """A command passed here in the task ``task_id``: say so in each failed check that is the
+    ``same`` command and belongs to that task or ran in this worktree. The check stays failed,
+    because nothing was hashed; only the last failed command of the view reads the mark."""
+    from . import capture
+
+    here = capture.worktree_id(root)
+
+    def hit(check: Dict[str, Any], owner: str) -> bool:
+        return (check["result"] != "passed" and (owner == task_id or (check.get("worktree") or {}).get("id") == here)
+                and same(check))
+
+    try:
+        keys = [path.stem for path in localstate.state_path(root, VERIFY, "x").parent.iterdir() if path.name.endswith(".json")]
+    except OSError:
+        return
+    for key in sorted(keys):
+        try:
+            owner = str((localstate.read(root, VERIFY, key) or {}).get("task_id"))
+            if localstate.task_key(owner) != key or not any(hit(check, owner) for check in _load_id(root, owner)):
+                continue
+            with localstate.lock_for(root, VERIFY, key):
+                checks = _load_id(root, owner)
+                for check in checks:
+                    if hit(check, owner):
+                        check["passed_later"] = now
+                localstate.write(root, VERIFY, key, {"task_id": owner, "checks": checks}, locked=True)
+        except (OSError, ValueError):
+            continue  # a damaged record: its readers say so
 
 
 def command_text(command: Sequence[str]) -> str:
@@ -595,6 +641,8 @@ def execute_watched(command: Sequence[str], folder: Path, root: Path, *, timeout
 def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequence[str] = (),
         timeout: float = DEFAULT_TIMEOUT, cwd: Optional[str] = None, shared: bool = False) -> Dict[str, Any]:
     """Run ``command`` and store the result for ``record``."""
+    from . import capture
+
     command = [str(part) for part in command]
     if not command or not command[0].strip():
         raise VerifyError("Give the command after --, e.g. lliki task verify run TASK-042 -- python -m unittest")
@@ -667,8 +715,14 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "reason": outcome.reason or None,
         "skip_hint": outcome.skip_hint or None,
         "shared": shared,
+        "worktree": {"id": capture.worktree_id(root), "name": capture.label(root)},
     })
     warnings: List[str] = []
+    if outcome.result == "passed":
+        try:
+            capture.note_pass(root, capture.check_identity(check), record.task_id, check["recorded"])
+        except (OSError, ValueError) as exc:  # the check itself is recorded
+            warnings.append(f"earlier captures of this command may still be listed as failing: {exc}")
     if everything:
         warnings.append(f"every tracked or new file is watched, because {seen.reason}; "
                         "use --watch PATH to name the files that matter")

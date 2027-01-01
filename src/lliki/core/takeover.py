@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import capture, change, completion, frontmatter, lifecycle, verify
+from . import capture, change, checkpoint, completion, frontmatter, lifecycle, verify
 from .context import _not_regular, scratchpad_problem, scratchpad_route
 from .contextexport import decision_line, estimate_tokens, one_line as _line, short_decisions
 from .fsutil import read_regular_text
@@ -135,40 +135,14 @@ def _elsewhere(root: Path) -> List[Tuple[Path, str]]:
     return [(Path(found), rel) for rel in sorted(named) for found in lifecycle.other_worktrees_active(root, rel)]
 
 
-def _commits(root: Path, record: TaskRecord, text: str) -> Dict[str, Any]:
-    """The commits since the start commit that ``task start`` saved (TASK-137 defines a later point)."""
-    data: Dict[str, Any] = {"since": None, "note": "", "count": None, "latest": []}
-    if git_info(root) is None:
-        return {**data, "note": "not a Git repository, or Git does not answer"}
-    end = completion.head(root)
-    if end is None:
-        return {**data, "note": "no commit yet"}
-    try:
-        start, data["note"] = completion._base(root, record, text, None, end)
-        span = f"{start}..{end}"
-        data["since"] = start[:7]
-    except (OSError, ValueError):
-        span = end
-        data["note"] = "the start of the task is not known, so these are the last commits of the branch"
-    count = _git(root, "rev-list", "--count", span, "--")
-    listed = _git(root, "log", f"-n{MAX_ITEMS}", "--no-show-signature", "--no-color", "--format=%h %s", span, "--")
-    if count is None or listed is None:
-        return {**data, "note": "Git could not list the commits"}
-    data["count"] = int(count)
-    data["latest"] = [_line(line, 100) for line in listed.split("\n") if line]
-    return data
-
-
-def _deleted_private(base: Path, names: Sequence[str]) -> Set[str]:
-    """Those of the deleted files ``names`` whose version in the last commit or in the index is
-    private. One that Git cannot show counts as private."""
-    if not names:
-        return set()
-    specs = [(name, f"{where}:./{name}") for name in names if "\n" not in name for where in ("HEAD", "")]
-    done = run_git(base, "cat-file", "--batch", timeout=60, input="".join(spec + "\n" for _, spec in specs).encode("utf-8", "replace"))
-    known: Dict[str, bool] = {}
+def _private_blobs(base: Path, specs: Sequence[str]) -> Dict[str, Optional[bool]]:
+    """Whether each object that Git knows as a ``spec`` has the private mark. ``None`` when it is
+    missing; a spec without an answer is not in the result."""
+    done = run_git(base, "cat-file", "--batch", timeout=60,
+                   input="".join(spec + "\n" for spec in specs).encode("utf-8", "replace")) if specs else None
+    found: Dict[str, Optional[bool]] = {}
     data, position = done.stdout if done is not None else b"", 0
-    for name, _ in specs:
+    for spec in specs:
         end = data.find(b"\n", position)
         head = data[position:end].split(b" ") if end >= 0 else []
         position = end + 1
@@ -176,10 +150,80 @@ def _deleted_private(base: Path, names: Sequence[str]) -> Set[str]:
             content = data[position:position + int(head[2])]
             position += len(content) + 1
             encoding = "utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
-            known[name] = known.get(name, False) or frontmatter.is_private(content.decode(encoding, "replace"))
-        elif not (head and head[-1] == b"missing"):
+            found[spec] = frontmatter.is_private(content.decode(encoding, "replace"))
+        elif head and head[-1] == b"missing":
+            found[spec] = None
+        else:
             break  # not the expected answer: what follows stays unknown
-    return {name for name in names if known.get(name, True)}
+    return found
+
+
+def _deleted_private(base: Path, names: Sequence[str]) -> Set[str]:
+    """Those of the deleted files ``names`` whose version in the last commit or in the index is
+    private. One that Git cannot show counts as private."""
+    asked = [name for name in names if "\n" not in name]
+    known = _private_blobs(base, [f"{where}:./{name}" for name in asked for where in ("HEAD", "")])
+    answers = {name: [known.get(f"{where}:./{name}") for where in ("HEAD", "")] for name in asked}
+    return {name for name in names
+            if True in answers.get(name, []) or all(item is None for item in answers.get(name, []))}
+
+
+def _moved_private(base: Path, commits: Sequence[str]) -> Dict[str, bool]:
+    """For each file that ``commits`` deleted or renamed: whether its text was private. The new name of
+    a renamed private file counts too."""
+    done = run_git(base, "diff-tree", "--stdin", "--root", "-r", "-M", "--diff-filter=DR", "--raw", "--no-abbrev", "--no-ext-diff",
+                   "--no-commit-id", "-z", timeout=60, input="".join(f"{commit}\n" for commit in reversed(commits)).encode("ascii"))
+    if done is None or done.returncode != 0:
+        return {}
+    tokens = iter(done.stdout.decode("utf-8", errors="replace").split("\0"))
+    moves = []
+    for token in tokens:
+        meta = token.split(" ")
+        if len(meta) == 5:
+            old = next(tokens, "")
+            moves.append((meta[2], old, next(tokens, "") if meta[4].startswith("R") else old))
+    marks = _private_blobs(base, list(dict.fromkeys(blob for blob, old, _ in moves if old.lower().endswith(".md"))))
+    found: Dict[str, bool] = {}
+    for blob, old, new in moves:  # the oldest first, so a file that moved twice keeps its mark
+        private = _in_private_place(old) or found.get(old, False) or (old.lower().endswith(".md") and marks.get(blob) is not False)
+        found[old] = private
+        if new != old:
+            found[new] = private
+    return found
+
+
+def _commits(root: Path, record: TaskRecord, text: str, renamed: Set[Path]) -> Tuple[Dict[str, Any], Optional[checkpoint.Work]]:
+    """The commits and their files since the last checkpoint, as :mod:`checkpoint` defines it."""
+    data: Dict[str, Any] = {"since": None, "checkpoint": checkpoint.UNKNOWN, "note": "", "count": None, "latest": [],
+                            "other": 0, "unsure": 0, "files": {"count": None, "private": 0, "records": 0, "names": []}}
+    info = git_info(root)
+    if info is None:
+        return {**data, "note": "not a Git repository, or Git does not answer"}, None
+    end = completion.head(root)
+    if end is None:
+        return {**data, "note": "no commit yet"}, None
+    try:
+        point = checkpoint.last(root, record, text, end)
+    except ValueError:
+        point = checkpoint.Checkpoint(checkpoint.UNKNOWN, None, ("the start of the task is not known",))
+    data.update(checkpoint=point.kind, note="; ".join(point.notes), since=point.commit[:7] if point.commit else None)
+    work = checkpoint.work(root, point, end)
+    listed = None if work is None else "" if not work.commits else _git(
+        root, "log", "--no-walk=unsorted", "--no-show-signature", "--no-color", "--format=%h %s", *work.commits[:MAX_ITEMS], "--")
+    if work is None or listed is None:
+        return {**data, "note": "Git could not list the commits"}, None
+    data.update(count=len(work.commits), other=work.other, unsure=work.unsure,
+                latest=[_line(line, 100) for line in listed.split("\n") if line])
+    names = checkpoint.files(root, work.commits)
+    if names is not None:
+        plain = sorted(checkpoint.changed_names(names))
+        moved = _moved_private(info.toplevel, work.commits)
+        open_names = [name for name in plain if name in moved and not moved[name] and not os.path.lexists(info.toplevel / name)]
+        private = _private_paths(info.toplevel, [name for name in plain if name not in open_names], renamed)
+        private |= {name for name in plain if moved.get(name)}
+        data["files"] = {"count": len(names), "private": len(private), "records": len(names) - len(plain),
+                         "names": [_line(name) for name in plain if name not in private][:MAX_FILES]}
+    return data, work
 
 
 def _in_private_place(name: str) -> bool:
@@ -257,7 +301,7 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
                 data["skipped"] += 1
             if check["state"] != "valid":
                 private = _private_paths(root, check["changed"], renamed)
-                attention.append({"state": check["state"], "command_text": check["command_text"],
+                attention.append({"state": check["state"], "command_text": capture.mask(check["command_text"]),
                                   "changed": [name for name in check["changed"] if name not in private]})
     try:
         shared = _shared_checks(text, local)
@@ -270,24 +314,41 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
         if item["result"].startswith("passed"):
             data["shared_passed"] += 1
         else:
-            attention.append({"state": "failed", "command_text": item["command_text"], "changed": [], "shared": True})
+            attention.append({"state": "failed", "command_text": capture.mask(item["command_text"]), "changed": [], "shared": True})
     attention.sort(key=lambda item: item["state"] != "failed")
     data["attention_count"] = len(attention)
     data["attention"] = attention[:MAX_ITEMS]
     return data
 
 
-def _last_failed(root: Path) -> Dict[str, Any]:
-    """The newest capture of this worktree that did not pass later. Other sources: TASK-137."""
+def _last_failed(viewer: Path, root: Path, record: TaskRecord) -> Dict[str, Any]:
+    """See :func:`capture.last_failed`. Worktrees are named as seen from ``viewer``."""
     try:
-        failing = [item for item in capture._load(root)["captures"] if item["state"] == capture.FAILING]
-        if not failing:
-            return {"readable": True, "count": 0}
-        last = failing[-1]  # a repeated failure moves to the end
-        return {"readable": True, "count": len(failing), "number": last["number"], "exit_code": last["exit_code"],
-                "time": last["last"], "command": last["command"], "folder": last["cwd"], "task": last.get("task")}
-    except (OSError, ValueError, KeyError, TypeError):
-        return {"readable": False, "count": 0}
+        checks: Optional[List[Dict[str, Any]]] = verify._load(root, record)
+    except (OSError, ValueError):
+        checks = None
+    found = capture.last_failed(viewer, record.task_id, checks)
+    last = found["last"]
+    if last is not None:
+        found["other_task"] = last["task"] != record.task_id
+        found["hidden"] = record.private or (found["other_task"] and last["task"] is not None and _is_private_task(viewer, last["task"]))
+    return found
+
+
+def _is_private_task(root: Path, ident: str) -> bool:
+    try:
+        return any(record.private for record in load_tasks(root) if record.task_id == ident)
+    except (OSError, ValueError):
+        return True
+
+
+def _note_age(root: Path, record: TaskRecord, rel: str, work: Optional[checkpoint.Work]) -> Dict[str, int]:
+    """Commits and edits later than the note. A restored note keeps the time of its last edit."""
+    try:
+        written = lifecycle.note_time_ns(root, record, rel)
+    except (OSError, ValueError):
+        return {"commits": 0, "edits": 0}
+    return checkpoint.later(root, written, work, checkpoint.changed_names(uncommitted_paths(root) or ()))
 
 
 def _tokens(root: Path, relative: str) -> Optional[int]:
@@ -319,8 +380,8 @@ def _open_tasks(root: Path) -> Tuple[List[TaskRecord], bool]:
         return [], False
 
 
-def _describe(root: Path, rel: str, source: str, here: Path) -> Optional[Dict[str, Any]]:
-    """The state of the task file ``rel`` of the worktree ``root``. Of a private task only the id,
+def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Optional[Dict[str, Any]]:
+    """The state of the task file ``rel`` of the worktree ``root``, seen from ``viewer``. Of a private task only the id,
     the own notes and counts."""
     try:
         record = parse_frontmatter(root / rel)
@@ -343,18 +404,24 @@ def _describe(root: Path, rel: str, source: str, here: Path) -> Optional[Dict[st
     files, file_count = _files(root, record, rel, body)
     warnings: List[str] = []
     renamed = _renamed_private(root)
+    commits, since = _commits(root, record, text, renamed)
+    next_action, blocker = _note(notes.get("next action"), default), _note(notes.get("blocker"))
     work = {
         "record": record, "root": root, "source": source, "option": _option(root, here), "here": here,
+        "viewer_option": _option(viewer, here),
         "status": canonical_status(record.status), "status_reason": "" if record.private else _line(reason, MAX_NOTE),
         "goal": _goal(parts.get("goal", "")),
         "criteria": {"open": len(criteria), "total": total, "items": criteria[:MAX_ITEMS]},
-        "next_action": _note(notes.get("next action"), default), "blocker": _note(notes.get("blocker")),
-        "commits": _commits(root, record, text), "uncommitted": _uncommitted(root, renamed),
-        "checks": _checks(root, record, text, warnings, renamed), "last_failed": _last_failed(root),
+        "next_action": next_action, "blocker": blocker,
+        "default_note": (notes.get("next action") or "").split() == default.split(),
+        "no_blocker": next_action is not None and blocker is None and bool((notes.get("blocker") or "").strip()),
+        "later": _note_age(root, record, rel, since) if next_action or blocker else {"commits": 0, "edits": 0},
+        "commits": commits, "uncommitted": _uncommitted(root, renamed),
+        "checks": _checks(root, record, text, warnings, renamed), "last_failed": _last_failed(viewer, root, record),
         "decisions": short_decisions(root, body), "files": files, "file_count": file_count, "warnings": warnings,
     }
     if record.private:
-        work["commits"]["latest"], work["uncommitted"]["files"] = [], []
+        work["commits"]["latest"], work["commits"]["files"]["names"], work["uncommitted"]["files"] = [], [], []
     return work
 
 
@@ -383,7 +450,7 @@ def collect(root: Path, active: Optional[str], here: Optional[Path] = None) -> D
     # A FIFO or a folder in place of the task file: the scratchpad itself is right.
     task_broken = bool(active) and data["trouble"] is not None and data["trouble"] == _not_regular(root / str(active))
     if data["trouble"] is None and active:
-        data["work"] = _describe(root, active, HERE, here)
+        data["work"] = _describe(root, active, HERE, here, root)
         if data["work"] is not None:
             data["elsewhere"] = [found for found in data["elsewhere"] if found[1] == active]
             warnings += data["work"]["warnings"]
@@ -400,16 +467,19 @@ def collect(root: Path, active: Optional[str], here: Optional[Path] = None) -> D
     if data["trouble"]:
         warnings.insert(0, f"the active task is not known: {data['trouble']}")
         return data
+    if lifecycle.stray_note(root):
+        warnings.append(f"{SCRATCHPAD_RELATIVE_PATH} holds notes but names no task, so they are not shown here. Add the line "
+                        "- **File:** `wiki/tasks/NAME.md` below ## Task")
     marked = [record for record in data["open"] if canonical_status(record.status) == "active"]
     if len(data["elsewhere"]) == 1:
         worktree, rel = data["elsewhere"][0]
-        data["work"] = _describe(worktree.resolve(), rel, ELSEWHERE, here)
+        data["work"] = _describe(worktree.resolve(), rel, ELSEWHERE, here, root)
         if data["work"] is None:
             warnings.append("the active task of another worktree cannot be read")
     elif data["elsewhere"]:
         warnings.append(f"{len(data['elsewhere'])} other worktrees have an active task, none is named in the scratchpad here")
     elif len(marked) == 1 and data["readable"]:
-        data["work"] = _describe(root, marked[0].path.relative_to(root).as_posix(), MARKED, here)
+        data["work"] = _describe(root, marked[0].path.relative_to(root).as_posix(), MARKED, here, root)
     elif len(marked) > 1:
         warnings.append(f"{len(marked)} tasks are marked active, none is named in the scratchpad")
     if data["work"] is not None:
@@ -425,20 +495,22 @@ def public(data: Dict[str, Any]) -> Dict[str, Any]:
     if work is None:
         return found
     record, checks, failed = work["record"], work["checks"], work["last_failed"]
+    last = failed["last"]
     found["work"] = {
         "task": {"id": shown_id(record), "title": None if record.private else record.title, "status": work["status"],
                  "private": record.private},
         "source": work["source"],
         "worktree": _line(work["root"].name) if work["source"] == ELSEWHERE else None,
         "goal": work["goal"], "criteria": work["criteria"],
-        "next_action": {"written": work["next_action"] is not None}, "blocker": {"written": work["blocker"] is not None},
+        "next_action": {"written": work["next_action"] is not None}, "note_may_be_older": any(work["later"].values()), "blocker": {"written": work["blocker"] is not None},
         "private_notes_command": "lliki context --no-json",
         "commits": work["commits"], "uncommitted": work["uncommitted"],
         "checks": {"counts": checks["counts"], "attention_count": checks["attention_count"], "attention": [
             {"state": item["state"], "shared": bool(item.get("shared")),
              "command_text": None if record.private else item["command_text"]} for item in checks["attention"]],
             **({"skipped": checks["skipped"]} if checks["skipped"] else {})},
-        "last_failed": {"number": failed["number"], "exit_code": failed["exit_code"], "time": failed["time"]} if failed["count"] else None,
+        "last_failed": {key: last[key] for key in ("source", "number", "exit_code", "reason", "time", "worktree")} if last else None,
+        "failures": {"more": failed["more"], "readable": failed["readable"], "recorded_here": failed["records"]},
         "decisions": work["decisions"][:MAX_ITEMS], "decision_count": len(work["decisions"]),
         "files": work["files"], "file_count": work["file_count"],
     }
@@ -529,19 +601,76 @@ def _check_lines(work: Dict[str, Any]) -> List[str]:
 
 
 def _failed_lines(work: Dict[str, Any]) -> List[str]:
-    failed, option = work["last_failed"], work["option"]
-    if not failed["readable"]:
-        return ["Last failed command: unknown, the local captures cannot be read"]
-    if not failed["count"]:
-        return []
-    folder = failed["folder"]
-    where = "" if folder == "." else ", outside the repository" if os.path.isabs(folder) else f", in {_line(folder, 80)}"
-    other = ", not in this task" if failed["task"] != work["record"].task_id else ""
-    when = str(failed["time"])[:16].replace("T", " ")
-    command = "not shown, private task" if work["record"].private else _line(failed["command"], 120)
-    lines = [f"Last failed command (exit {failed['exit_code']}, {when} UTC{where}{other}, "
-             f"`lliki capture show {failed['number']}{option}`): {command}"]
-    return lines + _more(1, failed["count"], f"`lliki capture list{option}`")
+    failed, option = work["last_failed"], work["viewer_option"]
+    last = failed["last"]
+    gap = [] if failed["readable"] else ["some local records cannot be read, so a later failure may be missing"]
+    if last is None:
+        if gap:
+            lines = ["Last failed command: unknown, some local records cannot be read"]
+        elif not failed["records"]:  # without notes one line says this for all of them
+            lines = [] if work["source"] == MARKED else [
+                "Last failed command: unknown, no local records here, and they do not travel between machines"]
+        else:
+            lines = []
+        return lines + _more(0, failed["more"], f"failed in other worktrees for other tasks, `lliki capture list{option}`")
+    folder, code = last["folder"], last["exit_code"]
+    facts = [f"exit {code}" if code else _line(last["reason"], 80),
+             f"{last['time'][:16].replace('T', ' ')} UTC" if last["time"] else "time unknown"]
+    if folder != ".":
+        facts.append("outside the repository" if os.path.isabs(folder) else f"in {_line(folder, 80)}")
+    if failed["other_task"]:
+        facts.append("not in this task")
+    if last["source"] == "check":
+        facts += ([f"in worktree {last['worktree']}"] if last["worktree"] else []) + [f"check {last['number']}"]
+    else:
+        place = f" --worktree {shlex.quote(last['worktree'])}" if last["worktree"] else ""
+        facts.append(f"`lliki capture show {last['number']}{place}{option}`")
+    command = "not shown, private task" if failed["hidden"] else _line(last["command"], 120)
+    return [f"Last failed command ({', '.join(facts)}): {command}", *(f"- {item}" for item in gap),
+            *_more(0, failed["more"], f"`lliki capture list{option}`")]
+
+
+def _note_lines(work: Dict[str, Any]) -> List[str]:
+    """The next action and the blocker. "not written" is not "none": nobody said that there is none."""
+    if work["source"] == MARKED:
+        last = work["last_failed"]
+        both = "" if last["last"] or last["records"] or not last["readable"] else ", last failed command"
+        return [f"Next action, blocker{both}: unknown, local notes and records do not travel between machines"]
+    missing = "not written" + (", still the default text" if work["default_note"] else "")
+    if work["next_action"] is None and work["blocker"] is None:
+        return [f"Next action, blocker (private, local): {missing}"]
+    later = [f"{count} {word}{'' if count == 1 else 's'}" for word, count in
+             (("commit", work["later"]["commits"]), ("edited file", work["later"]["edits"])) if count]
+    age = f"; may be older than the code, {' and '.join(later)} came later" if later else ""
+    return [f"Next action (private, local{age}): {work['next_action'] or missing}",
+            f"Blocker (private, local): {work['blocker'] or ('none' if work['no_blocker'] else 'not written')}"]
+
+
+def _commit_lines(work: Dict[str, Any], git: str) -> List[str]:
+    commits, private = work["commits"], work["record"].private
+    count, files = commits["count"], commits["files"]
+    point = {checkpoint.SAVED: "the last save ", checkpoint.BRANCHED: "the branch point "}.get(commits["checkpoint"], "the start ")
+    line = f"Commits{f' since {point}' + commits['since'] if commits['since'] else ''}: {'unknown' if count is None else count or 'none'}"
+    if commits["other"]:
+        line += f", and {commits['other']} on main or from other branches, not listed"
+    notes = [commits["note"]] if commits["note"] else []
+    if commits["unsure"]:
+        notes.append(("they" if commits["unsure"] == count else f"{commits['unsure']} of them") + " may be other work, Git cannot tell")
+    if commits["checkpoint"] == checkpoint.SAVED:
+        notes.append("earlier ones: " + ("not shown" if private else f"`{git} log --oneline`"))
+    lines = [line + (f" ({'; '.join(notes)})" if notes else "")]
+    lines += [f"- {item}" for item in commits["latest"]]
+    lines += _more(len(commits["latest"]), 0 if private else count or 0, f"`{git} log --oneline`")
+    if not count:
+        return lines
+    if files["count"] is None:
+        return lines + ["Files in them: unknown, Git does not answer"]
+    if private:
+        return lines + [f"Files in them: {files['count']}"]
+    rest = files["count"] - files["records"] - files["private"] - len(files["names"])
+    names = files["names"] + ([f"{rest} more (`{git} log --stat`)"] if rest else [])
+    names += [f"{files[key]} {text}" for key, text in (("private", "private file(s)"), ("records", "task record(s)")) if files[key]]
+    return lines + [f"Files in them: {', '.join(names) or 'none'}"]
 
 
 def _cut_line(work: Dict[str, Any], git: str) -> List[str]:
@@ -588,18 +717,7 @@ def _work_lines(data: Dict[str, Any]) -> List[str]:
         lines += _more(len(criteria["items"]), criteria["open"], _export(work))
     if work["status_reason"]:
         lines.append(f"Reason for the status: {work['status_reason']}")
-    if work["source"] == MARKED:
-        lines.append("Next action, blocker" + ("" if work["last_failed"]["count"] else ", last failed command")
-                     + ": unknown, local notes and records do not travel between machines")
-    else:
-        lines.append(f"Next action (private, local): {work['next_action'] or 'none written'}")
-        lines.append(f"Blocker (private, local): {work['blocker'] or 'none written'}")
-    commits = work["commits"]
-    span = f" since the start {commits['since']}" if commits["since"] else ""
-    note = f" ({commits['note']})" if commits["note"] else ""
-    lines.append(f"Commits{span}: {'unknown' if commits['count'] is None else commits['count'] or 'none'}{note}")
-    lines += [f"- {item}" for item in commits["latest"]]
-    lines += _more(len(commits["latest"]), 0 if private else commits["count"] or 0, f"`{git} log --oneline`")
+    lines += _note_lines(work) + _commit_lines(work, git)
     files = work["uncommitted"]
     if files["count"] is None:
         lines.append("Uncommitted: unknown, Git does not answer here")

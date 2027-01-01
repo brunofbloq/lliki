@@ -69,13 +69,25 @@ Git it is `.lliki-state/`. An entry holds the command, its folder, the exit code
 times, the active task and the last 30 lines of output (at most 4,000 characters). The
 list keeps 50 entries; one that passed goes first, then the oldest.
 
+`lliki capture` also lists the captures of the other worktrees of the clone, below its own
+and labelled with the folder name of the worktree, never its path. `show` and `drop` take
+`--worktree NAME`, also for a worktree that is gone. A record of 1.4.0 has no label: it gets
+the name of the worktree that is still at its path, otherwise `unknown-` and a part of its
+file name. A file that cannot be read is a warning, never "nothing failed".
+
+A command passed when it passes later in the same worktree or for the same task in another
+one, through `lliki capture`, the hooks or `lliki task verify run`. A pass for other work in
+another worktree changes nothing. A failed check stays failed until it runs again, but plain
+`lliki context` no longer shows it as the last failed command.
+
 Recognizable secrets (`password=`, `--token VALUE`, common key formats, `user:password@`
 in a URL) are masked before anything is stored. This is not a secret detector: a secret
 in another form is stored on this machine. Use `lliki capture drop` to remove it.
 
 ## Limits
 
-- Two failures are the same only when the command text and the folder are the same. When
+- Two failures are the same only when the command text, apart from its quotes, and the
+  folder are the same. When
   the agent fixes a problem by changing the command, the old entry stays "failing".
 - `make | tail` returns the exit code of `tail`, so a hook sees it as passed.
 - The hooks depend on how Claude Code reports a failure ("Exit code N"). If that

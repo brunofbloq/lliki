@@ -278,7 +278,7 @@ The 1.4.0 instructions do not name a command that lists captured failures, so
 not have the other worktree's unsaved scratchpad or uncommitted files. The
 baseline is a measurement of the instructions and calls, not a timing claim.
 
-### With plain `lliki context` (TASK-136)
+### With plain `lliki context` (TASK-136, TASK-137)
 
 The profile `context-view` replaces the separate reads by one call of plain
 `lliki context`, followed by the task file and the focus page: three calls after
@@ -287,18 +287,20 @@ as assumed until TASK-138 changes them; `CLAUDE.md` is unchanged and is 1672 of
 the tokens in both columns. The review of a finished task keeps its calls
 (TASK-139).
 
-| Repository | Calls before | Calls after | Tokens (~) before | Tokens (~) after | Difference | View alone | New facts |
+| Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-136 | TASK-137 | Difference to 1.4.0 | New facts |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `normal-handover` | 7 | 4 | 2173.0 | 2182.2 | +9.2 | 262.0 | last failed command |
-| `large-handover` | 7 | 4 | 4717.8 | 4775.8 | +58.0 | 310.8 | last failed command |
-| `stopped-before-note` | 7 | 4 | 2162.2 | 2155.5 | -6.7 | 235.2 | last failed command |
-| `linked-worktree` | 8 | 4 | 2268.2 | 2250.0 | -18.2 | 329.8 | next action, blocker, uncommitted files, last failed command |
-| `clone-other-machine` | 8 | 4 | 2187.5 | 2153.0 | -34.5 | 232.8 | none |
-| `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 0 | not used | none |
+| `normal-handover` | 7 | 4 | 2173.0 | 2182.2 | 2200.5 | +27.5 | last failed command |
+| `large-handover` | 7 | 4 | 4717.8 | 4775.8 | 4794.0 | +76.2 | last failed command |
+| `stopped-before-note` | 7 | 4 | 2162.2 | 2155.5 | 2172.0 | +9.8 | last failed command |
+| `linked-worktree` | 8 | 4 | 2268.2 | 2250.0 | 2267.5 | -0.7 | next action, blocker, uncommitted files, last failed command |
+| `clone-other-machine` | 8 | 4 | 2187.5 | 2153.0 | 2181.8 | -5.7 | none |
+| `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 2292.2 | 0 | none |
 
 Calls include the read of `CLAUDE.md`. No fact of the baseline is lost. The
-normal and the large handover are **above** 1.4.0, because the view repeats the
-goal and the criteria of the task file and adds facts. TASK-138 has to win back
+normal, the large and the stopped handover are **above** 1.4.0, because the view
+repeats the goal and the criteria of the task file and adds facts. TASK-137 added
+17 to 29 tokens: the files of the commits, the time and the command of the last
+failure, and a line where a fact is unknown. TASK-138 has to win back
 at least 80 tokens in the instructions. The path of the other worktree counts as
 `<BASE>`; a real path is longer and is in the view up to four times.
 

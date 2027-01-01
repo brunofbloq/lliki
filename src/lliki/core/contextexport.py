@@ -1336,11 +1336,11 @@ def render_markdown(data: Dict[str, Any]) -> str:
         lines.append("- Task: none selected")
     checks = data.get("checks")
     if checks:
-        from .verify import UNREADABLE_SUMMARY, format_check
+        from .verify import UNREADABLE_CHECKS, UNREADABLE_SUMMARY, format_check
 
-        # The fixed text for a record that cannot be read already names the command.
-        hint = "" if checks["summary"] == UNREADABLE_SUMMARY else f" (`lliki task verify status {task['id']}`)"
-        lines.append(f"- {checks['summary']}{hint}")
+        # The fixed text for a record that cannot be read already names the command, and what it is.
+        lines.append(f"- {UNREADABLE_CHECKS}" if checks["summary"] == UNREADABLE_SUMMARY
+                     else f"- {checks['summary']} (`lliki task verify status {task['id']}`)")
         if checks.get("checks"):
             lines.extend(f"  - {format_check(check)}" for check in checks["checks"])
     budget = data["budget"]

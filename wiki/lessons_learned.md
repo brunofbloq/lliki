@@ -108,7 +108,7 @@ Record only confirmed, reusable, and non-obvious findings. The optional `Type` f
 - **Date:** 2026-12-25
 - **Observed behavior:** After a hand edit that removed the `## Task` section, `task standby` saved no snapshot and the task was no longer reported as active.
 - **Root cause:** The route to the active task is read only from the `## Task` file line; without it the command treats the scratchpad as not owning the task.
-- **Resolution:** Not changed (see KI-001). Keep the Task section when editing by hand.
+- **Resolution:** Since TASK-137 the ID line is enough to save the note, and without both lines `task standby` refuses and changes nothing. Keep the Task section when editing by hand.
 - **Prevention:** Edit only the Current State, Next Action and Blocker sections of the scratchpad.
 - **Evidence:** Reproduced 2026-12-25 with two linked worktrees in a scratch repository: marker text kept, no file under .git/lliki/handover, no `## Task` heading.
 - **Related tasks:** [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap]]
@@ -124,3 +124,14 @@ Record only confirmed, reusable, and non-obvious findings. The optional `Type` f
 - **Evidence:** tests/test_worktree_handover.py; scratch reproduction in two and three linked worktrees on 2026-12-25.
 - **Related tasks:** [[tasks/TASK-098-handover-across-linked-worktrees-reproduce-and-close-the-gap]]
 - **Type:** confirmed behaviour
+
+## LL-010: A test helper named like a TestCase method switches assertions off
+
+- **Date:** 2027-01-01
+- **Observed behavior:** A fixture class had a helper named fail(). assertEqual on two strings, lists, tuples or dicts that differ did not fail, so three wrong expectations passed.
+- **Root cause:** unittest reports these comparisons with self.fail(message); the helper replaced it. assertEqual on other types raises directly, so most assertions still worked and hid the fault.
+- **Resolution:** The helper in tests/test_checkpoint.py is now record_failure(); the three expectations and the fixture were corrected.
+- **Prevention:** Do not name a test helper like an attribute of unittest.TestCase (fail, run, id, skipTest, debug). Let a new test fail once, for example without the fix, before trusting it.
+- **Evidence:** tests/test_checkpoint.py; a scan of all test modules on 2027-01-01 found no other override of a TestCase method that reports a failure.
+- **Related tasks:** [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]]
+- **Type:** pitfall

@@ -143,7 +143,7 @@ class View(IsolatedHome):
 
     def test_a_capture_is_shown_until_it_passes(self):
         self.begin()
-        self.assertNotIn("Last failed command", self.view())
+        self.assertIn("Last failed command: unknown, no local records here, and they do not travel", self.view())
         self.assertEqual(self.make("capture", "record", "--exit-code", "4", "--command", "make older")[0], 0)
         flag = self.root.parent / "pass"
         script = "import os, sys; print('OUTPUT-TEXT'); sys.exit(0 if os.path.exists(%r) else 3)" % str(flag)
@@ -428,8 +428,7 @@ class View(IsolatedHome):
 
     def test_the_default_next_action_is_not_written(self):
         self.assertEqual(self.make("task", "-n", "Carry on", "--start")[0], 0)
-        self.assertIn("Next action (private, local): none written\n", self.view())
-        self.assertIn("Blocker (private, local): none written\n", self.view())
+        self.assertIn("Next action, blocker (private, local): not written, still the default text\n", self.view())
         self.assertEqual(self.json()["work"]["next_action"], {"written": False})
 
     def test_a_goal_with_more_paragraphs_is_marked(self):

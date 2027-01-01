@@ -291,7 +291,7 @@ class NoDirectReadTests(unittest.TestCase):
     ALLOWED = {
         "_version.py": 1, "cli.py": 1, "core/agents.py": 2, "core/backups.py": 3, "core/config.py": 1,
         "core/contextexport.py": 2, "core/contrast.py": 1, "core/creation.py": 1, "core/doctemplates.py": 1,
-        "core/fsutil.py": 5, "core/gitignore.py": 2, "core/gitinfo.py": 2, "core/localstate.py": 1,
+        "core/fsutil.py": 5, "core/gitignore.py": 2, "core/gitinfo.py": 2,
         "core/resources.py": 2, "core/sessions.py": 4, "core/taskids.py": 1, "core/updatecheck.py": 1,
         "core/verify.py": 2,
     }

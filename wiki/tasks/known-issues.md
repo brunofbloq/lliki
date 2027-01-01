@@ -7,14 +7,6 @@ Handovers and task files name the entry (`KI-nnn`) instead of copying it, and
 confirmed. Never add a security hole: report it privately. This file has no front
 matter because it is not a task.
 
-## KI-001: A scratchpad without its `## Task` file line is not recognised as active
-
-- **Found in:** TASK-098 (2026-12-25)
-- **Impact:** `task standby` saves no handover snapshot for such a scratchpad and does not say so, so the note does not reach another worktree, and `task show` does not report the task as active. The text stays in place until the next `task resume`, which replaces it with the default text. It warns that the old text was saved, but does not name the file: the note is then only in `lliki/handover/orphan-*.json` in the common Git directory of this machine.
-- **Reproduce:** `lliki task -n "Demo" --start`, write a note under `## Next Action` in `wiki/tasks/scratchpad.md` and delete its `- **File:**` line. `lliki task standby TASK-001` prints no warning. `lliki task resume TASK-001` says "No saved recovery context was found" in the scratchpad, and the note is gone from it.
-- **Workaround:** Keep the `## Task` section and its `- **File:**` line when editing the scratchpad by hand.
-- **Task:** [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]]
-
 <!--
 ## KI-001: Short title
 
@@ -31,11 +23,3 @@ matter because it is not a task.
 - **Reproduce:** On a branch, commit a file for one task, then start a second task, change another file and run `lliki task summary` for the second task: it counts both files. When a document in `wiki/docs/` names the first file, `lliki task complete` for the second task prints a note about it. In this repository: `git diff --name-only $(git merge-base 7819343 main) 7819343 | wc -l`.
 - **Workaround:** `lliki task summary ID --base COMMIT` with the commit where the work of the task begins. For the notes: ignore a file that is not in the Completion Evidence of the task.
 - **Task:** [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check]]
-
-## KI-011: A failure kept by `lliki capture` is not visible in another worktree
-
-- **Found in:** [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]] (2026-12-31)
-- **Impact:** Failures are stored for each worktree, and no command shows those of the others. An agent that takes over a task in another worktree of the same clone reads "0 failing, 0 passed later" and does not learn what failed.
-- **Reproduce:** `lliki capture -- python3 -c 'raise SystemExit(3)'`, then `git worktree add ../other -b other` and `lliki capture --root ../other`: it prints "0 failing, 0 passed later".
-- **Workaround:** Run `lliki capture --root PATH` with the path of the first worktree.
-- **Task:** [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last]]

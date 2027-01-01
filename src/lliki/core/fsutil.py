@@ -269,7 +269,20 @@ def open_regular(path: Path) -> BinaryIO:
 
     Opening a FIFO waits for a writer, so the type is checked first, and the file is opened
     without waiting and checked again: it can be replaced between the two. Links are followed.
-    Every read of the scratchpad or a task file goes through here."""
+    Every read of the scratchpad or a task file goes through here, so an error that stops the
+    command, such as a missing permission, names the file as :class:`NotRegularFile` does: the
+    message can be shared, and the absolute path holds the name of the home folder."""
+    try:
+        return _open_regular(path)
+    except (FileNotFoundError, NotADirectoryError, NotRegularFile):
+        raise
+    except OSError as exc:
+        if exc.errno is None:
+            raise
+        raise OSError(exc.errno, exc.strerror, _repository_path(path.with_name(_shareable_name(path)))) from None
+
+
+def _open_regular(path: Path) -> BinaryIO:
     mode = os.stat(path).st_mode
     if not stat.S_ISREG(mode):
         raise NotRegularFile(path, mode)

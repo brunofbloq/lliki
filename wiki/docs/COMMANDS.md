@@ -856,7 +856,7 @@ same machine do not.
 
 ```bash
 lliki capture -- npm test                           # keep it if it fails; returns its exit code
-lliki capture                                       # failing, or passed later
+lliki capture                                       # failing, or passed later, in every worktree of the clone
 lliki issues new --title "Tests need a lockfile" --from-capture 3
 ```
 

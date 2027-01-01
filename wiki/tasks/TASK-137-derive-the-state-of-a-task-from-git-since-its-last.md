@@ -2,11 +2,12 @@
 id: "TASK-137"
 type: task
 title: "Derive the state of a task from Git since its last checkpoint"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
+base_commit: "39056a38a105"
 ---
 
 # Goal
@@ -62,3 +63,8 @@ Say what happened since the last note, from Git and local records, so that a for
 # Dependencies
 
 - [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context]] has the view that shows this state.
+
+## Result
+
+- Resolved KI-001: A scratchpad without its `## Task` file line is not recognised as active (standby and block save the note by its ID line or refuse; resume names the file)
+- Resolved KI-011: A failure kept by `lliki capture` is not visible in another worktree (lliki capture lists every worktree of the clone with its folder name)

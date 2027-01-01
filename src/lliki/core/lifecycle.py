@@ -90,6 +90,7 @@ HINTS = {
 
 _SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _TASK_FILE_LINE = re.compile(r"^- \*\*File:\*\*\s*`([^`]+)`\s*$", re.MULTILINE)
+_TASK_ID_LINE = re.compile(r"^- \*\*ID:\*\*[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 MARKER = "<!-- lliki:handover task={id} -->"
 _MARKER_RE = re.compile(r"<!-- lliki:handover task=")
 _NONE = {"", "none", "none.", "- none", "- none."}
@@ -146,6 +147,23 @@ def _read_scratchpad(root: Path) -> Optional[str]:
         return read_text_exact(path).replace("\r\n", "\n")
     except ValueError:
         raise LifecycleError(f"{SCRATCHPAD_RELATIVE_PATH} is not valid UTF-8; fix or remove it first") from None
+
+
+def stray_note(root: Path) -> bool:
+    """The scratchpad holds working state, but no command can tell whose it is (KI-001)."""
+    if _active_rel(root) is not None:
+        return False
+    try:
+        text = _read_scratchpad(root)
+    except (OSError, LifecycleError):
+        return False
+    return text is not None and not _is_inert(text)
+
+
+def _names_by_id(text: str, record: TaskRecord) -> bool:
+    """Without a usable file line, the ID line below ``## Task`` still says whose note it is."""
+    found = _TASK_ID_LINE.findall(_section_body(text, "Task"))
+    return len(found) == 1 and found[0].lower() == record.task_id.lower()
 
 
 def _fresh_active(record: TaskRecord, rel: str, state: str) -> str:
@@ -418,7 +436,7 @@ def _result(record: TaskRecord, rel: str, command: str, before: str, after: str,
         "reason": None,
         "scratchpad": {"action": "unchanged", "active_task": None},
         "handover": {"saved": False, "restored": False, "orphan_saved": False, "location": None,
-                     "kept": None, "others": []},
+                     "kept": None, "others": [], "orphan": None},
         "index": None,
         "advisories": [],
         "dry_run": False,
@@ -713,6 +731,13 @@ def _scratch_version(worktree: Path, record: TaskRecord, rel: str, text: str) ->
     return _Version(max(edited, base.stamp + 1), work, [*base.ancestors, base.key])
 
 
+def note_time_ns(worktree: Path, record: TaskRecord, rel: str) -> int:
+    """When the text of ``worktree``'s scratchpad was last edited. A restore keeps the time of the
+    text it restores; 0 for text that lliki wrote."""
+    text = _read_scratchpad(worktree)
+    return _scratch_version(worktree, record, rel, text).stamp if text is not None else 0
+
+
 class _HandoverPlan:
     """What saving a task handover will write: ``main`` is the snapshot that `resume`
     restores (``None``: leave the saved one), ``kept`` the other text, if it differs, and
@@ -766,10 +791,13 @@ def _plan_snapshot(root: Path, record: TaskRecord, payload: Dict[str, Any]) -> _
 
 
 def _handover_payload(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str) -> Dict[str, Any]:
+    from . import completion
+
     return {
         "kind": "task",
         "task_id": record.task_id,
         "path": rel,
+        "commit": completion.head(root),  # the last checkpoint, see checkpoint.py
         "saved_status": status,
         "reason": reason,
         "saved_on": date.today().isoformat(),
@@ -803,8 +831,8 @@ def _kept_handovers(root: Path, record: TaskRecord) -> List[str]:
     return [str(path) for path in sorted(paths, key=lambda path: (-path.stat().st_mtime_ns, path.name))]
 
 
-def _save_orphan(root: Path, record: TaskRecord, rel: str, text: str) -> None:
-    localstate.write(root, localstate.HANDOVER, _orphan_key(text), {
+def _save_orphan(root: Path, record: TaskRecord, rel: str, text: str) -> Path:
+    return localstate.write(root, localstate.HANDOVER, _orphan_key(text), {
         "kind": "orphan",
         "task_id": record.task_id,
         "path": rel,
@@ -910,6 +938,17 @@ def transition(
     activating = final == "active" and command in {"start", "resume", "reopen"} and not (command == "reopen" and already)
     active_rel = _active_rel(root)
     owns = active_rel == rel
+    if active_rel is None and not activating and final in {"standby", "blocked", "completed", "cancelled"}:
+        loose = _read_scratchpad(root)
+        if loose is not None and not _is_inert(loose):
+            if _names_by_id(loose, record):
+                owns = True  # only its file line is missing, so the note is saved as usual
+            elif command in {"standby", "block"} and not already and before == "active":
+                raise Refused(
+                    f"{SCRATCHPAD_RELATIVE_PATH} holds notes but names no task, so they would not be saved with "
+                    f"{record.task_id}. Add the line - **File:** `{rel}` below ## Task if they belong to it, or clear the "
+                    "notes, then run the command again. Nothing was changed",
+                    _result(record, rel, command, before, before, ok=False, error="scratchpad-names-no-task"))
     takeover: Optional[Takeover] = None
     if from_worktree is not None:
         if owns:
@@ -1042,9 +1081,10 @@ def transition(
                 previous = scratch_text
                 if previous is not None and not _is_inert(previous) and not dry_run:
                     # Unsaved working state that belongs to no known task: keep it.
-                    _save_orphan(root, record, rel, previous)
-                    result["handover"]["orphan_saved"] = True
-                    warnings.append("the previous scratchpad content was saved as a local handover snapshot before replacing it")
+                    orphan = str(_save_orphan(root, record, rel, previous))
+                    result["handover"].update(orphan_saved=True, orphan=orphan)
+                    warnings.append("the previous scratchpad content was saved as a local handover snapshot before replacing it, "
+                                    f"in {orphan}")
                 elif previous is not None and not _is_inert(previous):
                     result["handover"]["orphan_saved"] = True
                 snap = _snapshot(root, record)

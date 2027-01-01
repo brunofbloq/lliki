@@ -16,12 +16,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .backups import STATE_DIRNAME
-from .fsutil import atomic_write, file_lock
+from .fsutil import atomic_write, file_lock, read_regular_bytes
 from .gitinfo import git_info
 
 SCHEMA_VERSION = 1
@@ -74,16 +75,40 @@ def _ensure_fallback_ignore(root: Path) -> None:
                 atomic_write(marker, "*\n")
 
 
+def shown(root: Path, kind: str, key: str) -> str:
+    """The file in a message: its place below the Git directory or the root, never the absolute
+    path, which holds the name of the home folder. Messages end up in shared output."""
+    if git_info(root) is None:
+        return f"{STATE_DIRNAME}/{kind if kind != WORKTREE_HANDOVER else HANDOVER}/{key}.json"
+    if kind == WORKTREE_HANDOVER:
+        return f"lliki/{HANDOVER}/{key}.json in the Git directory of this worktree"
+    return f"lliki/{kind}/{key}.json in the common Git directory"
+
+
+def present(path: Path) -> bool:
+    """Something has this name, also a folder or a dangling link, or nobody can tell. Only a
+    missing file means that nothing was recorded."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def read(root: Path, kind: str, key: str) -> Optional[Dict[str, Any]]:
+    """The stored object, or ``None`` when there is no file. ``ValueError``, with a message that can
+    be shared, for everything that cannot be read, a folder in its place included."""
     path = _path(root, kind, key)
-    if not path.is_file():
+    if not present(path):
         return None
     try:
-        data = json.loads(path.read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
-        raise ValueError(f"Local state file is unreadable: {path} (move it aside to start fresh)") from None
+        data = json.loads(read_regular_bytes(path).decode("utf-8-sig"))
+    except (OSError, ValueError, RecursionError):  # the last one: deeply nested JSON
+        raise ValueError(f"Local state file is unreadable: {shown(root, kind, key)} (move it aside to start fresh)") from None
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION:
-        raise ValueError(f"Local state file has an unknown format: {path} (move it aside to start fresh)")
+        raise ValueError(f"Local state file has an unknown format: {shown(root, kind, key)} (move it aside to start fresh)")
     return data
 
 

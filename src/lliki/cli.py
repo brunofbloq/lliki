@@ -4,6 +4,7 @@ import argparse
 import itertools
 import json
 import os
+import shlex
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -1576,19 +1577,26 @@ def command_capture(args: argparse.Namespace) -> int:
         entry = capture.record(root, args.command_line, args.exit_code, output,
                                cwd=Path(args.cwd) if args.cwd else None) if keep else None
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture record", "capture": entry, "warnings": []}
-        text = f"capture {entry['number']} {entry['state']}" if entry else "nothing to store"
+        text = (f"capture {entry['number']} {entry['state']}" if entry
+                else "passed; no captured failure of this worktree to update" if args.exit_code == 0 else "nothing to store")
     elif action == "show":
-        entry = capture.find(root, args.number)
+        entry = capture.find(root, args.number, args.worktree)
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture show", "capture": entry, "warnings": []}
         text = capture.format_line(entry) + (f"\n\n{entry['output']}" if entry["output"] else "")
     elif action == "drop":
-        gone = capture.drop(root, args.numbers, everything=args.all)
+        gone = capture.drop(root, args.numbers, everything=args.all, worktree=args.worktree)
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture drop", "dropped": gone, "warnings": []}
         text = f"Dropped {len(gone)} capture(s)."
     else:
         result = capture.listing(root)
         lines = [capture.format_line(entry) for entry in result["captures"]]
         lines.append(f"{result['counts']['failing']} failing, {result['counts']['passed_later']} passed later")
+        for other in result["other_worktrees"]:
+            lines.append(f"Worktree {other['worktree']}{'' if other['known'] else ' (not known, recorded before 1.5.0)'}: "
+                         f"{other['counts']['failing']} failing, {other['counts']['passed_later']} passed later "
+                         f"(show or drop with --worktree {shlex.quote(other['worktree'])})")
+            lines += [capture.format_line(entry) for entry in other["captures"]]
+        lines += [f"WARNING: {warning}" for warning in result["warnings"]]
         text = "\n".join(lines)
     if args.json:
         _print_json(result, args)
@@ -2834,7 +2842,9 @@ def _add_capture_parser(sub: argparse._SubParsersAction) -> None:
     record.add_argument("--stdin", action="store_true", help="Read its output from standard input")
     drop = commands.add_parser("drop", help="Remove captured commands")
     drop.add_argument("numbers", type=int, nargs="*", help="Numbers from the list")
-    drop.add_argument("--all", action="store_true", help="Remove every entry of this worktree")
+    drop.add_argument("--all", action="store_true", help="Remove every entry of the worktree")
+    for item in (show, drop):
+        item.add_argument("--worktree", metavar="NAME", help="Another worktree of the clone, as the list names it")
     for item in (parser, listing, show, record, drop):
         item.add_argument("--root", default=argparse.SUPPRESS)
         item.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")

@@ -184,7 +184,11 @@ def _private_refs(root: Path, record: TaskRecord) -> List[Dict[str, str]]:
     if not data or data.get("task_id") != record.task_id:
         return []
     refs = []
-    for item in data.get("references", []):
+    stored = data.get("references", [])
+    if not isinstance(stored, list):
+        raise ValueError("Local state file has an unknown format: "
+                         f"{localstate.shown(root, localstate.EVIDENCE, localstate.task_key(record.task_id))}")
+    for item in stored:
         if isinstance(item, dict) and isinstance(item.get("path"), str):
             refs.append({
                 "path": item["path"],

@@ -152,7 +152,7 @@ class DamagedRecordCase(VerifyCase):
         self.assert_shared_safe(out + err)
         code, out, err = self.here("context", "--task", "TASK-001", "--format", "markdown")
         self.assertEqual(code, 0, err)
-        self.assertIn(f"- {verify.UNREADABLE_SUMMARY}\n", out)  # the fixed text already names the command
+        self.assertIn(f"- {verify.UNREADABLE_CHECKS}\n", out)  # the fixed text names the record and the command
         self.assert_shared_safe(out + err)
 
     def check_readable(self):

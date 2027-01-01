@@ -4,6 +4,11 @@ One JSON file per worktree in ``<git-common-dir>/lliki/capture/``. An entry is o
 command in one folder: when it fails again the entry is updated, and when it passes
 later the entry says so. The end of the output is stored with recognizable secrets
 masked. Nothing here writes a tracked file; ``lliki issues new --from-capture`` does.
+
+All worktrees of a clone see each other's files, labelled with the folder name of the
+worktree, never its path (DEC-082). A pass counts for a failure of the same worktree or of
+the same task, and also when the other one is a recorded check (:func:`note_pass`).
+:func:`last_failed` joins both sources.
 """
 from __future__ import annotations
 
@@ -16,12 +21,13 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePath
-from typing import Any, BinaryIO, Dict, List, NamedTuple, Optional, Sequence
+from typing import Any, BinaryIO, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .. import JSON_SCHEMA_VERSION
 from . import localstate, testoutput, verify
 from .context import scratchpad_route
-from .tasks import load_tasks
+from .gitinfo import git_info, linked_worktrees
+from .tasks import load_tasks, parse_frontmatter
 
 KIND = "capture"
 LIMIT = 50
@@ -137,20 +143,188 @@ def _key(root: Path) -> str:
 
 
 def exists(root: Path) -> bool:
-    return localstate.state_path(root, KIND, _key(root)).is_file()
+    return localstate.present(localstate.state_path(root, KIND, _key(root)))
+
+
+_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+
+
+def _moment(value: Any) -> bool:
+    return isinstance(value, str) and _TIME.fullmatch(value) is not None
+
+
+def _state(value: Any) -> bool:
+    return value in (FAILING, PASSED)
+
+
+# Every field a reader uses. 1.3.0, the first version that wrote captures, wrote all of them. The
+# file also has ``worktree``, the label, since 1.5.0.
+_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
+    ("number", verify._count, True),
+    ("command", verify._text, True),
+    ("cwd", verify._text, True),
+    ("state", _state, True),
+    ("exit_code", verify._whole, True),
+    ("first", _moment, True),
+    ("last", _moment, True),
+    ("passed", verify._may_be(_moment), True),
+    ("count", verify._count, True),
+    ("output", verify._text, True),
+    ("task", verify._may_be(verify._text), True),
+)
+
+
+def _read(root: Path, key: str) -> Dict[str, Any]:
+    """The captures in the file ``key``. ValueError, without an absolute path, when it is damaged:
+    that is never the same as "nothing failed"."""
+    data = localstate.read(root, KIND, key) or {}
+    captures, number = data.get("captures", []), data.get("next", 1)
+    problem = None if isinstance(captures, list) and verify._count(number) else "its list or its counter has the wrong type"
+    for entry in captures if problem is None else ():
+        problem = problem or (verify._invalid_field(_FIELDS, entry) if isinstance(entry, dict) else "an entry is not an object")
+    if problem:
+        raise CaptureError(f"the captured commands are damaged ({problem}); the file is {localstate.shown(root, KIND, key)}")
+    name = data.get("worktree")
+    return {"next": number, "captures": captures, "worktree": _clean(name) if isinstance(name, str) and name else None}
 
 
 def _load(root: Path) -> Dict[str, Any]:
-    data = localstate.read(root, KIND, _key(root)) or {}
-    return {"next": int(data.get("next") or 1), "captures": list(data.get("captures") or [])}
+    return _read(root, _key(root))
+
+
+def _write(root: Path, key: str, data: Dict[str, Any]) -> None:
+    """Store ``data``; the caller holds the lock."""
+    if key == _key(root):
+        data["worktree"] = label(root)
+    localstate.write(root, KIND, key, {name: value for name, value in data.items() if value is not None}, locked=True)
+
+
+# ----------------------------------------------------------------- the worktrees of the clone
+
+def _clean(name: str) -> str:
+    return "".join(char if char.isprintable() else "?" for char in name)[:100]
+
+
+def label(root: Path) -> str:
+    """The folder name of the worktree. Not its path: that holds the name of the home folder."""
+    info = git_info(root)
+    return _clean((info.toplevel if info is not None else root.resolve()).name) or "worktree"
+
+
+def worktree_id(root: Path) -> str:
+    """What tells this worktree from the others of the clone in a local record."""
+    return _key(root)
+
+
+class Store(NamedTuple):
+    key: str
+    name: str  # the label, unique in the clone
+    known: bool  # a record of 1.4.0 has no label: without a worktree at its path nobody knows it
+    here: bool
+    captures: List[Dict[str, Any]]
+    problem: str  # why it cannot be read
+
+
+def stores(root: Path) -> List[Store]:
+    """The captures of every worktree of the clone, of this one first, also when it has none."""
+    own = _key(root)
+    paths: Dict[str, str] = {own: label(root)}
+    info = git_info(root)
+    if info is not None:
+        try:
+            inside = root.resolve().relative_to(info.toplevel)
+            for worktree in linked_worktrees(root):
+                paths.setdefault(_key(worktree / inside), _clean(worktree.name) or "worktree")
+        except (OSError, ValueError):
+            pass
+    folder = localstate.state_path(root, KIND, own).parent
+    found = []
+    try:
+        keys = sorted(path.stem for path in folder.iterdir() if re.fullmatch(r"[0-9a-f]{16}\.json", path.name))
+    except (FileNotFoundError, NotADirectoryError):
+        keys = []
+    except OSError:
+        keys = []
+        found.append(Store("", "unknown", False, False, [], "the folder with the captured commands cannot be read"))
+    for key in [own] + [key for key in keys if key != own]:
+        try:
+            data = _read(root, key)
+            captures, name, problem = data["captures"], data["worktree"], ""
+        except (OSError, ValueError) as exc:
+            captures, name, problem = [], None, str(exc)
+        name = paths.get(key) or name
+        found.append(Store(key, name or f"unknown-{key[:4]}", name is not None, key == own, captures, problem))
+    names = [item.name.lower() for item in found]
+    return [item._replace(name=f"{item.name}-{item.key[:4]}") if names.count(item.name.lower()) > 1 else item for item in found]
+
+
+def _store_key(root: Path, worktree: Optional[str]) -> str:
+    if worktree is None:
+        return _key(root)
+    known = [item for item in stores(root) if item.key]
+    for item in known:
+        if item.name == worktree:
+            return item.key
+    raise CaptureError(f"No worktree {worktree!r} with captures; there is: {', '.join(item.name for item in known)}")
 
 
 def _active_task(root: Path) -> Optional[str]:
     target = scratchpad_route(root)[1]
     if not target:
         return None
-    stem = PurePath(target).stem
-    return next((record.task_id for record in load_tasks(root) if record.path.stem == stem), None)
+    try:
+        record = parse_frontmatter(root / target)
+    except (OSError, ValueError):
+        return None
+    return record.task_id if record is not None else None
+
+
+# ----------------------------------------------------------------- one command, two sources
+
+def _stored(command: str) -> str:
+    """The text that is kept: secrets masked, length bounded."""
+    command = mask(command.strip())
+    if len(command) > COMMAND_CHARS:  # the hash keeps two long commands apart
+        command = f"{command[:COMMAND_CHARS]}… ({hashlib.sha256(command.encode('utf-8', 'replace')).hexdigest()[:8]})"
+    return command
+
+
+def _same(command: str, folder: str) -> Tuple[str, str]:
+    """What two records of one command in one folder have in common. A shell line and the words of
+    ``-- COMMAND`` differ in their quotes; a line with an operator or a variable is left as it is."""
+    if "$" not in command and "`" not in command and "\n" not in command:
+        try:
+            lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            lexer.commenters = ""
+            words = list(lexer)
+            if not any(word and set(word) <= set("();<>|&") for word in words):
+                command = verify.command_text(shlex.split(command))
+        except ValueError:  # an open quote
+            pass
+    return command, folder
+
+
+def check_identity(check: Dict[str, Any]) -> Tuple[str, str]:
+    return _same(_stored(verify.command_text(check["command"])), check["cwd"])
+
+
+def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: str) -> None:
+    """``same`` passed here, in the task ``task_id``: say so in each record of its failure that
+    belongs to this worktree or to this task. A pass for other work elsewhere does not count."""
+    for store in stores(root):
+        def hit(entry: Dict[str, Any]) -> bool:
+            return (entry["state"] == FAILING and _same(entry["command"], entry["cwd"]) == same
+                    and (store.here or (task_id is not None and entry["task"] == task_id)))
+
+        if any(hit(entry) for entry in store.captures):
+            with localstate.lock_for(root, KIND, store.key):
+                data = _read(root, store.key)
+                for entry in data["captures"]:
+                    if hit(entry):
+                        entry.update(state=PASSED, passed=now)
+                _write(root, store.key, data)
+    verify.note_pass(root, lambda check: check_identity(check) == same, task_id, now)
 
 
 def _folder(root: Path, cwd: Optional[Path]) -> str:
@@ -167,38 +341,37 @@ def record(root: Path, command: str, exit_code: int, output: str = "", *,
            cwd: Optional[Path] = None, summary_failed: Optional[bool] = None) -> Optional[Dict[str, Any]]:
     """Store a failure, or mark an earlier failure of the same command as passed.
     Returns the entry, or ``None`` when there was nothing to store."""
-    command = mask(command.strip())
+    command = _stored(command)
     if not command or "\0" in command:
         raise CaptureError("Give the command that ran")
-    if len(command) > COMMAND_CHARS:  # the hash keeps two long commands apart
-        command = f"{command[:COMMAND_CHARS]}… ({hashlib.sha256(command.encode('utf-8', 'replace')).hexdigest()[:8]})"
-    if exit_code == 0 and not exists(root):
-        return None
     folder = _folder(root, cwd)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     key = _key(root)
+    if exit_code == 0:
+        if summary_failed is None:
+            summary = testoutput.read_summary(output)
+            summary_failed = bool(summary and summary.problem)
+        if summary_failed:
+            return None  # exit code 0, but the tests did not pass (DEC-075)
+        before = next((item for item in _load(root)["captures"] if item["state"] == FAILING
+                       and _same(item["command"], item["cwd"]) == _same(command, folder)), None)
+        note_pass(root, _same(command, folder), _active_task(root), now)
+        return find(root, before["number"]) if before else None
     with localstate.lock_for(root, KIND, key):
         data = _load(root)
-        entry = next((item for item in data["captures"] if item["command"] == command and item["cwd"] == folder), None)
-        if exit_code == 0:
-            if summary_failed is None:
-                summary = testoutput.read_summary(output)
-                summary_failed = bool(summary and summary.problem)
-            if entry is None or entry["state"] == PASSED or summary_failed:
-                return None  # the last: exit code 0, but the tests did not pass (DEC-075)
-            entry.update(state=PASSED, passed=now)
+        entry = next((item for item in data["captures"]
+                      if _same(item["command"], item["cwd"]) == _same(command, folder)), None)
+        if entry is None:
+            entry = {"number": data["next"], "command": command, "cwd": folder, "first": now, "count": 0}
+            data["next"] += 1
         else:
-            if entry is None:
-                entry = {"number": data["next"], "command": command, "cwd": folder, "first": now, "count": 0}
-                data["next"] += 1
-            else:
-                data["captures"].remove(entry)
-            entry.update(state=FAILING, exit_code=exit_code, last=now, passed=None, count=entry["count"] + 1,
-                         output=verify.tail(mask(output[-WINDOW:])), task=_active_task(root))
-            data["captures"].append(entry)
-            while len(data["captures"]) > LIMIT:  # one that passed goes first, then the oldest
-                data["captures"].remove(next((i for i in data["captures"] if i["state"] == PASSED), data["captures"][0]))
-        localstate.write(root, KIND, key, data, locked=True)
+            data["captures"].remove(entry)
+        entry.update(state=FAILING, exit_code=exit_code, last=now, passed=None, count=entry["count"] + 1,
+                     output=verify.tail(mask(output[-WINDOW:])), task=_active_task(root))
+        data["captures"].append(entry)
+        while len(data["captures"]) > LIMIT:  # one that passed goes first, then the oldest
+            data["captures"].remove(next((i for i in data["captures"] if i["state"] == PASSED), data["captures"][0]))
+        _write(root, key, data)
     return entry
 
 
@@ -255,42 +428,114 @@ def run(command: Sequence[str], *, copy_to: BinaryIO) -> Ran:
                bool(summary and summary.problem))
 
 
+def _counts(entries: Sequence[Dict[str, Any]]) -> Dict[str, int]:
+    return {"failing": sum(e["state"] == FAILING for e in entries), "passed_later": sum(e["state"] == PASSED for e in entries)}
+
+
+def _without_output(entries: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{key: value for key, value in entry.items() if key != "output"} for entry in entries]
+
+
 def listing(root: Path) -> Dict[str, Any]:
+    """``captures`` and ``counts`` are those of this worktree; the others have their own list."""
     entries = _load(root)["captures"]
+    others = [store for store in stores(root) if not store.here]
     return {
         "schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture list",
-        "counts": {"failing": sum(e["state"] == FAILING for e in entries),
-                   "passed_later": sum(e["state"] == PASSED for e in entries)},
-        "captures": [{key: value for key, value in entry.items() if key != "output"} for entry in entries],
-        "warnings": [],
+        "counts": _counts(entries), "captures": _without_output(entries),
+        "other_worktrees": [{"worktree": store.name, "known": store.known, "counts": _counts(store.captures),
+                             "captures": _without_output(store.captures)} for store in others if store.captures],
+        "warnings": [f"worktree {store.name}: {store.problem}" for store in others if store.problem],
     }
 
 
-def find(root: Path, number: int) -> Dict[str, Any]:
-    for entry in _load(root)["captures"]:
+def find(root: Path, number: int, worktree: Optional[str] = None) -> Dict[str, Any]:
+    for entry in _read(root, _store_key(root, worktree))["captures"]:
         if entry["number"] == number:
             return entry
     raise CaptureError(f"No capture {number} (see `lliki capture list`)")
 
 
-def drop(root: Path, numbers: Sequence[int], *, everything: bool = False) -> List[int]:
+def drop(root: Path, numbers: Sequence[int], *, everything: bool = False, worktree: Optional[str] = None) -> List[int]:
     if bool(numbers) == everything:
         raise CaptureError("Give the numbers to drop, or --all")
-    if not exists(root):
+    key = _store_key(root, worktree)
+    if not localstate.present(localstate.state_path(root, KIND, key)):
         if everything:
             return []
         raise CaptureError(f"No capture {numbers[0]} (see `lliki capture list`)")
-    key = _key(root)
     with localstate.lock_for(root, KIND, key):
-        data = _load(root)
+        data = _read(root, key)
         known = [entry["number"] for entry in data["captures"]]
         missing = [number for number in numbers if number not in known]
         if missing:
             raise CaptureError(f"No capture {missing[0]} (see `lliki capture list`)")
         gone = known if everything else sorted(set(numbers))
         data["captures"] = [entry for entry in data["captures"] if entry["number"] not in gone]
-        localstate.write(root, KIND, key, data, locked=True)
+        _write(root, key, data)
     return gone
+
+
+# ----------------------------------------------------------------- the last failed command
+
+def last_failed(root: Path, task_id: str, checks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """The command that failed last and did not pass since, from the captures of the clone and the
+    ``checks`` of the task (``None``: they cannot be read).
+
+    One command in one folder is one entry, and its latest result decides; in the same second the
+    capture wins. A capture of another worktree that belongs to another task is only counted:
+    that work is going on there. ``more`` counts the other failing captures; failed checks have
+    their own list in the view. ``records`` is false when nothing was ever recorded here."""
+    found: Dict[Tuple[str, str], Tuple[Tuple[str, int, int], Dict[str, Any]]] = {}
+    captured, unreadable, records = set(), 0, bool(checks)
+    failed = {check_identity(check): check for check in checks or () if check["result"] != "passed"}
+    passed = {check_identity(check): check for check in checks or () if check["result"] == "passed"}
+    over = {same for same, check in failed.items() if check.get("passed_later")}
+    found_stores = stores(root)
+    passes = [(_same(e["command"], e["cwd"]), e["task"], e["passed"] or "") for s in found_stores for e in s.captures
+              if e["state"] == PASSED and e["task"] is not None]
+    for store in found_stores:
+        unreadable += bool(store.problem)
+        records = records or bool(store.captures)
+        for position, entry in enumerate(store.captures):
+            same = _same(entry["command"], entry["cwd"])
+
+            def related(check: Optional[Dict[str, Any]]) -> bool:
+                return check is not None and (entry["task"] == task_id or (check.get("worktree") or {}).get("id") == store.key)
+
+            if entry["state"] == PASSED:  # the marks of note_pass are newer than 1.4.0, so compare the times too
+                if related(failed.get(same)) and str(entry["passed"]) > failed[same]["recorded"]:
+                    over.add(same)
+                continue
+            if ((related(passed.get(same)) and passed[same]["recorded"] > entry["last"])
+                    or any(other == same and task == entry["task"] and time > entry["last"] for other, task, time in passes)):
+                continue
+            captured.add(same)
+            if not store.here and entry["task"] not in (None, task_id):
+                continue
+            order = (entry["last"], 1, position)
+            if same not in found or order > found[same][0]:
+                found[same] = (order, {
+                    "source": "capture", "number": entry["number"], "exit_code": entry["exit_code"], "reason": None,
+                    "time": entry["last"], "command": entry["command"], "folder": entry["cwd"], "task": entry["task"],
+                    "worktree": None if store.here else store.name})
+    for same, check in failed.items():
+        time = check["recorded"] if _moment(check["recorded"]) else ""
+        order = (time, 0, check["number"])
+        if same in over or (same in found and found[same][0] > order):
+            continue
+        place = check.get("worktree") or {}
+        found[same] = (order, {
+            "source": "check", "number": check["number"], "exit_code": check["exit_code"],
+            "reason": check.get("reason") or check["result"], "time": time or None,
+            "command": _stored(verify.command_text(check["command"])), "folder": check["cwd"], "task": task_id,
+            "worktree": None if place.get("id") in (None, _key(root)) else _clean(place["name"])})
+    state = {"readable": not unreadable and checks is not None, "unreadable": unreadable, "records": records, "last": None}
+    if found:
+        same, (_, state["last"]) = max(found.items(), key=lambda item: item[1][0])
+        captured.discard(same)
+    state["more"] = len(captured)
+    return state
 
 
 # ----------------------------------------------------------------- what to do with one
@@ -339,10 +584,18 @@ def format_line(entry: Dict[str, Any]) -> str:
 
 def advisory(root: Path, task_id: str) -> Optional[str]:
     """One line for ``task complete`` about commands that failed in this task and never passed."""
-    open_ones = [e for e in _load(root)["captures"] if e["state"] == FAILING and e.get("task") == task_id]
-    if not open_ones:
-        return None
-    shown = "; ".join(f"{e['number']}: {e['command'].splitlines()[0][:60]}" for e in open_ones[-3:])
-    more = f" and {len(open_ones) - 3} older" if len(open_ones) > 3 else ""
-    return (f"{len(open_ones)} captured command(s) failed and did not pass later ({shown}{more}). For a real problem run "
-            "`lliki issues new --from-capture N --title ...`, otherwise `lliki capture drop N`")
+    open_ones = [e for e in _load(root)["captures"] if e["state"] == FAILING and e["task"] == task_id]
+    others = [store for store in stores(root) if not store.here]
+    elsewhere = sum(e["state"] == FAILING and e["task"] == task_id for store in others for e in store.captures)
+    notes = []
+    if open_ones:
+        shown = "; ".join(f"{e['number']}: {e['command'].splitlines()[0][:60]}" for e in open_ones[-3:])
+        more = f" and {len(open_ones) - 3} older" if len(open_ones) > 3 else ""
+        notes.append(f"{len(open_ones)} captured command(s) failed and did not pass later ({shown}{more}). For a real problem run "
+                     "`lliki issues new --from-capture N --title ...`, otherwise `lliki capture drop N`")
+    if elsewhere:
+        notes.append(f"{elsewhere} captured command(s) of this task failed in another worktree and did not pass later "
+                     "(`lliki capture list`)")
+    if any(store.problem for store in others):
+        notes.append("the captured commands of another worktree cannot be read (`lliki capture list`)")
+    return ". ".join(notes) or None

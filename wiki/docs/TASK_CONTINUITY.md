@@ -14,13 +14,13 @@ in one call (DEC-076). It writes nothing and runs no recorded check. It shows:
 
 - the goal and the open acceptance criteria: list items without a ticked box;
 - the next action and the blocker from the local scratchpad, marked private;
-- the commits since the start commit that `task start` saved, and the names of
+- the commits since the last checkpoint and the files they changed, and the names of
   uncommitted files. Files in `wiki/notes/` and `wiki/raw/` and Markdown files
   with the private mark are counted, not named, also when they are deleted;
 - each failed or outdated check, and how many are valid. "valid" means that the
   check needs no rerun, not that anybody reviewed the work;
-- the newest command that `lliki capture` kept in this worktree and that did not
-  pass later, with exit code and time, without its output;
+- the command that failed last and did not pass since, with exit code and time,
+  without its output (below);
 - the decisions the task names, with status and title, and the task file and
   linked pages with their estimated tokens.
 
@@ -36,20 +36,47 @@ command. Of a private task only the id, its notes and counts are shown.
 Commit subjects and check commands are shown as they were written, so a private
 name that somebody writes there is visible.
 
-A next action that is still the text of `task start` is "none written". A list
+"Not written" is not "none". A next action that is still the text of `task start`,
+and a blocker below it, are "not written"; a blocker `None` next to a written next
+action is "none". A note "may be older than the code" when a commit of the task or an
+edit came later. That is a hint from file times: a restored note keeps the time of its
+last edit, an edit counts after two seconds, and task and record files do not count.
+
+**Last checkpoint** (DEC-082): the commit of the last handover save of the task
+(`standby`, `block`, `complete`, `cancel`), else the commit where `task start` ran. When
+that commit is not in this history or is gone, the view says so and uses what is new
+compared with it, or the point where the branch left main. Commits that a merge, a
+fast forward or a rebase brought in, and commits that are on main, are counted and not
+listed. The reflog of the branch tells which these are; without one, as in a fresh
+clone, the view says that Git cannot tell. On a detached HEAD only what was committed since
+the last checkout is known to be own work; during a rebase, what it has picked. Of a merge
+only its own edits count.
+
+**Last failed command** (DEC-082): from the captures of all worktrees of the clone and
+the recorded checks of this task. One command in one folder is one entry and its latest
+result decides; in the same second the capture wins. It passed when the same command
+passed later in the same worktree or for the same task, through `lliki capture` or
+`task verify run`. A failure of another task in another worktree is only counted.
+Failed checks are listed above it, and the other captures are counted with
+`lliki capture list`. Without any local record the view says that none are here, and
+when one cannot be read it says that a failure may be missing.
+
+A list
 that is cut says how many entries are missing and which command shows them;
 `[cut]` marks shortened text, and one line says where it is in full. Every command
 between backticks runs as printed in the folder where the view was printed, so it
 carries `--root` when it reads another worktree. Missing Git, commits, wiki or
 records are named, and the exit code stays 0. A line is left out only when no
-failed command was captured or the task names no decision.
+recorded command still fails or the task names no decision.
 
 `--json` keeps the routing keys and adds `work` when there is such a task. It
 says only whether a next action and a blocker are written, never their text;
 `private_notes_command` names the call that shows them. `work.worktree` is only the
 folder name of the other worktree; the text view prints its path, which the
 take-over needs. `warnings` is a list and exists only when there is something to
-say, for example an unreadable scratchpad or two active tasks.
+say, for example an unreadable scratchpad or two active tasks. `note_may_be_older`,
+`commits.checkpoint` (`save`, `start`, `branch` or `unknown`), `commits.other`,
+`commits.unsure`, `commits.files` and `failures` hold what the text says in words.
 
 ## Context export (F10)
 
@@ -329,7 +356,9 @@ and `cancel` of the scratchpad's task save the scratchpad text as a local,
 task-scoped snapshot and then clear the designation (after `standby`/`block` a
 short recovery pointer stays in `## Current State`). Unsaved scratchpad content
 that belongs to no task is saved as an `orphan-*` snapshot before it is
-replaced. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
+replaced, and the command names that file. When only the `- **File:**` line is missing,
+the `- **ID:**` line still tells whose text it is, so it is saved as usual. Without both,
+`standby` and `block` of an active task refuse and change nothing. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked.
 
 A saved handover is never overwritten by different text (DEC-067). When a save
@@ -454,7 +483,7 @@ Exit codes: `0` success (also an idempotent repeat), `1` transition refused
  "changed": true, "idempotent": false, "reason": null,
  "scratchpad": {"action": "unchanged|claimed|restored|cleared", "active_task": null},
  "handover": {"saved": false, "restored": false, "orphan_saved": false, "location": null,
-              "kept": null, "others": []},
+              "kept": null, "others": [], "orphan": null},
  "switched": {"standby": "TASK-001"}, "index": "refreshed", "dry_run": false,
  "warnings": [], "advisories": [], "validation_checked": false}
 ```

@@ -83,13 +83,28 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   looking like an empty one. Exit codes stay the same. With `--json` the notice is in `warnings`; the
   plain `context` view prints it on stderr. "No such task" also says when there is no wiki.
 - Plain `lliki context` shows what is needed to continue instead of a list of files: goal, open criteria,
-  next action, blocker, commits since the start, uncommitted files, failed and outdated checks, the last
+  next action, blocker, commits since the last checkpoint, uncommitted files, failed and outdated checks, the last
   failed command, the decisions the task names, and files to read with their estimated tokens. When the
   task is active in another worktree it shows the state from there and the commands to take it over. The
   next action and the blocker are private local notes and are marked so; do not paste this text in public.
   `--json` keeps all its keys and values and gains `work`, without the text of these notes, and `warnings`
   when the active task is unclear. Private files, also deleted ones, are counted and not named. That view
   change left the task exports as they were. The extension contract is now 1.2.
+- Plain `lliki context` says what happened since the last checkpoint, the last handover save or else the
+  start of the task: its commits and the files they changed. Work that a merge, a rebase or a fast forward
+  brought in, or that is on main, is counted and not listed; a line says so when Git cannot tell. A next
+  action that is still the default text is "not written", and a note that is older than a later commit or
+  edit is marked. The last failed command now comes from captures in every worktree of the clone and from
+  failed checks, and goes away when the same command passes in the same worktree or for the same task. A
+  clone without local records says that none are here.
+- `lliki capture` lists the failures of the other worktrees too, with their folder name; `show` and `drop`
+  take `--worktree NAME`. Records of 1.4.0 stay readable. `--json` gains `other_worktrees`.
+- `task standby` and `task block` no longer lose the note of a scratchpad without its `- **File:**` line: it
+  is saved by its ID line, or the command refuses and changes nothing. `task resume` names the file that
+  holds a text it replaced.
+- Messages about damaged local records and unreadable task files no longer contain the absolute path, which
+  holds the name of the home folder, in `lliki context`, the exports, `task show` and `task complete`. Deeply
+  nested JSON or a folder in place of a record is "cannot be read", not a crash or "none recorded".
 - The task export `lliki context --task` is shorter and names what it leaves out. `AGENTS.md` and
   `CLAUDE.md` are named instead of copied (`--include-instructions` copies their text). A current
   decision entry is its id, status, date, title and decision sentence, with the `lliki decisions show`
