@@ -49,7 +49,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   problem counts get no hint. Only output without a `unittest` or `pytest` summary is read, at most
   the first and last 64 KB, and other skip forms are still not noticed. See `wiki/docs/VERIFY.md`.
 - A failure is hidden less easily. The same command in another folder is another check in the task file
-  too: each shared line now ends with its folder and a random id, which tells lines apart that look the same. A failed
+  too: each shared line now ends with its folder and a random id, which tells lines apart that look the same. A line that
+  another clone wrote or that somebody edited is always shown with its result. A failed
   line of 1.4.0 has neither, so it stays: when the check passes, `verify run` says that you can delete it. A pass replaces a failure only when its run began in a later second; a quick
   repeat waits for it, at most one second, and only after a hook you may have to run the command once more.
   Commands that differ only in a masked part or a home folder are two commands. An entry of `lliki capture`
@@ -58,6 +59,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   the task file, known issues and exports. `task verify run`, `status` and `rerun` show them as they run.
   A value is masked up to the end of its word, also with spaces, commas or quotes in it, and the whole name of
   an option decides: `--tokenizer` and `--max-tokens` are no secrets. The list is in `wiki/docs/VERIFY.md`.
+- A failure recorded after the clock was set back is no longer hidden by an older pass with a later time.
+- Do not use 1.4.0 and 1.5.0 in turn on the same task: 1.4.0 writes a shared check line again without its folder and id.
 - When a Git repository is there and Git does not answer, for example because `git` is not installed,
   commands that need the local records stop with exit 2. Before, they used an empty second record in
   `.lliki-state/` and said that nothing was recorded. Projects without Git work as before.

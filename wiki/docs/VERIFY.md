@@ -235,6 +235,7 @@ of the same content, leaves a result valid.
   very second, lliki waits for the next one before it starts. When another process records a failure
   during the run, the record stays failed: run it once more. A failure with a time in the future, because
   the clock was wrong once, stays too: remove it with `lliki task verify forget TASK N`, then run the check again.
+  A failure is never recorded with a time before a pass that is there already, also when the clock was set back.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
 repository that would hide an edit of the same size made in the same second.
@@ -262,9 +263,12 @@ A script after `sh -c` and a line that a hook recorded are split into words as a
 of a value is not clear, as in `TOKEN=$(...)`, everything after it is masked. This is no secret detector: a
 short option such as `-pSECRET`, or a value without a name, is not found.
 
-The option before a value comes first. After `-H` or `--header` the name of the header decides, and everything after
-its colon is the value. After `-u` or `--user` everything after the first colon is the password; only `docker`, `podman` and
-`nerdctl` before the image take `1000:1000` as a user and a group. After that the text of the word is read.
+Each of these rules reads the whole word with the words before it, and everything that any of them finds is masked:
+
+- After `-H` or `--header` the name of the header decides, and everything after its colon is the value.
+- After `-u` or `--user` everything after the first colon is the password. Only `docker`, `podman` and `nerdctl` with `run`,
+  `exec` or `create` take `1000:1000` before the image as a user and a group. An option that lliki does not know ends that.
+- In a word with spaces, such as the command after `ssh HOST`, everything after the first value that is found is masked.
 
 ### The line in the task file
 
@@ -273,12 +277,24 @@ its colon is the value. After `-u` or `--user` everything after the first colon 
 ```
 
 The id is a random number that the record of this check keeps, also after a run without `--shared`. It names no
-worktree, no account and no command, and no other output shows it. A new result replaces the line with the
-id of its check, and a line with the same folder and the same command when nothing in the command was replaced.
-Every other failed line stays and is counted as a failure: two commands can look the same once a part
-is `[masked]` or `~`, a line of 1.4.0 has no folder and no id, and after a merge or a copy by hand two lines can have
-one id. When such a line looks like the check that passed, `verify run` says so. Delete it by hand when you know that
-it is about this check.
+worktree, no account and no command, and no other output shows it.
+
+**Reading.** A line belongs to a check recorded on this machine only when it is, with its id and its whole text, the
+line that this record wrote last. Every other line is shown as what the task file says, with its result: it
+came from another clone or worktree, or somebody edited it. A pass here does not hide it, also when the command is the same.
+
+**Writing.** `verify run --shared` replaces the lines that its own record wrote. After a pass it also removes the failed
+lines of the same command and folder that were in the file when the run began, whoever wrote them: one clone shares a
+failure, the next one fixes it, and one passed line is left. Everything else stays:
+
+- a failed line in which a part of the command is `[masked]` or `~`, because two commands can look the same then;
+- a failed line of 1.4.0, which has no folder and no id;
+- a failed line that came into the file while the check ran;
+- a line of this check that somebody edited.
+
+`verify run` names them when they look like this check. Delete such a line by hand when you know that it is wrong.
+
+Do not use lliki 1.4.0 and 1.5.0 in turn on the same task: 1.4.0 writes the line again without its folder and id.
 
 ## Tests
 

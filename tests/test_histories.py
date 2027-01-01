@@ -107,7 +107,7 @@ class HistoryTests(point_tests.Case):
         checks = self.checks[store]
         known = [item[key]["time"] for item in (checks, *(self.captures[other] for other in self.near(place))) if key in item and not item[key].get("passes")]
         began = self.now + timedelta(seconds=1 if self.now in known else 0)
-        there = list(self.lines[place])
+        there = {(line.run, line.now) for line in self.lines[place]}  # a second copy that comes later is the same failure
         self.passes, command, root = passes, COMMANDS[key[0]], self.roots[place]
         found = verify.run(root, find_task(root, "TASK-001"), command, watch=["src/a.py"], cwd=FOLDERS[key[1]], shared=shared)
         old = checks.get(key)
@@ -130,7 +130,7 @@ class HistoryTests(point_tests.Case):
             return line.now == line.written
         if name != capture.shown(COMMANDS[key[0]]):
             return False
-        return not failed if folder is None else passes and failed and folder == key[1] and key[0] == PLAIN and line in there
+        return not failed if folder is None else passes and failed and folder == key[1] and key[0] == PLAIN and (line.run, line.now) in there
 
     def do_hook(self, place, key, passes):
         works = self.works[place]
