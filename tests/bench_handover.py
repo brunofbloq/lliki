@@ -85,6 +85,7 @@ from a commit.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import math
@@ -448,8 +449,10 @@ def _commit(env: Dict[str, str], repo: Path, message: str) -> None:
 def _freeze_tracked_dates(root: Path) -> None:
     """Replace dates written by today's clock in tracked Markdown with a fixed date.
 
-    Only non-hidden Markdown files are touched; ``.git`` and local state are not.
+    Only non-hidden Markdown files are touched. In the local records of checks the fingerprint of each
+    changed line changes with it, because for lliki a line with another date is a line that somebody edited.
     """
+    prints: Dict[str, str] = {}
     for path in sorted(root.rglob("*.md")):
         relative = path.relative_to(root)
         if any(part.startswith(".") for part in relative.parts):
@@ -459,6 +462,11 @@ def _freeze_tracked_dates(root: Path) -> None:
         updated = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", FIXED_DATE, text)
         if updated != text:
             path.write_bytes(updated.encode("utf-8"))
+            for old, new in zip(text.splitlines(), updated.splitlines()):
+                prints[hashlib.sha256(old.encode("utf-8")).hexdigest()[:16]] = hashlib.sha256(new.encode("utf-8")).hexdigest()[:16]
+    for record in (root / ".git" / "lliki" / "verify").glob("*.json"):
+        text = record.read_text(encoding="utf-8")
+        record.write_text(re.sub(r'(?<=")[0-9a-f]{16}(?=")', lambda found: prints.get(found.group(), found.group()), text), encoding="utf-8")
 
 
 def _call_paths(env: Dict[str, str], cwd: Path, argv: Sequence[str]) -> subprocess.CompletedProcess:
