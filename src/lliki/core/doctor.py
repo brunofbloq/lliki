@@ -217,11 +217,16 @@ def _issue(severity: str, code: str, path: str, detail: str | None = None) -> Di
 
 
 def _wiki_folder_command(relative: str) -> str:
-    """Suggested ``lliki index <folder>`` command for a path under ``wiki/``."""
+    """Suggested ``lliki index <folder>`` command for a path under ``wiki/`` (``fix_command``)."""
     parent = Path(relative).parent.as_posix()
     if parent.startswith("wiki/"):
         return f"lliki index {parent[len('wiki/'):]}"
     return "lliki index"
+
+
+# The form the hint texts name for a refresh: `lliki status --fix` does the same, while
+# `fix_command` keeps its `lliki index [folder]` value (DEC-081).
+_REFRESH = "lliki status --fix"
 
 
 def _issue_hint(issue: Dict[str, str]) -> tuple:
@@ -230,12 +235,12 @@ def _issue_hint(issue: Dict[str, str]) -> tuple:
     path = issue.get("path", "")
     detail = issue.get("detail") or ""
     if code in {WIKI001, WIKI003, WIKI005, WIKI007}:
-        command = _wiki_folder_command(path)
+        command = _wiki_folder_command(path)  # fix_command keeps `lliki index <folder>` (DEC-081)
         text = {
-            WIKI001: f"Run `{command}` to create the missing folder index.",
-            WIKI003: f"Link the document from a folder index or run `{command}` to add it.",
-            WIKI005: f"Run `{command}` to refresh the stale generated index.",
-            WIKI007: f"Run `{command}` to link the child folder index.",
+            WIKI001: f"Run `{_REFRESH}` to create the missing folder index.",
+            WIKI003: f"Link the document from a folder index or run `{_REFRESH}` to add it.",
+            WIKI005: f"Run `{_REFRESH}` to refresh the stale generated index.",
+            WIKI007: f"Run `{_REFRESH}` to link the child folder index.",
         }[code]
         return text, command
     if code in {"private-document-tracked", "tracked-operation-file", "scratchpad-tracked"}:
@@ -823,7 +828,7 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
             issues.append(_issue("warning", WIKI001, f"{relative}/{index_name_for(directory)}"))
             continue
         if not region_is_current(root, directory):
-            issues.append(_issue("warning", WIKI005, expected.relative_to(root).as_posix(), "run lliki index refresh"))
+            issues.append(_issue("warning", WIKI005, expected.relative_to(root).as_posix(), "run lliki status --fix"))
         # WIKI006: wrong index filename inside folder.
         for stray in directory.glob("index.md"):
             issues.append(_issue("warning", WIKI006, stray.relative_to(root).as_posix(), f"expected {expected.name}"))

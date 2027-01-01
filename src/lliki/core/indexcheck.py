@@ -17,10 +17,13 @@ from .links import WIKI_LINK, resolve_wiki_link, visible_text
 SCHEMA_VERSION = 1
 
 BROKEN_LINK_HINT = "Fix or remove the broken wiki link, or restore the target document."
+# The form the hint texts name for a refresh: `lliki status --fix` does the same, while
+# `fix_command` keeps its `lliki index [folder]` value (DEC-081).
+REFRESH_HINT = "lliki status --fix"
 
 
 def index_folder_command(relative_index_path: str) -> str:
-    """Suggested ``lliki index <folder>`` command for a generated index path."""
+    """Suggested ``lliki index <folder>`` command for a generated index path (``fix_command``)."""
     parent = Path(relative_index_path).parent.as_posix()
     if parent.startswith("wiki/"):
         return f"lliki index {parent[len('wiki/'):]}"
@@ -32,7 +35,7 @@ def missing_index_hint(path: str) -> Dict[str, object]:
     return {
         "code": "missing-index",
         "path": path,
-        "hint": f"Run `{command}` to create the missing folder index.",
+        "hint": f"Run `{REFRESH_HINT}` to create the missing folder index.",
         "fix_command": command,
     }
 
@@ -42,7 +45,7 @@ def stale_index_hint(path: str) -> Dict[str, object]:
     return {
         "code": "stale-index",
         "path": path,
-        "hint": f"Run `{command}` to refresh the stale folder index.",
+        "hint": f"Run `{REFRESH_HINT}` to refresh the stale folder index.",
         "fix_command": command,
     }
 

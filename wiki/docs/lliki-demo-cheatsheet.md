@@ -115,16 +115,16 @@ lliki lessons new --title "Login timeout needs retry" \
 
 ```bash
 lliki update
-lliki index
+lliki status --fix
 lliki doctor --strict --json
 lliki integration status
 ```
 
 - `update` brings managed wiki content, templates, and agent contracts forward.
-- `index` refreshes generated folder indexes.
+- `status --fix` refreshes generated folder indexes, then validates.
 - `doctor --strict --json` validates structural health and reports actionable fixes.
 - `integration status` shows repository-local agent contract/integration state.
-- For one combined CI check, use `lliki check --strict --json`.
+- For one combined CI check, use `lliki status --strict --json` (`lliki check` is the older name).
 
 ## 7. Raw session handover
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.cli import COMMAND_GROUPS, _GroupedHelpParser, build_parser, main
+from lliki.cli import COMMAND_GROUPS, HIDDEN_COMMANDS, _GroupedHelpParser, build_parser, main
 
 
 def cli(*argv: str) -> Tuple[int, str, str]:
@@ -59,10 +59,8 @@ Knowledge:
 
 Maintain:
   search       Search repository knowledge
-  doc          Create maintained docs or mark documents stale, revision-needed or reviewed
-  index        Refresh named folder indexes
+  doc          Create maintained docs, add text to a wiki document or mark documents stale, revision-needed or reviewed
   context      Show routing state or export task context
-  append       Append text to a wiki document
 
 Config:
   config       Manage and validate config.json
@@ -96,8 +94,8 @@ class GroupedHelpTests(unittest.TestCase):
 
     def test_every_registered_command_appears_exactly_once(self):
         subparsers = self.subparsers(build_parser())
-        primary = [action.dest for action in subparsers._choices_actions]
-        self.assertGreaterEqual(len(primary), 19)
+        primary = [action.dest for action in subparsers._choices_actions if action.dest not in HIDDEN_COMMANDS]
+        self.assertGreaterEqual(len(primary), 17)
         listed = re.findall(r"^  (\S+)\s{2,}", EXPECTED_HELP.split("options:")[0], re.MULTILINE)
         text = full_help().split("options:")[0]
         rows = re.findall(r"^  (\S+)\s{2,}", text, re.MULTILINE)
@@ -106,16 +104,34 @@ class GroupedHelpTests(unittest.TestCase):
         self.assertEqual(sorted(listed), sorted(primary))
         grouped = [name for _, members in COMMAND_GROUPS for name, _ in members]
         self.assertEqual(sorted(grouped), sorted(primary))  # the group table cannot drift from the parser
+        # TASK-149 (DEC-081): both are registered commands, older names of `status` and `doc append`.
+        self.assertEqual(HIDDEN_COMMANDS, frozenset({"index", "append"}))
+        self.assertTrue(HIDDEN_COMMANDS <= {action.dest for action in subparsers._choices_actions})
+        for name in HIDDEN_COMMANDS:
+            self.assertNotRegex(text, rf"(?m)^  {name}\s")
 
-    def test_append_is_listed_under_maintain_and_not_under_knowledge(self):
-        groups = {header: [name for name, _ in members] for header, members in COMMAND_GROUPS}
-        self.assertIn("append", groups["Maintain"])
-        self.assertNotIn("append", groups["Knowledge"])
-        self.assertTrue({"decisions", "lessons"} <= set(groups["Knowledge"]))
+    def test_index_and_append_leave_the_help_lists_name_the_new_form_and_still_run(self):
         text = full_help()
-        knowledge, maintain = text.split("Knowledge:")[1].split("Maintain:")
-        self.assertNotRegex(knowledge, r"(?m)^  append\s")
-        self.assertRegex(maintain.split("Config:")[0], r"(?m)^  append\s+Append text to a wiki document$")
+        knowledge, rest = text.split("Knowledge:")[1].split("Maintain:")
+        maintain, config = rest.split("Config:")
+        for hidden in ("index", "append"):
+            self.assertNotRegex(text, rf"(?m)^  {hidden}\s")
+            self.assertNotIn(hidden, " ".join(row.split()[0] for row in maintain.splitlines() if row.startswith("  ")))
+        self.assertNotIn("index", " ".join(row.split()[0] for row in knowledge.splitlines() if row.startswith("  ")))
+        # Both still run and their own --help names the new form in one line.
+        code, index_help, err = cli("index", "--help")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Older name of `lliki status --fix`", index_help)
+        self.assertIn("`lliki status` (`--check`", index_help)
+        code, append_help, err = cli("append", "--help")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Older name of `lliki doc append`", append_help)
+        code, doc_append_help, err = cli("doc", "append", "--help")
+        self.assertEqual(code, 0, err)
+        self.assertIn("exact name in wiki/docs wins", " ".join(doc_append_help.split()))
+        subparsers = self.subparsers(build_parser())
+        self.assertIn("index", subparsers.choices)
+        self.assertIn("append", subparsers.choices)
 
     def test_aliases_are_shown_inline_and_not_as_separate_entries(self):
         subparsers = self.subparsers(build_parser())

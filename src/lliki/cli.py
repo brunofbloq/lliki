@@ -671,7 +671,7 @@ def command_status(args: argparse.Namespace) -> int:
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
                 hint=("Fix the broken knowledge links, then re-run `lliki status`."
                       if index_result["broken_links"] and not index_result["stale"]
-                      else "Run `lliki index` to refresh them, then re-run `lliki status`."),
+                      else "Run `lliki status --fix` to refresh them, then re-run `lliki status`."),
             )
         return 1
     return 0
@@ -1693,7 +1693,7 @@ def command_tasks(args: argparse.Namespace) -> int:
     if getattr(args, "tasks_command", None) == "counter":
         return _command_counter(args)
     # A bare `tasks` shows the task list; it never refreshes the
-    # index (use `lliki index tasks` for that).
+    # index (use `lliki status --fix` for that).
     root = _root(args.root)
     if not (root / "wiki" / "tasks").is_dir():
         raise FileNotFoundError("Missing wiki/tasks (run lliki init/update first)")
@@ -1711,7 +1711,7 @@ def command_index(args: argparse.Namespace) -> int:
         if not result["ok"] and args.json:
             _emit_json_error(
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
-                hint="Run `lliki index` to refresh them, then re-run `lliki index --check`.",
+                hint="Run `lliki status --fix` to refresh them, then re-run `lliki status`.",
             )
         return 0 if result["ok"] else 1
     result = refresh_indexes(_root(args.root), folders)
@@ -2374,14 +2374,22 @@ def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
 
 
 def command_append(args: argparse.Namespace) -> int:
-    """``lliki append <target> [TEXT]``. Exit codes: 0 success, 2 refused or error."""
+    """``lliki append <target> [TEXT]`` and ``lliki doc append``. Exit codes: 0 success, 2 refused."""
     from .core.append import append_text, compose_block
 
     root = _root(args.root)
-    if getattr(args, "document_folder", None):
+    folder = getattr(args, "document_folder", None)
+    word = (args.target or "").strip()
+    if folder == "wiki/docs":  # the doc rule (TASK-149): every target of `append`, its own name rule
+        from .core.append import resolve_document_target
+
+        path = resolve_document_target(root, word)
+        if records.KIND_ALIASES.get(word.lower()) is None:  # `decision`/`lesson` keep the record branch
+            args.target = path.relative_to(root).as_posix()
+    elif folder:
         from .core.notes import find_document
 
-        path = find_document(root, args.target, args.document_folder)
+        path = find_document(root, args.target, folder)
         args.target = path.relative_to(root).as_posix()
     kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
     if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
@@ -2484,10 +2492,8 @@ COMMAND_GROUPS = (
     )),
     ("Maintain", (
         ("search", "Search repository knowledge"),
-        ("doc", "Create maintained docs or mark documents stale, revision-needed or reviewed"),
-        ("index", "Refresh named folder indexes"),
+        ("doc", "Create maintained docs, add text to a wiki document or mark documents stale, revision-needed or reviewed"),
         ("context", "Show routing state or export task context"),
-        ("append", "Append text to a wiki document"),
     )),
     ("Config", (
         ("config", "Manage and validate config.json"),
@@ -2504,8 +2510,11 @@ EVERYDAY_GROUPS = (
     ("Work", ("tasks", "context", "capture")),
     ("Find and check", ("search", "status")),
 )
-# Older command names that still work but stay out of both help lists (DEC-080).
+# Older command names that still work but stay out of both help lists: `check` is an alias of
+# `status` (DEC-080); `index` and `append` are commands of their own, the older names of `status`
+# and `doc append` (DEC-081).
 HIDDEN_ALIASES = frozenset({"check"})
+HIDDEN_COMMANDS = frozenset({"index", "append"})
 EVERYDAY_POINTER = (
     "Run `lliki` for the short status and the four everyday commands, `lliki COMMAND --help`\n"
     "for the options of one command, and `lliki --help --all` for every command."
@@ -2575,10 +2584,10 @@ class _GroupedHelpParser(_StrictParser):
         if not self.command_groups:
             return super().format_help()
         subparsers = next(a for a in self._actions if isinstance(a, argparse._SubParsersAction))
-        summaries = {a.dest: a.help or "" for a in subparsers._choices_actions}
+        summaries = {a.dest: a.help or "" for a in subparsers._choices_actions if a.dest not in HIDDEN_COMMANDS}
         aliases: dict = {}
         for name, command_parser in subparsers.choices.items():
-            if name not in summaries:
+            if name not in summaries and name not in HIDDEN_COMMANDS:
                 aliases.setdefault(id(command_parser), []).append(name)
         entries = {}
         for name in summaries:
@@ -2629,6 +2638,18 @@ def _add_document_actions(commands, folder: str) -> None:
         show.set_defaults(func=command_document_show, document_folder=folder)
     target = "task ID or full file name" if folder == "wiki/tasks" else "document name"
     append = commands.add_parser("append", help=f"Append Markdown by {target} in {folder}")
+    if folder == "wiki/docs":
+        target = "path below wiki/, task id, note, exploratory or document name, decision or lesson"
+        append.description = (
+            "Append text to an existing document below wiki/ (the documented form; `lliki append` is the older "
+            "name). TARGET is a path below wiki/, a task id, a note, exploratory or document name, or `decision` / "
+            "`lesson` for a record entry (stdin or --file). A name is looked up in wiki/docs, wiki/notes, "
+            "wiki/exploratory, the task files, the top of wiki/ and the record logs: an exact name in wiki/docs wins "
+            "over matches elsewhere that are only part of a name; two exact matches, partial matches in different "
+            "folders and a partial match in wiki/docs against an exact match elsewhere are refused with the "
+            "candidates and nothing is written; one partial match resolves when nothing else matches. The same "
+            "text, options and refusals as `lliki append`. Exit codes: 0 success, 2 refused or error."
+        )
     append.add_argument("target", help=target)
     append.set_defaults(document_folder=folder)
     _add_append_options(append, grouped=True)
@@ -3082,7 +3103,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("--json", action="store_true")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify/summary), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify/summary), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki status --fix`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document (same options and defaults as `task -n`)")
     _add_new_subcommand_args(task_new, "task")
@@ -3311,7 +3332,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     doc = sub.add_parser(
         "doc",
-        help="Create maintained docs or mark existing documents stale, revision-needed or reviewed",
+        help="Create maintained docs, add text to a wiki document or mark existing documents stale, revision-needed or reviewed",
         description="Create a maintained document in wiki/docs with -n, or record the validity of an EXISTING wiki document in front matter (revision_status, "
         "revision_reason, last_reviewed). Content and other metadata are preserved; files without front matter "
         "get a minimal block. Exit codes: 0 success (also when nothing changed), 2 error.",
@@ -3342,7 +3363,12 @@ def build_parser() -> argparse.ArgumentParser:
         doc_p.set_defaults(func=command_doc)
     doc.set_defaults(func=command_doc, dry_run=False)
 
-    index = sub.add_parser("index", help="Refresh named folder indexes")
+    index = sub.add_parser(
+        "index",
+        help="Refresh named folder indexes",
+        description="Older name of `lliki status --fix` (refresh every folder index, then validate) and "
+        "`lliki status` (`--check`, read-only); kept for scripts and CI files.",
+    )
     index.add_argument("folder", nargs="?", help="wiki subfolder name; omit for all")
     index.add_argument("--all", action="store_true")
     index.add_argument("--root", default=argparse.SUPPRESS)
@@ -3445,7 +3471,9 @@ def build_parser() -> argparse.ArgumentParser:
     append = sub.add_parser(
         "append",
         help="Append text to a wiki document",
-        description="Append text to the end of an EXISTING Markdown document below wiki/ (notes, tasks, exploratory, "
+        description="Older name of `lliki doc append`, which accepts every target of `append` and resolves a short "
+        "name by its own rule; `append` keeps its rule. "
+        "Append text to the end of an EXISTING Markdown document below wiki/ (notes, tasks, exploratory, "
         "docs, ...). TARGET is a repository-relative path such as wiki/notes/idea.md, or a short name resolved like "
         "`notes show` / `tasks show` (a note name, a task id such as TASK-001 or LLIKI-070, an exploratory name); an "
         "ambiguous name is refused with the list of candidates. Existing content is preserved byte for byte and exactly "

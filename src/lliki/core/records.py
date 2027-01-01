@@ -462,7 +462,7 @@ def parse_body(kind: RecordKind, text: str) -> Tuple[Dict[str, str], List[Tuple[
             if line.strip():
                 raise RecordError(
                     "The supplied body must contain only field bullets such as '- **Context:** ...' "
-                    "(give the title with --title; use `lliki append` to add a complete entry)"
+                    "(give the title with --title; use `lliki doc append` to add a complete entry)"
                 )
             continue
         current[1].append(line[2:] if line.startswith("  ") else line)

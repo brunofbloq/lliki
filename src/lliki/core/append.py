@@ -1,6 +1,9 @@
 """``lliki append``: add text to the end of an existing wiki document.
 
 * :func:`append_text` is the generic operation (``lliki append <target> [TEXT]``).
+* :func:`resolve_document_target` is the target rule of ``lliki doc append`` (TASK-149), the
+  documented form: it accepts every target of ``append`` and resolves a short name by the doc
+  rule; ``append`` keeps its own rule.
 * :func:`append_entry` is the backward-compatible ``lliki append decision|lesson``
   entry point; it goes through the record logic of ``core/records.py`` (automatic
   ids), see :func:`lliki.core.records.append_entry_text`.
@@ -75,9 +78,21 @@ def _walk_markdown(wiki: Path, folder: Path) -> List[Path]:
     return found
 
 
-def _short_name(root: Path, name: str) -> Path:
-    stem = name[:-3] if name.lower().endswith(".md") else name
-    wanted = stem.casefold()
+def _ambiguous(root: Path, name: str, matches: List[Path]) -> TargetError:
+    return TargetError(f"Ambiguous target {name!r}; candidates: " + ", ".join(_rel(root, p) for p in matches))
+
+
+def _no_match(root: Path, name: str) -> Exception:
+    if (root / name).is_file():  # e.g. README.md next to the wiki: say why it is not an option
+        return TargetError(f"Refusing to append outside wiki/: {name!r}")
+    return FileNotFoundError(
+        f"No wiki document matches {name!r}; use a note, task or exploratory name, a task id, or a path below wiki/"
+    )
+
+
+def _exact_names(root: Path, wanted: str) -> List[Path]:
+    """Every candidate whose name is exactly ``wanted``: a task id or file name, a document in
+    wiki/notes, wiki/exploratory or wiki/docs and a file at the top of wiki/."""
     wiki = root / "wiki"
     exact: List[Path] = []
     for record in load_tasks(root):  # a task id (TASK-001, LLIKI-070) or its file name
@@ -86,23 +101,68 @@ def _short_name(root: Path, name: str) -> Path:
     for folder in SHORT_NAME_FOLDERS:
         exact.extend(p for p in _walk_markdown(wiki, wiki / folder) if p.stem.casefold() == wanted)
     exact.extend(p for p in sorted(wiki.glob("*.md")) if _is_candidate(p) and p.stem.casefold() == wanted)
-    exact = sorted(set(exact))
-    matches = exact
+    return sorted(set(exact))
+
+
+def _partial_names(root: Path, wanted: str) -> List[Path]:
+    """Candidates whose name only contains ``wanted``, in wiki/notes, wiki/exploratory and wiki/docs."""
+    wiki = root / "wiki"
+    return sorted({p for folder in SHORT_NAME_FOLDERS for p in _walk_markdown(wiki, wiki / folder)
+                   if wanted in p.stem.casefold()})
+
+
+def _short_name(root: Path, name: str) -> Path:
+    stem = name[:-3] if name.lower().endswith(".md") else name
+    wanted = stem.casefold()
+    matches = _exact_names(root, wanted)
     if not matches and wanted and not is_task_id(stem):  # unique note or exploratory substring
-        matches = sorted({
-            p for folder in SUBSTRING_FOLDERS
-            for p in _walk_markdown(wiki, wiki / folder)
-            if wanted in p.stem.casefold()
-        })
+        wiki = root / "wiki"
+        matches = sorted({p for folder in SUBSTRING_FOLDERS
+                          for p in _walk_markdown(wiki, wiki / folder) if wanted in p.stem.casefold()})
     if len(matches) > 1:
-        raise TargetError(f"Ambiguous target {name!r}; candidates: " + ", ".join(_rel(root, p) for p in matches))
+        raise _ambiguous(root, name, matches)
     if not matches:
-        if (root / name).is_file():  # e.g. README.md next to the wiki: say why it is not an option
-            raise TargetError(f"Refusing to append outside wiki/: {name!r}")
-        raise FileNotFoundError(
-            f"No wiki document matches {name!r}; use a note, task or exploratory name, a task id, or a path below wiki/"
-        )
+        raise _no_match(root, name)
     return matches[0]
+
+
+def resolve_document_target(root: Path, target: str) -> Path:
+    """The target of ``lliki doc append``: a path resolved like `append`, or a short name resolved
+    by the doc rule (TASK-149). An exact name in ``wiki/docs`` wins over matches elsewhere that
+    are only part of a name; two exact matches are refused with the candidates, and so is an
+    exact match elsewhere when ``wiki/docs`` has only a partial match; without an exact match one
+    partial match resolves and several are refused with the candidates. The words `decision` and
+    `lesson` (and their aliases) count as exact names of the record logs, and any document whose
+    name matches such a word is refused with the log."""
+    ref = (target or "").strip()
+    if not ref or "\x00" in ref or "/" in ref or "\\" in ref:
+        return resolve_target(root, ref)  # the path rule and its refusals
+    stem = ref[:-3] if ref.lower().endswith(".md") else ref
+    wanted = stem.casefold()
+    docs = root / "wiki" / "docs"
+    exact = _exact_names(root, wanted)
+    partial = _partial_names(root, wanted) if wanted and not is_task_id(stem) else []
+    kind = records.KIND_ALIASES.get(wanted)
+    if kind:
+        log = root / records.KINDS[kind].path
+        others = sorted({p for p in exact + partial if p != log})
+        if others:  # a word of the record logs: any document that matches it is refused, with the log
+            raise _ambiguous(root, ref, [log, *others])
+        return log
+    if len(exact) > 1:
+        raise _ambiguous(root, ref, exact)
+    if len(exact) == 1:
+        if docs in exact[0].parents:  # an exact name in wiki/docs wins over partial matches elsewhere
+            return exact[0]
+        partial_docs = [p for p in partial if docs in p.parents]
+        if partial_docs:  # wiki/docs has only a partial match while the exact one lies elsewhere
+            raise _ambiguous(root, ref, sorted(set(exact + partial_docs)))
+        return exact[0]
+    if not partial:
+        raise _no_match(root, ref)
+    if len(partial) > 1:  # in the same folder or in different ones: never guessed
+        raise _ambiguous(root, ref, partial)
+    return partial[0]
 
 
 def resolve_target(root: Path, target: str) -> Path:

@@ -92,7 +92,7 @@ Useful Lliki structural checks while working in this repository:
 lliki doctor
 lliki context
 lliki context --task TASK-042 --format markdown
-lliki tasks                          # task list; read-only (refresh the index: lliki index tasks)
+lliki tasks                          # task list; read-only (refresh the index: lliki status --fix)
 lliki task list
 lliki decisions                      # decision list (also: lliki lessons)
 lliki task standby --reason "..."   # lifecycle, see wiki/docs/TASK_CONTINUITY.md

@@ -336,7 +336,7 @@ class TextTests(Case):
         self.assertTrue(document["doctor"]["issues"])
         self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki init"])
 
-    def test_a_wiki_folder_without_its_index_names_the_missing_file(self):
+    def test_a_wiki_folder_without_its_index_names_the_file_and_the_command_that_restores_it(self):
         root = self.repo("noindex")
         (root / "wiki" / "wiki-index.md").unlink()
         code, out, err = self.make(root, "status")
@@ -344,12 +344,30 @@ class TextTests(Case):
         self.assertIn("missing-file: wiki/wiki-index.md", out)  # named again, as before TASK-150
         self.assertNotIn("no wiki folder", out)
         self.assertNotIn("Traceback", out + err)
+        # TASK-149: the short status and the doctor hint name the same command, `lliki update`,
+        # which restores the managed file without a question; `lliki init` asks on a terminal.
+        self.assertIn("Next: lliki update\n", out)
+        self.assertIn("Run `lliki update` to create the missing managed file.", out)
+        self.assertNotIn("Next: lliki init", out)
+        self.assertEqual(self.short_of_plain(root), ["No lliki wiki in this folder.", "Next: lliki update"])
         code, data, err = self.make(root, "status", "--json")
         self.assertEqual(code, 2)
         document = json.loads(data)
         self.assertFalse(document["ok"])
         self.assertTrue(any(issue["path"] == "wiki/wiki-index.md" for issue in document["doctor"]["issues"]))
-        self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki init"])
+        self.assertEqual(document["short_status"], ["No lliki wiki in this folder.", "Next: lliki update"])
+        self.assertEqual(document["doctor"]["issues"][0]["fix_command"], "lliki update")
+
+        # The command the text names really restores the byte-identical file.
+        before = (root / "wiki" / "wiki-index.md").read_bytes() if (root / "wiki" / "wiki-index.md").exists() else None
+        self.assertIsNone(before)
+        code, out, err = self.make(root, "update")
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue((root / "wiki" / "wiki-index.md").is_file())
+        code, out, err = self.make(root, "status")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("missing-file", out)
+        self.assertIn("Next: lliki tasks", out)
 
     def test_status_writes_nothing_runs_no_stored_command_and_uses_no_network(self):
         root = self.repo("repo")

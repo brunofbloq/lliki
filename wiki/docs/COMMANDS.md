@@ -2,9 +2,9 @@
 
 Every `lliki` command, grouped as in `lliki --help --all`, with the forms and flags used most. Back to the [README](../../README.md).
 
-- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show api` and `lliki explore show experiment`.
+- Use `lliki doc new "API"`, `lliki doc list`, `lliki doc show api`, `lliki doc append api-overview` and `lliki explore show experiment`.
 - `task append` takes a task ID or full file name. Like `explore append` and `doc append`,
-  it uses `lliki append` within its own folder, preserving Markdown, refusing empty
+  it uses the same write path as `lliki append`, preserving Markdown, refusing empty
   input and always adding a requested heading, even when repeated. Use TEXT,
   `--file PATH` or `--stdin`, with optional `--heading`, `--level`, `--dry-run` and `--json`.
 - Search with `lliki search --scope docs TERM`. Group searches still work.
@@ -70,10 +70,12 @@ the old code, without these variables, so its Git commands use that checkout.
 | Command | Subcommands / forms | Description |
 | --- | --- | --- |
 | `lliki search` | `[QUERY]` with `--scope`, `--tag`, `--status`, `--revision-status`, `--include-private`, `--limit`, `--json` | Deterministic lexical search over repository knowledge |
-| `lliki doc` | `new` / `-n` capture, `list`, `show`, `append`, `stale`, `revision-needed`, `reviewed` | Create and read maintained docs or mark an existing wiki document's validity in front matter |
-| `lliki index` | `[folder]`, `--all`, `--check`, `--json` | Refresh generated folder indexes; `--check` is read-only |
+| `lliki doc` | `new` / `-n` capture, `list`, `show`, `append`, `stale`, `revision-needed`, `reviewed` | Create and read maintained docs, append text to any wiki document, or mark an existing wiki document's validity in front matter |
 | `lliki context` | `--task ID`, `--format markdown\|json`, `--max-tokens N`, `--include`, `--include-stale`, `--include-private`, `--evidence-content`, `--include-instructions`, `--include-decision-text`, `--include-history`, `--session FILE`, `-b POINTER` | Show what is needed to continue the active task, or export task context |
-| `lliki append` | `TARGET [TEXT] [--file F \| --stdin] [--heading H] [--level N]` | Append to an existing Markdown document below `wiki/` |
+
+The older names `lliki index` (`lliki status`, and `lliki status --fix` to refresh) and `lliki append`
+(`lliki doc append`) still work with the same options, output, JSON and exit codes, and are not
+listed by `lliki --help --all`; their own `--help` names the new form.
 
 ### Config
 
@@ -134,7 +136,7 @@ too, never the default answer; a piped answer without a final line break still w
 question about an existing managed file (`lliki init`, `lliki templates sync`) comes before
 the first write. Where lliki reads free text to its end on purpose, Ctrl+D ends the text and
 does not cancel: `lliki notes new` and the other creation commands without content or
-`--template`, `lliki append` and the task, exploratory and doc append commands on a terminal,
+`--template`, `lliki doc append` and the task, exploratory and notes append commands on a terminal,
 and `lliki templates new --paste`; an empty text is refused with exit 2. The `Title:` and
 section questions of `task new --template` and its siblings are questions: an empty one is
 blank and Ctrl+D cancels.
@@ -234,8 +236,8 @@ accept `--json`; see
 ```bash
 lliki doctor
 lliki context
-lliki index
-lliki tasks          # the task list (read-only; `lliki index tasks` refreshes the index)
+lliki status
+lliki tasks          # the task list (read-only; `lliki status --fix` refreshes the index)
 lliki update
 lliki templates diff
 ```
@@ -282,7 +284,7 @@ lliki task -n "Title" --start                    # create and activate a task
 lliki context --task <id> --format json          # deterministic context export
 lliki doc -n "Title"                             # maintained doc in wiki/docs
 lliki decisions new --title "..."                # decision; also: lliki lessons new --title "..."
-lliki append TASK-... --heading Result --file result.md   # concise task result
+lliki doc append TASK-... --heading Result --file result.md   # concise task result
 lliki task complete --json                       # complete, and write the completion evidence
 lliki task complete --result "Fixed the parser." --validation "Ran the unit tests." --json
 lliki status --strict --json                     # short status, structural, index and link validation
@@ -317,8 +319,8 @@ Use `lliki <command> --help` for usage. Bare categories are read-only,
 A missing wiki folder is an error (`run lliki init/update first`, exit 2).
 
 > **Changed:** a bare `lliki tasks` no longer refreshes `wiki/tasks/tasks-index.md`.
-> Refresh it explicitly with `lliki index tasks` (or `lliki index` for every
-> folder); creating a task with `-n` still refreshes the index.
+> Refresh it explicitly with `lliki status --fix`; creating a task with `-n` still
+> refreshes the index.
 
 `lliki explore list` lists `wiki/exploratory/` with the same conventions as
 `lliki notes list`: file name, creation date and title per line, `[private]`
@@ -407,7 +409,7 @@ lliki exploratory -n "# Investigate semantic search"
 lliki doc -n "# CAN architecture"
 lliki doc -n --file design.md
 lliki search architecture --scope docs
-lliki append wiki/docs/can-architecture.md "Bus topology"
+lliki doc append wiki/docs/can-architecture.md "Bus topology"
 ```
 
 - `new` (notes, tasks and exploratory documents) and `-n` use the same creation
@@ -560,8 +562,8 @@ lliki decisions new --title "From a file" --file fields.md [--dry-run] [--json]
   accepted. This is a hint from the wording, made for statements such as `this
   decision replaces DEC-001` and `supersedes DEC-001`; a sentence it misses or
   marks wrongly is possible: this is not a language model.
-- Prefer `decisions new` / `lessons new` over `lliki append decision|lesson`,
-  which still works (see below).
+- Prefer `decisions new` / `lessons new` over `lliki doc append decision|lesson`
+  (`lliki append decision|lesson` is the older name), which still works (see below).
 
 ### Sharing lessons
 
@@ -608,20 +610,36 @@ recorded [receiving-agent exercise](TRIAL_EVIDENCE.md).
 ## Append to a wiki document
 
 ```bash
-lliki append notes/idea.md "One more thought"       # a path below wiki/
-lliki append battery-analysis --file more.md         # a note name, like `notes show`
-lliki append LLIKI-070 --stdin --heading "Result"    # a task id; adds '## Result' first
-lliki append auth-alternatives "text" --heading "Update" --level 3   # '### Update'
-lliki append wiki/docs/architecture.md "text" --dry-run [--json]
+lliki doc append wiki/notes/idea.md "One more thought"   # a path below wiki/
+lliki doc append battery-analysis --file more.md         # a note name, like `notes show`
+lliki doc append LLIKI-070 --stdin --heading "Result"    # a task id; adds '## Result' first
+lliki doc append auth-alternatives "text" --heading "Update" --level 3   # '### Update'
+lliki doc append wiki/docs/architecture.md "text" --dry-run [--json]
 ```
 
-`lliki append <target> [TEXT] [--file F | --stdin] [--heading H [--level N]]`
-adds text to the end of an **existing** Markdown file below `wiki/`. The target is
-a repository-relative path or a short name (note name, task id such as
-`TASK-001`, exploratory name, a document name in `wiki/docs`); an ambiguous name
-is refused with the list of candidates. A task ID requires an exact match.
-To disambiguate a task for lifecycle commands, use its full repository-relative
-path such as `wiki/tasks/TASK-001-first.md`. The existing content is preserved byte for
+`lliki doc append <target> [TEXT] [--file F | --stdin] [--heading H [--level N]]`
+adds text to the end of an **existing** Markdown file below `wiki/`. It accepts every target
+of `lliki append` (the older name of the same operation, kept with the same options, output,
+JSON and exit codes): a repository-relative path or a short name (a task id such as
+`TASK-001`, a note, exploratory or document name, a document in `wiki/docs`, or `decision` /
+`lesson` for a record entry). A task ID requires an exact match, and the path of any file
+always works.
+
+A short name is resolved by the doc rule, which is stricter than the rule of `lliki append`
+(that command keeps its own):
+
+- an exact name in `wiki/docs/` wins over matches elsewhere that are only a part of a name;
+- it is refused, naming the candidates and writing nothing (exit 2), when two matches are
+  exact (for example in `wiki/docs/` and in `wiki/notes/`), when all matches are partial and
+  lie in different folders (also when two are in `wiki/docs/`), and when `wiki/docs/` has only
+  a partial match while the exact match lies elsewhere;
+- one partial match in `wiki/docs/` counts when nothing else matches;
+- the words `decision` and `lesson` (and their aliases) count as exact names of the record
+  logs: with any document that matches the word, `doc append` refuses it and names the
+  document and the log; with none, it writes the record entry.
+
+An unambiguous name that matches only in `wiki/docs/` (whole or in part) writes to the same
+file as before. The existing content is preserved byte for
 byte and exactly one blank line separates it from the new text; `updated:` in the
 front matter is refreshed only if the file already has it. TEXT may be omitted only
 with `--file`/`--stdin` (or typed in an interactive terminal). With
@@ -631,11 +649,12 @@ with `--file`/`--stdin` (or typed in an interactive terminal). With
 
 Refused, with nothing changed (exit 2): paths outside `wiki/`, symlinks and
 junctions, files that are not Markdown, binary or not UTF-8, generated indexes
-(`*-index.md`), `wiki/raw/`, files that end inside a `lliki:managed` /
-`lliki:generated` region, and files that do not exist (append never creates one).
+(`*-index.md`), `wiki/raw/`, private text against a shared or tracked target, files that end
+inside a `lliki:managed` / `lliki:generated` region, and files that do not exist (append
+never creates one).
 
-`lliki append decision|lesson` keeps working: the entry (beginning with `## `)
-arrives on stdin or `--file`; a heading without an id receives the next
+`lliki doc append decision|lesson` (and the older `lliki append decision|lesson`): the entry
+(beginning with `## `) arrives on stdin or `--file`; a heading without an id receives the next
 `DEC-nnn` / `LL-nnn`, an id that already exists in the file is refused, any other
 id is accepted as written. `lliki notes append` shares the same write path; its
 `--file -` reads the note text from stdin, and under the non-interactive guard
@@ -671,7 +690,7 @@ lliki search --revision-status stale
 lliki doc stale wiki/docs/architecture.md --reason "Architecture changed"
 lliki doc revision-needed wiki/docs/api.md
 lliki doc reviewed wiki/docs/architecture.md
-lliki index --check [--json]     # read-only: exit 1 if an index is stale or a link is broken
+lliki status [--json]             # read-only: exit 1 if an index is stale or a link is broken
 lliki doctor --stale
 ```
 
@@ -698,10 +717,13 @@ stderr; its `warnings` key is about the state of the task only. `task list` and 
 where one command repairs it, `fix_command` (for example `lliki index docs`,
 `git rm --cached wiki/notes/secret.md`, `lliki update` or
 `lliki doc reviewed wiki/docs/architecture.md`); manual issues keep the `hint`
-only. `lliki index --check --json` adds a top-level `hints` array with one
-object per missing or stale index and per broken link (`code`, `path`, `hint`
-and, for index fixes, `fix_command`). Hints are additive: existing report
-keys, issue codes, read-only behavior and exit codes are unchanged
+only. The `hint` text names the new form where it repairs the same thing: `lliki status --fix`
+for a folder index, and `lliki doc append` for an append entry. `fix_command` keeps its value,
+so existing scripts and integrations run unchanged, and `lliki index docs` still repairs its
+finding. `lliki index --check --json` (older name; `lliki status --json` nests the same report)
+adds a top-level `hints` array with one object per missing or stale index and per broken link
+(`code`, `path`, `hint` and, for index fixes, `fix_command`). Hints are additive: existing
+report keys, issue codes, read-only behavior and exit codes are unchanged
 (`doctor --strict` still exits `2` on warnings), and the non-JSON output
 appends the hint after the existing line.
 
@@ -712,7 +734,8 @@ recorded checks that failed or are outdated with their number, state and command
 check that says it was skipped, and `Next:`; never the task id or title), then the validation
 of the wiki and its indexes as `lliki doctor` and `lliki index --check` do it. Without `--fix`
 it is strictly read-only: no file, index, cache or state write and no lock. `lliki check` is the
-older name of the same command, without a warning.
+older name of the same command, without a warning, and `lliki index` is the older name of
+`lliki status` (`--check`) and `lliki status --fix` (refresh).
 
 The three `status` commands have one job each: `lliki status` validates the wiki and its
 indexes; `lliki task verify status` lists the recorded checks of one task and whether each still
@@ -725,7 +748,10 @@ lliki status --strict       # doctor warnings fail too
 lliki status --json         # one combined structured result
 ```
 
-The exit code speaks about the wiki only: `0` when the doctor report and the index check pass
+`lliki status --fix` refreshes every folder index first and then validates, so it exits `1`
+or `2` while other problems remain; `lliki index` (the older name) exits `0` after a good
+refresh, whatever the doctor report says. The exit code of `status` speaks about the wiki only:
+`0` when the doctor report and the index check pass
 (doctor warnings alone pass without `--strict`), `1` when only the index check
 fails (missing/stale index or broken knowledge link), `2` when the doctor
 report fails (errors, or warnings under `--strict`; doctor takes precedence)
@@ -738,7 +764,9 @@ indexes are current; no broken knowledge links.`), with the number of doctor war
 command that shows all (`lliki doctor`, `lliki index --check`). In a folder without a wiki folder
 the text gives one instruction, `lliki init` (not the doctor's `lliki update` hints); the exit
 code (2) and the JSON stay. A wiki folder without its index keeps the issue list, which names the
-missing file. `--json` returns one compact
+missing file, and the short status says `Next: lliki update`: the doctor hint says the same, and
+`lliki update` restores the managed file without a question, while `lliki init` asks on a
+terminal. `--json` returns one compact
 document with `schema_version`, `root`, `ok`, `doctor`, `index` and `short_status` (the text
 lines of the short status). The nested `index` is the standalone `index --check --json` report
 without its `schema_version`; the nested `doctor` carries only `ok`, `issues` and `summary`
@@ -746,7 +774,8 @@ without its `schema_version`; the nested `doctor` carries only `ok`, `issues` an
 fields are omitted. On failure stderr carries the existing structured error object
 (`doctor-errors`, `doctor-strict-warnings` or `index-stale`), and the hints described above are
 included. The standalone `lliki doctor` and `lliki index --check` commands and their exit
-codes/schemas are unchanged.
+codes/schemas are unchanged; `lliki index` keeps its output, JSON and exit codes as the older
+name of `lliki status`.
 
 ## Continue interrupted work: context, lifecycle and evidence
 

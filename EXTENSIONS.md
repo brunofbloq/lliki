@@ -142,7 +142,7 @@ Rules an integration can depend on:
 | Region | Marker | Rule |
 | --- | --- | --- |
 | Managed section | `<!-- lliki:managed:start id=ID -->` ... `<!-- lliki:managed:end id=ID -->` | Owned by lliki (ids include `generic-agent-contract`, `wiki-rules`, `docs-index`, `task-evidence`, `task-checks`, `task-completion`). **Never edit inside.** `lliki update` / the owning command rewrites it. |
-| Generated region | `<!-- lliki:generated:start id=folder-index -->` ... `:end` | Rebuilt deterministically by `lliki index` and by commands that create, change or complete documents. Never edit inside. |
+| Generated region | `<!-- lliki:generated:start id=folder-index -->` ... `:end` | Rebuilt deterministically by `lliki status --fix` and by commands that create, change or complete documents. Never edit inside. |
 | Everything else | none | User content. Lliki preserves it byte-for-byte. Edit it freely, atomically (section 7.3). |
 
 ### 3.2 Local state outside the tracked tree (not an interface)
@@ -501,12 +501,14 @@ A fresh `lliki init` repository exits `0` with `needs-context` warnings.
 Every issue also carries a stable, actionable `hint`. When one command repairs
 the issue, `fix_command` holds that command (for example `lliki index docs`,
 `git rm --cached <path>`, `lliki update` or `lliki doc reviewed <path>`);
-issues whose fix is manual have `hint` only. Hints are additive: existing
-fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
+issues whose fix is manual have `hint` only. The `hint` text names the new form where one
+does the same (`lliki status --fix` for a folder index, `lliki doc append` for an append
+entry); `fix_command` keeps its value, so a caller can run it as printed. Hints are additive:
+existing fields, issue codes, `ok`, exit codes and read-only behavior are unchanged.
 `lliki index --check --json` adds a top-level `hints` array with the same
 convention: one `{code, path, hint, fix_command?}` object per missing
 (`missing-index`) or stale (`stale-index`) index and per broken link
-(`broken-link`, manual).
+(`broken-link`, manual); `lliki status --json` nests the same report.
 
 The additive `doc list --json` uses the notes list fields with `docs` replacing `notes`.
 Private items are included and marked by default. Use `--public` to omit them.
@@ -514,7 +516,8 @@ Private items are included and marked by default. Use `--public` to omit them.
 `doc new` uses the `doc -n` contract. The writing commands `task append`, `doc append` and
 `explore append` use the general `append` text options and JSON fields within their respective folders.
 
-`status --fix` refreshes generated folder indexes first and returns the same report for the resulting tree.
+`status --fix` refreshes generated folder indexes first and returns the same report for the resulting tree; unlike `lliki index` it exits `1` or `2` while other problems remain.
+`lliki index` and `lliki append` stay as the older names of `lliki status` (with `--fix`) and `lliki doc append`: same options, output, JSON and exit codes, out of `lliki --help --all`.
 `lessons sync` and `task evidence refresh` share the contracts of `learning sync` and `task evidence capture`.
 
 `lliki status --json` composes both reports read-only: top-level
@@ -547,10 +550,10 @@ code fence. Empty logs are valid. Existing `missing-file`, `non-utf8` and
 | Change a task's status or scratchpad ownership | `lliki task start|standby|block|resume|complete|reopen|cancel` |
 | Link evidence to a task | `lliki task evidence add|remove` |
 | Mark a document stale / needing revision / reviewed | `lliki doc stale|revision-needed|reviewed` |
-| Record a decision or lesson | `lliki decision new --title ...`, `lliki lesson new --title ... [--share-learning]` or `lliki append decision\|lesson` with an entry starting with `## ` |
+| Record a decision or lesson | `lliki decision new --title ...`, `lliki lesson new --title ... [--share-learning]` or `lliki doc append decision\|lesson` (`lliki append` is the older name) with an entry starting with `## ` |
 | Record, take up or resolve a known issue | `lliki issues new --title ... --reproduce ...`, `lliki task new --from-issue KI-nnn`, `lliki issues resolve KI-nnn --task TASK` |
 | Report a command that failed, or passes now | `lliki capture record --command TEXT --exit-code N [--cwd DIR] [--stdin]` |
-| Refresh navigation | `lliki index` (idempotent; commands above already refresh the affected index) |
+| Refresh navigation | `lliki status --fix` (idempotent; commands above already refresh the affected index) |
 | Copy an agent session as evidence | `lliki sessions import` |
 | Bring a repository to the current layout | `lliki update [--dry-run]` |
 | Install/remove agent adapter files | `lliki integration install|remove ...` (managed sections only) |
@@ -586,15 +589,16 @@ Free-form content outside managed regions (for example your own document under
 4. Use only the front matter subset of section 4 and `/` in paths.
 5. Treat writes as non-transactional across files and take no locks you cannot
    release; lliki locks only coordinate lliki processes.
-6. Afterwards run `lliki index` (or `lliki doctor`) so navigation stays
-   consistent. Use `lliki index --check` in CI to detect drift.
+6. Afterwards run `lliki status --fix` (or `lliki doctor`) so navigation stays
+   consistent. Use `lliki status --strict` (or the older `lliki index --check --json`) in CI
+   to detect drift.
 
 ## 8. Indexing and context retrieval
 
 - **Navigation:** the generated folder indexes
   (`wiki/wiki-index.md`, `wiki/<folder>/<folder>-index.md`) are plain Markdown
-  and safe to read. Refresh with `lliki index`; verify without writing with
-  `lliki index --check [--json]`.
+  and safe to read. Refresh with `lliki status --fix`; verify without writing with
+  `lliki status [--json]` (the older name of the same check is `lliki index --check [--json]`).
 - **Search:** `lliki search` is deterministic, lexical and stateless: no index
   file, no embeddings, no network. Scopes, filters, ranking and snippets are in
   [KNOWLEDGE_SEARCH.md](wiki/docs/KNOWLEDGE_SEARCH.md). An external semantic

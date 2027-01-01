@@ -98,9 +98,12 @@ def status_lines(root: Path) -> Tuple[List[str], bool]:
     """The short status lines for ``root``, and whether ``lliki status`` must say that its exit
     code covers only the wiki: a recorded check failed, is outdated or passed with a skipped mark,
     or the checks cannot be read. What follows ``Next: `` runs as printed; words in capitals are
-    placeholders."""
+    placeholders. Without a wiki index the next step is `lliki update`, which restores the missing
+    managed file without a prompt (the doctor hint says the same); a folder without a `wiki/`
+    folder gets `lliki init` (TASK-150, TASK-149)."""
     if not has_wiki(root):
-        return ["No lliki wiki in this folder.", "Next: lliki init"], False
+        next_step = "lliki update" if has_wiki_folder(root) else "lliki init"
+        return ["No lliki wiki in this folder.", f"Next: {next_step}"], False
     try:
         record = require_active_task(root)
     except NoActiveTask as exc:

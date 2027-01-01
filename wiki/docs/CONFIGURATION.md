@@ -191,7 +191,7 @@ Task front matter is read with or without a leading UTF-8 BOM and with LF or
 CRLF line endings. Other lines and unknown keys are preserved when lliki edits
 the block.
 
-`lliki index` regenerates every `<folder>-index.md` generated region
+`lliki status --fix` (or the older `lliki index`) regenerates every `<folder>-index.md` generated region
 deterministically; manual content outside the generated markers is preserved.
 The tasks index lists active, blocked, planned, and closed tasks; closed links
 show only task IDs. Its generated `Current Task` region renders only the

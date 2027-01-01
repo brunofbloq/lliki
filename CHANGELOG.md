@@ -103,6 +103,25 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   new keys are in `wiki/docs/TASK_CONTINUITY.md`.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
   no evidence was written. An explicit `--base` still requires a commit.
+- `lliki index` and `lliki append` are the older names of `lliki status` (with `lliki status --fix`
+  to refresh every folder index) and `lliki doc append`. Both still work with the same options,
+  output, JSON and exit codes, without a warning, and leave `lliki --help --all`; their own `--help`
+  names the new form, and COMMANDS.md names each once as an older name. `lliki doc append` now
+  accepts every target of `lliki append` (a path, a note, exploratory, task or document name, a task
+  id, `decision` or `lesson`); `lliki append` keeps its own name rule. This is stricter than today:
+  `doc append` resolves a short name by the doc rule — an exact name in `wiki/docs/` wins over
+  matches elsewhere that are only part of a name, and it is refused, naming the candidates and
+  writing nothing, when two matches are exact, when all matches are partial and lie in different
+  folders, and when `wiki/docs/` has only a partial match while the exact match lies elsewhere. The
+  words `decision` and `lesson` count as exact names of the record logs, so a document that matches
+  the word is refused with the log. Hints for people name the new form where it does the same
+  (`lliki status --fix`, `lliki doc append`); `fix_command` keeps its value (`lliki index <folder>`,
+  `lliki update`, `lliki doc reviewed <path>`, `git rm --cached <path>`) and still repairs its
+  finding. `lliki status --fix` exits 1 or 2 while other problems remain; `lliki index` exits 0
+  after a good refresh. With only `wiki/wiki-index.md` missing, the short status of `lliki status`
+  and plain `lliki` says `Next: lliki update`, the same command as the doctor hint, which restores
+  the file without a question (`lliki init` asks on a terminal); a folder without a `wiki/` folder
+  still says `lliki init`.
 
 ### New
 
