@@ -67,7 +67,8 @@ def _next_for_checks(root: Path, record: TaskRecord, lines: List[str]) -> Tuple[
     lines.append(f"Checks: {len(checks)} recorded, {len(attention)} failed or outdated{mark}")
     private = record.private
     for check in attention[:MAX_CHECKS]:
-        command = "" if private else f"  {_short(check['command_text'])}"
+        check = verify.shareable(check)  # before it is cut: half a secret is not recognized
+        command = "" if private else f"  {_short(check['command_text'])}{verify.in_folder(check['cwd'])}"
         lines.append(f"  {check['number']}  {check['state']:<8}{command}".rstrip())
     if len(attention) > MAX_CHECKS:
         lines.append(f"  and {len(attention) - MAX_CHECKS} more (`lliki task verify status`)")

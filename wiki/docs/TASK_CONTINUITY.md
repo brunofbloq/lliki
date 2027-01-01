@@ -38,9 +38,10 @@ With several candidates it says so and lists them. When the scratchpad cannot be
 read, names several tasks or names a file that is not a task directly in
 `wiki/tasks/`, a warning says why, and no task is presented as the active one. A
 shared check line of the task file counts when this machine has no record of that
-command. Of a private task only the id, its notes and counts are shown.
+command in that folder. Of a private task only the id, its notes and counts are shown.
 Commit subjects and check commands are shown as they were written, so a private
-name that somebody writes there is visible.
+name that somebody writes there is visible. In commands, recognizable secrets are masked and
+a home folder is `~`.
 
 "Not written" is not "none". A next action that is still the text of `task start`,
 and a blocker below it, are "not written"; a blocker `None` next to a written next
@@ -63,13 +64,15 @@ fast forward or a rebase brought in, and commits that are on main, are counted a
 listed. The reflog of the branch tells which these are; without one, as in a fresh
 clone, the view says that Git cannot tell. On a detached HEAD only what was committed since
 the last checkout is known to be own work; during a rebase, what it has picked. Of a merge
-only its own edits count. Commits before the last save are counted as "earlier". The view
+only its own edits count. In a shallow clone the oldest commit is not taken for the one that
+created the task file, and its files are not listed: the view says that the history is cut and
+how to get the rest. Commits before the last save are counted as "earlier". The view
 looks at 2000 commits; with more, each count says "at least".
 
 **Last failed command** (DEC-082): from the captures of all worktrees of the clone and
 the recorded checks of this task. One command in one folder is one entry and its latest
-result decides; in the same second the capture wins. It passed when the same command
-passed later in the same worktree or for the same task, through `lliki capture` or
+result decides; in the same second the capture wins. It passed when a run of the same command
+began in a later second and passed, in the same worktree or for the same task, through `lliki capture` or
 `task verify run`. A failure of another task in another worktree is only counted.
 Failed checks are listed above it, and the other captures are counted with
 `lliki capture list`. Without any local record the view says that none are here, and
@@ -378,7 +381,8 @@ replaced, and the command names that file, without the absolute path
 absolute there, as in 1.4.0). When only the `- **File:**` line is missing,
 the `- **ID:**` line still tells whose text it is, so it is saved as usual. Without both,
 `standby` and `block` of an active task refuse and change nothing. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
-`.lliki-state/handover/` outside Git; they are never tracked.
+`.lliki-state/handover/` outside Git; they are never tracked. When a Git repository is there and Git
+does not answer, commands that save or restore a handover stop with exit 2 and change nothing.
 
 A saved handover is never overwritten by different text (DEC-067). When a save
 meets one, the newer text stays in `<task>.json`, which

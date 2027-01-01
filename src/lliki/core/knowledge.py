@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import frontmatter
-from .fsutil import NotRegularFile, read_regular_bytes
+from .fsutil import NotRegularFile, is_markdown, read_regular_bytes
 from .indexing import RAW_FOLDER, is_examples_path, is_index_file, is_private_document
 from .tasks import IGNORED_TASK_FILENAMES
 
@@ -220,7 +220,7 @@ def iter_markdown(root: Path) -> List[Tuple[Path, str]]:
         )
         for name in sorted(files):
             path = here / name
-            if not name.endswith(".md") or ".bak." in name or path.is_symlink():
+            if not is_markdown(name) or ".bak." in name or path.is_symlink():
                 continue
             if top == ("tasks",) and here.name == "tasks" and name in IGNORED_TASK_FILENAMES and not name.endswith("-index.md"):
                 continue  # scratchpad and retired local task state

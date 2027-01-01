@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from . import capture, change, checkpoint, completion, contrast, criteria, issues, records, verify
-from .fsutil import read_text_exact
-from .gitinfo import _git
+from .fsutil import is_markdown, read_text_exact
+from .gitinfo import _git, no_answer
 from .indexing import is_private_document
 from .lifecycle import _locate_section, _summary_key
 from .tasks import TaskRecord
@@ -73,12 +73,14 @@ def _compare(root: Path, record: TaskRecord, text: str, base_ref: Optional[str],
             "later_uncommitted": False, "finished": False, "notes": []})
     head = completion.head(root)
     if head is None:
-        raise change.ChangeError("A summary needs a Git repository with a commit")
+        reason = no_answer(root)
+        raise change.ChangeError(f"A summary needs Git, and Git does not answer here ({reason})" if reason
+                                 else "A summary needs a Git repository with a commit")
     start = None
     if since is not None:
         start = checkpoint.resolve_ref(root, since)
         if start is None:
-            raise change.ChangeError(f"No such commit: {since}")
+            raise change.ChangeError(f"No such commit: {since}{change.cut_hint(root)}")
     done = checkpoint.finish(root, record, text, head)
     notes: Tuple[str, ...] = (done.note,) if done and done.note else ()
     later, later_uncommitted = 0, False
@@ -123,14 +125,14 @@ def _uncommitted(root: Path, end: str) -> int:
 
 def _order(item: change.ChangedFile) -> Tuple[bool, bool, str]:
     """Code first, then tests, then text: a list is cut at the end."""
-    return item.path.endswith(".md"), change.is_test(item.path), item.path
+    return is_markdown(item.path), change.is_test(item.path), item.path
 
 
-def _shared_checks(text: str, checks: List[Dict[str, Any]]) -> Optional[List[Dict[str, str]]]:
+def _shared_checks(text: str, checks: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
     from . import takeover  # it loads the export, which most commands do not need
 
     try:
-        return takeover._shared_checks(text, [check["command_text"] for check in checks])
+        return takeover._shared_checks(text, checks)
     except ValueError:  # duplicate or unbalanced markers
         return None
 
@@ -185,6 +187,7 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
             check["contrast"] = {**check["contrast"], "holds": holds}
             check["contrast"].pop("files", None)
     shared = _shared_checks(text, checks)
+    checks = [verify.shareable(check) for check in checks]
     missing: List[str] = []
     counts = state["counts"] if state else {name: 0 for name in verify.STATES}
     if state is None:
@@ -210,7 +213,8 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
         missing.append("The check lines in the task file cannot be read, because their markers are duplicated or damaged")
     failed_there = sum(not item["result"].startswith("passed") for item in shared or ())
     if failed_there:
-        missing.append(f"{failed_there} check(s) failed according to the task file, without a record on this machine")
+        missing.append(f"{failed_there} check(s) failed according to the task file, without a "
+                       + ("record on this machine" if all(item["cwd"] for item in shared or ()) else "record on this machine that is surely the same"))
     code = [item for item in files if not item.path.startswith("wiki/") and not change.is_test(item.path)]
     if code and not any(change.is_test(item.path) for item in files):
         missing.append("No test file changed")
@@ -218,6 +222,8 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
     listed = {} if is_private_document(root / issues.ISSUE.path) else \
         {entry.id: entry.title for entry, _ in issues.read_entries(root)}
     named = issues.unresolved(text)
+    if named and not issues.readable(root):
+        missing.append(issues.UNREADABLE)
     ident = shlex.quote(record.task_id)
     option = f" --base {shlex.quote(base_ref)}" if base_ref is not None else f" --since {shlex.quote(since)}" if since is not None else ""
     unwatched = set(state["unwatched"]) if state else None  # None: the checks cannot be read, so nobody can tell
@@ -276,6 +282,10 @@ class _Lists:
         return f"{fence}{pad}{text}{pad}{fence}"
 
 
+def _place(cwd: Optional[str], lists: _Lists) -> str:
+    return "" if cwd in (None, ".") else f" in {lists.code(cwd)}"
+
+
 def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
     """A failed or outdated check is always a row; only the valid ones are cut."""
     rows: Dict[bool, List[str]] = {True: [], False: []}
@@ -284,7 +294,8 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
         extra = "; ".join(part for part in (check.get("reason"), verify.skip_text(check)) if part)
         # The state says it already, except for a run that did not end or has more to say.
         result = "" if check["result"] in ("passed", "failed") and not extra else f"{check['result']}{f' ({extra})' if extra else ''} "
-        row = f"- {check['state']}: {lists.code(check['command_text'])} ({result}at {where}, {check['recorded'][:10]})"
+        row = (f"- {check['state']}: {lists.code(check['command_text'])}{_place(check['cwd'], lists)} "
+               f"({result}at {where}, {check['recorded'][:10]})")
         names = [lists.code(name) for name in check["changed"][:3]]
         if len(check["changed"]) > 3:
             lists.cut = True
@@ -299,7 +310,8 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
         rows[check["state"] == "valid"].append(row)
     for item in data["shared_checks"] or ():  # the result text starts with its state
         rows[item["result"].startswith("passed")].append(
-            f"- no record on this machine, the task file says: {lists.code(item['command_text'])}: {item['result']}")
+            f"- no record on this machine, the task file says: {lists.code(item['command_text'])}"
+            f"{_place(item['cwd'], lists)}: {item['result']}")
     return rows[False] + lists.capped(rows[True], max(MAX_LISTED - len(rows[False]), 1))
 
 
@@ -310,7 +322,7 @@ def _criterion_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
         return []
     from .contextexport import one_line  # most commands do not need the export
 
-    commands = {check["number"]: lists.code(check["command_text"]) for check in data["checks"]}
+    commands = {check["number"]: lists.code(check["command_text"]) + _place(check["cwd"], lists) for check in data["checks"]}
     order = list(verify.LINK_WORDS)
     first: List[str] = []
     rest: Dict[Optional[str], List[str]] = {None: [], "valid": []}
@@ -368,7 +380,7 @@ def _failure_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
         return [f"{title}:** the captured commands on this machine cannot be read (`lliki capture list`)", ""]
     rows = []
     for item in found["never_passed"]:
-        where = ", outside the repository" if item["cwd"] is None else "" if item["cwd"] == "." else f", in {lists.code(item['cwd'])}"
+        where = ", outside the repository" if item["cwd"] is None else "" if item["cwd"] == "." else f",{_place(item['cwd'], lists)}"
         rows.append(f"- {lists.code(item['command_text'])}: exit {item['exit_code']}, {item['time']}{where}"
                     + (", in another worktree" if item["other_worktree"] else ""))
     rows = lists.capped(rows)

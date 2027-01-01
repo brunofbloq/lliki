@@ -8,8 +8,10 @@ backups (it carries its own ``.gitignore`` containing ``*``). Nothing here is
 ever written under ``wiki/`` or into a tracked file.
 
 Files are small JSON documents keyed by task id, written atomically while
-holding a per-file lock. Unreadable or unrecognised files are reported as
-``None``/errors, never overwritten silently.
+holding a per-file lock. Only a missing file means that nothing was recorded.
+Everything else that cannot be read is an error, and nothing overwrites it. When a
+repository is there and Git does not answer, its records cannot be reached: that is
+:class:`Unavailable`, never a second store in ``.lliki-state/`` (DEC-086).
 """
 from __future__ import annotations
 
@@ -18,12 +20,13 @@ import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from .backups import STATE_DIRNAME
 from .fsutil import atomic_write, file_lock, read_regular_bytes
-from .gitinfo import git_info
+from .gitinfo import git_info, no_answer
 
 SCHEMA_VERSION = 1
 HANDOVER = "handover"
@@ -33,11 +36,19 @@ WORKTREE_HANDOVER = "worktree-handover"
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
+class Unavailable(ValueError):
+    """A Git repository is there and Git does not answer. The message has no path."""
+
+
 def state_base(root: Path) -> Path:
     """``<git-common-dir>/lliki`` or, without Git, ``<root>/.lliki-state``."""
     info = git_info(root)
     if info is not None:
         return info.common_dir / "lliki"
+    reason = no_answer(root)
+    if reason is not None:
+        raise Unavailable("the local records are in the Git repository of this folder, and Git does not answer "
+                          f"({reason}), so they cannot be read or written")
     return root / STATE_DIRNAME
 
 
@@ -89,14 +100,37 @@ def shown(root: Path, kind: str, key: str) -> str:
 
 def present(path: Path) -> bool:
     """Something has this name, also a folder or a dangling link, or nobody can tell. Only a
-    missing file means that nothing was recorded."""
+    missing file means that nothing was recorded. A file in the place of its folder is no such file."""
     try:
         os.lstat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    except OSError:
+    except FileNotFoundError:
         pass
-    return True
+    except OSError:
+        return True
+    else:
+        return True
+    for folder in path.parents:  # Windows reports a file in the place of a folder as "not found" too
+        try:
+            return not stat.S_ISDIR(os.stat(folder).st_mode)
+        except FileNotFoundError:
+            if os.path.lexists(folder):
+                return True  # a dangling link
+        except OSError:
+            return True
+    return False
+
+
+def keys(root: Path, kind: str, pattern: str = r".+") -> List[str]:
+    """The keys of the stored files of this kind that fit ``pattern``, sorted. ``OSError`` when their
+    folder is there and cannot be listed."""
+    folder = _path(root, kind, "x").parent
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        if present(folder):
+            raise
+        return []
+    return sorted(name[:-len(".json")] for name in names if name.endswith(".json") and re.fullmatch(pattern, name[:-len(".json")]))
 
 
 def read(root: Path, kind: str, key: str) -> Optional[Dict[str, Any]]:

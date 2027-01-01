@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict
 
-from .fsutil import NotRegularFile, open_regular, read_regular_text
+from .fsutil import NotRegularFile, is_markdown, open_regular, read_regular_text
 from .indexing import iter_wiki_dirs
 from .paths import (
     DOCS_INDEX_RELATIVE_PATH,
@@ -55,7 +55,7 @@ def scratchpad_route(root: Path) -> tuple[str, str | None]:
     if not match:
         return "new-work", None
     value = match.group(1).strip().replace("\\", "/")
-    if not value.startswith("wiki/tasks/") or not value.endswith(".md"):
+    if not value.startswith("wiki/tasks/") or not is_markdown(value):
         return "new-work", None
     task_path = root / value
     if not task_path.exists():

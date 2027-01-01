@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from . import config as cfg
-from .fsutil import atomic_write, file_lock, safe_join
+from .fsutil import atomic_write, file_lock, is_markdown, markdown_files, safe_join
 from .resources import read_template
 
 PLACEHOLDERS = (
@@ -136,7 +136,7 @@ def list_templates(root: Path, kind: Optional[str] = None) -> List[TemplateInfo]
         seen = set()
         for level, directory in (("repository", repo_dir(root, k)), ("user", user_dir_for(k))):
             if directory.is_dir():
-                for path in sorted(directory.glob("*.md")):
+                for path in markdown_files(directory):
                     if cfg.valid_template_name(path.stem) and path.is_file():
                         found.append(TemplateInfo(k, path.stem, level, path))
                         seen.add((path.stem, level))
@@ -232,7 +232,7 @@ def validate_all(root: Path) -> List[str]:
             if not directory.is_dir():
                 continue
             for path in sorted(directory.iterdir()):
-                if path.suffix != ".md" or not path.is_file():
+                if not is_markdown(path) or not path.is_file():
                     continue
                 where = f"{label} {kind} template {path.name}"
                 if not cfg.valid_template_name(path.stem):

@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
-from .fsutil import atomic_write, file_lock, is_link_like, read_regular_bytes, safe_join, safe_relative
+from .fsutil import atomic_write, file_lock, is_link_like, is_markdown, markdown_files, read_regular_bytes, safe_join, safe_relative
 from .indexing import is_examples_path, is_private_document, label_from_text, refresh_folder
 from .taskids import is_task_id
 from .tasks import TaskRecord, _is_task_candidate, load_tasks, parse_frontmatter
@@ -50,7 +50,7 @@ def _today() -> _date:
 def _is_candidate(path: Path) -> bool:
     name = path.name
     return (
-        name.lower().endswith(".md")
+        is_markdown(name)
         and not name.startswith(".")
         and not name.endswith("-index.md")
         and ".bak." not in name.lower()
@@ -125,7 +125,7 @@ def _readable_tasks(root: Path) -> Tuple[List[TaskRecord], List[Path]]:
         return [], []
     found: List[TaskRecord] = []
     broken: List[Path] = []
-    for path in sorted(folder.glob("*.md")):
+    for path in markdown_files(folder):
         if not _is_task_candidate(path) or path.is_dir() or not path.exists():
             continue
         try:
@@ -151,7 +151,7 @@ def _exact_names(root: Path, wanted: str, tasks: Sequence[TaskRecord],
     exact.extend(p for p in broken if p.stem.casefold() == wanted)
     for folder in SHORT_NAME_FOLDERS:
         exact.extend(p for p in _walk_markdown(wiki, wiki / folder) if p.stem.casefold() == wanted)
-    exact.extend(p for p in sorted(wiki.glob("*.md")) if _is_candidate(p) and p.stem.casefold() == wanted)
+    exact.extend(p for p in markdown_files(wiki) if _is_candidate(p) and p.stem.casefold() == wanted)
     return sorted(set(exact))
 
 
@@ -174,7 +174,7 @@ def _doc_links(root: Path, wanted: str) -> List[Path]:
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not (Path(current) / d).is_symlink())
         for name in sorted(files):
             path = Path(current) / name
-            if not path.is_symlink() or not name.lower().endswith(".md"):
+            if not path.is_symlink() or not is_markdown(name):
                 continue
             if name.startswith(".") or name.endswith("-index.md") or ".bak." in name.lower():
                 continue

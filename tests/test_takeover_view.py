@@ -153,6 +153,7 @@ class View(IsolatedHome):
         self.assertIn("- 1 more: `lliki capture list`", out)
         self.assertNotIn("\nOUTPUT-TEXT", out)
         flag.write_bytes(b"")
+        time.sleep(1.01 - time.time() % 1)  # in the second of the failure it stays (DEC-086)
         self.assertEqual(self.capture(sys.executable, "-c", script), 0)
         out = self.view()
         self.assertIn("(exit 4, ", out)

@@ -22,10 +22,10 @@ from . import capture, change, checkpoint, completion, criteria, frontmatter, li
 from .context import _not_regular, scratchpad_problem, scratchpad_route
 from .contextexport import decision_line, estimate_tokens, one_line as _line, short_decisions
 from .criteria import sections
-from .fsutil import read_regular_text
+from .fsutil import is_markdown, read_regular_text
 from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_paths
 from .indexing import is_private_document
-from .patching import extract_section
+from .links import ENDINGS
 from .paths import SCRATCHPAD_RELATIVE_PATH, TASKS_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, scratchpad_path
 from .tasks import TaskRecord, canonical_status, load_tasks, parse_frontmatter, shown_id, shown_path, task_label
 
@@ -154,10 +154,10 @@ def _moved_private(base: Path, commits: Sequence[str]) -> Dict[str, bool]:
         if len(meta) == 5:
             old = next(tokens, "")
             moves.append((meta[2], old, next(tokens, "") if meta[4].startswith("R") else old))
-    marks = _private_blobs(base, list(dict.fromkeys(blob for blob, old, _ in moves if old.lower().endswith(".md"))))
+    marks = _private_blobs(base, list(dict.fromkeys(blob for blob, old, _ in moves if is_markdown(old))))
     found: Dict[str, bool] = {}
     for blob, old, new in moves:  # the oldest first, so a file that moved twice keeps its mark
-        private = _in_private_place(old) or found.get(old, False) or (old.lower().endswith(".md") and marks.get(blob) is not False)
+        private = _in_private_place(old) or found.get(old, False) or (is_markdown(old) and marks.get(blob) is not False)
         found[old] = private
         if new != old:
             found[new] = private
@@ -190,6 +190,8 @@ def _commits(root: Path, record: TaskRecord, text: str, renamed: Set[Path]) -> T
     if point.kind == checkpoint.SAVED:
         whole = checkpoint.work(root, start, end)
         data["earlier"] = None if whole is None else len(set(whole.commits) - set(work.commits))
+    if work.cut and checkpoint.CUT not in point.notes:
+        data["note"] = "; ".join([*point.notes, checkpoint.CUT])
     data.update(count=len(work.commits), other=work.other, unsure=work.unsure, minimum=work.minimum,
                 latest=[_line(line, 100) for line in listed.split("\n") if line])
     names = checkpoint.files(root, work.commits)
@@ -224,7 +226,7 @@ def _renamed_private(root: Path) -> Set[Path]:
     for entry in entries:
         if entry[:1] in ("R", "C") or entry[1:2] in ("R", "C"):
             old_names[entry[3:]] = next(entries, "")
-    marked = _deleted_private(info.toplevel, [old for old in old_names.values() if old.lower().endswith(".md")])
+    marked = _deleted_private(info.toplevel, [old for old in old_names.values() if is_markdown(old)])
     return {info.toplevel / new for new, old in old_names.items() if _in_private_place(old) or old in marked}
 
 
@@ -237,7 +239,7 @@ def _private_paths(base: Path, names: Sequence[str], renamed: Set[Path]) -> Set[
         folded = name.lower()
         if _in_private_place(name) or base / name in renamed:
             private.add(name)
-        elif folded.endswith(".md"):
+        elif is_markdown(folded):
             if not os.path.lexists(base / name):
                 deleted.append(name)
             elif is_private_document(base / name):
@@ -255,20 +257,16 @@ def _uncommitted(root: Path, renamed: Set[Path]) -> Dict[str, Any]:
     return {"count": len(names), "private": len(private), "files": shown[:MAX_FILES]}
 
 
-def _shared_checks(text: str, local: List[str]) -> List[Dict[str, str]]:
-    """The lines that ``verify run --shared`` wrote for commands without a record on this machine."""
-    found = []
-    for line in (extract_section(text, verify.SECTION_ID) or "").split("\n"):
-        command, mark, result = line.rstrip("\r").partition("`: ")
-        if mark and command.startswith("- `") and command[3:] not in local:
-            found.append({"command_text": command[3:], "result": result})
-    return found
+def _shared_checks(text: str, local: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The lines that ``verify run --shared`` wrote for checks without a record in ``local``."""
+    return [{"command_text": capture.shown(item.command), "result": item.result, "cwd": item.cwd}
+            for item in verify.shared_elsewhere(text, local)]
 
 
 def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], renamed: Set[Path]) -> Dict[str, Any]:
     data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0, "skipped": 0, "criteria": None}
     attention = []
-    local: List[str] = []
+    local: List[Dict[str, Any]] = []
     try:
         state = verify.status(root, record)
     except (OSError, ValueError):
@@ -277,13 +275,13 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
     if state is not None:
         data["counts"] = state["counts"]
         data["criteria"] = state["criteria"] if verify.links(state["checks"]) else None
-        local = [check["command_text"] for check in state["checks"]]
+        local = state["checks"]
         for check in state["checks"]:
             if verify.says_skipped(check):
                 data["skipped"] += 1
             if check["state"] != "valid":
                 private = _private_paths(root, check["changed"], renamed)
-                attention.append({"state": check["state"], "command_text": capture.mask(check["command_text"]),
+                attention.append({"state": check["state"], "command_text": capture.shown(check["command"]), "cwd": check["cwd"],
                                   "changed": [name for name in check["changed"] if name not in private]})
     try:
         shared = _shared_checks(text, local)
@@ -296,7 +294,8 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
         if item["result"].startswith("passed"):
             data["shared_passed"] += 1
         else:
-            attention.append({"state": "failed", "command_text": capture.mask(item["command_text"]), "changed": [], "shared": True})
+            attention.append({"state": "failed", "command_text": item["command_text"], "cwd": item["cwd"],
+                              "changed": [], "shared": True})
     attention.sort(key=lambda item: item["state"] != "failed")
     data["attention_count"] = len(attention)
     data["attention"] = attention[:MAX_ITEMS]
@@ -345,7 +344,7 @@ def _files(root: Path, record: TaskRecord, rel: str, text: str) -> Tuple[List[Di
     names = [] if record.private else [rel]
     for target in _LINK.findall(text):
         name = "wiki/" + target.strip().replace("\\", "/").lstrip("/")
-        name = name if name.endswith(".md") else name + ".md"
+        name = name if is_markdown(name) else next((name + end for end in ENDINGS if (root / (name + end)).is_file()), name + ".md")
         if (name in names or ".." in name.split("/") or name.startswith("wiki/raw/") or name.startswith(change.RECORD_FILES)
                 or not (root / name).is_file() or is_private_document(root / name)):
             continue
@@ -493,7 +492,7 @@ def public(data: Dict[str, Any]) -> Dict[str, Any]:
         "private_notes_command": "lliki context --no-json",
         "commits": work["commits"], "uncommitted": work["uncommitted"],
         "checks": {"counts": checks["counts"], "attention_count": checks["attention_count"], "attention": [
-            {"state": item["state"], "shared": bool(item.get("shared")),
+            {"state": item["state"], "shared": bool(item.get("shared")), "cwd": item["cwd"],
              "command_text": None if record.private else item["command_text"]} for item in checks["attention"]],
             **({"skipped": checks["skipped"]} if checks["skipped"] else {})},
         "last_failed": {key: last[key] for key in ("source", "number", "exit_code", "reason", "time", "worktree")} if last else None,
@@ -594,7 +593,7 @@ def _check_lines(work: Dict[str, Any]) -> List[str]:
         head.append(f"{checks['shared_passed']} passed elsewhere by the task file and may be outdated")
     lines = ["Checks: " + ", ".join(head)]
     for item in checks["attention"]:
-        command = "(command not shown: private task)" if private else _line(item["command_text"], 120)
+        command = "(command not shown: private task)" if private else _line(item["command_text"], 120) + (f" {_line(verify.in_folder(item['cwd']), 80)}" if item["cwd"] not in (None, ".") else "")
         changed = item["changed"][:2] if item["state"] == "outdated" and not private else []
         extra = f" (changed: {', '.join(_line(name, 80) for name in changed)}" + (
             f" and {len(item['changed']) - 2} more)" if len(item["changed"]) > 2 else ")") if changed else ""

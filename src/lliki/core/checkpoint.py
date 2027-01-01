@@ -16,6 +16,10 @@ other work. :func:`work` sorts them by what this clone knows:
 
 :func:`scope` is the same for the whole task: what a reviewer reads, what the completion evidence
 lists and what the notes of ``task complete`` look at (DEC-083).
+
+A shallow clone ends at commits whose parents are not here. Git shows such a commit as if it had
+created every file, so it is never the start of anything and its files are not listed: the views say
+that the history is cut and how to get the rest (DEC-086). What lies after it is complete.
 """
 from __future__ import annotations
 
@@ -25,13 +29,14 @@ from typing import Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Sequen
 
 from . import change, completion, frontmatter, localstate
 from .fsutil import read_regular_text, read_text_exact
-from .gitinfo import _git, git_info, run_git
+from .gitinfo import _git, git_info, run_git, shallow_commits
 from .tasks import TaskRecord, canonical_status, load_tasks, shown_id
 
 SAVED, STARTED, BRANCHED, FILED, UNKNOWN, SINCE = "save", "start", "branch", "file", "unknown", "since"
 MAX_RANGE = 2000  # commits looked at; more is no single task
 MAX_MOVES = 1000  # reflog entries
 MAX_REBASES = 20
+CUT = "the history of this clone is cut (shallow), `git fetch --unshallow` gets the rest"
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
 # The subject of a reflog entry that made the commit it names.
 _MADE = re.compile(r"(?:commit|cherry-pick|revert|am)\b|(?:merge|pull)\b.{0,1000}: Merge made by|(?:pull[^:]{0,200} )?rebase[^:]{0,40}\((?:pick|reword|edit|squash|fixup|continue)\)")
@@ -55,6 +60,7 @@ class Work(NamedTuple):
     unsure: int
     minimum: bool = False  # there are more commits than MAX_RANGE, so every count is at least this
     doubtful: FrozenSet[str] = frozenset()  # the commits that ``unsure`` counts
+    cut: bool = False  # the range reaches a commit where a shallow clone is cut; that commit is left out
 
 
 def _resolve(root: Path, value: object) -> Optional[str]:
@@ -79,10 +85,15 @@ def started(root: Path, record: TaskRecord, text: str, end: str) -> Checkpoint:
         # A rebase gives the start commit a new id. The old one still tells which commits are older.
         return Checkpoint(STARTED, commit, () if inside else ("the start commit was rewritten or is on another branch",), inside)
     why = "the start commit is gone" if saved else "no start commit was saved"
+    shallow = shallow_commits(root)
+    if saved and shallow:
+        why = "the start commit is not in this clone"
     added = _git(root, "log", "--diff-filter=A", "--no-renames", "--no-show-signature", "--no-color", "--format=%H", end, "--",
                  f":(literal){record.path.relative_to(root).as_posix()}")
     if added and added.split():
         first = added.split()[-1]
+        if first in shallow:  # it only looks as if it had created the file
+            return Checkpoint(UNKNOWN, None, (f"{why}, so the start is unknown", CUT))
         return Checkpoint(FILED, _resolve_parent(root, first), (why,), first=first)
     branch = _git(root, "symbolic-ref", "--quiet", "HEAD") or _rebasing(root)
     if branch not in ("refs/heads/main", "refs/heads/master"):
@@ -171,8 +182,11 @@ def work(root: Path, point: Checkpoint, end: str) -> Optional[Work]:
     everything = _range(root, point, end)
     if everything is None:
         return None
+    shallow = shallow_commits(root)
+    complete = [commit for commit in everything if commit not in shallow]
+    cut, everything = len(complete) < len(everything), complete
     if not everything:
-        return Work([], 0, 0)
+        return Work([], 0, 0, cut=cut)
     minimum, everything = len(everything) > MAX_RANGE, everything[:MAX_RANGE]
     span = (f"{point.commit}..{end}",) if point.commit else (end,)
     branch = _git(root, "symbolic-ref", "--quiet", "HEAD")
@@ -204,7 +218,7 @@ def work(root: Path, point: Checkpoint, end: str) -> Optional[Work]:
     new = set(everything if apart is None else apart)
     own = [commit for commit in everything if commit in made or (commit in straight and commit in new)]
     doubtful = frozenset(commit for commit in own if commit not in made)
-    return Work(own, len(everything) - len(own), len(doubtful), minimum, doubtful)
+    return Work(own, len(everything) - len(own), len(doubtful), minimum, doubtful, cut)
 
 
 def files(root: Path, commits: Iterable[str]) -> Optional[List[str]]:
@@ -273,7 +287,7 @@ def finish(root: Path, record: TaskRecord, text: str, head: str) -> Optional[Fin
     if commit is not None and not dirty and _inside(root, commit, head):
         return ended(commit)
     brought = _brought(root, line, record.path.relative_to(root).as_posix(), head)
-    if brought is not None:
+    if brought is not None and brought not in shallow_commits(root):
         return ended(brought)
     return Finish(head, True, "" if dirty else "the last commit of the task is not in this history, so later work counts too", False)
 
@@ -302,14 +316,14 @@ def scope(root: Path, record: TaskRecord, text: str, end: str, *, since: Optiona
     kept = (_list(root, f"-n{MAX_RANGE}", f"{recorded}..{end}") or []) if recorded else []
     before = 0  # commits since the start that the author of the evidence left out
     if finished and since is None and found.other and not set(found.commits) & set(kept or found.commits):
-        every = kept or (_range(root, point, end) or [])[:MAX_RANGE]
+        every = [commit for commit in kept or (_range(root, point, end) or [])[:MAX_RANGE] if commit not in shallow_commits(root)]
         if kept and recorded != point.commit:
             before = int(_git(root, "rev-list", "--count", f"{point.commit}..{recorded}", "--") or 0)
-        found = Work(every, 0, len(every), found.minimum, frozenset(every))
+        found = Work(every, 0, len(every), found.minimum, frozenset(every), found.cut)
     notes = point.notes
     if point.kind == UNKNOWN:
         why = notes[0].split(",", 1)[0]
-        notes = (f"{why}, so the start of the task is unknown and only uncommitted changes are listed: name the start with --base",)
+        notes = (f"{why}, so the start of the task is unknown and only uncommitted changes are listed: name the start with --base", *(note for note in notes if note == CUT))
     if point.kind == FILED:
         notes = (*notes[:-1], f"{notes[-1]}, so the work is counted from the first commit with the task file")
     if worktree and resolve_ref(root, "MERGE_HEAD") is not None:
@@ -348,6 +362,8 @@ def remarks(found: Scope) -> List[str]:
         lines.append(f"{least}{_commits(found.work.other)} on main or from other branches not counted"
                      + (f" ({found.between} in this range)" if found.between else "") + ", `--base COMMIT` counts them")
     lines += found.notes
+    if found.work.cut and CUT not in lines:
+        lines.append(f"{CUT}, so commits are missing here")
     return lines + ([f"commits of {_few(found.mixed)} on this branch may be in here"] if found.mixed else [])
 
 
@@ -387,6 +403,8 @@ def _started_here(root: Path, other: TaskRecord, saved: str, mine: Set[str], end
     brought = _brought(root, f'{completion.BASE_KEY}: "{saved}"', other.path.relative_to(root).as_posix(), head)
     if brought is None or brought in mine:
         return True  # the start is not committed yet, so it was made in this folder
+    if brought in shallow_commits(root):
+        return False  # nobody can tell
     return not _inside(root, brought, end) and end in (_list(root, "--first-parent", f"{saved}..{brought}") or ())
 
 
@@ -414,6 +432,8 @@ def _base(root: Path, point: Checkpoint, own: List[str], end: str) -> Tuple[Opti
     starts.append(None)
     for start in starts:
         span = _list(root, f"{start}..{end}" if start else end)
+        if start is None and span is not None and shallow_commits(root) & set(span):
+            raise change.ChangeError(f"Git cannot tell what the task changed: {CUT}")  # the empty tree is not what was before
         if span is not None and set(own) <= set(span):
             mine = set(own)
             return start or empty_tree(root), [commit for commit in span if commit not in mine]

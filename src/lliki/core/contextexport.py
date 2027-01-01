@@ -104,7 +104,7 @@ from . import completion, frontmatter, issues, records
 from .fsutil import PathSafetyError, read_regular_bytes, read_regular_text, resolve_alias_components
 from .indexing import is_private_document
 from .knowledge import SCOPES, KnowledgeDocument, discover, selection_policy
-from .links import WIKI_LINK, resolve_wiki_link, visible_text
+from .links import ENDINGS, WIKI_LINK, resolve_wiki_link, visible_text
 from .paths import missing_wiki_warnings, scratchpad_path
 from .search import fold, is_replaced_status, tokenize
 from .tasks import TaskRecord, canonical_status, find_task, shown_id
@@ -562,7 +562,7 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
         candidates = []
         if kind == "wikilink":
             prefix = "" if value.startswith("wiki/") else "wiki/"
-            candidates += [f"{prefix}{value}.md", f"{prefix}{value}"]
+            candidates += [*(f"{prefix}{value}{ending}" for ending in ENDINGS), f"{prefix}{value}"]
             if value.lower() in stems:
                 candidates.append(stems[value.lower()])
         elif kind.startswith("md") and not rooted:
@@ -667,10 +667,7 @@ def _handover_resume(root: Path, record: TaskRecord) -> Optional[Dict[str, Any]]
     """Summary and next action of the task's saved local handover snapshot, if any."""
     from . import localstate
 
-    try:
-        snapshot = localstate.read(root, localstate.HANDOVER, localstate.task_key(record.task_id))
-    except ValueError:
-        return None
+    snapshot = localstate.read(root, localstate.HANDOVER, localstate.task_key(record.task_id))
     if not isinstance(snapshot, dict) or snapshot.get("task_id") != record.task_id:
         return None
     if snapshot.get("kind") not in (None, "task") or not isinstance(snapshot.get("scratchpad"), str):
@@ -875,7 +872,10 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         if routes["active_task"] == task_rel:
             resume_info = _scratchpad_resume(root, task_rel, routes["scratchpad"])
         else:
-            resume_info = _handover_resume(root, record)
+            try:
+                resume_info = _handover_resume(root, record)
+            except ValueError:
+                warnings.append("the last handover save cannot be read, so its summary and next action are missing here")
 
     # One discovery pass serves both roles: private documents are loaded with
     # the rest, then either kept selectable (--include-private) or restricted
@@ -1003,6 +1003,9 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
         private_omitted += len(issue_refs)
     elif issue_refs:
         listed = issues.read_entries(root)
+        if not issues.readable(root):
+            warnings.append(issues.UNREADABLE)
+            issue_refs = []
         for ident in issue_refs:
             matches = [(entry, text) for entry, text in listed if entry.id == ident]
             if not matches:
@@ -1182,7 +1185,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             checks = {"summary": summary}
             if options.include_private:
                 try:
-                    checks["checks"] = verify.status(root, record)["checks"]
+                    checks["checks"] = [verify.shareable(check) for check in verify.status(root, record)["checks"]]
                 except (OSError, ValueError):
                     warnings.append(verify.UNREADABLE_CHECKS)  # fixed words: no path, no error text
 

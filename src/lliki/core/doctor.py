@@ -13,7 +13,7 @@ from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
 from .frontmatter import is_private
-from .fsutil import display_path, is_link_like, read_regular_text
+from .fsutil import display_path, is_link_like, is_markdown, markdown_files, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
@@ -353,7 +353,7 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
             and not (at_root and name in skip)
             and not is_examples_path(wiki, here / name)
         )
-        found.extend(here / name for name in files if name.endswith(".md"))
+        found.extend(here / name for name in files if is_markdown(name))
     found.sort()
     return found
 
@@ -697,7 +697,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         tasks_dir = wiki / "tasks"
         if tasks_dir.exists():
             seen_ids: dict[str, str] = {}
-            for path in sorted(tasks_dir.glob("*.md")):
+            for path in markdown_files(tasks_dir):
                 if path.name in IGNORED_TASK_FILENAMES or path.name.endswith("-index.md"):
                     continue
                 relative = path.relative_to(root).as_posix()
@@ -753,6 +753,8 @@ def _check_issue_references(root: Path, issues: List[Dict[str, str]]) -> None:
         records_found = load_tasks(root)
     except (OSError, UnicodeDecodeError):
         return
+    if not issues_log.readable(root):
+        return  # reported as a file that cannot be read; which issues it lists is not known
     listed = {entry.id for entry, _text in issues_log.read_entries(root)}
     for record in records_found:
         if record.private or canonical_status(record.status) in {"completed", "cancelled"}:
@@ -884,11 +886,11 @@ def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) ->
     if not issues:
         return
     hidden = {path.relative_to(root).as_posix(): f"wiki/{folder}"
-              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
-              if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
+              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*")
+              if is_markdown(path) and ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
     notes = sorted(
-        path.relative_to(root).as_posix() for path in (wiki / "notes").rglob("*.md")
-        if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)
+        path.relative_to(root).as_posix() for path in (wiki / "notes").rglob("*")
+        if is_markdown(path) and ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)
     )
     backups = display_path(root, state_dir(root) / "backups")
     for issue in issues:
@@ -950,7 +952,7 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
             continue  # private documents are deliberately absent from tracked indexes
         if path == wiki / "wiki-rules.md" or path.name in {"decisions.md", "lessons_learned.md"}:
             continue
-        stem = path.relative_to(wiki).as_posix().removesuffix(".md")
+        stem = path.relative_to(wiki).with_suffix("").as_posix()
         if stem in all_index_links or path.stem in all_index_links:
             continue
         # also reachable when linked from any wiki document
@@ -970,7 +972,7 @@ def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:
         path = root / relative
         if is_examples_path(root / "wiki", path):
             continue
-        if relative.endswith(".md") and is_private_document(path):
+        if is_markdown(relative) and is_private_document(path):
             issues.append(_issue("warning", "private-document-tracked", relative,
                                  "private document is tracked by Git; lliki will not untrack it (git rm --cached to stop sharing)"))
 

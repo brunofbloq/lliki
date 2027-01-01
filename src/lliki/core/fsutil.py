@@ -23,7 +23,7 @@ import stat
 import tempfile
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import BinaryIO, Iterator, Optional, Tuple
+from typing import BinaryIO, Iterator, List, Optional, Tuple, Union
 
 TEMP_MARKER = "lliki"
 # Strictly formatted temp name: .<original>.lliki-<pid>-<epoch>-<token>.tmp
@@ -296,6 +296,17 @@ def _open_regular(path: Path) -> BinaryIO:
     except BaseException:
         os.close(fd)
         raise
+
+
+def is_markdown(name: Union[str, Path]) -> bool:
+    """Whether a file name or path ends like a Markdown file, in any case: ``.md``, ``.MD``, ``.Md``. The one
+    test for every scan: a file that one scan finds and another does not can pass a check for private files."""
+    return str(name).lower().endswith(".md")
+
+
+def markdown_files(folder: Path) -> List[Path]:
+    """What is named like a Markdown file directly in ``folder``, sorted. Empty without the folder."""
+    return sorted(path for path in folder.glob("*") if is_markdown(path.name))
 
 
 def read_regular_bytes(path: Path) -> bytes:

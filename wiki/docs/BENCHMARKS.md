@@ -306,6 +306,10 @@ back by shortening the contract (see below). The path of the other worktree is r
 to the current folder when that is shorter, so its length no longer depends on where the
 clone is.
 
+TASK-152 adds 3.4 tokens to each row except `large-handover` (now 2200.2, 4790.2, 2171.8, 2264.2, 2176.0
+and 2428.2). The output of `lliki context` has the same size. The two shared check lines of the task file,
+which the agent reads too, now name their folder.
+
 Reproduce (from the repository root):
 
 ```bash

@@ -37,8 +37,8 @@ skipped. It does not mean that somebody looked at the code.
 
 A failed or outdated check, and a criterion linked to one, is never cut from the page. Any other list that is cut says how
 many entries are missing, and the page names the `--json` command that prints all of them.
-Private files are counted and not named. The page shows command lines, so read it before
-you share it. A private task is refused. The summary reports facts; it does not say that a
+Private files are counted and not named. The page shows command lines, with recognizable secrets masked
+and home folders as `~`. It does not recognize every secret, so read it before you share it. A private task is refused. The summary reports facts; it does not say that a
 change is correct.
 
 ## Which files belong to the task
@@ -57,6 +57,9 @@ The page says so when Git cannot separate the work:
 - other work changed the same file, so the line counts include it;
 - a completed task was squashed, and a file is not in its completion evidence;
 - the start commit is gone, or no start is known. Then name it with `--base`;
+- the clone is shallow and its history ends inside the task. The commit at the cut looks as if it had
+  created every file, so its files are not listed. `git fetch --unshallow` gets the rest. What is
+  complete after the cut works as in a full clone, for example with `--since`;
 - another task ran on the same branch at the same time. Nothing is left out for it: the page says
   that its commits may be in here. It says so only when the other task was started at a commit of
   this range, before the end, and has a commit after that in the range.
@@ -132,4 +135,4 @@ name (`test_*.py`, `*.test.ts`, `*_test.go`).
 
 ## Tests
 
-`tests/test_change_summary.py`, `tests/test_review_scope.py`.
+`tests/test_change_summary.py`, `tests/test_review_scope.py`, `tests/test_meeting_points.py`.

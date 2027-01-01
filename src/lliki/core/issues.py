@@ -9,6 +9,7 @@ number is not used again while any task, or the list of another worktree, names 
 """
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Any, Dict, List, Optional
 from .. import JSON_SCHEMA_VERSION
 from . import patching, records
 from .docappend import append_to_text, touch_updated
-from .fsutil import NotRegularFile, atomic_write, file_lock, read_regular_bytes, read_text_exact
+from .fsutil import NotRegularFile, atomic_write, file_lock, markdown_files, read_regular_bytes, read_text_exact
 from .gitinfo import linked_worktrees
 from .tasks import TaskRecord, canonical_status, find_task, load_tasks, shared_link
 
@@ -56,6 +57,19 @@ def unresolved(text: str) -> List[str]:
     return [ident for ident in references(text) if ident not in done]
 
 
+UNREADABLE = f"{ISSUE.path} cannot be read, so open issues may be missing here"
+
+
+def readable(root: Path) -> bool:
+    """False when the list is there and :func:`read_entries` is empty only because nobody can read it."""
+    path = root / ISSUE.path
+    try:
+        read_regular_bytes(path).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return not os.path.lexists(path)
+    return not path.is_symlink()
+
+
 def read_entries(root: Path) -> List["tuple[records.Entry, str]"]:
     """``(entry, text)`` for every listed issue; empty when the file is missing,
     is not a regular file, or is not readable UTF-8."""
@@ -81,7 +95,7 @@ def _highest_used(root: Path) -> int:
     """The highest issue number named in a task file here, or listed in another worktree.
     A file that cannot be read stops the command: a number that only it names would be given twice."""
     texts: List[str] = []
-    paths = [(path, "") for path in sorted((root / "wiki" / "tasks").glob("*.md"))]
+    paths = [(path, "") for path in markdown_files(root / "wiki" / "tasks")]
     paths += [(tree / ISSUE.path, f" in the worktree {tree.name}") for tree in linked_worktrees(root)]
     for path, where in paths:
         if path.is_symlink() or path.is_dir() or not path.exists():

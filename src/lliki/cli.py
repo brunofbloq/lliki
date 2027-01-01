@@ -1567,18 +1567,22 @@ def command_capture(args: argparse.Namespace) -> int:
         if action:
             raise ValueError("Use either `lliki capture -- COMMAND` or a subcommand")
         # With --json the document owns stdout, so the command's output goes to stderr.
+        began = verify.stamp()
         ran = capture.run(args.argv_command, copy_to=(sys.stderr if args.json else sys.stdout).buffer)
-        text = verify.command_text(args.argv_command)
         try:
-            entry = capture.record(root, text, ran.exit_code, ran.output, cwd=Path.cwd(),
-                                   summary_failed=ran.summary_failed)
+            entry = capture.record(root, args.argv_command, ran.exit_code, ran.output, cwd=Path.cwd(),
+                                   summary_failed=ran.summary_failed, began=began)
         except (OSError, ValueError) as exc:  # the command's own result matters more
             entry = None
             print(f"WARNING: not captured: {exc}", file=sys.stderr)
+        unclear = capture.unclear_pass(entry, ran.exit_code)
+        entry = capture.public(entry) if entry else None
         if args.json:
             args._json_error_emitted = True  # a failing command is a result here, not an lliki error
             _print_json({"schema_version": JSON_SCHEMA_VERSION, "ok": ran.exit_code == 0, "command": "capture run",
-                         "exit_code": ran.exit_code, "capture": entry, "warnings": []}, args)
+                         "exit_code": ran.exit_code, "capture": entry, "warnings": [unclear] if unclear else []}, args)
+        elif unclear:
+            print(f"lliki: {unclear}", file=sys.stderr)
         elif entry:
             print(f"lliki: capture {entry['number']} {entry['state']}", file=sys.stderr)
         return ran.exit_code
@@ -1587,11 +1591,13 @@ def command_capture(args: argparse.Namespace) -> int:
         keep = args.exit_code == 0 or capture.worth_keeping(args.command_line, args.exit_code)
         entry = capture.record(root, args.command_line, args.exit_code, output,
                                cwd=Path(args.cwd) if args.cwd else None) if keep else None
-        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture record", "capture": entry, "warnings": []}
-        text = (f"capture {entry['number']} {entry['state']}" if entry
+        unclear = capture.unclear_pass(entry, args.exit_code)
+        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture record",
+                  "capture": capture.public(entry) if entry else None, "warnings": [unclear] if unclear else []}
+        text = unclear or (f"capture {entry['number']} {entry['state']}" if entry
                 else "passed; no captured failure of this worktree to update" if args.exit_code == 0 else "nothing to store")
     elif action == "show":
-        entry = capture.find(root, args.number, args.worktree)
+        entry = capture.public(capture.find(root, args.number, args.worktree))
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture show", "capture": entry, "warnings": []}
         text = capture.format_line(entry, full=True) + (f"\n\n{entry['output']}" if entry["output"] else "")
     elif action == "drop":

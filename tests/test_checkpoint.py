@@ -17,10 +17,10 @@ from lliki.core.tasks import find_task
 
 try:  # the module, not the class: unittest would run the tests of an imported class again
     import test_takeover_view as view_tests
-    from wp03_support import git, mark_private, run
+    from wp03_support import git, mark_private, next_second, run
 except ImportError:
     from tests import test_takeover_view as view_tests
-    from tests.wp03_support import git, mark_private, run
+    from tests.wp03_support import git, mark_private, next_second, run
 
 NOTE, REL, SCRATCHPAD = view_tests.NOTE, view_tests.REL, view_tests.SCRATCHPAD
 OLD, NEW = "2020-01-01T00:00:00Z", "2020-01-01T00:00:01Z"
@@ -519,6 +519,7 @@ class FailureTests(Case):
         def change(data):
             for item in data.get("captures", []) + data.get("checks", []):
                 item.update({"last": moment} if "last" in item else {"recorded": moment})
+                item.pop("started", None)  # not there in 1.4.0
         self.edit(self.records(kind, key, root), change)
 
     def test_a_failed_check_alone(self):
@@ -551,6 +552,7 @@ class FailureTests(Case):
     def test_a_pass_in_the_other_source(self):
         self.verified()
         self.flag_file.write_bytes(b"")
+        next_second()
         self.assertEqual(self.capture(*self.command), 0)  # a check failed, a capture passed
         self.assertEqual(self.last(), "")
         self.assertIn("Checks: 1 failed", self.view())  # the check itself is not repeated
@@ -558,6 +560,7 @@ class FailureTests(Case):
         self.assertEqual(self.capture(*self.command), 5)
         self.assertIn("exit 5", self.last())
         self.flag_file.write_bytes(b"")
+        next_second()
         self.assertEqual(self.verified(), 0)  # a capture failed, a check passed
         self.assertEqual(self.last(), "")
         self.assertIn("0 failing, 1 passed later", self.make("capture")[1])
@@ -567,9 +570,11 @@ class FailureTests(Case):
         self.verified()
         self.flag_file.unlink()
         self.capture(*self.command)
-        self.at(verify.VERIFY, NEW, "TASK-001")
+        self.at(verify.VERIFY, "2020-01-01T00:00:09Z", "TASK-001")
         self.at(capture.KIND, OLD)
         self.assertEqual(self.last(), "")
+        self.at(verify.VERIFY, NEW, "TASK-001")
+        self.assertIn("exit 5", self.last())  # by its length it may have begun in the second of the failure
         self.at(verify.VERIFY, OLD, "TASK-001")
         self.assertIn("exit 5", self.last())  # nobody knows the order: it is shown
 
@@ -580,6 +585,7 @@ class FailureTests(Case):
         self.assertEqual(run("task", "resume", "TASK-001", "--root", str(other))[0], 0)
         self.assertIn("exit 3", self.last(other))
         self.assertIn("--worktree repo`", self.last(other))
+        next_second()
         self.assertEqual(run("capture", "record", "--root", str(other), "--exit-code", "0", "--command", "make it")[0], 0)
         self.assertEqual(self.last(other), "")
         self.assertIn("0 failing, 1 passed later", self.make("capture")[1])
@@ -588,6 +594,7 @@ class FailureTests(Case):
         other = self.worktree()
         self.record_failure("make it")
         run("task", "-n", "Second", "--start", "--root", str(other))
+        next_second()
         run("capture", "record", "--root", str(other), "--exit-code", "0", "--command", "make it")
         self.assertIn("exit 3", self.last())
 

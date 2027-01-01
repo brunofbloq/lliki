@@ -83,8 +83,17 @@ one, through `lliki capture`, the hooks or `lliki task verify run`. A pass for o
 another worktree changes nothing. A failed check stays failed until it runs again, but plain
 `lliki context` no longer shows it as the last failed command.
 
+A pass counts only when its run began after the second in which the failure was recorded. Otherwise
+nobody knows whether it ran the same code, so the failure stays and a line says so: run the command
+once more. The hooks know only when a command ended.
+
 Recognizable secrets (`password=`, `--token VALUE`, common key formats, `user:password@`
-in a URL) are masked before anything is stored. This is not a secret detector: a secret
+in a URL) are masked before anything is stored. Two commands that differ only in such a part are still
+two commands. To tell them apart, the entry holds a hash of the whole command, made with a random text
+of this clone (`capture/salt.json`). It never leaves the `lliki` folder of Git. Somebody who can read
+that folder could still test guesses, slowly, so a short password is not safe there. An entry of 1.4.0
+has no hash: when a part is masked, no later pass counts for it, so remove it with `lliki capture drop`.
+What is printed also writes a home folder as `~`. This is not a secret detector: a secret
 in another form is stored on this machine. Use `lliki capture drop` to remove it.
 
 ## Limits

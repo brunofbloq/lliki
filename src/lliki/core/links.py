@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+# A link has no ending, and a page can have any of these (see fsutil.is_markdown).
+ENDINGS = (".md", ".MD", ".Md", ".mD")
 WIKI_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _FENCED_CODE = re.compile(r"^(`{3,}|~{3,}).*?\n.*?\n\1[ \t]*$\n?", re.DOTALL | re.MULTILINE)
@@ -26,11 +28,11 @@ def resolve_wiki_link(root: Path, source: Path, target: str) -> bool:
         return True
     candidates = []
     if target.startswith("wiki/"):
-        candidates.append(root / f"{target}.md")
+        candidates += [root / f"{target}{ending}" for ending in ENDINGS]
         candidates.append(root / target)
     else:
-        candidates.append(source.parent / f"{target}.md")
+        candidates += [source.parent / f"{target}{ending}" for ending in ENDINGS]
         candidates.append(source.parent / target)
-        candidates.append(root / "wiki" / f"{target}.md")
+        candidates += [root / "wiki" / f"{target}{ending}" for ending in ENDINGS]
         candidates.append(root / "wiki" / target)
     return any(candidate.exists() for candidate in candidates)

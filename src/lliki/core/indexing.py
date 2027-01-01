@@ -13,7 +13,7 @@ from typing import Iterable, List, Optional
 
 from .backups import safe_update
 from .frontmatter import is_private, legacy_block
-from .fsutil import atomic_write, file_lock, open_regular, read_regular_text
+from .fsutil import atomic_write, file_lock, markdown_files, open_regular, read_regular_text
 from .patching import extract_section, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
@@ -245,7 +245,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         lines.append("")
     else:
         documents = sorted(
-            path for path in folder.glob("*.md") if path != own and ".bak." not in path.name
+            path for path in markdown_files(folder) if path != own and ".bak." not in path.name
         )
         already = _manual_links(existing_text)
         has_public = False

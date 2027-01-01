@@ -40,7 +40,7 @@ from . import docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
 from .change import RECORD_FILES, below, hidden
 from .context import not_regular_scratchpad, scratchpad_route
-from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
+from .fsutil import atomic_write, file_lock, is_link_like, markdown_files, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
@@ -1229,6 +1229,8 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
         captured = f"the captured commands could not be read: {exc}"
     if captured:
         notes.append(captured)
+    if not issues.readable(root):
+        notes.append(issues.UNREADABLE)
     for entry in issues.owned_by(root, record):
         notes.append(f"{entry.id} is still listed: if this task fixed it, run "
                      f"`lliki issues resolve {entry.id} --task {record.task_id}`")
@@ -1251,7 +1253,7 @@ def completion_advisories(root: Path, captured: Optional[completion.Captured]) -
     docs_dir = root / "wiki" / "docs"
     if not docs_dir.is_dir():
         return notes
-    for doc in sorted(docs_dir.glob("*.md")):
+    for doc in markdown_files(docs_dir):
         try:
             text = read_text_exact(doc)
         except (OSError, ValueError):

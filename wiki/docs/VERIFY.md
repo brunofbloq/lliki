@@ -99,8 +99,10 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `timeout`, `commit`, `uncommitted`, `recorded`, `files`, `watch`, `everything`, `tests` or
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
-missing or of the wrong type. Keys that only newer versions write stay optional (`reason` from
-1.4.0, `skip_hint` from 1.5.0, `contrast` after `verify contrast`, `criteria` after `verify run --for`), so records of 1.3.0 and 1.4.0
+missing or of the wrong type, a number that two checks have, and a later pass that is not after its
+failure. Keys that only newer versions write stay optional (`reason` from
+1.4.0, `skip_hint` and `started` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
+`verify run --for`), so records of 1.3.0 and 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
 show` say that the checks cannot be read; `task complete` warns that it cannot tell whether a
 check is recorded, never that none is; and `task verify run|status|rerun|contrast|forget` stop
@@ -108,6 +110,9 @@ with exit 2 and an error that names the record and its place (the git common dir
 `.lliki-state/` without Git), without an absolute path. The texts of `lliki context`, the task
 export and `task show` never carry a path or the error text: they show the fixed words `cannot be
 read` and name `lliki task verify status` for the reason. No command overwrites the file.
+Only a missing file means that nothing was recorded. When the project is in a Git repository and Git
+does not answer, for example because the program is missing, every command that needs the records says
+so. It does not start a second record in `.lliki-state/`.
 
 It gives the hint when a line begins with SKIPPED, SKIP or skipped (also after a marker,
 emphasis, warning label or sentence punctuation; such a line is never proof that something ran),
@@ -215,13 +220,20 @@ of the same content, leaves a result valid.
   (`--timeout`).
 - Records live in `<git-common-dir>/lliki/verify/`, which Git never tracks or
   pushes, so a clone or a fork cannot bring a command with it. The command line is
-  stored: do not put a secret in it. Output is shown when a check fails and is
-  never stored.
+  stored as it is, because `rerun` needs it: do not put a secret in it. Output is shown when a
+  check fails and is never stored.
+- `verify run`, `status` and `rerun` print the command as it runs, because you read it there before you
+  add `--yes`. Every other output can be shared, so it masks what looks like a secret and writes a
+  home folder as `~`: plain `lliki`, `lliki status`, `lliki context`, `task summary`, the task file
+  and the exports, also with `--json`.
 - `--shared` adds one line (command, result, number of `unittest` or `pytest` tests,
-  commit, date) to the task file. Another machine can read that line but cannot
-  check it. Without it the completion evidence counts the check and does not show
+  commit, date, folder) to the task file. Another machine can read that line but cannot
+  check it. The same command in another folder has a line of its own. Lines of 1.4.0 name no folder:
+  a failed one stays, and is shown, until it is certain that the new result is about the same
+  check. `verify run` then says that you can delete it. Without it the completion evidence counts the check and does not show
   its command.
 - A default context export shows only counts; `--include-private` adds the commands.
+- When two runs of one check overlap and one fails, the record stays failed: run it once more.
 
 Before a Python run lliki deletes cache files (`__pycache__/*.pyc`) of the
 repository that would hide an edit of the same size made in the same second.

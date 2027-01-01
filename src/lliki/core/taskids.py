@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
-from .fsutil import atomic_write, file_lock, open_regular
+from .fsutil import atomic_write, file_lock, markdown_files, open_regular
 from .gitinfo import GitInfo, git_info, is_repository_root
 from .tasks import _is_task_candidate, parse_frontmatter
 
@@ -57,7 +57,7 @@ def task_files(root: Path) -> List[Path]:
     if not directory.is_dir():
         return []
     # A FIFO or a device keeps its number, like an unreadable file.
-    return sorted(p for p in directory.glob("*.md") if p.exists() and not p.is_dir() and _is_task_candidate(p))
+    return [p for p in markdown_files(directory) if p.exists() and not p.is_dir() and _is_task_candidate(p)]
 
 
 def _number(pattern: "re.Pattern[str]", value: str) -> Optional[int]:

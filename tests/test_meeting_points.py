@@ -1,0 +1,496 @@
+"""Where the record of checks, the captures, the views and the summary meet (TASK-152, DEC-086)."""
+import json
+import os
+import re
+import runpy
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
+
+import lliki
+from lliki.core import capture, localstate, verify
+
+try:  # the module, not the class: unittest would run the tests of an imported class again
+    import test_checkpoint as point_tests
+    from wp03_support import git, next_second, run
+except ImportError:
+    from tests import test_checkpoint as point_tests
+    from tests.wp03_support import git, next_second, run
+
+REL = point_tests.REL
+SECRET, OTHER = "DEMO-ONE-51", "DEMO-TWO-52"
+LATER = "2999-01-01T00:00:00Z"
+
+
+@point_tests.without_inherited
+class Case(point_tests.Case):
+    """A started task on a branch."""
+
+    def setUp(self):
+        super().setUp()
+        self.start_on_branch()
+
+    def verified(self, *command, extra=()):
+        return run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", "src/a.py", *extra, "--", *command)
+
+    def record(self, command, code):
+        return self.make("capture", "record", "--exit-code", str(code), "--command", command)
+
+    def checks(self):
+        return json.loads(self.records(verify.VERIFY, "TASK-001").read_bytes())["checks"]
+
+    def captures(self):
+        return json.loads(self.records(capture.KIND).read_bytes())["captures"]
+
+    def summary(self, *extra):
+        code, out, err = self.make("task", "summary", "TASK-001", *extra)
+        self.assertEqual(code, 0, out + err)
+        return out
+
+    def shared_lines(self):
+        return [line for line in self.read(REL).split("\n") if line.startswith("- `")]
+
+
+@point_tests.without_inherited
+class DuplicateNumberTests(Case):
+    def test_a_number_that_is_there_twice_is_damage_and_nothing_writes(self):
+        self.verified("git", "no-such-command")
+        self.verified("git", "--version")
+        path = self.records(verify.VERIFY, "TASK-001")
+        self.edit(path, lambda data: data["checks"][1].update(number=1))
+        before = path.read_bytes()
+        for command in (("status",), ("forget",), ("rerun", "--all", "--yes"), ("run", "--", "git", "--version")):
+            name, rest = command[0], command[1:]
+            argv = ["task", "verify", name, "TASK-001", *(["1"] if name == "forget" else []), "--root", str(self.root), *rest]
+            code, out, err = run(*argv)
+            self.assertEqual(code, 2, (command, out, err))
+            self.assertIn("check 1 is there twice", err)
+            self.assertEqual(path.read_bytes(), before)
+        self.assertIn("the local records cannot be read", self.view())
+
+
+@point_tests.without_inherited
+class DisplayTests(Case):
+    def test_a_secret_and_a_home_folder_are_in_no_shared_output(self):
+        home = "/home/demo/private"
+        self.verified("git", "no-such-command", f"--token={SECRET}", "--password", OTHER, home, extra=("--shared",))
+        shared = [self.view(), self.view("--json"), self.summary("--base", "HEAD"), self.summary("--base", "HEAD", "--json"),
+                  self.read(REL), self.make("status", "--json")[1], self.make("status")[1],
+                  self.make("context", "--task", "TASK-001", "--include-private", "--format", "json")[1]]
+        for text in shared:
+            self.assertIn("[masked]", text)
+            for hidden in (SECRET, OTHER, "/home/demo"):
+                self.assertNotIn(hidden, text)
+        self.assertIn("git no-such-command --token=[masked] --password [masked] ~/private", self.summary("--base", "HEAD"))
+        words = json.loads(self.summary("--base", "HEAD", "--json"))["checks"][0]["command"]
+        self.assertEqual(words, ["git", "no-such-command", "--token=[masked]", "--password", "[masked]", "~/private"])
+
+    def test_the_owner_sees_what_runs_again(self):
+        self.verified("git", "no-such-command", f"--token={SECRET}")
+        self.assertIn(SECRET, self.make("task", "verify", "status", "TASK-001")[1])
+        self.assertIn(SECRET, self.make("task", "verify", "rerun", "TASK-001", "--yes")[2])
+        self.assertEqual(self.checks()[0]["command"][-1], f"--token={SECRET}")
+
+    def test_a_captured_command_in_a_known_issue_has_no_home_folder(self):
+        self.record("make -C /home/demo/x all", 2)
+        self.assertEqual(self.make("issues", "new", "--title", "T", "--from-capture", "1")[0], 0)
+        self.assertIn("`make -C ~/x all` exits with 2", self.read("wiki/tasks/known-issues.md"))
+
+    def test_what_is_shortened_and_what_is_not(self):
+        for text, shown in (
+                ("cc -I/home/demo/x a.c", "cc -I~/x a.c"), ("run --out=/Users/demo/x", "run --out=~/x"),
+                (r"run C:\Users\demo\x", r"run ~\x"), ("open file:///home/demo/x", "open file://~/x"),
+                ("docker -v /home/demo/x:/data", "docker -v ~/x:/data"), ("cat /home/demo", "cat ~"),
+                ("cat tests/home/demo/x", None), ("cat /mnt/home/demo", None), ("curl https://example.com/home/page", None)):
+            with self.subTest(text=text):
+                self.assertEqual(capture.shown(text), shown or text)
+        with mock.patch.dict(os.environ, {"HOME": "/srv/people/demo", "USERPROFILE": "/srv/people/demo"}):
+            self.assertEqual(capture.shown(["cat", "/srv/people/demo/a b", "/srv/people/demo2"]), "cat '~/a b' /srv/people/demo2")
+        self.assertEqual(capture.shown(["sh", "-c", "TOKEN='a b' run"]), "sh -c 'TOKEN=[masked] run'")
+
+
+@point_tests.without_inherited
+class SharedFolderTests(Case):
+    COMMAND = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('src') else 1)")
+
+    def forget(self, number):
+        self.assertEqual(self.make("task", "verify", "forget", "TASK-001", str(number))[0], 0)
+
+    def test_a_pass_in_one_folder_does_not_hide_the_failure_in_another(self):
+        self.assertEqual(self.verified(*self.COMMAND, extra=("--shared", "--cwd", "wiki"))[0], 1)
+        self.assertEqual(self.verified(*self.COMMAND)[0], 0)
+        self.forget(1)  # as on a machine that has only the other record
+        self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
+        self.assertRegex(self.summary("--base", "HEAD"), r"the task file says: `.*` in `wiki`: failed")
+        self.assertRegex(self.view(), r"- failed: .* \(in wiki\) \(from the task file\)")
+        self.assertEqual(self.verified(*self.COMMAND, extra=("--shared",))[0], 0)
+        lines = self.shared_lines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].endswith(" in `wiki`") and "failed" in lines[0], lines)
+        self.assertTrue(lines[1].endswith(" in `.`") and "passed" in lines[1], lines)
+        self.verified(*self.COMMAND, extra=("--shared",))
+        self.assertEqual(len(self.shared_lines()), 2)
+
+    def as_1_4_0(self):
+        """The lines without a folder, as 1.4.0 wrote them."""
+        self.write(REL, re.sub(r"\) in `[^`]*`$", ")", self.read(REL), flags=re.MULTILINE))
+
+    def test_a_line_of_1_4_0_stays_while_its_folder_is_not_clear(self):
+        self.verified(*self.COMMAND, extra=("--shared", "--cwd", "wiki"))
+        self.as_1_4_0()
+        self.assertNotIn("the task file says", self.summary("--base", "HEAD"))  # the very line of the local record
+        self.forget(1)
+        code, _, err = self.verified(*self.COMMAND, extra=("--shared",))
+        self.assertEqual(code, 0)
+        self.assertIn("names no folder, so it stays", err)
+        self.assertEqual(len(self.shared_lines()), 2)
+        self.assertIn("surely the same", self.summary("--base", "HEAD"))
+        self.assertIn("(from the task file)", self.view())
+
+    def test_a_line_of_1_4_0_is_replaced_by_its_own_record(self):
+        flag = self.root / "flag"
+        command = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)")
+        self.verified(*command, extra=("--shared",))
+        self.as_1_4_0()
+        flag.write_bytes(b"")
+        self.assertEqual(self.verified(*command, extra=("--shared",))[0], 0)
+        self.assertEqual(len(self.shared_lines()), 1)
+
+    def test_two_commands_with_another_secret_have_two_lines(self):
+        for secret in (SECRET, OTHER, SECRET):
+            self.verified("git", "no-such-command", f"--token={secret}", extra=("--shared",))
+        self.assertEqual(len(self.shared_lines()), 2)
+        self.assertEqual(len(self.checks()), 2)
+
+
+@point_tests.without_inherited
+class MaskedIdentityTests(Case):
+    def test_a_pass_with_another_secret_hides_nothing(self):
+        for failed in (lambda: self.verified("git", "no-such-command", f"--token={SECRET}"),
+                       lambda: self.record(f"git no-such-command --token={SECRET}", 1)):
+            failed()
+            next_second()
+            self.record(f"git no-such-command --token={OTHER}", 0)
+            self.assertIn("Last failure (exit 1,", self.view())
+        self.assertNotIn("passed_later", self.checks()[0])
+        self.record(f"git no-such-command --token={SECRET}", 0)
+        self.assertNotIn("Last failure (exit", self.view())
+        self.assertEqual(self.captures()[0]["state"], capture.PASSED)
+        self.assertIn("passed_later", self.checks()[0])
+
+    def test_two_failures_are_two_entries_and_the_secret_is_in_no_file(self):
+        for secret in (SECRET, OTHER, SECRET):
+            self.record(f"deploy --token={secret}", 2)
+        self.assertEqual([entry["count"] for entry in self.captures()], [1, 2])
+        for path in self.records(capture.KIND).parent.iterdir():
+            for secret in (SECRET, OTHER):
+                self.assertNotIn(secret.encode(), path.read_bytes())
+        for command in (("list",), ("show", "1")):
+            self.assertNotIn('"id"', self.make("capture", *command, "--json")[1])
+
+    def test_a_secret_with_spaces_is_masked_as_a_whole(self):
+        script = f"TOKEN='{SECRET} {OTHER}' no-such-command-lliki"
+        self.assertNotEqual(super().capture("sh", "-c", script), 0)
+        entry = self.captures()[0]
+        self.assertEqual(entry["command"], "sh -c 'TOKEN=[masked] no-such-command-lliki'")
+        for secret in (SECRET, OTHER):
+            self.assertNotIn(secret, entry["command"])
+        self.assertIn("id", entry)
+
+    def test_a_capture_of_1_4_0_with_a_masked_part_is_joined_with_nothing(self):
+        self.record(f"deploy --token={SECRET}", 2)
+        self.edit(self.records(capture.KIND), lambda data: data["captures"][0].pop("id"))
+        next_second()
+        self.record(f"deploy --token={SECRET}", 0)
+        self.assertEqual(self.captures()[0]["state"], capture.FAILING)
+
+    def test_a_salt_that_cannot_be_read_joins_nothing(self):
+        self.record(f"deploy --token={SECRET}", 2)
+        self.records(capture.KIND, "salt").write_bytes(b"{")
+        next_second()
+        self.assertEqual(self.record(f"deploy --token={SECRET}", 0)[0], 0)
+        self.assertIn("Last failure (exit 2,", self.view())
+
+
+@point_tests.without_inherited
+class OrderTests(Case):
+    def same(self):
+        return capture.check_identity(self.root, self.checks()[0])
+
+    def test_a_pass_that_began_before_the_failure_or_in_its_second_marks_nothing(self):
+        self.verified("git", "no-such-command")
+        self.record("git no-such-command", 1)
+        failed = max(self.checks()[0]["recorded"], self.captures()[0]["last"])
+        first = min(self.checks()[0]["recorded"], self.captures()[0]["last"])
+        for now, began in (("2020-01-01T00:00:00Z",) * 2, (first, first), (LATER, "2020-01-01T00:00:00Z"), (LATER, first)):
+            capture.note_pass(self.root, self.same(), "TASK-001", now, began)
+            self.assertNotIn("passed_later", self.checks()[0])
+            self.assertEqual(self.captures()[0]["state"], capture.FAILING)
+        after = verify.stamp(failed, 1)
+        capture.note_pass(self.root, self.same(), "TASK-001", after, after)
+        self.assertEqual(self.checks()[0]["passed_later"], after)
+        self.assertEqual(self.captures()[0]["state"], capture.PASSED)
+
+    def test_a_pass_in_the_same_second_says_why_the_failure_stays(self):
+        now = verify.stamp()
+        with mock.patch.object(verify, "stamp", lambda *args: now):
+            self.record("make it", 2)
+            out = self.record("make it", 0)[1]
+        self.assertIn("capture 1 failed or in the same second, so the capture stays failing", out)
+
+    def test_an_older_failure_does_not_make_a_newer_one_older(self):
+        self.record("make it", 2)
+        newest = self.captures()[0]["last"]
+        with mock.patch.object(verify, "stamp", lambda *args: "2020-01-01T00:00:00Z"):
+            self.record("make it", 2)
+        self.assertEqual(self.captures()[0]["last"], newest)
+
+    def test_an_inverted_mark_is_damage(self):
+        self.verified("git", "no-such-command")
+        self.record("make it", 2)
+        for kind, key, change in (
+                (verify.VERIFY, "TASK-001", lambda data: data["checks"][0].update(passed_later=data["checks"][0]["recorded"])),
+                (capture.KIND, None, lambda data: data["captures"][0].update(state=capture.PASSED, passed="2020-01-01T00:00:00Z"))):
+            path = self.records(kind, key)
+            before = path.read_bytes()
+            self.edit(path, change)
+            self.assertIn("cannot be read", self.view())
+            path.write_bytes(before)
+            self.assertNotIn("cannot be read", self.view())
+
+    def test_a_failure_recorded_while_the_same_check_ran_stays(self):
+        real = verify.execute_watched
+
+        def slow(*args, **kwargs):
+            done = real(*args, **kwargs)
+            with mock.patch.object(verify, "execute_watched", lambda *a, **k: (done[0]._replace(result="failed", exit_code=7), done[1])):
+                verify.run(self.root, self.task(), ["git", "--version"], watch=["src/a.py"])
+            return done
+
+        with mock.patch.object(verify, "execute_watched", slow):
+            result = verify.run(self.root, self.task(), ["git", "--version"], watch=["src/a.py"])
+        self.assertFalse(result["ok"])
+        self.assertIn("stays failed: run it once more", " ".join(result["warnings"]))
+        self.assertEqual(self.checks()[0]["exit_code"], 7)
+        self.assertEqual(self.verified("git", "--version")[0], 0)
+        self.assertEqual(self.checks()[0]["result"], "passed")
+
+    def task(self):
+        from lliki.core.tasks import find_task
+
+        return find_task(self.root, "TASK-001")
+
+
+@point_tests.without_inherited
+class LinkedCriteriaTests(Case):
+    """The links of TASK-141 follow the same rules for display, folders and order."""
+
+    def setUp(self):
+        super().setUp()
+        path = self.root / REL
+        text = self.read(REL)
+        head, _, rest = text.partition("# Acceptance Criteria\n")
+        self.assertTrue(rest)
+        path.write_text(head + "# Acceptance Criteria\n\n- One.\n- Two.\n\n" + rest[max(rest.find("\n# ") + 1, 0):], encoding="utf-8")
+
+    def linked_lines(self):
+        return [line for line in self.summary().split("\n") if "linked by the author" in line]
+
+    def test_the_summary_names_the_folder_and_no_secret(self):
+        self.verified("git", "--version", "--token=" + "q7" * 12, extra=("--for", "1", "--cwd", "src"))
+        (line,) = self.linked_lines()
+        self.assertIn(" in `src`", line)
+        self.assertNotIn("q7q7", self.summary() + self.view())
+
+    def test_a_link_given_to_a_run_that_is_not_stored_is_kept(self):
+        from lliki.core.tasks import find_task
+
+        real, task, command = verify.execute_watched, find_task(self.root, "TASK-001"), ["git", "--version"]
+
+        def slow(*args, **kwargs):
+            done = real(*args, **kwargs)
+            with mock.patch.object(verify, "execute_watched", lambda *a, **k: (done[0]._replace(result="failed", exit_code=7), done[1])):
+                verify.run(self.root, task, command, watch=["src/a.py"], linked=[1])
+            return done
+
+        with mock.patch.object(verify, "execute_watched", slow):
+            result = verify.run(self.root, task, command, watch=["src/a.py"], linked=[2])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["check"]["criteria"], [2])
+        (line,) = self.linked_lines()
+        self.assertIn("check failed: 2. Two.", line)
+
+
+@point_tests.without_inherited
+class ShallowTests(Case):
+    """A clone with ``--depth``: Git shows its oldest commit as if it had created every file."""
+
+    def setUp(self):
+        super().setUp()
+        for number in range(3):
+            self.change(f"new-{number}.py", f"WORK-{number}")
+
+    def clone(self, depth):
+        target = self.root.parent / f"depth-{depth}"
+        self.ok("clone", "-q", "--no-local", "--depth", str(depth), self.root.as_uri(), str(target))
+        return target
+
+    def page(self, root, *extra):
+        code, out, err = run("task", "summary", "TASK-001", "--root", str(root), *extra)
+        self.assertEqual(code, 0, out + err)
+        return out
+
+    def test_the_cut_commit_did_not_create_its_files(self):
+        root = self.clone(1)
+        out = self.page(root)
+        self.assertIn("git fetch --unshallow", out)
+        self.assertIn("**Files:** 0 changed", out)
+        self.assertEqual(run("task", "resume", "TASK-001", "--root", str(root))[0], 0)
+        out = self.view(root=root)
+        self.assertIn("git fetch --unshallow", out)
+        self.assertNotIn("the first with the task file", out)
+        self.assertNotIn("src/a.py", re.search(r"^Files:.*$|\Z", out, re.MULTILINE).group())
+
+    def test_what_is_after_the_cut_is_complete(self):
+        root = self.clone(3)
+        out = self.page(root, "--since", "HEAD~2")
+        self.assertIn("(2 commits)", out)
+        self.assertIn("**Files:** 2 changed", out)
+        self.assertNotIn("--unshallow", out)
+
+    def test_a_range_that_is_complete_is_as_in_a_full_clone(self):
+        self.make("task", "standby")
+        self.assertEqual(self.make("task", "-n", "Second", "--start")[0], 0)
+        self.commit("the second task")
+        for number in range(2):
+            self.change(f"second-{number}.py", f"SECOND-{number}")
+        pages = []
+        for root in (self.root, self.clone(4)):  # the start commit is the one at the cut
+            code, out, err = run("task", "summary", "TASK-002", "--root", str(root))
+            self.assertEqual(code, 0, out + err)
+            pages.append(re.search(r"\*\*Files:\*\* .*", out).group())
+            self.assertNotIn("--unshallow", out)
+        self.assertEqual(*pages)
+        self.assertNotIn("** 0 changed", pages[0])
+
+    def test_a_base_that_is_not_here_names_the_cut(self):
+        root = self.clone(1)
+        for option in ("--base", "--since"):
+            code, _, err = run("task", "summary", "TASK-001", "--root", str(root), option, "HEAD~1")
+            self.assertEqual(code, 2)
+            self.assertIn("git fetch --unshallow", err)
+
+    def test_a_completed_task_does_not_end_at_the_cut(self):
+        self.make("task", "complete", "TASK-001")
+        self.change("more.py", "LATER")
+        root = self.clone(1)
+        self.assertIn("**Files:** 0 changed", self.page(root))
+        self.assertIn("git fetch --unshallow", self.page(root))
+
+
+@point_tests.without_inherited
+class UnreadableStoreTests(Case):
+    def lliki(self, *args, root=None):
+        env = dict(os.environ, PATH=str(self.root.parent / "no-programs"), PYTHONPATH=str(Path(lliki.__file__).resolve().parents[1]))
+        return subprocess.run([sys.executable, "-m", "lliki", *args], cwd=str(root or self.root), env=env, capture_output=True,
+                              text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+
+    def test_a_git_that_does_not_answer_is_not_a_project_without_records(self):
+        self.verified("git", "no-such-command")
+        for args in (("status",), ("context",), ("task", "verify", "status"), ("capture", "list"), ("task", "standby"),
+                     ("task", "verify", "run", "--watch", "src/a.py", "--", sys.executable, "-c", "")):
+            with self.subTest(args=args):
+                done = self.lliki(*args)
+                self.assertNotIn("none recorded", done.stdout)
+                self.assertNotIn("no recorded checks", done.stdout)
+                self.assertNotIn("Traceback", done.stderr)
+                if args not in (("status",), ("context",)):
+                    self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+                    self.assertIn("Git does not answer (the program git cannot be started)", done.stderr)
+        self.assertFalse((self.root / ".lliki-state").exists())
+        self.assertIn("Active task: TASK-001", self.make("task", "verify", "status")[2])  # standby changed nothing
+
+    def test_a_project_without_git_works_as_before(self):
+        plain = self.root.parent / "plain"
+        plain.mkdir()
+        with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(self.root.parent)}):
+            self.assertEqual(run("init", "--yes", "--root", str(plain))[0], 0)
+            self.assertEqual(run("task", "-n", "Carry on", "--start", "--root", str(plain))[0], 0)
+            for command in (("status",), ("capture", "record", "--exit-code", "2", "--command", "make it")):
+                done = self.lliki(*command, root=plain)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue((plain / ".lliki-state/capture").is_dir())
+
+    def test_a_folder_named_git_that_is_no_repository_is_as_before(self):
+        plain = self.root.parent / "plain"
+        (plain / ".git").mkdir(parents=True)
+        self.assertEqual(localstate.state_base(plain), plain / ".lliki-state")
+        (plain / ".git/lliki").mkdir()  # it was one
+        with self.assertRaises(localstate.Unavailable):
+            localstate.state_base(plain)
+
+    def test_a_file_in_the_place_of_the_folder_is_not_empty(self):
+        self.verified("git", "no-such-command")
+        self.record("make it", 2)
+        for kind, key in ((verify.VERIFY, "TASK-001"), (capture.KIND, None)):
+            folder = self.records(kind, key).parent
+            folder.rename(folder.with_name("saved"))
+            folder.write_bytes(b"damaged")
+            self.assertIn("cannot be read", self.view())
+            if kind == verify.VERIFY:
+                self.assertIn("Checks: unknown", self.make("status")[1])
+                self.assertEqual(self.make("task", "verify", "status", "TASK-001")[0], 2)
+            folder.unlink()
+            folder.with_name("saved").rename(folder)
+
+    def test_a_list_of_issues_or_a_save_that_cannot_be_read_is_named(self):
+        self.write(REL, self.read(REL) + "\n- See KI-001.\n")
+        self.make("task", "standby")
+        (self.root / "wiki/tasks/known-issues.md").write_bytes(b"\xff\xfe\xff bad")
+        self.records(localstate.HANDOVER, "TASK-001").write_bytes(b"bad")
+        self.assertIn("known-issues.md cannot be read", self.summary("--base", "HEAD"))
+        out = self.make("context", "--task", "TASK-001", "--include-private")[1]
+        self.assertIn("known-issues.md cannot be read", out)
+        self.assertNotIn("resolved, or a wrong number", out)
+        self.assertIn("the last handover save cannot be read", out)
+        self.assertNotIn("known-issue-missing", self.make("doctor")[1])
+
+
+@point_tests.without_inherited
+class EndingTests(Case):
+    PRIVATE = "---\nprivate: true\n---\n# CLASSIFIED\n"
+
+    def test_a_tracked_private_file_is_found_with_any_ending(self):
+        for ending in ("MD", "Md", "mD"):
+            name = f"wiki/docs/probe-{ending}.{ending}"
+            self.write(name, self.PRIVATE)
+            self.ok("add", "-f", name)
+            code, out, _ = self.make("doctor", "--strict", "--json")
+            self.assertEqual(code, 2)
+            self.assertIn(name, [issue["path"] for issue in json.loads(out)["issues"] if issue["code"] == "private-document-tracked"])
+            self.assertNotIn(name, self.summary("--base", "HEAD"))
+            self.assertNotIn(name, self.view())
+
+    def test_every_scan_finds_it(self):
+        self.write("wiki/docs/big-letters.MD", "# Big letters\n\nneedle-word\n")
+        self.assertEqual(self.make("status", "--fix")[0], 0)
+        self.assertIn("[[docs/big-letters", self.read("wiki/docs/docs-index.md"))
+        self.assertIn("indexes are current; no broken knowledge links.", self.make("status")[1])
+        self.assertIn("big-letters.MD", self.make("search", "needle-word")[1])
+        self.assertEqual(self.make("doc", "append", "big-letters", "more text")[0], 0)
+        self.assertIn("more text", self.read("wiki/docs/big-letters.MD"))
+
+    def test_a_task_file_keeps_its_number(self):
+        text = self.read(REL).replace("TASK-001", "TASK-007")
+        self.write("wiki/tasks/TASK-007-big.MD", text)
+        self.make("task", "-n", "Next one")
+        self.assertTrue(list((self.root / "wiki/tasks").glob("TASK-008*")))
+        self.assertIn("TASK-007", self.make("task", "list")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

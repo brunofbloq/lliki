@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .frontmatter import is_private, legacy_block
-from .fsutil import PathSafetyError, move_no_clobber, read_regular_bytes, read_regular_text
+from .fsutil import PathSafetyError, is_markdown, markdown_files, move_no_clobber, read_regular_bytes, read_regular_text
 
 SUPPORTED_STATUSES = {
     "active",
@@ -128,7 +128,7 @@ def find_task(root: Path, reference: str, *, candidate: Optional[TaskRecord] = N
         wanted = wanted[:-3]
     records = load_tasks(root)
     if candidate is not None:
-        if not _is_task_candidate(candidate.path) or not candidate.path.match("*.md"):
+        if not _is_task_candidate(candidate.path) or not is_markdown(candidate.path):
             raise TaskLookupError(f"Not a task filename: {candidate.path.name}")
         records.append(candidate)
     matches = [
@@ -157,7 +157,7 @@ def load_tasks(root: Path) -> List[TaskRecord]:
     if not task_dir.exists():
         return []
     records: List[TaskRecord] = []
-    for path in sorted(task_dir.glob("*.md")):
+    for path in markdown_files(task_dir):
         # A folder or a dangling link is no task record. A FIFO or a device stops the command, like
         # an unreadable file: its record would be missing from the result.
         if not _is_task_candidate(path) or path.is_dir() or not path.exists():

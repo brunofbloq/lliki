@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Set
 
-from .fsutil import read_regular_bytes
-from .gitinfo import _git, git_info
+from .fsutil import is_markdown, read_regular_bytes
+from .gitinfo import _git, git_info, shallow_commits
 from .indexing import is_private_document
 
 _BASES = ("main", "master", "origin/main", "origin/master")
@@ -32,6 +32,12 @@ class Base(NamedTuple):
     commit: str  # the fork point
 
 
+def cut_hint(root: Path) -> str:
+    from .checkpoint import CUT  # it imports this module
+
+    return f": {CUT}" if shallow_commits(root) else ""
+
+
 def find_base(root: Path, ref: Optional[str]) -> Base:
     """The commit where this work left ``ref`` (default: the first of main, master and their remotes)."""
     if git_info(root) is None:
@@ -42,8 +48,8 @@ def find_base(root: Path, ref: Optional[str]) -> Base:
         fork = _git(root, "merge-base", "HEAD", name)
         if fork:
             return Base(name, fork.strip())
-        raise ChangeError(f"{name} and the current commit have no common history")
-    raise ChangeError(f"No such commit: {ref}" if ref else "No main or master branch found; name the base with --base REF")
+        raise ChangeError(f"{name} and the current commit have no common history{cut_hint(root)}")
+    raise ChangeError(f"No such commit: {ref}{cut_hint(root)}" if ref else "No main or master branch found; name the base with --base REF")
 
 
 def changed_files(root: Path, base: Base, end: Optional[str] = None, *, private: bool = False) -> List[ChangedFile]:
@@ -70,6 +76,8 @@ def changed_files(root: Path, base: Base, end: Optional[str] = None, *, private:
             try:
                 data = read_regular_bytes(root / path)
             except OSError:
+                if os.path.lexists(root / path):  # it is there, and nobody can count its lines
+                    found[path] = ChangedFile(path, "added", None, None)
                 continue
             lines = None if b"\0" in data[:8000] else len(data.splitlines())
             found[path] = ChangedFile(path, "added", lines, None if lines is None else 0)
@@ -78,7 +86,7 @@ def changed_files(root: Path, base: Base, end: Optional[str] = None, *, private:
 
 def hidden(root: Path, path: str) -> bool:
     """A private wiki document: what is made from a change is shared, so it is not named."""
-    return path.startswith("wiki/") and path.endswith(".md") and is_private_document(root / path)
+    return path.startswith("wiki/") and is_markdown(path) and is_private_document(root / path)
 
 
 def _prefix(root: Path) -> str:

@@ -14,10 +14,10 @@ from lliki.core import capture, changesummary, checkpoint, localstate
 
 try:  # the module, not the class: unittest would run the tests of an imported class again
     import test_checkpoint as base_tests
-    from wp03_support import mark_private, run
+    from wp03_support import mark_private, next_second, run
 except ImportError:
     from tests import test_checkpoint as base_tests
-    from tests.wp03_support import mark_private, run
+    from tests.wp03_support import mark_private, next_second, run
 
 REL = base_tests.REL
 TEST = "import sys, unittest\nsys.path.insert(0, 'src')\nimport own\n\nclass T(unittest.TestCase):\n    def test_own(self):\n        pass\n"
@@ -606,6 +606,7 @@ class FailureTests(Case):
     def test_each_failure_that_never_passed(self):
         self.record_failure("make one", 3)
         self.record_failure("make two", 4)
+        next_second()
         self.record_failure("make two", 0)
         found = self.data()["failures"]
         self.assertEqual([(item["command_text"], item["exit_code"]) for item in found["never_passed"]], [("make one", 3)])

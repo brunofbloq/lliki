@@ -69,7 +69,7 @@ def _commit(root: Path, ref: str) -> str:
 
     commit = checkpoint.resolve_ref(root, ref)
     if commit is None:
-        raise change.ChangeError(f"No such commit: {ref}")
+        raise change.ChangeError(f"No such commit: {ref}{change.cut_hint(root)}")
     return commit
 
 
