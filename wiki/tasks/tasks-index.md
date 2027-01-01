@@ -8,6 +8,10 @@
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
+## Standby
+
+- [[tasks/TASK-131-public-evidence-and-continuity-benchmark-for-1-4-0|TASK-131 - Public evidence and continuity benchmark for 1.4.0]]
+
 ## Blocked
 
 - None.

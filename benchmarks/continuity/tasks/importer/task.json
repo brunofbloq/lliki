@@ -1,0 +1,19 @@
+{
+ "kind": "a rejected approach",
+ "history_matters": true,
+ "commits": [
+  "Import payments",
+  "Load a file in one transaction",
+  "Revert \"Load a file in one transaction\"",
+  "Add read_rows"
+ ],
+ "uncommitted": false,
+ "sources": [
+  "importer.py"
+ ],
+ "decision_checks": [
+  "test_bad_row_names_the_line",
+  "test_bad_file_leaves_nothing"
+ ],
+ "rejected_check": "test_bad_row_is_not_ignored"
+}

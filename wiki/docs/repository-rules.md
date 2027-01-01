@@ -41,6 +41,9 @@ This is the authoritative location for project-specific modification boundaries.
 - `src/lliki/integrations/`: repository-local integration installers.
 - `src/lliki/templates/`: built-in Markdown/template pack.
 - `tests/`: unittest coverage.
+- `benchmarks/`: public evidence about lliki. `EVIDENCE.md`, `EXACT.md` and `evidence.json` are generated from `data/` by
+  `evidence.py`; `exact.py` measures `data/exact.json` without an agent; a number without its data there is not public. `continuity/` is frozen by `FROZEN.sha256`: change it only
+  before the first comparison run. Not part of the package.
 - `wiki/docs/`: maintained documentation, design and implementation notes
   (`BENCHMARKS.md`, `COMMANDS.md`, `CONFIGURATION.md`, `INTEGRATIONS.md`,
   `OBSIDIAN.md`, `SAFETY.md`, `TRIAL_EVIDENCE.md`, plus the design and

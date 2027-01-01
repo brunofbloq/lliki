@@ -1,0 +1,17 @@
+{
+ "kind": "a new broken file that the valid check does not cover",
+ "history_matters": true,
+ "commits": [
+  "Read a bank file",
+  "Add total"
+ ],
+ "uncommitted": true,
+ "sources": [
+  "ledger.py",
+  "months.py"
+ ],
+ "decision_checks": [
+  "test_rows_in_any_order"
+ ],
+ "rejected_check": null
+}

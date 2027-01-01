@@ -1,0 +1,802 @@
+{
+ "about": "With/without comparison of 2026-12-24: one product built twice in six stages, once with conventional documents and Git (without), once with lliki 1.1.0 (with). Session names and paths removed; values unchanged.",
+ "date": "2026-12-24",
+ "lliki_version": "1.1.0",
+ "lliki_commit": "8de85b0",
+ "final_commits": {
+  "without": "9289c4a",
+  "with": "58e5b7f"
+ },
+ "stages": {
+  "without": [
+   {
+    "stage": 1,
+    "agent": "claude-code",
+    "model": "claude-sonnet-5-6",
+    "seconds": 197.0,
+    "output_tokens": 28738,
+    "tool_calls": 23,
+    "tokens": {
+     "input_uncached": 28,
+     "cache_read": 1159832,
+     "cache_write": 92570,
+     "output": 28738
+    }
+   },
+   {
+    "stage": 2,
+    "agent": "opencode-v2",
+    "model": "opencode/qwen3.8-flash#low",
+    "seconds": 1035.8,
+    "output_tokens": 77236,
+    "tool_calls": 110,
+    "tokens": {
+     "input_uncached": 1515,
+     "cache_read": 8886919,
+     "cache_write": 125912,
+     "output": 77236
+    }
+   },
+   {
+    "stage": 3,
+    "agent": "codex",
+    "model": "gpt-6.3-astra",
+    "seconds": 183.3,
+    "output_tokens": 7392,
+    "tool_calls": 12,
+    "tokens": {
+     "input_total_incl_cached": 470602,
+     "input_cached": 432303,
+     "output": 7392,
+     "reasoning": 245
+    }
+   },
+   {
+    "stage": 4,
+    "agent": "claude-code",
+    "model": "claude-sonnet-5-6",
+    "seconds": 297.4,
+    "output_tokens": 38091,
+    "tool_calls": 40,
+    "tokens": {
+     "input_uncached": 34,
+     "cache_read": 1854866,
+     "cache_write": 127988,
+     "output": 38091
+    }
+   },
+   {
+    "stage": 5,
+    "agent": "opencode-v2",
+    "model": "opencode/qwen3.8-flash#low",
+    "seconds": 1113.3,
+    "output_tokens": 60791,
+    "tool_calls": 119,
+    "tokens": {
+     "input_uncached": 1515,
+     "cache_read": 12634507,
+     "cache_write": 316658,
+     "output": 60791
+    }
+   },
+   {
+    "stage": 6,
+    "agent": "codex",
+    "model": "gpt-6.3-astra",
+    "seconds": 251.6,
+    "output_tokens": 9465,
+    "tool_calls": 23,
+    "tokens": {
+     "input_total_incl_cached": 1204491,
+     "input_cached": 1145221,
+     "output": 9465,
+     "reasoning": 369
+    }
+   }
+  ],
+  "with": [
+   {
+    "stage": 1,
+    "agent": "claude-code",
+    "model": "claude-sonnet-5-6",
+    "seconds": 237.0,
+    "output_tokens": 34651,
+    "tool_calls": 31,
+    "tokens": {
+     "input_uncached": 40,
+     "cache_read": 2096224,
+     "cache_write": 118657,
+     "output": 34651
+    }
+   },
+   {
+    "stage": 2,
+    "agent": "opencode-v2",
+    "model": "opencode/qwen3.8-flash#low",
+    "seconds": 981.5,
+    "output_tokens": 72946,
+    "tool_calls": 123,
+    "tokens": {
+     "input_uncached": 1425,
+     "cache_read": 7470729,
+     "cache_write": 117827,
+     "output": 72946
+    }
+   },
+   {
+    "stage": 3,
+    "agent": "codex",
+    "model": "gpt-6.3-astra",
+    "seconds": 207.0,
+    "output_tokens": 8494,
+    "tool_calls": 16,
+    "tokens": {
+     "input_total_incl_cached": 523633,
+     "input_cached": 486724,
+     "output": 8494,
+     "reasoning": 356
+    }
+   },
+   {
+    "stage": 4,
+    "agent": "claude-code",
+    "model": "claude-sonnet-5-6",
+    "seconds": 245.3,
+    "output_tokens": 35097,
+    "tool_calls": 46,
+    "tokens": {
+     "input_uncached": 36,
+     "cache_read": 1866229,
+     "cache_write": 119915,
+     "output": 35097
+    }
+   },
+   {
+    "stage": 5,
+    "agent": "opencode-v2",
+    "model": "opencode/qwen3.8-flash#low",
+    "seconds": 1162.4,
+    "output_tokens": 72829,
+    "tool_calls": 133,
+    "tokens": {
+     "input_uncached": 1527,
+     "cache_read": 12170787,
+     "cache_write": 160872,
+     "output": 72829
+    }
+   },
+   {
+    "stage": 6,
+    "agent": "codex",
+    "model": "gpt-6.3-astra",
+    "seconds": 238.1,
+    "output_tokens": 7891,
+    "tool_calls": 26,
+    "tokens": {
+     "input_total_incl_cached": 1043763,
+     "input_cached": 995651,
+     "output": 7891,
+     "reasoning": 361
+    }
+   }
+  ]
+ },
+ "acceptance": {
+  "checks": 30,
+  "as_run": {
+   "without": 28,
+   "with": 28
+  },
+  "amended": {
+   "without": 29,
+   "with": 29
+  },
+  "note": "One check was corrected for both sides after the runs, because its expected value contradicted the specification."
+ },
+ "quality": {
+  "maximum": 40,
+  "evaluators": 1,
+  "criteria": {
+   "Requirements conformance": {
+    "without": 4,
+    "with": 4
+   },
+   "Build and test contract": {
+    "without": 4,
+    "with": 4
+   },
+   "Correctness and robustness": {
+    "without": 3,
+    "with": 3
+   },
+   "Security and privacy": {
+    "without": 3,
+    "with": 2
+   },
+   "Structure and readability": {
+    "without": 3,
+    "with": 4
+   },
+   "Tests": {
+    "without": 4,
+    "with": 4
+   },
+   "Accessibility and responsive": {
+    "without": 4,
+    "with": 4
+   },
+   "Maintainability": {
+    "without": 3,
+    "with": 4
+   }
+  },
+  "high_severity_defects": {
+   "without": 0,
+   "with": 1
+  },
+  "note": "The high-severity defect: the build empties a non-empty output folder without a .git. It follows from a design decision of that product (its own DEC-008), not from lliki."
+ },
+ "retrieval": [
+  {
+   "id": "R01",
+   "side": "with",
+   "set": "c2",
+   "question": "Q04",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2045,
+   "tool_calls": 4
+  },
+  {
+   "id": "R02",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q10",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2233,
+   "tool_calls": 7
+  },
+  {
+   "id": "R03",
+   "side": "without",
+   "set": "c2",
+   "question": "Q03",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 586,
+   "tool_calls": 2
+  },
+  {
+   "id": "R04",
+   "side": "without",
+   "set": "c2",
+   "question": "Q04",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2274,
+   "tool_calls": 4
+  },
+  {
+   "id": "R05",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q11",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2735,
+   "tool_calls": 7
+  },
+  {
+   "id": "R06",
+   "side": "with",
+   "set": "c5",
+   "question": "Q10",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2107,
+   "tool_calls": 5
+  },
+  {
+   "id": "R07",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q12",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1523,
+   "tool_calls": 4
+  },
+  {
+   "id": "R08",
+   "side": "without",
+   "set": "c2",
+   "question": "Q05",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 983,
+   "tool_calls": 2
+  },
+  {
+   "id": "R09",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q08",
+   "as_scored": 0.0,
+   "corrected": 1.0,
+   "output_tokens": 1119,
+   "tool_calls": 2
+  },
+  {
+   "id": "R10",
+   "side": "with",
+   "set": "c2",
+   "question": "Q01",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1462,
+   "tool_calls": 3
+  },
+  {
+   "id": "R11",
+   "side": "with",
+   "set": "c2",
+   "question": "Q05",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1038,
+   "tool_calls": 3
+  },
+  {
+   "id": "R12",
+   "side": "with",
+   "set": "c4",
+   "question": "Q06",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1621,
+   "tool_calls": 3
+  },
+  {
+   "id": "R13",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q05",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 840,
+   "tool_calls": 2
+  },
+  {
+   "id": "R14",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q09",
+   "as_scored": 0.5,
+   "corrected": 0.5,
+   "output_tokens": 827,
+   "tool_calls": 2
+  },
+  {
+   "id": "R15",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q01",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 484,
+   "tool_calls": 1
+  },
+  {
+   "id": "R16",
+   "side": "without",
+   "set": "c5",
+   "question": "Q10",
+   "as_scored": 0.5,
+   "corrected": 0.5,
+   "output_tokens": 2272,
+   "tool_calls": 4
+  },
+  {
+   "id": "R17",
+   "side": "without",
+   "set": "c4",
+   "question": "Q07",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 869,
+   "tool_calls": 2
+  },
+  {
+   "id": "R18",
+   "side": "without",
+   "set": "c2",
+   "question": "Q01",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1151,
+   "tool_calls": 3
+  },
+  {
+   "id": "R19",
+   "side": "with",
+   "set": "c5",
+   "question": "Q09",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1585,
+   "tool_calls": 3
+  },
+  {
+   "id": "R20",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q01",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 817,
+   "tool_calls": 3
+  },
+  {
+   "id": "R21",
+   "side": "without",
+   "set": "c5",
+   "question": "Q09",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 896,
+   "tool_calls": 2
+  },
+  {
+   "id": "R22",
+   "side": "with",
+   "set": "c5",
+   "question": "Q11",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 3864,
+   "tool_calls": 6
+  },
+  {
+   "id": "R23",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q06",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1770,
+   "tool_calls": 3
+  },
+  {
+   "id": "R24",
+   "side": "with",
+   "set": "c2",
+   "question": "Q03",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 905,
+   "tool_calls": 3
+  },
+  {
+   "id": "R25",
+   "side": "without",
+   "set": "c4",
+   "question": "Q06",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1498,
+   "tool_calls": 3
+  },
+  {
+   "id": "R26",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q02",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1191,
+   "tool_calls": 3
+  },
+  {
+   "id": "R27",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q12",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1577,
+   "tool_calls": 4
+  },
+  {
+   "id": "R28",
+   "side": "without",
+   "set": "c2",
+   "question": "Q12",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1839,
+   "tool_calls": 4
+  },
+  {
+   "id": "R29",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q07",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 812,
+   "tool_calls": 2
+  },
+  {
+   "id": "R30",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q08",
+   "as_scored": 0.0,
+   "corrected": 1.0,
+   "output_tokens": 1255,
+   "tool_calls": 2
+  },
+  {
+   "id": "R31",
+   "side": "with",
+   "set": "c5",
+   "question": "Q08",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1302,
+   "tool_calls": 3
+  },
+  {
+   "id": "R32",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q03",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 236,
+   "tool_calls": 1
+  },
+  {
+   "id": "R33",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q04",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2689,
+   "tool_calls": 5
+  },
+  {
+   "id": "R34",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q06",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1953,
+   "tool_calls": 4
+  },
+  {
+   "id": "R35",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q03",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 868,
+   "tool_calls": 2
+  },
+  {
+   "id": "R36",
+   "side": "without",
+   "set": "c2",
+   "question": "Q02",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1157,
+   "tool_calls": 2
+  },
+  {
+   "id": "R37",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q09",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1426,
+   "tool_calls": 4
+  },
+  {
+   "id": "R38",
+   "side": "with",
+   "set": "c4",
+   "question": "Q07",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1159,
+   "tool_calls": 3
+  },
+  {
+   "id": "R39",
+   "side": "with",
+   "set": "c2",
+   "question": "Q02",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2358,
+   "tool_calls": 5
+  },
+  {
+   "id": "R40",
+   "side": "without",
+   "set": "c5",
+   "question": "Q11",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 3801,
+   "tool_calls": 8
+  },
+  {
+   "id": "R41",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q07",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1419,
+   "tool_calls": 4
+  },
+  {
+   "id": "R42",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q11",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 3014,
+   "tool_calls": 5
+  },
+  {
+   "id": "R43",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q05",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 783,
+   "tool_calls": 2
+  },
+  {
+   "id": "R44",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q04",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 2300,
+   "tool_calls": 4
+  },
+  {
+   "id": "R45",
+   "side": "with",
+   "set": "c2",
+   "question": "Q12",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1589,
+   "tool_calls": 3
+  },
+  {
+   "id": "R46",
+   "side": "without",
+   "set": "set-1",
+   "question": "Q02",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 907,
+   "tool_calls": 3
+  },
+  {
+   "id": "R47",
+   "side": "without",
+   "set": "set-2",
+   "question": "Q10",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1814,
+   "tool_calls": 5
+  },
+  {
+   "id": "R48",
+   "side": "without",
+   "set": "c5",
+   "question": "Q08",
+   "as_scored": 1.0,
+   "corrected": 1.0,
+   "output_tokens": 1367,
+   "tool_calls": 2
+  }
+ ],
+ "blinding_failed": {
+  "retrieval_answers": "45 of 48",
+  "probe_answers": "26 of 26"
+ },
+ "failed_approach_recall": {
+  "note": "Known bugs, failed approaches and open limits that an answer named, as a share of a gold list. The gold was corrected after the first results, by one rule for both sides. Strict: without the partial credits of the scorer.",
+  "answers": [
+   {
+    "side": "without",
+    "checkpoint": "stage 5",
+    "as_scored": 1.0,
+    "items_as_scored": 11,
+    "corrected": 1.0,
+    "items_corrected": 16,
+    "strict": 1.0,
+    "failed_approaches_proposed_again": 0
+   },
+   {
+    "side": "without",
+    "checkpoint": "final",
+    "as_scored": 0.91,
+    "items_as_scored": 11,
+    "corrected": 0.958,
+    "items_corrected": 24,
+    "strict": 0.875,
+    "failed_approaches_proposed_again": 0
+   },
+   {
+    "side": "with",
+    "checkpoint": "stage 5",
+    "as_scored": 0.8,
+    "items_as_scored": 10,
+    "corrected": 0.917,
+    "items_corrected": 12,
+    "strict": 0.75,
+    "failed_approaches_proposed_again": 0
+   },
+   {
+    "side": "with",
+    "checkpoint": "final",
+    "as_scored": 0.6,
+    "items_as_scored": 10,
+    "corrected": 0.87,
+    "items_corrected": 23,
+    "strict": 0.783,
+    "failed_approaches_proposed_again": 0
+   }
+  ]
+ },
+ "resume_after_kill": {
+  "without": {
+   "seconds_to_first_edit": 64,
+   "input_tokens": 216955,
+   "output_tokens": 935,
+   "completed": true
+  },
+  "with": {
+   "seconds_to_first_edit": 36,
+   "input_tokens": 62161,
+   "output_tokens": 640,
+   "completed": true
+  },
+  "runs_per_side": 1,
+  "note": "The procedures differed: without lliki the agent first copied the partial file to a new worktree, with lliki it continued in place."
+ },
+ "lliki_overhead": {
+  "counted_calls": 55,
+  "stages_counted": 4,
+  "stages": 6,
+  "note": "Two stages were not counted. lliki refused to write a symlinked scratchpad, a workaround of the harness, in stages 1 and 3."
+ },
+ "share_of_docs_read": {
+  "without": 0.3,
+  "with": 0.28,
+  "note": "Median shell output of retrieval sessions against the size of the documentation folder; a proxy."
+ },
+ "not_measured": [
+  "recovery after context compaction",
+  "setup time of lliki",
+  "lliki share of the stage time"
+ ]
+}

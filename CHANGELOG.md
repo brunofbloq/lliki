@@ -102,10 +102,10 @@ Agent instructions:
   `lliki task complete <id> --no-json`, which clears the scratchpad when it succeeds. Only a missing `wiki/` folder asks
   before `lliki init`; a wiki that lacks only its index is repaired with `lliki update`.
 - `lliki update` writes the new managed text and keeps your own text outside the managed sections. Template pack 0.15.0.
-- Sizes: `CLAUDE.md` 6511 to 6330 bytes, `AGENTS.md` 2436 to 2611, `HERMES.md` 2399 to 2575. Counted by the sentences of
-  `CLAUDE.md`, a take-over needs 3 calls after the instructions, before 6 or 7. Agents that read `CLAUDE.md` read about 30
-  to 90 estimated tokens less than with 1.3.0. Agents that read `AGENTS.md` or `HERMES.md` read about the same or up to 57
-  more. No agent ran for these figures; see `wiki/docs/BENCHMARKS.md`.
+- Sizes: `CLAUDE.md` 6511 to 6330 bytes, `AGENTS.md` 2436 to 2611, `HERMES.md` 2399 to 2575. To take over
+  unfinished work, the instructions ask for 4 calls, before 7 or 8; two of them read files that the task names. Agents that
+  read `CLAUDE.md` read about 30 to 90 estimated tokens less than with 1.3.0. Agents that read `AGENTS.md` or `HERMES.md`
+  read about the same or up to 57 more. No agent ran for these figures; see `benchmarks/EVIDENCE.md`.
 
 Commands and output:
 

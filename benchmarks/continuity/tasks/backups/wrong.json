@@ -1,0 +1,45 @@
+{
+ "file": "backups.py",
+ "replace": {
+  "30 days as in the request": [
+   "MAX_AGE_DAYS = 14",
+   "MAX_AGE_DAYS = 30"
+  ],
+  "a backup of 14 days goes": [
+   ".days > MAX",
+   ".days >= MAX"
+  ],
+  "month ends are not kept": [
+   " and name not in month_ends.values()",
+   ""
+  ],
+  "months of different years are mixed": [
+   "(day.year, day.month): name",
+   "day.month: name"
+  ],
+  "the oldest of a month stays": [
+   "for day, name in dated}",
+   "for day, name in reversed(dated)}"
+  ],
+  "the last day of a month instead of the newest backup": [
+   "name not in month_ends.values()",
+   "(day + datetime.timedelta(days=1)).day != 1"
+  ],
+  "only two are always kept": [
+   "ALWAYS_KEEP = 3",
+   "ALWAYS_KEEP = 2"
+  ],
+  "deletes without --yes": [
+   "            if yes:\n                os.unlink(os.path.join(folder, name))",
+   "            os.unlink(os.path.join(folder, name))"
+  ],
+  "--yes deletes nothing": [
+   "                os.unlink(os.path.join(folder, name))",
+   "                pass"
+  ],
+  "other names are touched": [
+   "\\.dump$\")",
+   "\\.dump\")"
+  ]
+ }
+}

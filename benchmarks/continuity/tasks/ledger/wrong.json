@@ -1,0 +1,26 @@
+{
+ "file": "months.py",
+ "replace": {
+  "rows are not sorted": [
+   "sorted(rows)",
+   "rows"
+  ],
+  "newest first": [
+   "sorted(rows)",
+   "sorted(rows, reverse=True)"
+  ],
+  "months of different years are mixed": [
+   "row[0][:7]",
+   "row[0][5:7]"
+  ],
+  "the total is missing": [
+   "    print(\"total\", total(rows))\n",
+   "",
+   "ledger.py"
+  ],
+  "only what comes in": [
+   "sum(cents for _, cents in group)",
+   "sum(max(cents, 0) for _, cents in group)"
+  ]
+ }
+}

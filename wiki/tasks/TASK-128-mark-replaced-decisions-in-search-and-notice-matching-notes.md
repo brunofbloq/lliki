@@ -27,7 +27,7 @@ Make two retrieval gaps visible (TASK-114 gaps 2 and 3, KI-007 and KI-008):
 
 # Context
 
-Card B of the three additions to 1.4.0, on `feat/v1.4.0` at `42df3af`. Local
+Card B of the three additions to 1.4.0, on `feat/quickstart-agent-verification` at `42df3af`. Local
 branch `v140/add-search-context`; no push, PR, tag or version change. Both gaps
 came from the L06 retrieval benchmark (TASK-114), whose `expectedFailure` pins
 are updated only where behaviour really became right (DEC-068). KI-007 and
@@ -162,7 +162,7 @@ on `da46846`, none on this round.
 
 ## Rebase onto the privacy merge (`97aa97f`)
 
-`feat/v1.4.0` gained TASK-127 (already in the previous base) and TASK-130
+`feat/quickstart-agent-verification` gained TASK-127 (already in the previous base) and TASK-130
 (only notes and raw can be private, one shared flag reader
 `frontmatter.is_private`, DEC-074). The rebase kept both sides of the overlap
 (`records._task_links` privacy rework + my `superseded_by`; the shown-id

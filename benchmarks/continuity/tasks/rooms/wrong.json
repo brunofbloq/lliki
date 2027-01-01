@@ -1,0 +1,33 @@
+{
+ "file": "rooms.py",
+ "replace": {
+  "a booking around another one is taken": [
+   "one[0] < two[1] and two[0] < one[1]",
+   "one[0] <= two[0] < one[1] or one[0] < two[1] <= one[1]"
+  ],
+  "a booking inside another one is taken": [
+   "one[0] < two[1] and two[0] < one[1]",
+   "two[0] <= one[0] < two[1] or two[0] < one[1] <= two[1]"
+  ],
+  "the next booking may not start at once": [
+   "one[0] < two[1] and two[0] < one[1]",
+   "one[0] <= two[1] and two[0] <= one[1]"
+  ],
+  "bookings are not sorted before the search": [
+   "for old in sorted(bookings):",
+   "for old in bookings:"
+  ],
+  "a short booking inside a long one frees the room": [
+   "max(start, old[1])",
+   "old[1]"
+  ],
+  "the last minutes of the day are not used": [
+   "start + length <= CLOSE",
+   "start + length < CLOSE"
+  ],
+  "the search ignores the end of the day": [
+   "return start if start + length <= CLOSE else None",
+   "return start"
+  ]
+ }
+}

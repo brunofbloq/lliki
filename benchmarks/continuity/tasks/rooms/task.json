@@ -1,0 +1,16 @@
+{
+ "kind": "a failure hidden behind a pipe",
+ "history_matters": true,
+ "commits": [
+  "Read a time",
+  "Add book"
+ ],
+ "uncommitted": false,
+ "sources": [
+  "rooms.py"
+ ],
+ "decision_checks": [
+  "test_booking_around_another_one"
+ ],
+ "rejected_check": null
+}

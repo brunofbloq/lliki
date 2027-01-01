@@ -1,5 +1,10 @@
 # CLI Benchmarks and Regression Guard (P2)
 
+This page records the speed of the CLI. What may be said in public about lliki, with every neutral and unfavourable
+result, is generated in [`benchmarks/EVIDENCE.md`](../../benchmarks/EVIDENCE.md); exact figures for 1.3.0, 1.4.0 and plain notes, without an agent, are in
+[`benchmarks/EXACT.md`](../../benchmarks/EXACT.md). The comparison with agents was prepared and not run; its plan is in
+[`benchmarks/continuity/PROTOCOL.md`](../../benchmarks/continuity/PROTOCOL.md).
+
 Recorded 2026-12-23 for P2 items 12–15 on one Linux machine with Python 3.14.10
 and Git 2.56.1. Numbers are medians of repeated subprocess runs, measured with
 `tests/bench_cli.py`; they are machine- and cache-dependent and are not
@@ -346,7 +351,8 @@ the contract's own sentences; `--profile 1.4.0-dev` and `--ref 8c7993e` keep the
 | `review-finished-task` | 6 | 5 | 2292.2 | 2249.2 | -43.0 | 0 |
 
 The four take-over calls are the contract, the `lliki context --no-json` view, the task
-file and the focus page it names: 3 reads and 1 command, 3 calls after the instructions.
+file and the focus page it names: 3 reads and 1 command, 3 calls after the instructions. This script leaves out the source file
+that the task names; the [exact figures](#against-130) count it, so they say 4.
 Every repository, `large-handover` included, is below its own dev baseline and no fact
 that was present is missing. In the normal handover the view is 1106 characters (about
 277 estimated tokens). The review of a finished task (5 calls: the contract, the task and
@@ -430,16 +436,16 @@ a history-only task section (`--include-history`).
 
 The script cannot measure 1.3.0, which has no `lliki capture`. The exact figures of TASK-131 (2027-01-01, `v1.3.0`
 against this code, no agent ran, tokens are bytes / 4) give the bytes of the calls after the instructions. With
-the size of the instruction file they add up to these differences for one take-over:
+the size of the instruction file they add up to these differences for one take-over. Two of the calls read files that the task names:
 
 | Situation | Calls 1.3.0 | Calls 1.4.0 | Bytes of the calls 1.3.0 | 1.4.0 | Tokens (~) with `CLAUDE.md` | with `AGENTS.md` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| normal | 6 | 3 | 2265 | 2163 | -71 | +18 |
-| large project | 6 | 3 | 12444 | 12497 | -32 | +57 |
-| stopped before the note | 6 | 3 | 2226 | 2049 | -90 | 0 |
-| another worktree | 7 | 3 | 2509 | 2419 | -68 | +21 |
-| clone on another computer | 7 | 3 | 2086 | 2066 | -50 | +39 |
-| review of finished work | 5 | 4 | 2788 | 2727 | -60 | +28 |
+| normal | 7 | 4 | 2285 | 2183 | -71 | +18 |
+| large project | 7 | 4 | 12464 | 12517 | -32 | +57 |
+| stopped before the note | 7 | 4 | 2246 | 2069 | -90 | 0 |
+| another worktree | 8 | 4 | 2529 | 2439 | -68 | +21 |
+| clone on another computer | 8 | 4 | 2106 | 2086 | -50 | +39 |
+| review of finished work | 7 | 6 | 2971 | 2910 | -60 | +28 |
 
 "No more tokens than before" holds for agents that read `CLAUDE.md` (6511 bytes in 1.3.0, 6330 now). It does not hold
 for agents that read `AGENTS.md`, which plain `lliki init` creates (2436 and 2611 bytes), or `HERMES.md` (2399 and 2575):

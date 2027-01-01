@@ -1,0 +1,21 @@
+{
+ "file": "stock.py",
+ "replace": {
+  "one call is changed twice": [
+   "\"shelf\", \"store\", number",
+   "\"store\", \"shelf\", number"
+  ],
+  "one call is forgotten": [
+   "\"bin\", \"shelf\", number",
+   "\"shelf\", \"bin\", number"
+  ],
+  "the order stays": [
+   "def move(stock, target, source, number)",
+   "def move(stock, source, target, number)"
+  ],
+  "places are not sorted": [
+   "sorted(stock.items())",
+   "reversed(list(stock.items()))"
+  ]
+ }
+}

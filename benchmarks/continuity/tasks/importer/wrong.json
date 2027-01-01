@@ -1,0 +1,41 @@
+{
+ "file": "importer.py",
+ "replace": {
+  "commits in batches": [
+   "            loaded += 1\n",
+   "            loaded += 1\n            if loaded % 200 == 0:\n                conn.commit()\n"
+  ],
+  "line number without the header": [
+   "yield reader.line_num, row",
+   "yield reader.line_num - 1, row"
+  ],
+  "only an empty amount is refused by name": [
+   "            if not amount > 0:",
+   "            if amount == 0:"
+  ],
+  "bad rows are counted as skipped": [
+   "                raise ValueError(\"line %d: the amount is missing or not above zero\" % line)",
+   "                skipped += 1\n                continue"
+  ],
+  "duplicates are not counted": [
+   "                skipped += 1\n",
+   ""
+  ],
+  "never saved": [
+   "    conn.commit()\n    return {\"loaded\"",
+   "    return {\"loaded\""
+  ],
+  "a duplicate replaces the first row": [
+   "                skipped += 1\n",
+   "                skipped += 1\n                conn.execute(\"UPDATE payments SET payer = ?, amount = ? WHERE id = ?\", (row[\"payer\"], amount, row[\"id\"]))\n"
+  ],
+  "a duplicate stops the import": [
+   "            if conn.execute(\"SELECT 1 FROM payments WHERE id = ?\", (row[\"id\"],)).fetchone():\n                skipped += 1\n                continue\n",
+   ""
+  ],
+  "rows before the bad one stay": [
+   "        conn.rollback()",
+   "        conn.commit()"
+  ]
+ }
+}

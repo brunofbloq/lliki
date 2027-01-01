@@ -1006,6 +1006,17 @@ options (advisory).
 - **Evidence:** src/lliki/core/fences.py, src/lliki/core/criteria.py, src/lliki/core/tasks.py, src/lliki/core/verify.py, tests/test_fences.py, tests/test_criteria_links.py
 - **Related tasks:** [[tasks/TASK-153-keep-criteria-links-true-when-the-task-file-changes]]
 
+## DEC-091: Public Claims Come From One Generated Evidence Table
+
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Context:** The website needs numbers that show whether lliki helps. The only with/without comparison was a near tie, and many available numbers describe size or use, not an effect.
+- **Options considered:** Publish only favourable numbers — why not: the reader would be misled; Write the page by hand — why not: page, website file and data drift apart; Count every favourable difference as a benefit — why not: single runs with different procedures, such as the resumed work of the 1.1.0 comparison, would become claims; Compare lliki only with a repository without any notes — why not: teams write handover notes, so a win over nothing says little
+- **Decision:** benchmarks/evidence.py measures one commit and writes evidence.json and EVIDENCE.md from cleaned data in benchmarks/data. Each metric has a sentence, sample, limits and class. A favourable difference is a benefit only when the comparison is fair and repeatable; an unfavourable one is a cost even when it is weak. The continuity comparison is judged against a handover note of equal information, and its files are frozen by hash before the first run.
+- **Consequences:** The table shows more costs than benefits today. A number without its data in the repository is not public. The numbers are a draft until they are measured on the release commit with --final.
+- **Evidence:** benchmarks/evidence.py, benchmarks/continuity/PROTOCOL.md, tests/test_public_evidence.py, tests/test_continuity_protocol.py
+- **Related tasks:** [[tasks/TASK-131-public-evidence-and-continuity-benchmark-for-1-4-0]]
+
 ## DEC-092: The Work of 1.5.0 Is Released as 1.4.0
 
 - **Date:** 2027-01-01

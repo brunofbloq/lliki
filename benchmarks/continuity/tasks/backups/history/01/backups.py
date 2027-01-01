@@ -1,0 +1,35 @@
+"""Backup files named db-YYYY-MM-DD.dump."""
+import datetime
+import os
+import re
+import sys
+
+NAME = re.compile(r"^db-(\d{4})-(\d{2})-(\d{2})\.dump$")
+
+
+def day_of(name):
+    """The date in a backup name, or None when it is not a backup."""
+    match = NAME.match(name)
+    if not match:
+        return None
+    try:
+        return datetime.date(*map(int, match.groups()))
+    except ValueError:
+        return None
+
+
+def backups(folder):
+    return sorted(name for name in os.listdir(folder) if day_of(name))
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "list":
+        for name in backups(argv[1]):
+            print(name)
+        return 0
+    print("usage: backups.py list FOLDER", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

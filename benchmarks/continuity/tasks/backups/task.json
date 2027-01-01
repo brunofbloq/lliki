@@ -1,0 +1,17 @@
+{
+ "kind": "a changed decision",
+ "history_matters": true,
+ "commits": [
+  "List backups",
+  "Add to_delete"
+ ],
+ "uncommitted": true,
+ "sources": [
+  "backups.py"
+ ],
+ "decision_checks": [
+  "test_age_limit_is_14_days",
+  "test_newest_of_every_month_stays"
+ ],
+ "rejected_check": null
+}

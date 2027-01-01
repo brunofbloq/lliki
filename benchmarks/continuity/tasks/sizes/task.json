@@ -1,0 +1,16 @@
+{
+ "kind": "a skipped check looks passed",
+ "history_matters": true,
+ "commits": [
+  "Read a size",
+  "Read the other ways to write a size"
+ ],
+ "uncommitted": false,
+ "sources": [
+  "sizes.py"
+ ],
+ "decision_checks": [
+  "test_decimal_comma"
+ ],
+ "rejected_check": null
+}

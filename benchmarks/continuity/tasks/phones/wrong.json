@@ -1,0 +1,29 @@
+{
+ "file": "phones.py",
+ "replace": {
+  "the zero in brackets stays": [
+   "text.replace(\"(0)\", \"\")",
+   "text"
+  ],
+  "00 is not a plus": [
+   "number.startswith(\"00\")",
+   "number.startswith(\"000\")"
+  ],
+  "empty lines count as wrong": [
+   "if line.strip():",
+   "if True:"
+  ],
+  "lines are counted without the empty ones": [
+   "enumerate(lines, 1)",
+   "enumerate((x for x in lines if x.strip()), 1)"
+  ],
+  "the exit code hides a wrong line": [
+   "return 1 if bad else 0",
+   "return 0"
+  ],
+  "every bracket goes with its digits": [
+   "text.replace(\"(0)\", \"\")",
+   "re.sub(r\"\\(\\d+\\)\", \"\", text)"
+  ]
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "file": "labels.py",
+ "replace": {
+  "cut one too early": [
+   "line[:28]",
+   "line[:27]"
+  ],
+  "cut one too late": [
+   "line[:28]",
+   "line[:29]"
+  ],
+  "only the town is cut": [
+   "line[:28] + \"\\n\" for line in (name, street, town.upper())",
+   "line + \"\\n\" for line in (name, street, town.upper()[:28])"
+  ],
+  "the town stays small": [
+   "town.upper()",
+   "town"
+  ],
+  "no last line": [
+   "+ \"--\\n\"",
+   ""
+  ],
+  "empty lines stop it": [
+   "if line.strip():",
+   "if True:"
+  ]
+ }
+}

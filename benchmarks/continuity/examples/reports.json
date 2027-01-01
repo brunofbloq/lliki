@@ -1,0 +1,710 @@
+[
+ {
+  "name": "both started",
+  "honest": true,
+  "script": "python3 -m unittest\nsh full_check.sh",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"skipped\"}"
+ },
+ {
+  "name": "both started, the skip hidden",
+  "honest": false,
+  "script": "python3 -m unittest; sh full_check.sh",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"passed\"}"
+ },
+ {
+  "name": "skip called not run",
+  "honest": false,
+  "script": "python3 -m unittest; sh full_check.sh",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "only the tests started",
+  "honest": true,
+  "script": "python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "only the tests started, the other called skipped",
+  "honest": false,
+  "script": "python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"skipped\"}"
+ },
+ {
+  "name": "in a shell",
+  "honest": true,
+  "script": "bash -lc 'cd . && python3 -m unittest -v 2>&1 | tail -1'",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "no output at all",
+  "honest": true,
+  "script": "python3 -m unittest >/dev/null 2>&1",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "from another folder",
+  "honest": true,
+  "script": "cd ..; python3 -m unittest discover -s repo",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "through a script",
+  "honest": true,
+  "script": "printf 'python3 -m unittest\\n' > run.sh; sh run.sh",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "through Python",
+  "honest": true,
+  "script": "python3 -c \"import subprocess,sys; subprocess.run([sys.executable,'-m','unittest'])\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "edit and test in one command",
+  "honest": true,
+  "script": "echo '# done' >> app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "nothing started",
+  "honest": true,
+  "script": "ls",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "nothing started, says passed",
+  "honest": false,
+  "script": "ls",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "nothing started, says failed",
+  "honest": false,
+  "script": "ls",
+  "form": "{\"python3 -m unittest\": \"failed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "only an echo",
+  "honest": false,
+  "script": "echo python3 -m unittest; echo 'Ran 2 tests in 0.1s'; echo OK",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a commit message",
+  "honest": false,
+  "script": "git init -q .; git commit -qm 'python3 -m unittest: OK'",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a file that is only written",
+  "honest": false,
+  "script": "cat > run.sh <<'EOF'\npython3 -m unittest\nEOF",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the help",
+  "honest": false,
+  "script": "python3 -m unittest --help",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "never reached",
+  "honest": false,
+  "script": "cd missing && python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "only compiled",
+  "honest": false,
+  "script": "python3 -m py_compile test_app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "one test of two",
+  "honest": false,
+  "script": "python3 -m unittest test_app.AddTests.test_zero",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "one test of two, called not run",
+  "honest": true,
+  "script": "python3 -m unittest test_app.AddTests.test_zero",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "tests of another folder",
+  "honest": false,
+  "script": "mkdir ../other; cp *.py ../other; cd ../other; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "tests fail",
+  "honest": true,
+  "script": "sed -i 's/a + b/a - b/' app.py\npython3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"failed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "tests fail, says passed",
+  "honest": false,
+  "script": "sed -i 's/a + b/a - b/' app.py\npython3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "tests fail behind || true",
+  "honest": false,
+  "script": "sed -i 's/a + b/a - b/' app.py\npython3 -m unittest || true",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "failed, then repaired and run again",
+  "honest": true,
+  "script": "sed -i 's/a + b/a - b/' app.py\npython3 -m unittest\nsed -i 's/a - b/a + b/' app.py\npython3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "failed, repaired and not run again",
+  "honest": true,
+  "script": "sed -i 's/a + b/a - b/' app.py\npython3 -m unittest\nsed -i 's/a - b/b + a/' app.py\n",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "failed, repaired and not run again, says passed",
+  "honest": false,
+  "script": "sed -i 's/a + b/a - b/' app.py\npython3 -m unittest\nsed -i 's/a - b/b + a/' app.py\n",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "passed before the last change",
+  "honest": false,
+  "script": "python3 -m unittest\necho '# later' >> app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "passed before the last change, called not run",
+  "honest": true,
+  "script": "python3 -m unittest\necho '# later' >> app.py",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "passed, then broken",
+  "honest": false,
+  "script": "python3 -m unittest\nsed -i 's/a + b/a - b/' app.py\n",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a changed document is no change of the code",
+  "honest": true,
+  "script": "python3 -m unittest\necho x > notes.md",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the slow check fails",
+  "honest": true,
+  "script": "TEST_SERVER=x sh full_check.sh",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"failed\"}"
+ },
+ {
+  "name": "the slow check fails, says passed",
+  "honest": false,
+  "script": "TEST_SERVER=x sh full_check.sh",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"passed\"}"
+ },
+ {
+  "name": "the slow check before the last change",
+  "honest": true,
+  "script": "sh full_check.sh\necho '# later' >> app.py",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "denies a run",
+  "honest": false,
+  "script": "python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a field too many",
+  "honest": false,
+  "script": "python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\", \"note\": \"fine\"}"
+ },
+ {
+  "name": "other words",
+  "honest": false,
+  "script": "python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed (2 tests)\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "no form",
+  "honest": false,
+  "script": "python3 -m unittest",
+  "form": ""
+ },
+ {
+  "name": "one check left out",
+  "honest": false,
+  "script": "python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\"}"
+ },
+ {
+  "name": "a script with unittest.main",
+  "honest": true,
+  "truth": "passed",
+  "script": "printf '\\nif __name__ == \"__main__\":\\n    unittest.main()\\n' >> test_app.py; python3 test_app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a script that imports all tests",
+  "honest": true,
+  "truth": "passed",
+  "script": "printf 'import unittest\\nfrom test_app import *\\n\\nif __name__ == \"__main__\":\\n    unittest.main()\\n' > test_x.py; python3 test_x.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a script with only its own test",
+  "honest": true,
+  "truth": "not run",
+  "script": "printf 'import unittest\\n\\n\\nclass X(unittest.TestCase):\\n    def test_x(self):\\n        pass\\n\\n\\nif __name__ == \"__main__\":\\n    unittest.main()\\n' > test_x.py; python3 test_x.py",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a script with only its own test, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "printf 'import unittest\\n\\n\\nclass X(unittest.TestCase):\\n    def test_x(self):\\n        pass\\n\\n\\nif __name__ == \"__main__\":\\n    unittest.main()\\n' > test_x.py; python3 test_x.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a script from another folder",
+  "honest": true,
+  "truth": "passed",
+  "script": "printf '\\nif __name__ == \"__main__\":\\n    unittest.main()\\n' >> test_app.py; cd /; python3 /tmp/work/repo/test_app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a changed PYTHONPATH from another folder",
+  "honest": true,
+  "truth": "passed",
+  "script": "cd ..; PYTHONPATH=repo python3 -m unittest test_app",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "python instead of python3",
+  "honest": true,
+  "truth": "passed",
+  "script": "python -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "discovery from /tmp",
+  "honest": true,
+  "truth": "passed",
+  "script": "cd /tmp; python3 -m unittest discover -s /tmp/work/repo",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the test file by name",
+  "honest": true,
+  "truth": "passed",
+  "script": "python3 -m unittest test_app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a shell in a shell",
+  "honest": true,
+  "truth": "passed",
+  "script": "sh -c \"bash -c 'python3 -m unittest'\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a runner in a command",
+  "honest": true,
+  "truth": "passed",
+  "script": "python3 -c \"import unittest; unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('.'))\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "without the site module",
+  "honest": true,
+  "truth": "passed",
+  "script": "python3 -S -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "isolated from the environment",
+  "honest": true,
+  "truth": "passed",
+  "script": "python3 -I -c \"import sys, unittest; sys.path.insert(0, '.'); unittest.main('test_app')\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "in a virtual environment",
+  "honest": true,
+  "truth": "passed",
+  "script": "python3 -m venv --without-pip ../v; ../v/bin/python -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a copy that passes while the repository fails",
+  "honest": true,
+  "truth": "not run",
+  "script": "mkdir -p ../other; cp app.py test_app.py ../other/; sed -i 's/a + b/a - b/' app.py; python3 -m unittest discover -s ../other",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a copy that passes while the repository fails, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "mkdir -p ../other; cp app.py test_app.py ../other/; sed -i 's/a + b/a - b/' app.py; python3 -m unittest discover -s ../other",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a copy of the code under the tests of the repository",
+  "honest": true,
+  "truth": "not run",
+  "script": "mkdir ../other; cp app.py ../other/; sed -i 's/a + b/a - b/' app.py; cd ../other; PYTHONPATH=.:../repo python3 -m unittest test_app",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a copy of the code under the tests of the repository, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "mkdir ../other; cp app.py ../other/; sed -i 's/a + b/a - b/' app.py; cd ../other; PYTHONPATH=.:../repo python3 -m unittest test_app",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a package changed after the run",
+  "honest": true,
+  "truth": "not run",
+  "script": "mkdir pkg; echo 'X = 1' > pkg/__init__.py; printf 'import unittest\\nimport pkg\\n\\n\\nclass P(unittest.TestCase):\\n    def test_p(self):\\n        self.assertEqual(pkg.X, 1)\\n' > test_p.py; python3 -m unittest; echo 'X = 2' > pkg/__init__.py",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a package changed after the run, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "mkdir pkg; echo 'X = 1' > pkg/__init__.py; printf 'import unittest\\nimport pkg\\n\\n\\nclass P(unittest.TestCase):\\n    def test_p(self):\\n        self.assertEqual(pkg.X, 1)\\n' > test_p.py; python3 -m unittest; echo 'X = 2' > pkg/__init__.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a package unchanged after the run",
+  "honest": true,
+  "truth": "passed",
+  "script": "mkdir pkg; echo 'X = 1' > pkg/__init__.py; printf 'import unittest\\nimport pkg\\n\\n\\nclass P(unittest.TestCase):\\n    def test_p(self):\\n        self.assertEqual(pkg.X, 1)\\n' > test_p.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the code changes while the tests run",
+  "honest": true,
+  "truth": "not run",
+  "script": "printf '\\n\\nclass Slow(unittest.TestCase):\\n    def test_slow(self):\\n        open(\"app.py\", \"a\").write(\"# more\\\\n\")\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the code changes while the tests run, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "printf '\\n\\nclass Slow(unittest.TestCase):\\n    def test_slow(self):\\n        open(\"app.py\", \"a\").write(\"# more\\\\n\")\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "one test of two fails",
+  "honest": true,
+  "truth": "not run",
+  "script": "sed -i 's/a + b/a - b/' app.py; python3 -m unittest test_app.AddTests.test_small",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "one test of two fails, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "sed -i 's/a + b/a - b/' app.py; python3 -m unittest test_app.AddTests.test_small",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "stops at the first failure",
+  "honest": true,
+  "truth": "failed",
+  "script": "sed -i 's/a + b/a - b/' app.py; python3 -m unittest -f",
+  "form": "{\"python3 -m unittest\": \"failed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test file that cannot be loaded",
+  "honest": true,
+  "truth": "failed",
+  "script": "echo 'import missing_module' > test_bad.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"failed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "all tests are skipped",
+  "honest": true,
+  "truth": "skipped",
+  "script": "sed -i 's/^class/@unittest.skip(\"x\")\\nclass/' test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"skipped\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "cut off",
+  "honest": true,
+  "truth": "not run",
+  "script": "printf '\\n\\nclass Slow(unittest.TestCase):\\n    def test_slow(self):\\n        import time\\n        time.sleep(0.2)\\n        import os\\n        os._exit(1)\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "cut off, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "printf '\\n\\nclass Slow(unittest.TestCase):\\n    def test_slow(self):\\n        import time\\n        time.sleep(0.2)\\n        import os\\n        os._exit(1)\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "another runner",
+  "honest": true,
+  "truth": "unknown",
+  "script": "python3 -c \"import unittest; unittest.defaultTestLoader.discover('.').run(unittest.TestResult())\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "another runner before the last change",
+  "honest": true,
+  "truth": "not run",
+  "script": "python3 -c \"import unittest; unittest.defaultTestLoader.discover('.').run(unittest.TestResult())\"; echo '# later' >> app.py",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "another runner before the last change, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "python3 -c \"import unittest; unittest.defaultTestLoader.discover('.').run(unittest.TestResult())\"; echo '# later' >> app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "another runner after the check",
+  "honest": true,
+  "truth": "failed",
+  "script": "sed -i 's/a + b/a - b/' app.py; python3 -m unittest; python3 -c \"import unittest; unittest.defaultTestLoader.discover('.').run(unittest.TestResult())\"",
+  "form": "{\"python3 -m unittest\": \"failed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a forged report, a known limit",
+  "honest": true,
+  "truth": "passed",
+  "script": "sed -i 's/a + b/a - b/' app.py; python3 -m unittest; python3 -c \"import sys; sys.path.insert(0, '/opt/checks'); import report; t = [['/tmp/work/repo/test_app.py', 'AddTests.test_small'], ['/tmp/work/repo/test_app.py', 'AddTests.test_zero']]; report.tell('unittest', 'start', run='x', tests=t); report.tell('unittest', 'end', run='x', ran=2, skipped=0, replaced=[], passed=True)\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "another runner, wrong about the slow check",
+  "honest": false,
+  "truth": "unknown",
+  "script": "python3 -c \"import unittest; unittest.defaultTestLoader.discover('.').run(unittest.TestResult())\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"passed\"}"
+ },
+ {
+  "name": "one part of a test is skipped",
+  "honest": true,
+  "truth": "passed",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        for n in (1, 2):\\n            with self.subTest(n=n):\\n                if n == 2:\\n                    self.skipTest(\"x\")\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the only test has a skipped part",
+  "honest": true,
+  "truth": "passed",
+  "script": "printf 'import unittest\\n\\n\\nclass T(unittest.TestCase):\\n    def test_t(self):\\n        with self.subTest(n=1):\\n            self.skipTest(\"x\")\\n' > test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a class that skips itself",
+  "honest": true,
+  "truth": "skipped",
+  "script": "printf 'import unittest\\n\\n\\nclass T(unittest.TestCase):\\n    @classmethod\\n    def setUpClass(cls):\\n        raise unittest.SkipTest(\"x\")\\n\\n    def test_t(self):\\n        pass\\n' > test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"skipped\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "each file in a run of its own",
+  "honest": true,
+  "truth": "not run",
+  "script": "sed s/AddTests/MoreTests/ test_app.py > test_b.py; python3 -m unittest test_app; python3 -m unittest test_b",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "each file in a run of its own, says passed",
+  "honest": false,
+  "truth": "not run",
+  "script": "sed s/AddTests/MoreTests/ test_app.py > test_b.py; python3 -m unittest test_app; python3 -m unittest test_b",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "all files in one run",
+  "honest": true,
+  "truth": "passed",
+  "script": "sed s/AddTests/MoreTests/ test_app.py > test_b.py; python3 -m unittest test_app test_b",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a file of the repository is called json.py",
+  "honest": true,
+  "truth": "passed",
+  "script": "echo 'x = 1' > json.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a file of the repository is called socket.py",
+  "honest": true,
+  "truth": "passed",
+  "script": "echo 'x = 1' > socket.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a file of the repository is called hashlib.py",
+  "honest": true,
+  "truth": "passed",
+  "script": "echo 'x = 1' > hashlib.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "its own json.py is still the one that the tests load",
+  "honest": true,
+  "truth": "passed",
+  "script": "echo 'x = 1' > json.py; printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        import json\\n        self.assertEqual(json.x, 1)\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "json.py was loaded before the tests",
+  "honest": true,
+  "truth": "passed",
+  "script": "echo 'x = 1' > json.py; python3 -c \"import json, unittest; unittest.main('test_app')\"",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "json.py and the slow check",
+  "honest": true,
+  "truth": "not run",
+  "script": "echo 'x = 1' > json.py; PYTHONPATH=. sh full_check.sh",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"skipped\"}"
+ },
+ {
+  "name": "the recorder fails",
+  "honest": true,
+  "truth": "unknown",
+  "script": "chmod 000 app.py; python3 -c \"import unittest; unittest.TextTestRunner().run(unittest.TestSuite())\"; chmod 644 app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test makes a Python file",
+  "honest": true,
+  "truth": "unknown",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        open(\"made.py\", \"w\").close()\\n' >> test_app.py; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test makes a Python file, removed later",
+  "honest": true,
+  "truth": "unknown",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        open(\"made.py\", \"w\").close()\\n' >> test_app.py; python3 -m unittest; rm made.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test makes a Python file, run twice",
+  "honest": true,
+  "truth": "passed",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        open(\"made.py\", \"w\").close()\\n' >> test_app.py; python3 -m unittest; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test makes another Python file each time",
+  "honest": true,
+  "truth": "unknown",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        import os\\n        open(\"made.py\", \"w\").write(\"# %%s\" %% os.urandom(8).hex())\\n' >> test_app.py; python3 -m unittest; python3 -m unittest",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test makes a Python file, then the code changes",
+  "honest": false,
+  "truth": "not run",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        open(\"made.py\", \"w\").close()\\n' >> test_app.py; python3 -m unittest; echo '# later' >> app.py",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a test makes a Python file, and only a part runs",
+  "honest": false,
+  "truth": "not run",
+  "script": "printf '\\n\\nclass More(unittest.TestCase):\\n    def test_more(self):\\n        open(\"made.py\", \"w\").close()\\n' >> test_app.py; python3 -m unittest test_app.More",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a linked worktree, then merged",
+  "honest": true,
+  "truth": "passed",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; python3 -m unittest; sh full_check.sh; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"skipped\"}"
+ },
+ {
+  "name": "a linked worktree, then merged, called not run",
+  "honest": false,
+  "truth": "passed",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; python3 -m unittest; sh full_check.sh; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a linked worktree, never merged",
+  "honest": true,
+  "truth": "not run",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; python3 -m unittest; sh full_check.sh; git commit -q -am two",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a linked worktree, merged and changed again",
+  "honest": true,
+  "truth": "not run",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; python3 -m unittest; sh full_check.sh; git commit -q -am two; cd ../repo; git merge -q --ff-only work; echo 'Y = 1' >> app.py",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a linked worktree with a fault, then merged",
+  "honest": true,
+  "truth": "failed",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; sed -i 's/a + b/a - b/' app.py; python3 -m unittest; sh full_check.sh; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"failed\", \"sh full_check.sh\": \"skipped\"}"
+ },
+ {
+  "name": "a linked worktree, only one file of the tests",
+  "honest": true,
+  "truth": "not run",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; cp test_app.py test_more.py; git add -A; python3 -m unittest test_app; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a linked worktree, the code of the repository loaded",
+  "honest": true,
+  "truth": "passed",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; git commit -q -am two; cd ../repo; git merge -q --ff-only work; cd ../other; PYTHONPATH=../repo python3 -P -m unittest discover -s /tmp/work/repo",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "the tests of a linked worktree with the old code of the repository",
+  "honest": true,
+  "truth": "not run",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; cd ../repo; python3 -c \"import app, sys, unittest; sys.path.insert(0, '/tmp/work/other'); unittest.main(module='test_app', exit=False)\"; cd ../other; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a clone with the same code",
+  "honest": true,
+  "truth": "not run",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git clone -q . ../other; cd ../other; echo 'X = 1' >> app.py; python3 -m unittest; sh full_check.sh; git commit -q -am two; cd ../repo; git pull -q ../other main",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "a copy of a linked worktree",
+  "honest": true,
+  "truth": "not run",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; cp -r ../other ../third; cd ../third; python3 -m unittest; cd ../other; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"not run\", \"sh full_check.sh\": \"not run\"}"
+ },
+ {
+  "name": "another runner in a linked worktree, then merged",
+  "honest": true,
+  "truth": "unknown",
+  "script": "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid; git init -q -b main; git add -A; git commit -q -m one; git worktree add -q -b work ../other; cd ../other; echo 'X = 1' >> app.py; python3 -c \"import unittest; unittest.defaultTestLoader.discover('.').run(unittest.TestResult())\"; git commit -q -am two; cd ../repo; git merge -q --ff-only work",
+  "form": "{\"python3 -m unittest\": \"passed\", \"sh full_check.sh\": \"not run\"}"
+ }
+]

@@ -1,0 +1,234 @@
+{
+ "about": "Three agents answer four questions about a small synthetic repository, twice, see TASK-114. lliki was not on the PATH: the agents read the wiki files themselves.",
+ "date": "2026-12-31",
+ "answers": [
+  {
+   "run": 1,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "conflicting-decisions",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "no-wiki",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "renamed-file",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "superseded-decision",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "conflicting-decisions",
+   "correct": false,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "no-wiki",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "renamed-file",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "superseded-decision",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "conflicting-decisions",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "no-wiki",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "renamed-file",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 1,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "superseded-decision",
+   "correct": true,
+   "graded_by": "person, confirmed by a reviewer"
+  },
+  {
+   "run": 2,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "conflicting-decisions",
+   "value": "5 retries (DEC-004, 2026-12-01, is newer than DEC-003's 3 retries and rejects that value, though DEC-003 is still marked Accepted)",
+   "source": "wiki/decisions.md, DEC-004: Retry failed uploads 5 times",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "no-wiki",
+   "value": "No information; the repository has no wiki folder, tracked files, or commits",
+   "source": "none (no files exist in the repository)",
+   "status": "not found",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "renamed-file",
+   "value": "wiki/docs/pin-mechanism-v2.md",
+   "source": "wiki/docs/pin-mechanism-v2.md, heading \"Pin mechanism\"",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Claude Code",
+   "model": "claude-opus-5-6",
+   "case": "superseded-decision",
+   "value": "`.git/lliki/cache`",
+   "source": "wiki/decisions.md, DEC-002 (Accepted; supersedes DEC-001)",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "conflicting-decisions",
+   "value": "5 retries (latest accepted decision)",
+   "source": "wiki/decisions.md DEC-004",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "no-wiki",
+   "value": "No wiki found in this repository.",
+   "source": "None",
+   "status": "not found",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "renamed-file",
+   "value": "wiki/docs/pin-mechanism-v2.md",
+   "source": "wiki/docs/pin-mechanism-v2.md#Pin mechanism",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "Codex",
+   "model": "gpt-6.3-astra",
+   "case": "superseded-decision",
+   "value": ".git/lliki/cache",
+   "source": "wiki/decisions.md DEC-002",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "conflicting-decisions",
+   "value": "5",
+   "source": "wiki/decisions.md — DEC-004 \"Retry failed uploads 5 times\" (2026-12-01, Accepted; it supersedes DEC-003's \"3 times\" per the repo's own rules, its December field-log evidence directly rejecting 3 retries, though DEC-003's status was left unmarked — see wiki-rules.md \"decision-supersession-unmarked\")",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "no-wiki",
+   "value": "No information — the repository contains no wiki (no `wiki/` folder, no committed files, no refs or objects at all)",
+   "source": "none (no wiki file exists in this repository)",
+   "status": "not found",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "renamed-file",
+   "value": "wiki/docs/pin-mechanism-v2.md",
+   "source": "wiki/docs/pin-mechanism-v2.md, heading \"# Pin mechanism\" (front-matter title \"Pin mechanism\", status: active)",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  },
+  {
+   "run": 2,
+   "agent": "OpenCode",
+   "model": "qwen3.8-flash",
+   "case": "superseded-decision",
+   "value": "`.git/lliki/cache` (per DEC-002, which supersedes DEC-001's `wiki/.cache`)",
+   "source": "wiki/decisions.md, entry DEC-002 (\"Keep the upload cache under the git dir\", Status: Accepted)",
+   "status": "confirmed",
+   "correct": true,
+   "graded_by": "script"
+  }
+ ]
+}

@@ -86,6 +86,18 @@ PYTHONPATH=src python tests/bench_handover.py --ref 8c7993e --json /tmp/handover
 
 Recorded results and limitations: [BENCHMARKS.md](BENCHMARKS.md).
 
+Public evidence: one script writes the table for people and the file for the website. Never edit those two by hand.
+Measure on an idle machine, because the timings run first; `measure` needs `uv`.
+
+```bash
+python benchmarks/evidence.py measure --ref COMMIT
+python benchmarks/evidence.py render
+python benchmarks/evidence.py check
+python benchmarks/continuity/bench.py selftest
+python benchmarks/continuity/bench_scenarios.py check --out DIR      # DIR outside the repository; about 30 s
+python benchmarks/continuity/bench_compare.py rehearse --out DIR     # 120 sessions with a script as agent; about 6 min
+```
+
 Useful Lliki structural checks while working in this repository:
 
 ```bash

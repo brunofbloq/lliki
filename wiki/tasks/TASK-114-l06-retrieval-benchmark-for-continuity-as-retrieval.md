@@ -300,7 +300,7 @@ Recorded result, stated with its actual method:
 `lliki` was not on the caller's PATH in either run, so both measure agent +
 raw wiki files, not agent + `context` export. L05 and TASK-121 later changed
 the `AGENTS.md` this fixture generates; these runs predate both and do not
-cover the current `feat/v1.4.0` instructions. No agent-command failure
+cover the current `feat/quickstart-agent-verification` instructions. No agent-command failure
 occurred (all exits 0); the only stderr noise was Codex's non-blocking
 approval-configuration warning, recorded, not scored.
 

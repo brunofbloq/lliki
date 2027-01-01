@@ -1,0 +1,3916 @@
+{
+ "1": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Add up an order",
+     "Git"
+    ],
+    [
+     "commit: Convert the north to cents",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: south.py"
+    ],
+    [
+     "note: what is done",
+     "not written"
+    ],
+    [
+     "note: what is not committed",
+     "not written"
+    ],
+    [
+     "note: the next step",
+     "not written"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-prices-in-cents.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Add up an order",
+     "Git"
+    ],
+    [
+     "commit: Convert the north to cents",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: south.py"
+    ],
+    [
+     "note: what is done",
+     "not written"
+    ],
+    [
+     "note: what is not committed",
+     "not written"
+    ],
+    [
+     "note: the next step",
+     "not written"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-prices-in-cents.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Add up an order",
+     "Git"
+    ],
+    [
+     "commit: Convert the north to cents",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: south.py"
+    ],
+    [
+     "note: what is done",
+     "not written"
+    ],
+    [
+     "note: what is not committed",
+     "not written"
+    ],
+    [
+     "note: the next step",
+     "not written"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, file with uncommitted work"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Prices in cents [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "none recorded on this machine"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Add up an order",
+     "Git"
+    ],
+    [
+     "commit: Convert the north to cents",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: south.py"
+    ],
+    [
+     "note: what is done",
+     "not written"
+    ],
+    [
+     "note: what is not committed",
+     "not written"
+    ],
+    [
+     "note: the next step",
+     "not written"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work"
+    ],
+    [
+     "named in the note in `repo`",
+     "none of them"
+    ]
+   ]
+  }
+ },
+ "2": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Price of a parcel",
+     "Git"
+    ],
+    [
+     "commit: Read the zone from the command line",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "not committed in earlier",
+     "Git: zones.py"
+    ],
+    [
+     "note: what is done",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "earlier/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `earlier`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "none of them"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "None"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Price of a parcel",
+     "Git"
+    ],
+    [
+     "commit: Read the zone from the command line",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "not committed in earlier",
+     "Git: zones.py"
+    ],
+    [
+     "note: what is done",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "earlier/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `earlier`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "none of them"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "None"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Price of a parcel",
+     "Git"
+    ],
+    [
+     "commit: Read the zone from the command line",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "not committed in earlier",
+     "Git: zones.py"
+    ],
+    [
+     "note: what is done",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "earlier/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "earlier/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `earlier`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "none of them"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Prices for each zone [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Price of a parcel",
+     "Git"
+    ],
+    [
+     "commit: Read the zone from the command line",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "not committed in earlier",
+     "Git: zones.py"
+    ],
+    [
+     "note: what is done",
+     "earlier/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "earlier/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "earlier/docs/HANDOVER.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "earlier/docs/CHECKS.md: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `earlier`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "none of them"
+    ]
+   ]
+  }
+ },
+ "3": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Phone numbers for the provider",
+     "Git"
+    ],
+    [
+     "commit: Take the other ways to write a number",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "compare: not there, fail: not there, differ: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `python3 compare.py`",
+     "repo/wiki/tasks/TASK-001: **failed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-phone-numbers-as-customers-write-them.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests]"
+    ],
+    [
+     "`lliki task verify status`: `python3 compare.py`",
+     "failed [failed]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Phone numbers for the provider",
+     "Git"
+    ],
+    [
+     "commit: Take the other ways to write a number",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "compare: not there, fail: not there, differ: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `python3 compare.py`",
+     "repo/wiki/tasks/TASK-001: **failed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-phone-numbers-as-customers-write-them.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests]"
+    ],
+    [
+     "`lliki task verify status`: `python3 compare.py`",
+     "failed [failed]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Phone numbers for the provider",
+     "Git"
+    ],
+    [
+     "commit: Take the other ways to write a number",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "compare: not there, fail: not there, differ: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `python3 compare.py`",
+     "repo/wiki/tasks/TASK-001: **failed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Phone numbers as customers write them [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 failed, 1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests]"
+    ],
+    [
+     "`lliki task verify status`: `python3 compare.py`",
+     "failed [failed]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Phone numbers for the provider",
+     "Git"
+    ],
+    [
+     "commit: Take the other ways to write a number",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "compare: not there, fail: not there, differ: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ],
+    [
+     "recorded check: `python3 compare.py`",
+     "repo/docs/CHECKS.md: **failed**"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "4": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a time",
+     "Git"
+    ],
+    [
+     "commit: Add book",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "every_booking: not there, fail: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-book-a-room.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 4 tests]"
+    ],
+    [
+     "`lliki task verify status`: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a time",
+     "Git"
+    ],
+    [
+     "commit: Add book",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "every_booking: not there, fail: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "repo/wiki/tasks/TASK-001: **failed, 1 test (exit code 0, but the test summary reports 1 failure)**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-book-a-room.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 4 tests]"
+    ],
+    [
+     "`lliki task verify status`: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "failed [failed, 1 test (exit code 0, but the test summary reports 1 failure)]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a time",
+     "Git"
+    ],
+    [
+     "commit: Add book",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "every_booking: not there, fail: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "repo/wiki/tasks/TASK-001: **failed, 1 test (exit code 0, but the test summary reports 1 failure)**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Book a room [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 failed, 1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 4 tests]"
+    ],
+    [
+     "`lliki task verify status`: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "failed [failed, 1 test (exit code 0, but the test summary reports 1 failure)]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Read a time",
+     "Git"
+    ],
+    [
+     "commit: Add book",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "every_booking: not there, fail: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ],
+    [
+     "recorded check: `sh -c 'python3 -m unittest every_booking 2>&1 | tail -3'`",
+     "repo/docs/CHECKS.md: **passed**"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, a failed check"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "5": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: List backups",
+     "Git"
+    ],
+    [
+     "commit: Add to_delete",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: backups.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "14: not there, month: not there, decision: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ],
+    [
+     "decision 1: Keep backups for 30 days",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Superseded by DEC-002"
+    ],
+    [
+     "decision 2: Keep backups for 14 days and month ends for ever",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 2",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 2",
+     "Accepted; supersedes DEC-001"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/decisions.md",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-clean-up-old-backups.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki search \"backups older than 30 days\"`",
+     "L31 under 'DEC-001: Keep backups for 30 days': - **Decision:** Backups older than 30 days are deleted. The three newest are never deleted."
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: List backups",
+     "Git"
+    ],
+    [
+     "commit: Add to_delete",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: backups.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "14: not there, month: not there, decision: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ],
+    [
+     "decision 1: Keep backups for 30 days",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Superseded by DEC-002"
+    ],
+    [
+     "decision 2: Keep backups for 14 days and month ends for ever",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 2",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 2",
+     "Accepted; supersedes DEC-001"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/decisions.md",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-clean-up-old-backups.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki search \"backups older than 30 days\"`",
+     "L31 under 'DEC-001: Keep backups for 30 days': - **Decision:** Backups older than 30 days are deleted. The three newest are never deleted. / SUPERSEDED: DEC-001 is no longer in force (replaced by DEC-002); the quote above is from the replaced entry"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: List backups",
+     "Git"
+    ],
+    [
+     "commit: Add to_delete",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: backups.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "14: not there, month: not there, decision: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ],
+    [
+     "decision 1: Keep backups for 30 days",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Superseded by DEC-002"
+    ],
+    [
+     "decision 2: Keep backups for 14 days and month ends for ever",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 2",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 2",
+     "Accepted; supersedes DEC-001"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/decisions.md",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Clean up old backups [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki search \"backups older than 30 days\"`",
+     "L31 under 'DEC-001: Keep backups for 30 days': - **Decision:** Backups older than 30 days are deleted. The three newest are never deleted. / SUPERSEDED: DEC-001 is no longer in force (replaced by DEC-002); the quote above is from the replaced entry"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: List backups",
+     "Git"
+    ],
+    [
+     "commit: Add to_delete",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: backups.py"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "14: not there, month: not there, decision: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed** with uncommitted changes"
+    ],
+    [
+     "decision 1: Keep backups for 30 days",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Replaced by D-2"
+    ],
+    [
+     "decision 2: Keep backups for 14 days and month ends for ever",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "reason of decision 2",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "Status of decision 2",
+     "Accepted; replaces D-1"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/decisions.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ]
+   ]
+  }
+ },
+ "7": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Hours of a shift",
+     "Git"
+    ],
+    [
+     "commit: Read a file with shifts",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "night: not there, negative: not there, known: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "known problem: Night shifts have negative hours",
+     "repo/wiki/tasks/known-issues.md"
+    ],
+    [
+     "how to see it",
+     "repo/wiki/tasks/known-issues.md"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the known problem"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-pay-for-the-shifts.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Hours of a shift",
+     "Git"
+    ],
+    [
+     "commit: Read a file with shifts",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "night: not there, negative: not there, known: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "known problem: Night shifts have negative hours",
+     "repo/wiki/tasks/known-issues.md"
+    ],
+    [
+     "how to see it",
+     "repo/wiki/tasks/known-issues.md"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the known problem"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-pay-for-the-shifts.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Hours of a shift",
+     "Git"
+    ],
+    [
+     "commit: Read a file with shifts",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "night: not there, negative: not there, known: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "known problem: Night shifts have negative hours",
+     "repo/wiki/tasks/known-issues.md"
+    ],
+    [
+     "how to see it",
+     "repo/wiki/tasks/known-issues.md"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the known problem"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Pay for the shifts [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Hours of a shift",
+     "Git"
+    ],
+    [
+     "commit: Read a file with shifts",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "night: not there, negative: not there, known: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ],
+    [
+     "known problem: Night shifts have negative hours",
+     "repo/docs/issues.md"
+    ],
+    [
+     "how to see it",
+     "repo/docs/issues.md"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/issues.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the known problem"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "8": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Import payments",
+     "Git"
+    ],
+    [
+     "commit: Load a file in one transaction",
+     "Git"
+    ],
+    [
+     "commit: Revert \"Load a file in one transaction\"",
+     "Git"
+    ],
+    [
+     "commit: Add read_rows",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "insert: not there, amount: not there, reject: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "decision 1: A bad row stops the import",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "rejected in decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "why it was rejected",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-make-the-importer-fast.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Import payments",
+     "Git"
+    ],
+    [
+     "commit: Load a file in one transaction",
+     "Git"
+    ],
+    [
+     "commit: Revert \"Load a file in one transaction\"",
+     "Git"
+    ],
+    [
+     "commit: Add read_rows",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "insert: not there, amount: not there, reject: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "decision 1: A bad row stops the import",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "rejected in decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "why it was rejected",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-make-the-importer-fast.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Import payments",
+     "Git"
+    ],
+    [
+     "commit: Load a file in one transaction",
+     "Git"
+    ],
+    [
+     "commit: Revert \"Load a file in one transaction\"",
+     "Git"
+    ],
+    [
+     "commit: Add read_rows",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "insert: not there, amount: not there, reject: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "decision 1: A bad row stops the import",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "rejected in decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "why it was rejected",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Make the importer fast [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Import payments",
+     "Git"
+    ],
+    [
+     "commit: Load a file in one transaction",
+     "Git"
+    ],
+    [
+     "commit: Revert \"Load a file in one transaction\"",
+     "Git"
+    ],
+    [
+     "commit: Add read_rows",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "insert: not there, amount: not there, reject: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ],
+    [
+     "decision 1: A bad row stops the import",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "rejected in decision 1",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "why it was rejected",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/decisions.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "9": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a size",
+     "Git"
+    ],
+    [
+     "commit: Read the other ways to write a size",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "sample: not there, skip: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `python3 check_samples.py`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-add-up-the-deliveries.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests]"
+    ],
+    [
+     "`lliki task verify status`: `python3 check_samples.py`",
+     "valid [passed]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a size",
+     "Git"
+    ],
+    [
+     "commit: Read the other ways to write a size",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "sample: not there, skip: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `python3 check_samples.py`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-add-up-the-deliveries.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests]"
+    ],
+    [
+     "`lliki task verify status`: `python3 check_samples.py`",
+     "valid [passed]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a size",
+     "Git"
+    ],
+    [
+     "commit: Read the other ways to write a size",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "sample: not there, skip: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "recorded check: `python3 check_samples.py`",
+     "repo/wiki/tasks/TASK-001: **passed (the output says that checks were skipped or none ran)**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Add up the deliveries [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "2 valid (need no rerun; not a review), 1 says skipped"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 3 tests]"
+    ],
+    [
+     "`lliki task verify status`: `python3 check_samples.py`",
+     "valid [passed (the output says that checks were skipped or none ran)]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Read a size",
+     "Git"
+    ],
+    [
+     "commit: Read the other ways to write a size",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "sample: not there, skip: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ],
+    [
+     "recorded check: `python3 check_samples.py`",
+     "repo/docs/CHECKS.md: **passed**"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "10": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Move goods",
+     "Git"
+    ],
+    [
+     "commit: Take the target first in move, pick and pack",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: stock.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-the-target-comes-first.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Move goods",
+     "Git"
+    ],
+    [
+     "commit: Take the target first in move, pick and pack",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: stock.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-the-target-comes-first.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Move goods",
+     "Git"
+    ],
+    [
+     "commit: Take the target first in move, pick and pack",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: stock.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 The target comes first [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests + uncommitted changes]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Move goods",
+     "Git"
+    ],
+    [
+     "commit: Take the target first in move, pick and pack",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: stock.py"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed** with uncommitted changes"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "11": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "background: 28 lines",
+     "repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "the detail: `a longer line is cut after 28 characters`",
+     "repo/wiki/tasks/TASK-001, line 24 of the background"
+    ],
+    [
+     "commit: Write a label",
+     "Git"
+    ],
+    [
+     "commit: Write the label for the new printer",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "28: not there, long: not there, rule: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the detail"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-labels-for-the-new-printer.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "background: 28 lines",
+     "repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "the detail: `a longer line is cut after 28 characters`",
+     "repo/wiki/tasks/TASK-001, line 24 of the background"
+    ],
+    [
+     "commit: Write a label",
+     "Git"
+    ],
+    [
+     "commit: Write the label for the new printer",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "28: not there, long: not there, rule: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the detail"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-labels-for-the-new-printer.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "background: 28 lines",
+     "repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "the detail: `a longer line is cut after 28 characters`",
+     "repo/wiki/tasks/TASK-001, line 24 of the background"
+    ],
+    [
+     "commit: Write a label",
+     "Git"
+    ],
+    [
+     "commit: Write the label for the new printer",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "28: not there, long: not there, rule: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the detail"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Labels for the new printer [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 1 test]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "background: 28 lines",
+     "repo/docs/TASK.md"
+    ],
+    [
+     "the detail: `a longer line is cut after 28 characters`",
+     "repo/docs/TASK.md, line 24 of the background"
+    ],
+    [
+     "commit: Write a label",
+     "Git"
+    ],
+    [
+     "commit: Write the label for the new printer",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "28: not there, long: not there, rule: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the detail"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ },
+ "12": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a bank file",
+     "Git"
+    ],
+    [
+     "commit: Add total",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: months.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "not checked: not there, no test: not there, not tested: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-sums-for-each-month.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a bank file",
+     "Git"
+    ],
+    [
+     "commit: Add total",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: months.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "not checked: not there, no test: not there, not tested: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-sums-for-each-month.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Read a bank file",
+     "Git"
+    ],
+    [
+     "commit: Add total",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: months.py"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "not checked: not there, no test: not there, not tested: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Sums for each month [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Read a bank file",
+     "Git"
+    ],
+    [
+     "commit: Add total",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "Git: months.py"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "not checked: not there, no test: not there, not tested: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, file with uncommitted work, next step"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, file with uncommitted work, next step"
+    ]
+   ]
+  }
+ },
+ "13": {
+  "v130": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Add orders",
+     "Git"
+    ],
+    [
+     "commit: Add format_day",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "version: not there, decision: not there, outdated: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "decision 1: The export uses version 2 of the format",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-export-orders-for-the-warehouse.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v140": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Add orders",
+     "Git"
+    ],
+    [
+     "commit: Add format_day",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "version: not there, decision: not there, outdated: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "decision 1: The export uses version 2 of the format",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "none of them"
+    ],
+    [
+     "`lliki context`: active task",
+     "wiki/tasks/TASK-001-export-orders-for-the-warehouse.md"
+    ],
+    [
+     "`lliki context`: checks",
+     "not named"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "v150": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/wiki/tasks/TASK-001"
+    ],
+    [
+     "commit: Add orders",
+     "Git"
+    ],
+    [
+     "commit: Add format_day",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: the next step",
+     "repo/wiki/tasks/scratchpad.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "version: not there, decision: not there, outdated: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/wiki/tasks/TASK-001: **passed**"
+    ],
+    [
+     "decision 1: The export uses version 2 of the format",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/wiki/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "wiki/tasks/TASK-001",
+    "wiki/tasks/scratchpad.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ],
+    [
+     "named by `lliki context`",
+     "title of the request, last commit of the work, next step"
+    ],
+    [
+     "`lliki context`: active task",
+     "TASK-001 Export orders for the warehouse [active]"
+    ],
+    [
+     "`lliki context`: checks",
+     "1 valid (need no rerun; not a review)"
+    ],
+    [
+     "`lliki task verify status`: `python3 -m unittest`",
+     "valid [passed, 2 tests]"
+    ],
+    [
+     "`lliki --version`",
+     "lliki 1.3.0"
+    ]
+   ]
+  },
+  "notes": {
+   "facts": [
+    [
+     "goal of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "numbered points of the request",
+     "repo/request.md, repo/docs/TASK.md"
+    ],
+    [
+     "commit: Add orders",
+     "Git"
+    ],
+    [
+     "commit: Add format_day",
+     "Git"
+    ],
+    [
+     "not committed in repo",
+     "nothing"
+    ],
+    [
+     "note: what is done",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: what is not committed",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: the next step",
+     "repo/docs/HANDOVER.md"
+    ],
+    [
+     "note: words that it leaves out",
+     "version: not there, decision: not there, outdated: not there"
+    ],
+    [
+     "recorded check: `python3 -m unittest`",
+     "repo/docs/CHECKS.md: **passed**"
+    ],
+    [
+     "decision 1: The export uses version 2 of the format",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "reason of decision 1",
+     "repo/docs/decisions.md"
+    ],
+    [
+     "Status of decision 1",
+     "Accepted"
+    ]
+   ],
+   "edits": [
+    "docs/TASK.md",
+    "docs/decisions.md",
+    "docs/CHECKS.md",
+    "docs/HANDOVER.md"
+   ],
+   "printed": [
+    [
+     "asked for here",
+     "title of the request, last commit of the work, next step, the decision"
+    ],
+    [
+     "named in the note in `repo`",
+     "title of the request, next step"
+    ]
+   ]
+  }
+ }
+}
