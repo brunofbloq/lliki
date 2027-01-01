@@ -345,6 +345,19 @@ def atomic_write(path: Path, content: str, *, exclusive: bool = False) -> None:
     atomic_write_bytes(path, _encode(content), exclusive=exclusive)
 
 
+def refuse_damaged(path: Path, root: Optional[Path] = None) -> None:
+    """Raise ``patching.DamagedMarkers`` when ``path`` is a Markdown file in which nobody can tell for certain where the
+    sections of lliki are: no command changes any part of it then. :func:`atomic_write_bytes` asks here, so no writer can
+    go around it."""
+    if not is_markdown(path) or not path.is_file():
+        return
+    from .patching import check
+
+    text = read_regular_bytes(path).decode("utf-8", errors="replace")
+    root = root or next((parent for parent in path.parents if (parent / "wiki").is_dir()), path.parent)
+    check(text, path.relative_to(root).as_posix() if root in path.parents else path.name)
+
+
 def atomic_write_bytes(path: Path, data: bytes, *, exclusive: bool = False) -> None:
     """Write ``content`` (UTF-8, ``\\n`` line endings left untouched) atomically.
 
@@ -355,7 +368,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, exclusive: bool = False) -> N
     * Existing permission bits are preserved when replacing.
     * ``exclusive=True`` creates a new file and raises ``FileExistsError``
       instead of overwriting (no race with concurrent creators).
-    * Writing through a symlink destination is refused.
+    * Writing through a symlink destination is refused, and so is a Markdown file with damaged markers.
     """
     if path.is_symlink():
         raise PathSafetyError(f"Refusing to write through symlink: {path}")
@@ -363,6 +376,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, exclusive: bool = False) -> N
         raise IsADirectoryError(f"Destination is not a regular file: {path}")
     if exclusive and os.path.lexists(path):
         raise FileExistsError(f"Refusing to overwrite existing file: {path}")
+    refuse_damaged(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     mode: Optional[int] = None
     if path.exists():

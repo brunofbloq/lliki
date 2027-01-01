@@ -23,7 +23,8 @@ from .fences import outside
 from .frontmatter import is_private
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
-from .indexing import refresh_folder
+from .indexing import index_path, refresh_folder, wiki_base
+from .patching import check_files
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 
@@ -565,6 +566,8 @@ def create(
             "(choose another --title or --filename)"
         )
 
+    check_files(root, ([index_path(folder, wiki_base(root))] if index or options.start else [])
+                + ([root / issues.ISSUE.path] if options.issue_id else []))
     with file_lock(folder / "create-document") if not options.dry_run else _null_lock():
         if kind == "task":
             with (taskids.peek(root) if options.dry_run else taskids.allocation(root)) as alloc:

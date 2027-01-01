@@ -778,7 +778,8 @@ the doctor hint says the same, and `lliki update` restores the managed file with
 while `lliki init` asks on a terminal (a folder without a `wiki/` folder still says
 `No lliki wiki in this folder.` and `Next: lliki init`). A generated region with damaged markers
 stops `status`, `status --fix` and `index` with an error that names the index file in it to repair
-first (for example `wiki/notes/notes-index.md`); nothing is changed. `--json` returns one compact
+first (for example `wiki/notes/notes-index.md`); nothing is changed. The same holds for every command and every Markdown file:
+a damaged marker of lliki stops the command before its first write, and the message names the lines and the repair. `--json` returns one compact
 document with `schema_version`, `root`, `ok`, `doctor`, `index` and `short_status` (the text
 lines of the short status). The nested `index` is the standalone `index --check --json` report
 without its `schema_version`; the nested `doctor` carries only `ok`, `issues` and `summary`

@@ -12,7 +12,8 @@ from .. import JSON_SCHEMA_VERSION
 from . import docappend, frontmatter
 from .creation import CreateOptions, create as create_markdown
 from .fences import outside
-from .indexing import refresh_folder
+from .indexing import index_path, refresh_folder, wiki_base
+from .patching import check_files
 from .fsutil import atomic_write, file_lock, is_markdown, markdown_files, read_regular_bytes, read_regular_text, read_text_exact, safe_join
 
 NOTES_DIR = "wiki/notes"
@@ -169,6 +170,7 @@ def append_to_note(root: Path, query: str, content: str, *, heading: Optional[st
         raise ValueError(f"Refusing to append to a generated index: {path.name}")
     content = content.strip()
     with file_lock(path):
+        check_files(root, [path, index_path(path.parent, wiki_base(root))])
         _append_locked(path, content, heading)
     refresh_folder(root, path.parent)
     return path.relative_to(root).as_posix()

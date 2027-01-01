@@ -260,9 +260,11 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   "none written". A group with a title such as `### Validation` counts like any other.
 - One rule says where the sections are that lliki keeps in a file, for every command and every file. A marker counts
   with up to three spaces before it, and comes back to the margin when its section is written. Inside code or a quote
-  it is an example. When a marker stands elsewhere, has no partner, is there twice, or lies inside or across another
-  section, commands write nothing into that file and name the file, the lines and the repair. Before, some added a
-  second copy or overwrote the section inside. `task summary`, `lliki context` and `task verify status` still show the
+  it is an example. When a marker stands elsewhere, has no partner, is there twice, lies inside or across another
+  section, or is misspelled (a missing `>` too), no command changes any part of that Markdown file, and the message names the file, the lines and
+  the repair. A command that changes several files asks for all of them first, so a refused `task complete` changes
+  none. Only `update` goes on without the README section, with a warning. Before, some commands added a second copy or
+  overwrote the section inside. A file that begins with a BOM keeps it, and its first marker counts. `task summary`, `lliki context` and `task verify status` still show the
   results they find there, with a warning, and `lliki doctor` reports `damaged-managed-markers`.
 - The completion evidence of a task without local checks names "Recorded checks" only when a line there can be read.
 - Two recorded checks with the same number, for example after a merge by hand, count as damage. Before,

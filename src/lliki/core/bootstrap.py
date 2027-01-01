@@ -3,18 +3,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from lliki.integrations.install import install_selected
+from lliki.integrations.install import install_selected, written_files
 
 from . import interaction
 from .agents import CLAUDE_SKILL, CONTRACTS, agent_proposals, resolve_agents
 from .gitignore import ensure_scratchpad_ignored
 from .gitinfo import exclude_locally
-from .indexing import refresh_indexes
+from .indexing import index_path, iter_wiki_dirs, refresh_indexes, wiki_base
 from .inspection import find_legacy_locations, repository_signals
 from .models import OperationResult, SetupConfig, TemplateFile
 from .backups import safe_update
 from .fsutil import atomic_write, display_path, file_lock, read_regular_text, read_text_exact, safe_join
-from .patching import append_section, locate_section, naming, replace_section
+from .patching import append_section, check_files, locate_section, naming, replace_section
 from .prompts import format_prompt, load_prompts
 from .readme import update_readme
 from .resources import load_template_pack, managed_template
@@ -141,6 +141,17 @@ def _ensure_private_directories(root: Path, directories: Iterable[str], result: 
                 result.warnings.append(f"Could not exclude {directory} from Git locally: {exc}")
 
 
+def check_targets(root: Path, agents: Iterable[str], more: Iterable[str] = ()) -> None:
+    """Refuse before the first write when a file that a sync maintains has damaged markers: the managed files of the
+    template pack for ``agents``, the folder indexes and ``more``."""
+    wiki, selected = wiki_base(root), set(agents)
+    check_files(root, [
+        *(safe_join(root, item.target, label="template target") for item in load_template_pack().files
+          if item.strategy == "managed-section" and (not item.agent or item.agent in selected)),
+        *(root / name for name in more),
+        *(index_path(folder, wiki) for folder in (iter_wiki_dirs(wiki) if wiki.is_dir() else ()))])
+
+
 def apply_template_pack(
     root: Path,
     *,
@@ -158,6 +169,7 @@ def apply_template_pack(
     pack = load_template_pack()
     result = OperationResult()
     selected_agents = set(agents) if agents is not None else resolve_agents(root, ("auto",))
+    check_targets(root, selected_agents)
     for agent in sorted(selected_agents & set(CONTRACTS)):
         if not any(item.agent == agent for item in pack.files):
             target = CONTRACTS[agent][0]
@@ -257,6 +269,7 @@ def initialize_repository(
     if config.readme:
         update_readme(root, dry_run=True, create=True, readme_path=config.readme_path)  # refuse ambiguity before any write
     agents = resolve_agents(root, config.agents, config.integrations)
+    check_targets(root, agents, written_files(root, config.integrations))
     result = apply_template_pack(
         root,
         interactive=interactive,

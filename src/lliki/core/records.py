@@ -506,11 +506,11 @@ def _today() -> _date:
 
 
 def _check_target(loaded: Loaded) -> None:
+    _check_markers(loaded)
     if loaded.scanned.ends_in_comment:
         raise RecordError(f"{loaded.kind.path} ends inside an HTML comment; refusing to append (nothing was changed)")
     if loaded.scanned.ends_in_fence:
         raise RecordError(f"{loaded.kind.path} ends inside an unclosed code fence; refusing to append (nothing was changed)")
-    _check_markers(loaded)
 
 
 def _check_markers(loaded: Loaded) -> None:

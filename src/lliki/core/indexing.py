@@ -15,7 +15,7 @@ from .backups import safe_update
 from .fences import headings, outside, unclosed
 from .frontmatter import is_private, legacy_block
 from .fsutil import atomic_write, file_lock, markdown_files, open_regular, read_regular_text
-from .patching import extract_section, regions, replace_section
+from .patching import check_files, extract_section, regions, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
 
@@ -346,6 +346,7 @@ def refresh_indexes(root: Path, folders: Optional[Iterable[str]] = None, *, dry_
         all_dirs = sorted(set(selected))
 
     buckets: dict = {"created": [], "refreshed": [], "unchanged": []}
+    check_files(root, [index_path(directory, wiki) for directory in all_dirs])
     for directory in all_dirs:
         action = refresh_folder(root, directory, dry_run=dry_run) or "unchanged"
         buckets[action].append(index_path(directory, wiki).relative_to(root).as_posix())

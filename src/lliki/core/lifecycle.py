@@ -504,7 +504,11 @@ def _preflight_writes(
     root: Path, command: str, record: TaskRecord, rel: str, before: str, targets: List[Path]
 ) -> None:
     """Refuse before anything is written when a write target is a symlink or
-    another non-regular file. Nothing is changed by a refusal."""
+    another non-regular file, or has damaged markers. Nothing is changed by a refusal."""
+    try:
+        patching.check_files(root, targets)
+    except patching.DamagedMarkers as exc:
+        raise Refused(str(exc), _result(record, rel, command, before, before, ok=False, error="damaged-markers")) from None
     for path in targets:
         if not path.is_symlink() and not (path.exists() and not path.is_file()):
             continue

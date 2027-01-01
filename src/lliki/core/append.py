@@ -24,7 +24,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
 from .fsutil import atomic_write, file_lock, is_link_like, is_markdown, markdown_files, read_regular_bytes, safe_join, safe_relative
-from .indexing import is_examples_path, is_private_document, label_from_text, refresh_folder
+from .indexing import index_path, is_examples_path, is_private_document, label_from_text, refresh_folder, wiki_base
+from .patching import check_files
 from .taskids import is_task_id
 from .tasks import TaskRecord, _is_task_candidate, load_tasks, parse_frontmatter
 
@@ -372,9 +373,11 @@ def append_text(
         result["front_matter_updated"] = new_text != docappend.append_block(existing, block)
         if dry_run:
             return
+        labelled = label_from_text(existing) != label_from_text(new_text)
+        check_files(root, [path, index_path(path.parent, wiki_base(root))] if labelled else [path])
         atomic_write(path, new_text)
         result["changed"] = True
-        if label_from_text(existing) != label_from_text(new_text):
+        if labelled:
             refresh_folder(root, path.parent)
             result["index_refreshed"] = True
 

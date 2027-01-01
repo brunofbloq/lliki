@@ -2,19 +2,21 @@ from __future__ import annotations
 
 import re
 from contextlib import contextmanager
-from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
+from pathlib import Path
+from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional, Tuple
 
 # Safe filesystem primitives live in fsutil/backups; re-exported here so existing
 # imports (`from .patching import atomic_write, backup_file`) keep working.
 from .backups import backup_file  # noqa: F401
-from .fences import Scan, scan, unclosed
-from .fsutil import atomic_write  # noqa: F401
+from .fences import MARKER_LIKE, Scan, scan, unclosed
+from .fsutil import atomic_write, refuse_damaged  # noqa: F401
 
 
 # The sections that lliki writes into a task file. Their modules take the names from here.
 TASK_EVIDENCE, TASK_COMPLETION, TASK_CHECKS = TASK_SECTIONS = ("task-evidence", "task-completion", "task-checks")
 
-_MARKER = re.compile(r"<!--\s*lliki:(managed|generated):(start|end)\s+id=(\S+?)\s*-->")
+_EXACT = re.compile(r"<!-- lliki:(managed|generated):(start|end) id=(\S+) -->")
+_WORDS = re.compile(r"(?P<kind>generated)\b|\b(?P<edge>start|end)\b|\bid[ \t]*=[ \t]*(?P<id>[\w-]+?)(?=-*(?:>|[ \t\r]|$))", re.IGNORECASE)
 _ID = re.compile(r"[A-Za-z0-9_-]{1,60}\Z")
 REPAIR = ("put each marker alone on its line at the left margin, each start before its own end, each section once and none "
           "inside another")
@@ -46,7 +48,7 @@ class Marker(NamedTuple):
     line: int  # its index
     column: int
     kind: str
-    edge: str  # "start" or "end"
+    edge: str  # "start" or "end"; "" when nobody can tell
     id: str
     right: bool  # alone on its line, after at most three spaces, outside every list item (as :class:`Fences` sees it)
 
@@ -71,15 +73,22 @@ def regions(text: str, found: Optional[Scan] = None) -> Regions:
     end, an end without a start, a section that is there twice, and one inside or across another. An end after the
     same spaces as its start closes it also below a list of the section (:class:`Fences`).
     ``found``: the scan of ``text``, from a caller that has it."""
-    if "lliki:" not in text:
+    if "<!--" not in text or "lliki" not in text.lower():
         return Regions([], [], [])
-    lines, marks = text.split("\n"), []
+    lines, marks = _lines(text), []
     for line, column, block in (found or scan(text)).comments:
-        match = _MARKER.match(lines[line], column)
+        match = MARKER_LIKE.match(lines[line], column)
         if match:
-            kind, edge, ident = match.groups()
-            marks.append(Marker(line, column, kind, edge, ident,
-                                block and lines[line].strip() == marker_pair(ident, kind)[edge == "end"]))
+            exact = _EXACT.match(lines[line], column)
+            if exact:
+                kind, edge, ident = exact.groups()
+            else:  # a part of it is wrong: what can be read says which section is meant
+                after = lines[line].find("<!--", column + 4)  # it is read up to here only, so the time stays linear
+                part = lines[line][column:after if after >= 0 else None].partition("-->")[0]
+                words = {name: word.group(name) for word in _WORDS.finditer(part)
+                         for name in ("kind", "edge", "id") if word.group(name)}
+                kind, edge, ident = words.get("kind", "managed").lower(), words.get("edge", "").lower(), words.get("id", "")
+            marks.append(Marker(line, column, kind, edge, ident, bool(block and exact and lines[line].strip() == exact.group(0))))
     spans: List[Region] = []
     damage: List[Tuple[int, str]] = []
     begun: Dict[int, Marker] = {}  # by number, in the order of the file
@@ -87,7 +96,7 @@ def regions(text: str, found: Optional[Scan] = None) -> Regions:
     for number, mark in enumerate(marks):
         name = mark.id if _ID.match(mark.id) else "an unknown section"
         if not mark.right:
-            damage.append((mark.line, f"the {mark.edge} of {name} is indented, in a list item, changed or not alone on its line"))
+            damage.append((mark.line, f"the {mark.edge or 'marker'} of {name} is indented, in a list item, changed or not alone on its line"))
         if mark.edge == "start":
             if (mark.kind, mark.id) in same:
                 damage.append((mark.line, f"{name} begins a second time"))
@@ -95,6 +104,8 @@ def regions(text: str, found: Optional[Scan] = None) -> Regions:
                 damage.append((mark.line, f"{name} begins inside another section"))
             same.setdefault((mark.kind, mark.id), []).append(number)
             begun[number] = mark
+        elif not mark.edge:
+            continue
         elif not same.get((mark.kind, mark.id)):
             damage.append((mark.line, f"the end of {name} has no start"))
         else:
@@ -130,10 +141,23 @@ def naming(name: str) -> Iterator[None]:
         raise exc if str(exc).startswith(f"{name}: ") else DamagedMarkers(f"{name}: {exc}") from None
 
 
+def check_files(root: Path, paths: Iterable[Path]) -> None:
+    """For a command that changes several files: ask for all of them before the first write, so that
+    "nothing was changed" is true. A file that is not there yet has no markers."""
+    for path in dict.fromkeys(paths):
+        refuse_damaged(path, root)
+
+
+def _lines(text: str) -> List[str]:
+    """As :func:`scan` counts them: without the signature (BOM) of the file."""
+    return text[text.startswith("\ufeff"):].split("\n")
+
+
 def _span(text: str, region: Region) -> Tuple[int, int]:
     lines = text.split("\n")
     start = sum(len(line) + 1 for line in lines[:region.first])
     end = start + sum(len(line) + 1 for line in lines[region.first:region.last])
+    start += region.first == 0 and text.startswith("\ufeff")
     return start, end + len(lines[region.last].rstrip(" \t\r"))
 
 
@@ -148,14 +172,30 @@ def read_section(text: str, section_id: str, kind: str = "managed") -> Optional[
     """The ``section_id`` block for a reader, or ``None`` without one. It never raises: of a damaged file it gives what
     stands between each start and the next end, as far as there is one. :func:`problem` has the words for that."""
     own = [mark for mark in regions(text).markers if (mark.kind, mark.id) == (kind, section_id)]
-    lines = text.split("\n")
+    lines = _lines(text)
     parts = []
-    for number, mark in enumerate(own):
-        if mark.edge == "start":
-            last = own[number + 1].line if number + 1 < len(own) else len(lines) - 1
-            shift = re.compile(rf"[ \t]{{0,{mark.column}}}")
-            parts.append("\n".join(line[shift.match(line).end():] for line in lines[mark.line:last + 1]))  # type: ignore[union-attr]
+    for first, last, mark in _told(own, len(lines)):
+        shift = re.compile(rf"[ \t]{{0,{mark.column}}}")
+        parts.append("\n".join(line[shift.match(line).end():] for line in lines[first:last + 1]))  # type: ignore[union-attr]
     return "\n".join(parts) if parts else None
+
+
+def _told(own: List[Marker], count: int) -> Iterator[Tuple[int, int, Marker]]:
+    """From each start in ``own`` to the next marker of this section, or to the end of the ``count`` lines. Of several
+    in one line only the last one has lines below it."""
+    for number, mark in enumerate(own):
+        if mark.edge == "start" and not (number + 2 < len(own) and own[number + 2].line == mark.line):
+            yield mark.line, own[number + 1].line if number + 1 < len(own) else count - 1, mark
+
+
+def lines_outside_code(text: str, section_id: str) -> Iterator[Tuple[str, bool]]:
+    """Each line of a damaged file that is no code, and whether it seems to stand in the section ``section_id``."""
+    found = scan(text)
+    own = [mark for mark in regions(text, found).markers if mark.id == section_id]
+    inside = {index for first, last, _ in _told(own, len(found.lines)) for index in range(first, last + 1)}
+    for index, line in enumerate(found.lines):
+        if not found.code[index] and not found.literal[index]:
+            yield line, index in inside
 
 
 def extract_section(text: str, section_id: str, kind: str = "managed") -> Optional[str]:

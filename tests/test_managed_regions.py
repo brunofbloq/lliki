@@ -6,13 +6,14 @@ import random
 import re
 import runpy
 import shutil
+import tempfile
 import time
 import unittest
 from pathlib import Path
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import completion, patching, readme
+from lliki.core import backups, completion, fsutil, patching, readme
 
 from test_verify import PY, VerifyCase
 from wp03_support import run
@@ -38,14 +39,14 @@ def build(seed):
                 "Words.", "- item\n- item", "# Heading", f"```\n{begin}\n{end}\n```", f"~~~~\n{end}\n~~~\n{begin}\n~~~~", f"> {begin}\n> {end}",
                 f"Write `{begin}` first.", f"Words.\n\n    {begin}\n    x\n    {end}", f"- a\n\n      {begin}\n      x\n\n- b", f"- a\n  ```\n  {begin}\n  ```",
                 "<!-- a note\n- of two lines -->")))
-        kind = pick.randrange(18)
+        kind = pick.randrange(20)
         deep = " " * pick.randint(4, 8)
         wrong = {
             0: f"Words.\n{deep}{begin}\nold\n{end}", 1: f"- a\n  {begin}\n  old\n  {end}", 2: f"1. a\n\n   {begin}\n   old\n\n   {end}", 3: f"- {begin}\n  old\n{end}",
             4: f"{begin}\nold", 5: f"old\n{end}", 6: f"{block(ident)}\n\n{block(ident)}", 7: f"{end}\nold\n{begin}", 8: f"{begin}\nold words {end}",
             9: f"{begin}\n{other[0]}\nkeep\n{other[1]}\n{end}", 10: f"{begin}\n{other[0]}\nkeep\n{end}\n{other[1]}",
             12: f"{begin}\n- old\n  {end}", 13: f" {begin}\n- old\n\n   {end}",
-            11: f"{begin.replace('<!-- ', '<!--')}\nold\n{end}",
+            11: f"{begin.replace('<!-- ', '<!--')}\nold\n{end}", 14: f"{begin[:-1]}\nold\n{end}", 15: f"{begin}\nold\n{end.replace('end', 'ende')}",
         }.get(kind)
         if wrong is None or pick.random() < 0.6:
             place[ident] = len(parts)
@@ -67,8 +68,10 @@ def check_file(test, seed):
     parts, place, damage = build(seed)
     nl = random.Random(seed).choice(("\n", "\r\n"))
 
+    bom = random.Random(-seed).choice(("", "", "\ufeff"))
+
     def whole(items):
-        return ("\n\n".join(items) + "\n").replace("\n", nl)
+        return bom + ("\n\n".join(items) + "\n").replace("\n", nl)
 
     text, words = whole(parts), f"seed {seed}, {damage}\n" + whole(parts)
     test.assertEqual(bool(patching.regions(text).damage), bool(damage), words)
@@ -91,14 +94,15 @@ def check_file(test, seed):
                     write()
                 continue
             after = write()
+            test.assertTrue(after.startswith(bom), words)
             test.assertLessEqual(sum((mark.id, mark.edge) == (ident, "start") for mark in patching.regions(after).markers), 1)
             if name == "append" or ident not in place and name not in ("replace", "remove"):
                 test.assertTrue(after.startswith(text), words)
             elif ident not in place:
                 test.assertEqual(after, text, words)
             elif name == "remove":
-                test.assertEqual([item for item in after.replace(nl, "\n").rstrip("\n").split("\n\n") if item],
-                                 whole(parts[:place[ident]] + parts[place[ident] + 1:]).replace(nl, "\n").rstrip("\n").split("\n\n")
+                test.assertEqual([item for item in after[len(bom):].replace(nl, "\n").rstrip("\n").split("\n\n") if item],
+                                 whole(parts[:place[ident]] + parts[place[ident] + 1:])[len(bom):].replace(nl, "\n").rstrip("\n").split("\n\n")
                                  if len(parts) > 1 else [], words)
             else:
                 made = readme._section([]) if name == "readme" else new
@@ -106,13 +110,28 @@ def check_file(test, seed):
 
 
 class RandomFileTests(unittest.TestCase):
+    def test_no_writer_can_go_around_the_guard(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.MD"
+            good = f"Text.\n{block('x')}\n"
+            for bad in (f"{good}{patching.marker_pair('y')[0]}\n", good.replace(" -->", " --", 1)):
+                path.write_bytes(bad.encode("utf-8"))
+                for write in (lambda: fsutil.atomic_write(path, good), lambda: fsutil.atomic_write_bytes(path, b"new"), lambda: backups.safe_update(Path(folder), path, good)):
+                    with self.assertRaisesRegex(patching.DamagedMarkers, r"\Aa\.MD: "):
+                        write()
+                self.assertEqual([(item.name, item.read_bytes()) for item in Path(folder).iterdir()], [("a.MD", bad.encode("utf-8"))])
+            for other in ("<!-- lliki:handover task=X -->", "<!-- lliki:shared-learning:start -->", "<!-- lliki: a note\nof two lines -->", "`<!-- lliki:managed:start`"):
+                path.write_bytes(f"{good}{other}\n".encode("utf-8"))
+                fsutil.atomic_write(path, good)
+                self.assertEqual(path.read_bytes(), good.encode("utf-8"))
+
     def test_writers_change_their_section_only_or_nothing(self):
         for seed in range(1500):
             check_file(self, seed)
 
     def test_malformed_text_takes_linear_time(self):
         begin, end = patching.marker_pair("x")
-        for text in (f"{begin}\n" * 20000, f"{end}\n" * 20000, f"{begin}\n{end}\n" * 10000, f"- {begin}\n" * 20000,
+        for text in (f"{begin[:-1]}\n" * 20000, f"{begin[:-1]}\n" * 20000 + end, f"<!-- x\n{begin}\n" * 10000, f"x {begin[:-1]} " * 20000 + end, f"{begin}\n" * 20000, f"{end}\n" * 20000, f"{begin}\n{end}\n" * 10000, f"- {begin}\n" * 20000,
                      "".join(patching.marker_pair(str(number))[0] + "\n" for number in range(20000))):
             started = time.monotonic()
             self.assertTrue(patching.problem(text))
@@ -131,6 +150,11 @@ class CommandTests(VerifyCase):
         "another inside": lambda text, begin, end: text.replace(end, f"{block('third', 'mine')}\n{end}"),
         "another across": lambda text, begin, end: f"{text.replace(end, patching.marker_pair('third')[0])}\nmine\n{end}\n"
                                                    f"{patching.marker_pair('third')[1]}\n",
+        "no bracket": lambda text, begin, end: text.replace(begin, begin[:-1]),
+        "no end of the comment": lambda text, begin, end: text.replace(end, end[:-4]),
+        "a changed word": lambda text, begin, end: text.replace(begin, begin.replace("start", "strt")),
+        "another space": lambda text, begin, end: text.replace(begin, begin.replace(" id=", "  id = ")),
+        "in a comment": lambda text, begin, end: text.replace(begin, f"<!-- old\n{begin}"),
         "another one damaged": lambda text, begin, end: f"{text}\n{patching.marker_pair('third')[0]}\nmine\n",
     }
 
@@ -139,43 +163,121 @@ class CommandTests(VerifyCase):
         self.path = next((self.root / "wiki" / "tasks").glob("TASK-001*.md"))
         self.lliki("task", "start", "TASK-001")
 
-    def each(self, relative, ident, kind, commands):
+    def tree(self):
+        """Every file of the repository but those of Git, where the local records are."""
+        return {path.relative_to(self.root).as_posix(): path.read_bytes() for path in self.root.rglob("*")
+                if path.is_file() and ".git" not in path.relative_to(self.root).parts}
+
+    def each(self, relative, commands, goes_on=()):
+        """No command changes any file while ``relative`` is damaged. Those in ``goes_on`` do their work and leave that file."""
         path = self.root / relative
         good = path.read_bytes().decode("utf-8")
-        begin, end = patching.marker_pair(ident, kind)
-        self.assertIn(begin, good)
+        for ident, kind in (("task-checks", "managed"), ("folder-index", "generated"), ("generic-agent-contract", "managed"),
+                            ("hermes-agent-contract", "managed"), ("lliki-contract", "managed"), ("claude-lliki-skill", "managed"), ("part", "managed")):
+            begin, end = patching.marker_pair(ident, kind)
+            if begin in good:
+                break
+        else:
+            good += f"\n{block('part')}\n"
         for form, change in self.FORMS.items():
-            for command in commands:
+            bad = change(good, begin, end).encode("utf-8")
+            self.assertNotEqual(bad, good.encode("utf-8"))
+            path.write_bytes(bad)
+            before = self.tree()
+            for command in (*commands, *goes_on):
                 with self.subTest(file=relative, form=form, command=command[:3]):
-                    bad = change(good, begin, end).encode("utf-8")
-                    self.assertNotEqual(bad, good.encode("utf-8"))
-                    path.write_bytes(bad)
                     at = command.index("--") if "--" in command else len(command)
                     code, out, err = run(*command[:at], "--root", str(self.root), *command[at:])
-                    self.assertEqual(path.read_bytes(), bad, out + err)
-                    self.assertRegex(out + err, rf"{re.escape(relative)}.*line \d+: ", f"exit {code}")
+                    if command in goes_on:
+                        self.assertEqual((code, path.read_bytes()), (0, bad), out + err)
+                    else:
+                        self.assertIn(code, (1, 2), out + err)  # 1: a task command that refuses
+                        self.assertEqual(self.tree(), before, out + err)
+                        self.assertRegex(out + err, rf"{re.escape(relative)}: the lliki markers are damaged: line \d+: .*nothing was changed.*To repair")
         path.write_bytes(good.encode("utf-8"))
 
-    def test_the_task_file(self):
-        pass_ = (PY, "-c", "print('fine')")
-        self.lliki("task", "verify", "run", "TASK-001", "--shared", "--", *pass_)
-        rel = self.path.relative_to(self.root).as_posix()
-        self.each(rel, "task-checks", "managed", (
-            ("task", "verify", "run", "TASK-001", "--shared", "--", *pass_), ("task", "evidence", "capture", "TASK-001"),
-            ("task", "evidence", "add", "TASK-001", "AGENTS.md", "--shared"), ("task", "append", "TASK-001", "--heading", "More", "x"),
-            ("task", "complete", "TASK-001", "--result", "Done.")))
-
-    def test_contracts_indexes_and_the_issue_list(self):
-        self.lliki("integration", "install", "generic")
-        self.each("AGENTS.md", "generic-agent-contract", "managed", (("integration", "install", "generic"), ("integration", "remove", "generic")))
-        self.lliki("integration", "install", "hermes")
-        self.each(".hermes.md", "hermes-agent-contract", "managed", (("integration", "install", "hermes"), ("integration", "remove", "hermes")))
-        self.each("wiki/docs/docs-index.md", "folder-index", "generated", (("index",), ("status", "--fix"), ("update",)))
-        issues = self.root / "wiki" / "tasks" / "known-issues.md"
+    def test_the_files_of_a_task(self):
+        check = ("task", "verify", "run", "TASK-001", "--shared", "--", PY, "-c", "print('fine')")
+        self.lliki(*check)
+        self.lliki("task", "-n", "Second")
         self.lliki("issues", "new", "--title", "One", "--reproduce", "true")
-        issues.write_bytes(issues.read_bytes() + f"\n{block('part')}\n".encode("utf-8"))
-        self.each("wiki/tasks/known-issues.md", "part", "managed", (("issues", "new", "--title", "Two", "--reproduce", "true"),
-                                                                     ("issues", "resolve", "KI-001", "--task", "TASK-001")))
+        pad, index, issues = "wiki/tasks/scratchpad.md", "wiki/tasks/tasks-index.md", "wiki/tasks/known-issues.md"
+        ends = (("task", "standby", "TASK-001"), ("task", "block", "TASK-001", "--reason", "x"), ("task", "cancel", "TASK-001"),
+                ("task", "complete", "TASK-001", "--result", "Done."), ("task", "complete", "TASK-001", "--not-verified", "x"),
+                ("task", "start", "TASK-002", "--standby-current"))
+        resolve = ("issues", "resolve", "KI-001", "--task", "TASK-001")
+        self.each(self.path.relative_to(self.root).as_posix(), (
+            *ends, resolve, ("task", "evidence", "capture", "TASK-001"), ("task", "evidence", "add", "TASK-001", "AGENTS.md", "--shared"),
+            ("task", "append", "TASK-001", "--heading", "More", "x")), goes_on=(check,))
+        self.each(pad, ends)
+        self.each(index, (*ends, ("task", "-n", "Third"), ("index",), ("status", "--fix"), ("update",)))
+        self.each(issues, (resolve, ("issues", "new", "--title", "Two", "--reproduce", "true")))
+        self.lliki("task", "standby", "TASK-001")
+        for relative in (self.path.relative_to(self.root).as_posix(), index):
+            self.each(relative, (("task", "resume", "TASK-001"),))
+        for relative in (issues, index):
+            self.each(relative, (("task", "new", "--from-issue", "KI-001", "--start"),))
+
+    def test_contracts_and_documents(self):
+        self.lliki("integration", "install", "generic")
+        self.lliki("integration", "install", "hermes")
+        self.lliki("init", "--default", "--agent", "claude", "--non-interactive", "--yes")
+        self.lliki("integration", "install", "claude")
+        self.lliki("note", "-n", "An idea")
+        (self.root / "entry.txt").write_bytes(b"More.\n")
+        init = ("init", "--default", "--agent", "claude", "--non-interactive", "--yes")
+        self.each("AGENTS.md", (("integration", "install", "generic"), ("integration", "remove", "generic"), ("update",)))
+        self.each("CLAUDE.md", (init, ("update",)))
+        self.each(".hermes.md", (("integration", "install", "hermes"), ("integration", "remove", "hermes")))
+        self.each(".claude/skills/lliki/SKILL.md", (("integration", "install", "claude"), ("integration", "remove", "claude"), ("update",)))
+        document = "wiki/docs/development-workflow.md"
+        review = (("doc", "reviewed", document), ("doc", "stale", document, "--reason", "x"))
+        self.each("wiki/docs/docs-index.md", (*review, ("doc", "-n", "More"), ("index",), ("status", "--fix"), ("update",), init))
+        self.each(document, (*review, ("doc", "append", document, "x")))
+        note = next(path.relative_to(self.root).as_posix() for path in (self.root / "wiki/notes").glob("*idea*.md"))
+        self.each(note, (("note", "append", "idea", "--file", str(self.root / "entry.txt")),))
+        self.each("wiki/notes/notes-index.md", (("note", "append", "idea", "--file", str(self.root / "entry.txt")), ("note", "-n", "Other", "--index")))
+        self.each("wiki/decisions.md", (("decisions", "new", "--title", "D"),))
+        self.each("wiki/lessons_learned.md", (("lessons", "new", "--title", "L"),))
+
+    def test_a_signature_is_kept_and_is_no_indentation(self):
+        self.lliki("init", "--default", "--agent", "claude", "--non-interactive", "--yes")
+        for name in ("generic", "hermes"):
+            self.lliki("integration", "install", name)
+        for relative, ident, kind, command in (
+                ("AGENTS.md", "generic-agent-contract", "managed", ("integration", "install", "generic")),
+                (".hermes.md", "hermes-agent-contract", "managed", ("integration", "install", "hermes")),
+                ("CLAUDE.md", "lliki-contract", "managed", ("init", "--default", "--agent", "claude", "--non-interactive", "--yes")),
+                ("wiki/docs/docs-index.md", "folder-index", "generated", ("index",))):
+            path = self.root / relative
+            good = path.read_bytes().decode("utf-8")
+            begin, end = patching.marker_pair(ident, kind)
+            for head in ("", good.partition(begin)[0]):  # the marker in the first line, and as it is
+                whole = head + begin + good.partition(begin)[2]
+                old = head + begin + "\nold\n" + end + good.partition(end)[2]
+                path.write_bytes(("\ufeff" + old).encode("utf-8"))
+                self.lliki(*command)
+                self.assertEqual(path.read_bytes().decode("utf-8"), "\ufeff" + whole, relative)
+        self.lliki("task", "verify", "run", "TASK-001", "--shared", "--", PY, "-c", "print('fine')")
+        self.path.write_bytes(b"\xef\xbb\xbf" + self.path.read_bytes())
+        self.lliki("task", "verify", "run", "TASK-001", "--shared", "--", PY, "-c", "print('fine')")
+        self.lliki("task", "complete", "TASK-001")
+        self.assertTrue(self.path.read_bytes().startswith(b"\xef\xbb\xbf---"))
+
+    def test_code_in_a_damaged_file_is_no_result(self):
+        real, example = (f"- `{name}`: failed at `abcd1234` (2027-01-01) in `.`, id 1234567{number}" for number, name in enumerate(("real", "example")))
+        begin = patching.marker_pair("task-checks")[0]
+        text = self.path.read_bytes().decode("utf-8")
+        for start in (begin, begin[:-1], begin[:-4]):  # the lines go on when the comment does not end
+            for code in (f"```markdown\n{example}\n```", f"Words.\n\n    {example}", f"> {example}"):
+                for where in (f"{code}\n\n{start}\n## Recorded checks\n\n{real}\n", f"{start}\n## Recorded checks\n\n{real}\n\n{code}\n"):
+                    with self.subTest(start=start, code=code):
+                        self.path.write_bytes(f"{text}\n{where}".encode("utf-8"))
+                        data = json.loads(self.lliki("task", "summary", "TASK-001", "--base", "HEAD", "--json"))
+                        self.assertEqual([item["command_text"] for item in data["shared_checks"]], ["real"])
+                        out = self.lliki("context")
+                        self.assertIn("failed: real", out)
+                        self.assertNotIn("failed: example", out)
 
     def test_markers_with_up_to_three_spaces_come_back_to_the_margin(self):
         self.lliki("integration", "install", "generic")

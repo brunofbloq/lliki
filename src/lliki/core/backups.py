@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .fsutil import atomic_write, display_path, open_regular, read_regular_bytes, safe_relative
+from .fsutil import atomic_write, display_path, open_regular, read_regular_bytes, refuse_damaged, safe_relative
 
 STATE_DIRNAME = ".lliki-state"
 SIDECAR_SUFFIX = ".lliki.json"
@@ -215,6 +215,7 @@ def safe_update(
     if path.exists():
         if read_regular_bytes(path) == encoded:
             return None
+        refuse_damaged(path)  # before the backup, which would only go again
         backup = create_backup(root, path, backup_dir=backup_dir, operation=operation)
     try:
         atomic_write(path, content)

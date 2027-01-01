@@ -31,6 +31,9 @@ _BREAK = re.compile(r"[ \t\r]*(?:$|#{1,6}(?:[ \t\r]|$)|(?:[-*+]|\d{1,9}[.)])(?:[
 _SINGLE = re.compile(r"[ \t\r]*(?:$|#{1,6}(?:[ \t\r]|$)|\|)")
 
 
+# What can only be meant as a marker of a section, also when a part of it is wrong. Other comments of lliki have no such words.
+MARKER_LIKE = re.compile(r"<!--[ \t]*lliki[ \t]*:[ \t]*(?:managed\b|generated\b|(?:task-(?:evidence|completion|checks)|lliki-readme|folder-index|"
+                         r"wiki-rules|[a-z]+-agent-contract|lliki-contract|claude-lliki-skill)\b|(?:[\w-]*[ \t]*:)?[ \t]*(?:start|end)[ \t]+id\b)", re.IGNORECASE)
 _SECTION = re.compile(r"<!-- lliki:(managed|generated):(start|end) id=(\S+) --> *\Z")
 
 
@@ -70,6 +73,8 @@ class Fences:
     def step(self, line: str) -> bool:
         self.begins = self.item = self.deep = self.literal = False
         line = line.rstrip("\r\n")
+        if line.startswith("\ufeff"):  # the signature of a file is no text
+            line = line[1:]
         if "\t" in line:
             line = line.expandtabs(4)
         text = line.lstrip(" ")
@@ -159,6 +164,8 @@ def headings(text: str, start: int = 0) -> Iterator[Heading]:
     """The ``#`` headings of ``text`` from the offset ``start`` on that begin in the first column,
     outside fenced code. Closing ``#`` are no part of the title, which can be empty."""
     fences = Fences()
+    if start == 0 and text.startswith("\ufeff"):
+        start = 1
     while start <= len(text):
         end = text.find("\n", start)
         end = len(text) if end < 0 else end
@@ -185,10 +192,12 @@ class Scan(NamedTuple):
     of them. Who needs a part of the text takes lines from here and never reads the part again."""
     lines: List[str]  # as a reader sees them: without HTML comments, when these were asked to go
     code: List[bool]  # in a fenced code block
+    literal: List[bool]  # code by its indentation
     begins: List[bool]  # the first line of one
     items: List[bool]  # begins an item of an outer list
     comments: List[Tuple[int, int, bool]]  # where each one begins, outside code and quotes: index of the line, column,
-    # and whether it is a block of its own there: outside every list item, after at most three spaces
+    # and whether it is a block of its own there: outside every list item, after at most three spaces. Also each marker
+    # of a section inside a comment, and one without an end
     opened: Optional[int]  # the number, from 1, of the line whose block is never closed
 
     def outside(self, *, gap: bool = False) -> Iterator[str]:
@@ -280,23 +289,27 @@ class _Spans:
 def scan(text: str, *, comments: bool = False) -> Scan:
     """Read ``text`` once. Its HTML comments go, unless ``comments`` keeps them. In fenced code and in code spans
     ``<!--`` is text, and so is one without an end, also when its list item ends first. A comment after other text of its line ends in the same
-    paragraph, or it is text too. What follows a comment on its line begins no code block."""
+    paragraph, or it is text too. What follows a comment on its line begins no code block. A marker of a section that does not end on its own
+    line is text as well: it is damaged, and what stands below it must not go with it. A signature (BOM) is left out."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
     lines = text.split("\n")
     if comments or "<!--" not in text:
-        fences, opened, code, begins, items = Fences(), 0, [], [], []
+        fences, opened, code, literal, begins, items = Fences(), 0, [], [], [], []
         for number, line in enumerate(lines, 1):
             code.append(fences.step(line))
+            literal.append(fences.literal)
             begins.append(fences.begins)
             items.append(fences.item)
             opened = number if fences.begins else opened
-        return Scan(lines, code, begins, items, [], opened if fences.open else None)
+        return Scan(lines, code, literal, begins, items, [], opened if fences.open else None)
     starts = [0]
     for line in lines:
         starts.append(starts[-1] + len(line) + 1)
     starts[-1] = len(text)
     parts: List[str] = []
     fences, opened = Fences(), 0
-    code, begins, items = [False] * len(lines), [False] * len(lines), [False] * len(lines)
+    code, literal, begins, items = ([False] * len(lines) for _ in range(4))
     places: List[Tuple[int, int, bool]] = []
     closing = 0  # the first "-->" from the last place that was asked; the places only grow
 
@@ -324,7 +337,14 @@ def scan(text: str, *, comments: bool = False) -> Scan:
         leaves[base] = line
         return line >= len(lines) or starts[line] >= end
 
+    def swallows(start: int, end: int) -> bool:
+        """Whether the comment ``text[start:end]`` is a marker that does not end on its line."""
+        return bool(MARKER_LIKE.match(text, start)) and text.find("\n", start, end) >= 0
+
     def drop(start: int, end: int) -> None:
+        for found in MARKER_LIKE.finditer(text, start + 4, end):
+            line = bisect_right(starts, found.start(), 0, len(lines)) - 1
+            places.append((line, found.start() - starts[line], False))
         parts.append("\n" * text.count("\n", start, end))  # each line keeps its number
 
     number = at = 0
@@ -341,13 +361,14 @@ def scan(text: str, *, comments: bool = False) -> Scan:
             continue
         lead = _LEAD.match(text, at).end()  # type: ignore[union-attr]  # it matches nothing too
         if fresh and fences.literal:
+            literal[number] = True
             number += 1
             parts.append(text[at:starts[number]])
             at = starts[number]
             continue
         if text.startswith("<!--", lead) and not (fresh and fences.deep):
             end = after_comment(lead + 4)
-            if end >= 0 and same_item(number, end, fences.base):
+            if end >= 0 and not swallows(lead, end) and same_item(number, end, fences.base):
                 places.append((number, lead - starts[number], fresh and fences.base == 0))
                 parts.append(text[at:lead])
                 drop(lead, end)
@@ -360,7 +381,7 @@ def scan(text: str, *, comments: bool = False) -> Scan:
         if not _SINGLE.match(lines[number]):
             while last < len(lines) and not _BREAK.match(lines[last]):
                 fences.step(lines[last])
-                items[last] = fences.item
+                items[last], literal[last] = fences.item, fences.literal
                 last += 1
         stop = starts[last]
         spans = None
@@ -376,13 +397,14 @@ def scan(text: str, *, comments: bool = False) -> Scan:
                 look = end if end >= 0 else look
             elif token.group(0) == "<!--":
                 end = after_comment(look)
-                if 0 <= end <= stop:
-                    line = bisect_right(starts, token.start(), 0, len(lines)) - 1
-                    if not _QUOTE.match(lines[line]):
-                        places.append((line, token.start() - starts[line], False))
+                whole = 0 <= end <= stop and not swallows(token.start(), end)
+                line = bisect_right(starts, token.start(), 0, len(lines)) - 1
+                if (whole or MARKER_LIKE.match(text, token.start())) and not _QUOTE.match(lines[line]):
+                    places.append((line, token.start() - starts[line], False))
+                if whole:
                     parts.append(text[at:token.start()])
                     drop(token.start(), end)
                     at = look = end
         parts.append(text[at:stop])
         number, at = last, stop
-    return Scan("".join(parts).split("\n"), code, begins, items, places, opened if fences.open else None)
+    return Scan("".join(parts).split("\n"), code, literal, begins, items, places, opened if fences.open else None)

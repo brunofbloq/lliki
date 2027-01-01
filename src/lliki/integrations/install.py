@@ -17,7 +17,7 @@ from lliki.core.agents import (
 )
 from lliki.core.backups import create_backup, finish_backup, safe_update
 from lliki.core.fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
-from lliki.core.patching import append_section, locate_section, naming, remove_section, replace_section
+from lliki.core.patching import append_section, check_files, locate_section, naming, remove_section, replace_section
 from lliki.core.resources import managed_template, read_template
 
 
@@ -209,9 +209,17 @@ def install_native(root: Path, name: str) -> dict:
     }
 
 
+def written_files(root: Path, selected: Iterable[str]) -> List[str]:
+    """The Markdown files that the installers and removers of these integrations change."""
+    files = {"claude": CLAUDE_SKILL, "hermes": ".hermes.md", "gemini": "GEMINI.md"}
+    return [files.get(name, "AGENTS.md") for name in selected if name != "claude" or not _skill_is_linked(root)]
+
+
 def install_selected(root: Path, selected: Iterable[str], claude_hooks: bool = False,
                      capture_hooks: bool = False) -> list[dict]:
     results: list[dict] = []
+    selected = list(selected)
+    check_files(root, [root / name for name in written_files(root, selected)])
     for name in selected:
         if name in NATIVE_READERS and name != "hermes":
             results.append(install_native(root, name))
@@ -374,6 +382,8 @@ def remove_native(name: str) -> dict:
 
 def remove_selected(root: Path, selected: Iterable[str]) -> list[dict]:
     results: list[dict] = []
+    selected = list(selected)
+    check_files(root, [root / name for name in written_files(root, selected)])
     for name in selected:
         if name in NATIVE_READERS and name != "hermes":
             results.append(remove_native(name))

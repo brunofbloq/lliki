@@ -1037,13 +1037,14 @@ def _print(line: str) -> str:
 
 def _section_lines(text: str) -> List[str]:
     """What stands between the markers, never an error. When the markers are damaged: every line of the file that lliki
-    wrote, and the other lines about a command as far as the section can be told. A failure is said wherever it is now."""
+    wrote, and the other lines about a command as far as the section can be told, without code. A failure is said wherever
+    it is now."""
     found = patching.regions(text)
     inside = [line.rstrip("\r") for line in (read_section(text, SECTION_ID) or "").split("\n")]
     if not (found.damage and any(mark.id == SECTION_ID for mark in found.markers)):
         return inside[1:-1]
-    known = [line.strip() for line in text.split("\n") if _readable(line.strip())]
-    return known + [line.strip() for line in inside if line.strip().startswith("- `") and line.strip() not in set(known)]
+    return [line.strip() for line, inside in patching.lines_outside_code(text, SECTION_ID)
+            if _readable(line.strip()) or inside and line.strip().startswith("- `")]
 
 
 def belongs(line: str, check: Dict[str, Any], *, ever: bool = False) -> bool:
