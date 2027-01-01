@@ -136,8 +136,11 @@ class SharedFolderTests(Case):
         self.assertEqual(len(self.shared_lines()), 2)
 
     def as_1_4_0(self):
-        """The lines without a folder, as 1.4.0 wrote them."""
-        self.write(REL, re.sub(r"\) in `[^`]*`$", ")", self.read(REL), flags=re.MULTILINE))
+        """The lines as 1.4.0 wrote them: without a folder, and with the whole command, home folder included."""
+        text = re.sub(r"\) in `[^`]*`$", ")", self.read(REL), flags=re.MULTILINE)
+        for check in self.checks():
+            text = text.replace(f"- `{capture.shown(check['command'])}`: ", f"- `{verify.command_text(check['command'])}`: ")
+        self.write(REL, text)
 
     def test_a_line_of_1_4_0_stays_while_its_folder_is_not_clear(self):
         self.verified(*self.COMMAND, extra=("--shared", "--cwd", "wiki"))
