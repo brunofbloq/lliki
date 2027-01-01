@@ -304,6 +304,8 @@ Also in 1.3.0:
 - KI-021, KI-022: two starts at the same moment can both succeed, and a killed command can leave a lock for an hour.
 - KI-023, KI-024: an issue number can be given twice across worktrees, and an ID with more than 4300 digits stops its list.
 - KI-025: a tasks index that was committed while a task was active is stale in a clone.
+- KI-027: after `lliki task append ID --heading Result`, `lliki task complete ID --result TEXT` stops and changes nothing.
+  Complete the task without `--result`.
 
 ### If you used lliki from the main branch before this release
 

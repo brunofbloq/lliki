@@ -120,3 +120,10 @@ matter because it is not a task.
 - **Impact:** When a task was committed on main, and HEAD is then detached at that commit or a new branch is made from it, `lliki task summary` and the completion evidence of `lliki task complete` leave these commits out: 0 changed files. Both say how many commits are not counted and name `--base`. Work that stays on main, is pushed from main, or is on a branch that main was fast-forwarded to is counted. New since 1.3.0, whose completion evidence listed the files.
 - **Reproduce:** On main, run `lliki task start TASK-001`, commit a change, then `git checkout --detach` or `git checkout -b topic`, and run `lliki task summary TASK-001`.
 - **Workaround:** Name the commit before the work: `lliki task summary TASK-001 --base COMMIT` and `lliki task complete TASK-001 --base COMMIT`. Tried in both situations.
+
+## KI-027: task complete --result stops after a result was appended
+
+- **Found in:** [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0]] (2027-01-01)
+- **Impact:** `lliki task append ID --heading Result`, which the agent instructions name, writes a second heading `## Result` below the empty `# Result` of the task template. `lliki task complete ID --result TEXT` then exits 2 with "the task has 2 Result headings; refusing to choose one" and changes nothing. Nothing is lost, and `complete` without `--result`, as in the instructions, works. Also in 1.3.0, with `lliki append`.
+- **Reproduce:** In a fresh project, run `lliki task -n "Fix sum" --start`, `lliki task append TASK-001 --heading Result "done half"` and `lliki task complete TASK-001 --result r`.
+- **Workaround:** Leave out `--result`: the appended text is the result, and `--validation` can still be given. Removing the empty heading alone does not help, because `--result` does not overwrite a section that has content.
