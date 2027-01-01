@@ -438,7 +438,7 @@ source scratchpad that is not a regular file or sits behind a symlink (also a li
 `wiki/` or `wiki/tasks`), and one that does not name the task are refused (exit `1`,
 nothing changed). A path that another repository has taken over since is not a linked
 worktree. Outside `resume` the flag is a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: c0c78cb -->
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 5a828ef -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,
@@ -451,8 +451,8 @@ without a recorded check.
 
 `complete` also returns `advisories` (and prints `NOTE:` lines): advice only,
 nothing is edited. It lists each maintained document in `wiki/docs/` that names a
-file this task changed (the working tree plus the branch since it forked from
-`main` or `master`; the task records and the decision and lesson logs are not
+file this task changed (the files of the completion evidence; "may have changed" when Git
+cannot tell which commits are other work; the task records and the decision and lesson logs are not
 counted) and each document with unticked checkboxes. Review them by hand.
 
 `complete` can also record the task's concise summary in the same command.
