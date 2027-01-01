@@ -65,7 +65,7 @@ task (`lliki task -n` / `lliki task start`), export context
 record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
 append a result (`lliki task append TASK-... --heading Result --file ...`), record
 a check (`lliki task verify run`), summarise a change (`lliki task summary`), complete
-(`lliki task complete --json`, which writes the evidence), validate with `lliki status --strict --json`, and run non-interactively with
+(`lliki task complete <id> --no-json`, which writes the evidence and clears the scratchpad), validate with `lliki status --strict --json`, and run non-interactively with
 `LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`; the
 `LLIKI_AGENT=1` profile enables those defaults together. Ordinary
 Markdown is edited directly under repository rules; the CLI is used for IDs,

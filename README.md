@@ -53,7 +53,7 @@ New to lliki? [First use in five minutes](https://github.com/brunofbloq/lliki/bl
 
 | Without lliki | With lliki |
 | --- | --- |
-| After a context compaction or session reset, the agent rereads the repo to find its place. | The agent resumes from `wiki/tasks/scratchpad.md` and the task file. |
+| After a context compaction or session reset, the agent rereads the repo to find its place. | The next agent takes over with `lliki context --no-json`, which names the scratchpad state, the task and the files to read. |
 | Decisions and findings stay in chat and are lost. | Decisions and lessons are appended to `wiki/decisions.md` and `wiki/lessons_learned.md`. |
 | Every agent needs its own setup. | `AGENTS.md` is always created; Claude Code, Gemini CLI and Hermes get small adapters. |
 | The same investigation is repeated. | Notes, explorations and a lexical `lliki search` keep earlier work findable. |

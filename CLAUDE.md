@@ -53,7 +53,7 @@ formatting sweeps, renames, dependency upgrades, generated-file churn and cleanu
 scope. Keep acceptance criteria stable; record progress in the scratchpad, not by
 checking boxes in the task file.
 
-Project commands and toolchain procedures belong in `wiki/docs/development-workflow.md`;
+Project commands and toolchain belong in `wiki/docs/development-workflow.md`;
 protected paths and modification procedures in `wiki/docs/repository-rules.md`. Do not
 duplicate them here.
 
@@ -65,8 +65,7 @@ remain authoritative over generic guidance.
 
 When the `lliki` CLI is available, use it internally for mechanical operations such as
 structural inspection, template checks, index refresh, safe appends, context routing and
-wiki validation. The user should not need to run these commands during normal
-development.
+validation. The user should not need to run these commands during development.
 
 When running `lliki` from a script or non-interactive agent, set `LLIKI_NO_INPUT=1` (or
 `--non-interactive`) so a prompt fails fast; supply content with inline text, `--file` or
@@ -87,19 +86,20 @@ Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
 - keep a failure you do not fix: `lliki capture -- <command>`; if real,
   `lliki issues new --title "..." --from-capture <n>`
 - summarise: `lliki task summary <id>`
-- complete: `lliki task complete --no-json --not-verified "..."`; it writes the evidence, so
+- complete: `lliki task complete <id> --no-json --not-verified "..."`; it writes the evidence, so
   do not write that by hand
 - validate: `lliki status --strict --json`, refresh indexes with `lliki status --fix`
 
 ## Wiki Updates
 
-The implementing agent owns the semantic wiki updates its work causes. After meaningful
+The implementing agent owns the wiki updates its work causes. After meaningful
 task events and at the end of each request, review whether the wiki needs an update; when
 project truth did not change, do not edit the wiki merely to update a timestamp. Apply
 focused changes only: the active task's concise result and validation summary, an accepted
 decision only when a real decision was made, a confirmed reusable lesson, maintained
-documentation only when durable truth changed, the tasks index when task metadata changed,
-and reset the scratchpad at completion. Ingest, lint, promotion, provenance, staleness
+documentation only when durable truth changed, the tasks index when task metadata changed;
+`lliki task complete` clears the scratchpad, and without the CLI reset it after completing.
+Ingest, lint, promotion, provenance, staleness
 and contradiction rules are in `wiki/wiki-rules.md`.
 
 ## Completion and Reporting

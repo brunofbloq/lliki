@@ -15,7 +15,9 @@ Review the work completed for the current request and update the project wiki on
 6. Append a lesson only for a confirmed, reusable finding.
 7. Update maintained documentation only when durable project truth changed.
 8. Refresh the tasks index with `lliki status --fix` when task metadata changed.
-9. Reset `wiki/tasks/scratchpad.md` to the inactive template.
+9. Complete the task with `lliki task complete <id> --no-json --not-verified "..."`; it
+   clears `wiki/tasks/scratchpad.md` when it succeeds. Without the CLI, reset
+   `wiki/tasks/scratchpad.md` to the inactive template after completing.
 10. Do not copy scratchpad history or long evidence dumps into the completed task.
 11. Do not rewrite unrelated files or create timestamp-only edits.
 12. Preserve unresolved risks, assumptions, and untested conditions explicitly.

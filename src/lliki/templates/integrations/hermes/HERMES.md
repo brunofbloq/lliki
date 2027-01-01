@@ -18,7 +18,7 @@ Use `wiki/tasks/scratchpad.md` as the only local handover file; keep it bounded,
 obsolete content, no transcripts or copied specs. Update the next action and what
 failed after each step, and commit half-finished work with a clear message.
 
-Use local `lliki` for inspection, routing, validation or index refresh; the user need not
+Use local `lliki` for inspection, routing, validation or refresh; the user need not
 run it. From a script or non-interactive agent set `LLIKI_NO_INPUT=1` (or
 `--non-interactive`) so a prompt fails fast; supply text inline, with `--file` or
 `--stdin`. `--json` output is compact.
@@ -38,7 +38,7 @@ Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
 - keep a failure you do not fix: `lliki capture -- <command>`; if real,
   `lliki issues new --title "..." --from-capture <n>`
 - summarise: `lliki task summary <id>`
-- complete: `lliki task complete --no-json --not-verified "..."`; it writes the evidence, so
+- complete: `lliki task complete <id> --no-json --not-verified "..."`; it writes the evidence, so
   do not write that by hand
 - validate: `lliki status --strict --json`, refresh indexes with `lliki status --fix`
 <!-- lliki:managed:end id=hermes-agent-contract -->

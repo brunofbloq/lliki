@@ -141,7 +141,8 @@ task reference, current state, one concrete next action, and blocker (or
 `None`). Raw session capture, when available, is additional provenance rather
 than a substitute for this checkpoint. Parallel tasks use separate worktrees.
 Do not store transcripts, copied task specifications, or chronological progress
-logs here. Replace stale state; reset after task completion.
+logs here. Replace stale state. A successful `lliki task complete` clears it; without the CLI reset
+it after completing.
 Update the scratchpad after each meaningful step (a decision, a changed file, a validation run,
 a blocker, a change of plan), so a stop at any point leaves a current task reference, state and next action.
 Replace the previous state; do not append a log of steps.
@@ -161,7 +162,8 @@ Read this section alone at the end of a task: it needs no other part of this fil
    Refresh the index (`lliki status --fix`), then commit the work and these documents
    with a clear message.
 4. Complete the task: `lliki task complete <id> --no-json --not-verified "what was not checked"`.
-   It writes the evidence (commits, file hashes, checks), so do not write that by hand.
+   It writes the evidence (commits, file hashes, checks) and clears the scratchpad when it
+   succeeds (a failure keeps it), so do not write that by hand.
    Read its notes; a note is not a decision, and nothing is rewritten for you. Commit the
    record. Then `lliki task verify status <id>` names any listed file that changed since;
    if one did, run `lliki task evidence capture <id>` and commit again.
@@ -226,15 +228,17 @@ Use at task completion or when a conclusion becomes durable.
 5. Update `wiki/docs/` only when current validated project behavior changed.
 6. Resolve or clearly mark affected exploratory material.
 7. Refresh the generated tasks index when task metadata changed.
-8. Reset `wiki/tasks/scratchpad.md` to its inactive template.
-9. Do not copy scratchpad history or long evidence dumps into the completed
+8. Do not copy scratchpad history or long evidence dumps into the completed
    task. Run checks through `lliki task verify run <id> --shared -- <command>`, the test
-   command itself without a pipe or `|| true`; `lliki task complete`
-   then writes the commits, changed files with hashes and check results. State what
-   was not checked with `--not-verified`.
-10. `lliki task complete` prints advisory notes for maintained docs that name a
-    file the task changed or still have unticked checkboxes. Review them by hand;
-    nothing is rewritten automatically.
+   command itself without a pipe or `|| true`; `lliki task complete <id>`
+   then writes the commits, changed files with hashes and check results and clears
+   `wiki/tasks/scratchpad.md` when it succeeds. State what was not checked with
+   `--not-verified`.
+9. `lliki task complete <id>` prints advisory notes for maintained docs that name a
+   file the task changed or still have unticked checkboxes. Review them by hand;
+   nothing is rewritten automatically.
+10. Without the CLI, reset `wiki/tasks/scratchpad.md` to its inactive template after the
+    completion; with it, completion already cleared the scratchpad.
 
 Superseding a decision: the new entry says `supersedes DEC-nnn` and the replaced
 entry's Status becomes `Superseded by DEC-nnn` (or `Accepted; partly superseded

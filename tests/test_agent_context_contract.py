@@ -241,6 +241,93 @@ def make_fixture(root: Path) -> None:
     git(root, "commit", "-q", "-m", "tasks and records")
 
 
+INSTRUCTION_FILES = (
+    "CLAUDE.md", "AGENTS.md", "skills/lliki/SKILL.md", "wiki/wiki-rules.md",
+    "wiki/docs/examples/minimal-repo/AGENTS.md",
+    "wiki/docs/examples/minimal-repo/wiki/wiki-rules.md",
+    "README.md",
+)
+RESET = re.compile(
+    r"(?i)\b(?:reset|clears?|clearing)\b[^.\n]{0,100}\bscratchpad\b"
+    r"|\bscratchpad\b[^.\n]{0,100}\b(?:reset|clears?|cleared|inactive template)\b")
+
+
+def instruction_files():
+    for name in CONTRACT_TEMPLATES:
+        yield Path("src/lliki/templates") / name
+    for name in PROMPTS:
+        yield Path("src/lliki/templates/prompts") / (name + ".md")
+    yield Path("src/lliki/templates/wiki/wiki-rules.md")
+    for name in INSTRUCTION_FILES:
+        yield Path(name)
+    for path in sorted(Path("wiki/docs").glob("*.md")):
+        yield path
+
+
+def resets_before_completion(text: str):
+    """A scratchpad reset instruction that appears before any task completion mention."""
+    first = text.find("lliki task complete")
+    found = []
+    for match in RESET.finditer(text):
+        window = text[max(0, match.start() - 180):match.end() + 120]
+        lower = window.lower()
+        after = ("without the cli" in lower or "no cli" in lower or
+                 ("complet" in lower and ("after" in lower or "at completion" in lower
+                                          or "when it succeeds" in lower)))
+        if first == -1:
+            if not after:
+                found.append(match.group(0))
+        elif match.start() < first and not after:
+            found.append(match.group(0))
+    return found
+
+
+class InstructionConsistencyTests(unittest.TestCase):
+    def test_the_skill_does_not_promise_the_active_task_in_bare_lliki(self):
+        for path in (REPO / "skills/lliki/SKILL.md",
+                     REPO / "src/lliki/templates/integrations/claude/SKILL.md"):
+            with self.subTest(path=path.relative_to(REPO).as_posix()):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("short status", text)
+                self.assertIn("The active task comes from `lliki context --no-json`", text)
+                self.assertNotIn("prints the active task", text)
+
+    def test_the_skill_separates_no_wiki_from_a_wiki_without_its_index(self):
+        for path in (REPO / "skills/lliki/SKILL.md",
+                     REPO / "src/lliki/templates/integrations/claude/SKILL.md"):
+            with self.subTest(path=path.relative_to(REPO).as_posix()):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("No `wiki/` folder: ask before `lliki init`", text)
+                self.assertIn("Without `wiki/wiki-index.md` in an existing wiki: `lliki update`", text)
+                self.assertNotIn("`wiki/wiki-index.md` is missing: ask before `lliki init`", text)
+
+    def test_no_instruction_resets_the_scratchpad_before_completing(self):
+        old = ("8. Reset `wiki/tasks/scratchpad.md` to its inactive template.\n"
+               "9. `lliki task complete` writes the evidence and clears it.\n")
+        self.assertNotEqual(resets_before_completion(old), [], "the check must see the old order")
+        old_prompt = "9. Reset `wiki/tasks/scratchpad.md` to the inactive template.\n"
+        self.assertNotEqual(resets_before_completion(old_prompt), [], "the check must see a reset with no completion")
+        for path in instruction_files():
+            with self.subTest(path=path.as_posix()):
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(resets_before_completion(text), [], path.as_posix())
+
+    def test_completion_clears_the_scratchpad_and_a_failure_keeps_it(self):
+        with tempfile.TemporaryDirectory(prefix="lliki-scratchpad-") as temp:
+            root = Path(temp) / "repo"
+            make_fixture(root)
+            scratchpad = root / "wiki/tasks/scratchpad.md"
+            before = scratchpad.read_bytes()
+            failed = cli(root, "task", "complete", "TASK-001", "--result-file", "no-such-result.md")
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(scratchpad.read_bytes(), before, "a failed completion changed the scratchpad")
+            done = cli(root, "task", "complete", "TASK-001", "--no-json", "--not-verified", "omitted")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            after = scratchpad.read_text(encoding="utf-8")
+            self.assertNotIn("TASK-001", after)
+            self.assertRegex(after, r"(?i)no active task|inactive")
+
+
 class CommandExecutionTests(unittest.TestCase):
     def test_every_command_in_contracts_skill_prompts_and_wiki_rules_runs_as_written(self):
         commands, seen = [], set()

@@ -20,7 +20,7 @@ Take over work with one call: `lliki context --no-json`; without the CLI, read
 7. Keep a failure you do not fix: `lliki capture -- <command>`; if real,
    `lliki issues new --title "..." --from-capture <n>`.
 8. Summarise for its reviewer: `lliki task summary <id>`.
-9. Complete: `lliki task complete --no-json --not-verified "..."`; it writes the evidence
+9. Complete: `lliki task complete <id> --no-json --not-verified "..."`; it writes the evidence
    (commits, file hashes, checks), so do not write that by hand.
 10. Validate: `lliki status --strict --json`, refreshing indexes with `lliki status --fix`.
 11. Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
