@@ -33,7 +33,7 @@ REQUIRED_COMMANDS = (
     "lliki doc -n",
     "lliki decisions new",
     "lliki lessons new",
-    "lliki doc append TASK-... --heading Result --file result.md",
+    "lliki task append TASK-... --heading Result --file result.md",
     "lliki task verify run <id> --shared --",
     "lliki task verify status <id>",
     "lliki capture -- <command>",

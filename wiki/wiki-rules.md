@@ -8,8 +8,9 @@ file defines how project knowledge moves through the wiki.
 
 ## Entry Points
 
-- Resume active local work from `wiki/tasks/scratchpad.md`; `wiki/tasks/tasks-index.md`
-  routes the current task and lists all tasks by status.
+- Take over work with `lliki context --no-json`; without the CLI resume from
+  `wiki/tasks/scratchpad.md`. `wiki/tasks/tasks-index.md` routes the current task and
+  lists all tasks by status.
 - Start new work or switch workstreams from `wiki/wiki-index.md`.
 - Use `wiki/tasks/tasks-index.md` for task navigation and overall status.
 - Follow named folder indexes before scanning folders. Never recursively read
@@ -32,10 +33,10 @@ wiki/<folder>/<folder-name>-index.md
   region routes the single scratchpad-selected task, not history.
 - Generated regions sit between
   `<!-- lliki:generated:start id=folder-index -->` markers; manual content
-  outside them is preserved. `lliki index` regenerates them
+  outside them is preserved. `lliki status --fix` regenerates them
   deterministically without an LLM.
 - A new folder such as `wiki/research/` gets `research-index.md` automatically
-  on `lliki init`, `lliki update`, or `lliki index`.
+  on `lliki init`, `lliki update`, or `lliki status --fix`.
 
 ## Markdown and Obsidian Format
 
@@ -60,7 +61,7 @@ wiki/wiki-index.md -> relevant <folder>-index.md -> relevant document
 Resumed work:
 
 ```text
-wiki/tasks/scratchpad.md -> active task -> linked knowledge
+lliki context --no-json -> active task -> linked knowledge
 ```
 
 ## Information Placement
@@ -106,7 +107,8 @@ incidents, measurements, test reports, or accepted external constraints.
 
 Use for normal engineering and coding requests.
 
-1. Resume from `wiki/tasks/scratchpad.md` when local active work exists.
+1. Take over work with `lliki context --no-json`; without the CLI resume from
+   `wiki/tasks/scratchpad.md` when local active work exists.
 2. Otherwise start from `wiki/wiki-index.md`.
 3. Read only relevant wiki pages.
 4. Verify implementation-sensitive claims against current source code, tests,
@@ -148,24 +150,26 @@ Replace the previous state; do not append a log of steps.
 
 Read this section alone at the end of a task: it needs no other part of this file.
 
-1. Commit the work with a clear message and save the next action in
-   `wiki/tasks/scratchpad.md` (`lliki task standby <id>` writes it), so a stop at any
-   point leaves a task another agent can continue.
-2. Record every check with `lliki task verify run <id> --shared -- <command>`: the test
+1. Record every check with `lliki task verify run <id> --shared -- <command>`: the test
    command itself, no pipe and no `|| true`, no secrets. `lliki task verify status <id>`
    says whether a result still holds before you repeat it; valid means the check can be
    skipped, never that someone reviewed the work.
-3. A failed or outdated check, a blocker or a missing record is never left out to save
+2. A failed or outdated check, a blocker or a missing record is never left out to save
    tokens: a line says so.
-4. Write a short result in the task with `lliki doc append <id> --heading Result --file result.md`,
-   then complete it: `lliki task complete <id> --json --not-verified "what was not checked"`.
+3. Promote only what changed: an accepted decision, a confirmed lesson, durable truth in
+   `wiki/docs/`, and a concise result in the task with `lliki task append TASK-... --heading Result --file result.md`.
+   Refresh the index (`lliki status --fix`), then commit the work and these documents
+   with a clear message.
+4. Complete the task: `lliki task complete <id> --json --not-verified "what was not checked"`.
    It writes the evidence (commits, file hashes, checks), so do not write that by hand.
-   Read its notes; a note is not a decision, and nothing is rewritten for you.
-5. Promote only what changed: an accepted decision, a confirmed lesson, durable truth in
-   `wiki/docs/`, refresh the index (`lliki status --fix`) and reset the scratchpad to its
-   inactive template.
-6. Validate: `lliki status --strict --json`; in a clone run it on the commit.
-7. Review in a new session.
+   Read its notes; a note is not a decision, and nothing is rewritten for you. Commit the
+   record. Then `lliki task verify status <id>` names any listed file that changed since;
+   if one did, run `lliki task evidence capture <id>` and commit again.
+5. Validate: `lliki status --strict --json`; in a clone run it on the commit.
+6. Review in a new session.
+
+Work that stops before it is finished: `lliki task standby <id>` saves the handover and
+clears the scratchpad; do not use it in place of completing a task.
 
 ## Lint Workflow
 
@@ -221,8 +225,8 @@ Use at task completion or when a conclusion becomes durable.
 7. Refresh the generated tasks index when task metadata changed.
 8. Reset `wiki/tasks/scratchpad.md` to its inactive template.
 9. Do not copy scratchpad history or long evidence dumps into the completed
-   task. Run checks through `lliki task verify run --shared`, the test command itself
-   without a pipe or `|| true`; `lliki task complete`
+   task. Run checks through `lliki task verify run <id> --shared -- <command>`, the test
+   command itself without a pipe or `|| true`; `lliki task complete`
    then writes the commits, changed files with hashes and check results. State what
    was not checked with `--not-verified`.
 10. `lliki task complete` prints advisory notes for maintained docs that name a

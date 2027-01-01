@@ -2,13 +2,12 @@
 id: "TASK-138"
 type: task
 title: "Name lliki context as the first call in the agent instructions"
-status: completed
+status: active
 priority: normal
 created: "2026-12-31"
 updated: "2027-01-01"
 tags: []
 base_commit: "8ad67b76a2f1"
-completed: "2027-01-01"
 ---
 
 # Goal
@@ -76,11 +75,11 @@ Out of scope: new commands and changed output.
 
 ## Result
 
-The contract, the skill, the six prompts and the minimal example name `lliki context --no-json` as the first and only call to take over work, with the scratchpad and `wiki/wiki-index.md` fallback and the facts the view lists; the focus files and the two routing lists are gone. `wiki/wiki-rules.md` gains one `Finish a task` section that can be read alone, and the contracts name it instead of the whole file. The templates stay within their 1.4.0 bytes (CLAUDE.md 6688 to 6158, AGENTS.md 2613 to 2604, HERMES.md 2576, SKILL.md 4362 to 4360); template pack 0.15.0. The examples name `lliki status`, and the maintenance loop names `lliki doc append`, `lliki status --fix` and `lliki status --strict --json`. DEC-084 is in `wiki/decisions.md` (outside the allowed paths), with CHANGELOG and `wiki/docs/BENCHMARKS.md`.
+The contract, the skill, the six prompts and the minimal example name `lliki context --no-json` as the first and only call to take over work, with the scratchpad and `wiki/wiki-index.md` fallback and the facts the view lists; the focus files and the two routing lists are gone. `wiki/wiki-rules.md` gains one `Finish a task` section that can be read alone, and the contracts name it instead of the whole file. The templates stay within their 1.4.0 bytes (CLAUDE.md 6688 to 6302, AGENTS.md 2613 to 2611, HERMES.md 2576 to 2575, SKILL.md 4362 to 4360); template pack 0.15.0. The examples name `lliki status`, and the maintenance loop names `lliki task append`, `lliki status --fix` and `lliki status --strict --json`, and the contracts say how to switch work and what to do when lliki is older than a command. DEC-084 is in `wiki/decisions.md` (outside the allowed paths), with CHANGELOG and `wiki/docs/BENCHMARKS.md`.
 
-Measured with the script of TASK-135, call profile `1.5.0`: normal 2064.2, large 4657.8, stopped 2035.8, linked 2128.2, clone 2040.0, review 2159.8 estimated tokens, every repository below its own 1.4.0 baseline and no fact lost. A take-over needs 4 calls (3 reads and 1 command), 3 after the instructions. With LLIKI_AGENT=1 plain `lliki context` prints JSON, which is larger, so the contracts name `--no-json`.
+Measured with the script of TASK-135, call profile `1.5.0`: normal 2100.2, large 4693.8, stopped 2071.8, linked 2164.2, clone 2076.0, review 2195.8 estimated tokens, every repository below its own 1.4.0 baseline and no fact lost. A take-over needs 4 calls (3 reads and 1 command), 3 after the instructions. With LLIKI_AGENT=1 plain `lliki context` prints JSON, which is larger, so the contracts name `--no-json`.
 
-Tests: new `tests/test_agent_context_contract.py` (first call, no focus files, byte caps, copies, Finish section, upgrade from 1.3.0 and 1.4.0), the updated benchmark and maintenance-loop tests, and the full suite by module on Python 3.14 (the 8 interactive modules pass when the caller does not set `LLIKI_NO_INPUT=1`, which the caller of this run set).
+Tests: `tests/test_agent_context_contract.py` (first call, no focus files, no old command names, stated rules size, byte caps, copies, every command of every contract, skill, prompt and wiki-rules run as written, the Finish section played in order on a real repository, upgrade from 1.3.0 and 1.4.0), the updated benchmark and maintenance-loop tests, and the full suite by module on Python 3.14.
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
@@ -121,3 +120,15 @@ Tests: new `tests/test_agent_context_contract.py` (first call, no focus files, b
 - Checks: 6 valid (see Recorded checks)
 - Not verified: Windows, macOS, hosted CI; no agent session ran with the new instructions; the review-block sentence of TASK-139 is added after its merge
 <!-- lliki:managed:end id=task-completion -->
+
+## Removed or shortened sentences
+
+| Removed or shortened in `CLAUDE.md` | Where the rule still stands |
+| --- | --- |
+| `When resuming active local work:` 6-step list (scratchpad, task, snapshot, focus files) | One `lliki context --no-json` call sentence; snapshot check in "verify the commit it records"; focus files gone (the scratchpad has none); same in `AGENTS.md`, `HERMES.md`, `SKILL.md` and the prompts |
+| `For new work, a missing or inactive scratchpad...` 5-step list | `else start from wiki/wiki-index.md and named folder indexes` and `Start or replace it for new work.`; folder-index rule in `wiki-rules.md` Entry Points |
+| `Read wiki/wiki-rules.md when maintaining...` and `Detailed ingest... belong in wiki/wiki-rules.md.` | `wiki/wiki-rules.md` (about 14 KB): read only its `Finish a task` section, or the section for the document type, placement or maintenance; the sections remain in `wiki-rules.md` |
+| `The scratchpad is local... Parallel tasks...` and `Replace the previous state; do not append a log of steps.` | Compressed into `Active Task Handover`; `Replace the previous state` in `wiki-rules.md` Scratchpad Workflow |
+| Long maintenance-loop bullets and `Run non-interactively with...` | Shorter shared loop; full command detail in `skills/lliki/SKILL.md` and `lliki --help`; no-secrets, no-pipe, no-`\|\| true` and verify-status-first rules kept |
+| `The final report must identify...` | `The final report names the changed files, validation performed, verified results, omitted checks...` — same list |
+| Long `Wiki Updates` bullet list | Compressed paragraph; detailed workflow in `wiki-rules.md` |

@@ -12,8 +12,8 @@ Take over work with one call: `lliki context --no-json`; without the CLI, read
 1. Create or start a task: `lliki task -n "Title" --json`, `lliki task start <id>`.
 2. Export a task: `lliki context --task <id> --format json`.
 3. Create a doc: `lliki doc -n "Title"`.
-4. Record a decision or lesson: `lliki decisions new`, `lliki lessons new`.
-5. Append a result: `lliki doc append TASK-... --heading Result --file result.md`.
+4. Record a decision or lesson: `lliki decisions new --title "..."`, `lliki lessons new --title "..."`.
+5. Append a result: `lliki task append TASK-... --heading Result --file result.md`.
 6. Record a check: `lliki task verify run <id> --shared -- <command>` (the test command
    itself, no pipe, no `|| true`, no secrets); before repeating one,
    `lliki task verify status <id>` says whether it still holds.

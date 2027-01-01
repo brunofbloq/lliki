@@ -172,7 +172,7 @@ def install_hermes(root: Path) -> dict:
             "Hermes integration configured.\n\n"
             "Created/updated:\n  .hermes.md\n\n"
             "Hermes navigation contract:\n"
-            "  1. Resume existing work from wiki/tasks/scratchpad.md and wiki/tasks/tasks-index.md.\n"
+            "  1. Take over existing work with lliki context --no-json (without the CLI,\n     wiki/tasks/scratchpad.md); wiki/tasks/tasks-index.md lists tasks.\n"
             "  2. Start new work from wiki/wiki-index.md.\n"
             "  3. Follow named folder indexes before scanning folders.\n"
             "  4. Read only relevant linked documents.\n"

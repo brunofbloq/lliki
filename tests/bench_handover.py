@@ -307,9 +307,9 @@ CALLS_150["review-finished-task"] = [
      "instruction": "", "assumed_reason": "the reviewer needs the uncommitted files; the contract asks for no command here",
      "source": CONTRACT},
     {"kind": "command", "label": "task summary", "argv": ["lliki", "task", "summary", "TASK-001"],
-     "instruction": "summarise for its reviewer: `lliki task summary <id>`", "source": CONTRACT},
+     "instruction": "summarise: `lliki task summary <id>`", "source": CONTRACT},
     {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
-     "instruction": "before repeating one, `lliki task verify status <id>` says whether it still holds", "source": CONTRACT},
+     "instruction": "before repeating one, `lliki task verify status <id>` says if it still holds", "source": CONTRACT},
 ]
 
 CALL_PROFILES = (

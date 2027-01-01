@@ -1,8 +1,9 @@
 # Project Wiki
 
-> Knowledge map for this repository. For an active local task, resume from
-> `wiki/tasks/scratchpad.md`. For new work or a workstream switch, start here,
-> follow named folder indexes, and read only relevant linked documents.
+> Knowledge map for this repository. For an active local task, take over with
+> `lliki context --no-json` (without the CLI, resume from `wiki/tasks/scratchpad.md`).
+> For new work or a workstream switch, start here, follow named folder indexes, and
+> read only relevant linked documents.
 
 ## Project Context
 

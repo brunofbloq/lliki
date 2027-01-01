@@ -57,9 +57,9 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   files the view names with their estimated size. The two routing lists and the focus files are
   gone, and so is the whole-file read of `wiki/wiki-rules.md`: the contracts name its new
   `Finish a task` section, which can be read alone; the prompts and the minimal example name the
-  same first call and `lliki status`. The contracts got shorter: `CLAUDE.md` 6688 to 6158 bytes,
-  `AGENTS.md` 2613 to 2604, `HERMES.md` 2576 to 2576, `SKILL.md` 4362 to 4360; the maintenance loop
-  names `lliki doc append` and `lliki status --fix` and `lliki status --strict --json`. A
+  same first call and `lliki status`. The contracts got shorter: `CLAUDE.md` 6688 to 6302 bytes,
+  `AGENTS.md` 2613 to 2611, `HERMES.md` 2576 to 2575, `SKILL.md` 4362 to 4360; the maintenance loop
+  names `lliki task append`, `lliki status --fix` and `lliki status --strict --json` and says what to do when the user asks for other work or lliki is older than the command. A
   repository made with 1.3.0 or 1.4.0 gets the new managed text from `lliki update` and keeps its
   own text outside the managed sections. Template pack 0.15.0. The measured take-over needs three
   calls after the instructions and is at or below the 1.4.0 cost in all six situations

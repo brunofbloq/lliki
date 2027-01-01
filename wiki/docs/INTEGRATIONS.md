@@ -63,7 +63,7 @@ The managed contract also carries a concise maintenance loop: create/start a
 task (`lliki task -n` / `lliki task start`), export context
 (`lliki context --task ... --format json`), create docs (`lliki doc -n`),
 record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
-append a result (`lliki doc append TASK-... --heading Result --file ...`), record
+append a result (`lliki task append TASK-... --heading Result --file ...`), record
 a check (`lliki task verify run`), summarise a change (`lliki task summary`), complete
 (`lliki task complete --json`, which writes the evidence), validate with `lliki status --strict --json`, and run non-interactively with
 `LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`; the

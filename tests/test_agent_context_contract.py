@@ -2,9 +2,14 @@
 from __future__ import annotations
 
 import io
+import json
+import os
 import re
 import runpy
+import shlex
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -44,6 +49,8 @@ CAPS_AT_8C7993E = {
     "integrations/claude/SKILL.md": 4362,
 }
 GIT_IDENTITY = ("-c", "user.name=lliki test", "-c", "user.email=test@example.invalid")
+OLD_NAMES = re.compile(r"\blliki (?:index|check|append)\b")
+PROJECT_SIZE = re.compile(r"\(\d+ KB\)")
 
 
 def run(*argv: str):
@@ -95,6 +102,36 @@ class TakeOverInstructionTests(unittest.TestCase):
         self.assertTrue(first_lliki_command(text).startswith("context"))
         self.assertNotIn("focus file", text.lower())
 
+    def test_the_contracts_and_rules_name_no_old_command(self):
+        paths = [REPO / "src/lliki/templates" / name for name in CONTRACT_TEMPLATES]
+        paths += [REPO / "src/lliki/templates/prompts" / (name + ".md") for name in PROMPTS]
+        paths += [
+            REPO / "src/lliki/templates/wiki/wiki-rules.md", REPO / "wiki/wiki-rules.md",
+            REPO / "wiki/docs/examples/minimal-repo/wiki/wiki-rules.md",
+            REPO / "src/lliki/templates/wiki/wiki-index.md", REPO / "wiki/wiki-index.md",
+            REPO / "wiki/docs/examples/minimal-repo/wiki/wiki-index.md",
+            REPO / "AGENTS.md",
+        ]
+        for path in paths:
+            with self.subTest(path=path.relative_to(REPO).as_posix()):
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(OLD_NAMES.findall(text), [], path)
+                self.assertEqual(PROJECT_SIZE.findall(text), [], path)
+
+    def test_the_old_name_check_would_see_the_old_text(self):
+        self.assertEqual(OLD_NAMES.findall("Regenerate them with `lliki index` today."), ["lliki index"])
+        self.assertEqual(OLD_NAMES.findall("Validate with `lliki check --strict --json`."), ["lliki check"])
+        self.assertEqual(OLD_NAMES.findall("Append with `lliki append TASK-001`."), ["lliki append"])
+
+    def test_the_stated_wiki_rules_size_matches_the_template(self):
+        actual = round(len(read_template("wiki/wiki-rules.md").encode("utf-8")) / 1024.0)
+        stated = set()
+        for name in CONTRACT_TEMPLATES:
+            for match in re.finditer(r"about (\d+) KB", read_template(name)):
+                stated.add(int(match.group(1)))
+        self.assertTrue(stated)
+        self.assertEqual(stated, {actual})
+
     def test_the_contracts_stay_within_the_1_4_0_bytes(self):
         for name, cap in CAPS_AT_8C7993E.items():
             with self.subTest(template=name):
@@ -130,8 +167,8 @@ class FinishSectionTests(unittest.TestCase):
             section = text[start:following if following != -1 else len(text)]
             self.assertIn("it needs no other part of this file", section)
             for needed in ("lliki task verify run", "lliki task verify status", "lliki task complete",
-                           "lliki task standby", "lliki doc append", "lliki status --strict --json",
-                           "never left out", "scratchpad"):
+                           "lliki task standby", "lliki task append", "lliki task evidence capture",
+                           "lliki status --strict --json", "never left out", "scratchpad"):
                 self.assertIn(needed, section, needed)
             self.assertRegex(section, r"(?i)valid means the check can be\s+skipped, never that someone reviewed")
 
@@ -140,6 +177,154 @@ class FinishSectionTests(unittest.TestCase):
                      "integrations/claude/SKILL.md", "prompts/complete-task.md"):
             with self.subTest(contract=name):
                 self.assertIn("Finish a task", read_template(name))
+
+
+def cli(repo: Path, *argv: str):
+    env = os.environ.copy()
+    env.update({"PYTHONPATH": str(REPO / "src"), "LLIKI_NO_INPUT": "1",
+                "LLIKI_NO_UPDATE_CHECK": "1", "PYTHONIOENCODING": "utf-8"})
+    return subprocess.run([sys.executable, "-m", "lliki", *argv], cwd=str(repo), env=env,
+                          capture_output=True, text=True, encoding="utf-8",
+                          stdin=subprocess.DEVNULL, timeout=120)
+
+
+def git(repo: Path, *args: str):
+    return subprocess.run(["git", *GIT_IDENTITY, *args], cwd=str(repo), capture_output=True,
+                          text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=60)
+
+
+def command_sources():
+    """Every backticked ``lliki ...`` command in the contracts, skill, prompts and wiki-rules."""
+    files = [REPO / "src/lliki/templates" / name for name in CONTRACT_TEMPLATES]
+    files += [REPO / "src/lliki/templates/prompts" / (name + ".md") for name in PROMPTS]
+    files += [REPO / "src/lliki/templates/wiki/wiki-rules.md", REPO / "AGENTS.md"]
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"`lliki ([^`\n]+)`", text):
+            yield match.group(1), path.relative_to(REPO).as_posix()
+
+
+def filled(command: str):
+    text = command
+    for old, new in (("<id>", "TASK-001"), ("<n>", "1"),
+                     ("<command>", "python3 -c \"print('ok')\""),
+                     ("<target>", "api"), ("TASK-...", "TASK-001"),
+                     ('"Title"', '"Test task"'), ('"..."', '"note"'), ("TERM", "search")):
+        text = text.replace(old, new)
+    return shlex.split(text)
+
+
+def make_fixture(root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    git(root, "init", "-q", "-b", "main")
+    assert cli(root, "init", "--root", ".", "--default", "--yes", "--agent", "claude").returncode == 0
+    for name in ("project-overview", "development-workflow", "repository-rules"):
+        (root / "wiki/docs" / (name + ".md")).write_bytes(
+            ("# %s\n\nConcrete project text for the fixture.\n" % name).encode("utf-8"))
+    (root / "wiki/exploratory/experiment.md").write_bytes(
+        b'---\ntype: exploratory\ntitle: "Experiment"\ncreated: "2026-01-01"\n'
+        b'updated: "2026-01-01"\ntags: []\n---\n\n# Experiment\n\nText.\n')
+    (root / "result.md").write_bytes(b"done\n")
+    assert cli(root, "status", "--fix").returncode == 0
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "init")
+    assert cli(root, "task", "-n", "Fixture task", "--json").returncode == 0
+    assert cli(root, "task", "-n", "Other task", "--json").returncode == 0
+    assert cli(root, "task", "start", "TASK-001", "--json").returncode == 0
+    (root / "work.txt").write_bytes(b"work\n")
+    for title in ("One", "Two", "Three"):
+        assert cli(root, "issues", "new", "--title", title, "--reproduce", "step").returncode == 0
+    assert cli(root, "status", "--fix").returncode == 0
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "tasks and records")
+
+
+class CommandExecutionTests(unittest.TestCase):
+    def test_every_command_in_contracts_skill_prompts_and_wiki_rules_runs_as_written(self):
+        commands, seen = [], set()
+        for command, source in command_sources():
+            if command not in seen:
+                seen.add(command)
+                commands.append((command, source))
+        self.assertGreater(len(commands), 40)
+        with tempfile.TemporaryDirectory(prefix="lliki-contract-commands-") as temp:
+            root = Path(temp)
+            base = root / "base"
+            make_fixture(base)
+            self.assertEqual(cli(base, "status", "--strict", "--json").returncode, 0, "fixture")
+            shared = root / "shared"
+            projects = {}
+            for index, (command, source) in enumerate(commands):
+                work = root / ("case%02d" % index)
+                shutil.copytree(base, work)
+                argv = filled(command)
+                if command.startswith("doc show api") or command.startswith("doc append <target>"):
+                    self.assertEqual(cli(work, "doc", "-n", "API").returncode, 0, command)
+                if command in ('task -n "Title" --start', "task start <id>"):
+                    self.assertEqual(cli(work, "task", "standby", "TASK-001").returncode, 0, command)
+                if command == "task start <id>":
+                    argv = ["task", "start", "TASK-002"]
+                if command.startswith("issues new ") and "--from-capture" in command:
+                    result = cli(work, "capture", "--", "python3", "-c", "import sys; sys.exit(1)")
+                    self.assertEqual(result.returncode, 1, "fixture capture")
+                if command in ("lessons sync", "learning sync"):
+                    projects[str(work.resolve())] = "fixture%d" % index
+                    self.assertEqual(cli(work, "config", "set", "shared_learning.directory",
+                                         str(shared), "--json").returncode, 0)
+                    self.assertEqual(cli(work, "config", "set", "shared_learning.projects",
+                                         json.dumps(projects), "--json").returncode, 0)
+                with self.subTest(command=command, source=source):
+                    result = cli(work, *argv)
+                    detail = (result.stderr or result.stdout or "").strip()
+                    self.assertEqual(result.returncode, 0, "%s (%s): %s" % (command, source, detail[:400]))
+
+
+class FinishSectionTests(unittest.TestCase):
+    def test_the_finish_section_runs_in_order_on_a_real_repository(self):
+        text = read_template("wiki/wiki-rules.md")
+        start = text.index("## Finish a task")
+        end = text.index("\nWork that stops before it is finished:", start)
+        commands = [match.group(1) for match in re.finditer(r"`lliki ([^`\n]+)`", text[start:end])]
+        self.assertEqual(commands, [
+            "task verify run <id> --shared -- <command>",
+            "task verify status <id>",
+            "task append TASK-... --heading Result --file result.md",
+            "status --fix",
+            'task complete <id> --json --not-verified "what was not checked"',
+            "task verify status <id>",
+            "task evidence capture <id>",
+            "status --strict --json",
+        ])
+        with tempfile.TemporaryDirectory(prefix="lliki-finish-") as temp:
+            root = Path(temp) / "repo"
+            make_fixture(root)
+            # The fixture has TASK-001 active; the result file waits for step 3.
+            self.assertEqual(filled(commands[0])[:4], ["task", "verify", "run", "TASK-001"])
+            self.assertEqual(cli(root, *filled(commands[0])).returncode, 0)
+            self.assertEqual(cli(root, "task", "verify", "status", "TASK-001").returncode, 0)
+            self.assertEqual(cli(root, "task", "append", "TASK-001", "--heading", "Result",
+                                 "--file", "result.md").returncode, 0)
+            self.assertEqual(cli(root, "status", "--fix").returncode, 0)
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "work and documents")
+            result = cli(root, "task", "complete", "TASK-001", "--json",
+                         "--not-verified", "what was not checked")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(json.loads(result.stdout)["ok"])
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "record completion")
+            status = cli(root, "task", "verify", "status", "TASK-001")
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertIn("all unchanged since", status.stdout)
+            self.assertEqual(cli(root, "task", "evidence", "capture", "TASK-001").returncode, 0)
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "refresh evidence")
+            last = cli(root, *filled(commands[-1]))
+            self.assertEqual(last.returncode, 0, last.stderr)
+            task_text = (root / "wiki/tasks/TASK-001-fixture-task.md").read_text(encoding="utf-8")
+            self.assertIn("# Completion Evidence", task_text)
+            self.assertIn("## Result", task_text)
+            self.assertIn("status: completed", task_text)
 
 
 class UpgradeToTheNewInstructionsTests(unittest.TestCase):

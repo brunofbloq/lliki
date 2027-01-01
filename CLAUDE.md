@@ -7,18 +7,20 @@ or documentation. Project knowledge lives under `wiki/`.
 ## Context Routing
 
 Take over work with one call: `lliki context --no-json` (with `LLIKI_AGENT=1` plain
-`lliki context` prints larger JSON; `--no-json` keeps the text view). It names the
+`lliki context` prints larger JSON; `--no-json` is the text view). It names the
 mode, goal, open criteria, next action and blocker (local notes, marked private),
 commits and files since the last checkpoint, uncommitted files, failed and outdated
 checks, the last failed command, the decisions the task names, and the files to read
 with their estimated size. It writes nothing and runs no check.
 
 Continue from its next action. Read the task and the files it names; read other files
-only as the work needs them. Without the `lliki` CLI, read
-`wiki/tasks/scratchpad.md` when it names an active task (verify the commit it records),
-else start from `wiki/wiki-index.md` and named folder indexes.
+only as the work needs them. When the user asks for other work, `lliki task standby <id>` the current task,
+then start or resume the other. Without the
+`lliki` CLI, read `wiki/tasks/scratchpad.md` when it names an active task (verify the
+commit it records), else start from `wiki/wiki-index.md` and named folder indexes. If
+lliki lacks a command, it is older: leave it out and tell the user.
 
-Do not recursively load the whole wiki or repository. `wiki/wiki-rules.md` is 14 KB:
+Do not recursively load the whole wiki or repository. `wiki/wiki-rules.md` is about 14 KB:
 read only its `Finish a task` section when you finish a task, or the section for a new
 document type, placement or maintenance.
 
@@ -51,9 +53,9 @@ formatting sweeps, renames, dependency upgrades, generated-file churn and cleanu
 scope. Keep acceptance criteria stable; record progress in the scratchpad, not by
 checking boxes in the task file.
 
-Project commands and toolchain procedures belong in `wiki/docs/development-workflow.md`
-(5 KB); protected paths and modification procedures in `wiki/docs/repository-rules.md`
-(5 KB). Do not duplicate them here.
+Project commands and toolchain procedures belong in `wiki/docs/development-workflow.md`;
+protected paths and modification procedures in `wiki/docs/repository-rules.md`. Do not
+duplicate them here.
 
 ## Agent and Skill Usage
 
@@ -77,17 +79,17 @@ Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
 - create/start: `lliki task -n "Title" --json`, `lliki task start <id>`
 - export: `lliki context --task <id> --format json`
 - create a doc: `lliki doc -n "Title"`
-- decision or lesson: `lliki decisions new`, `lliki lessons new`
-- append: `lliki doc append TASK-... --heading Result --file result.md`
+- decision or lesson: `lliki decisions new --title "..."`, `lliki lessons new --title "..."`
+- append: `lliki task append TASK-... --heading Result --file result.md`
 - check: `lliki task verify run <id> --shared -- <command>` (the test command itself, no
   pipe, no `|| true`, no secrets); before repeating one, `lliki task verify status <id>`
-  says whether it still holds
+  says if it still holds
 - keep a failure you do not fix: `lliki capture -- <command>`; if real,
   `lliki issues new --title "..." --from-capture <n>`
-- summarise for its reviewer: `lliki task summary <id>`
-- complete: `lliki task complete --json --not-verified "..."`; it writes the evidence
-  (commits, file hashes, checks), so do not write that by hand
-- validate: `lliki status --strict --json`, refreshing indexes with `lliki status --fix`
+- summarise: `lliki task summary <id>`
+- complete: `lliki task complete --json --not-verified "..."`; it writes the evidence, so
+  do not write that by hand
+- validate: `lliki status --strict --json`, refresh indexes with `lliki status --fix`
 
 ## Wiki Updates
 
