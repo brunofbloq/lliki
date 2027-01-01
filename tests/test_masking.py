@@ -176,15 +176,22 @@ class TextTests(unittest.TestCase):
                 self.assertEqual(masking.shown(text), shown or text)
 
     def test_a_long_line_takes_linear_time(self):
-        size = 100000
+        def seconds(part, size):
+            """CPU time and the best of three, so that a busy computer does not count."""
+            text, times = part * (size // len(part)), []
+            for _ in range(3):
+                started = time.process_time()
+                for form in (text, [text], ["sh", "-c", text]):
+                    masking.shown(form)
+                masking.mask(text)
+                times.append(time.process_time() - started)
+            return min(times)
+
         for part in ("a", "=", "token=", "token: ", "--token ", "://", "https://a:b@", "@", "/home/", "/home/x", " -a/home/", "'", '"', "\\", "$", "<",
                      "[", " ", "bearer ", "-----BEGIN "):
-            text = part * (size // len(part))
-            started = time.monotonic()
-            for form in (text, [text], ["sh", "-c", text]):
-                masking.shown(form)
-            masking.mask(text)
-            self.assertLess(time.monotonic() - started, 2.5, part)
+            # Four times the text: 4 times the time when it is linear, 16 times when it is quadratic.
+            # The fixed part is for short times, which some clocks measure in steps of 16 ms.
+            self.assertLess(seconds(part, 40000), 8 * seconds(part, 10000) + 0.25, part)
 
     def test_output_is_masked_by_the_whole_name_too(self):
         self.assertEqual(masking.mask("run --tokenizer english --token abc,def end"), "run --tokenizer english --token [masked] end")
