@@ -25,7 +25,7 @@ from typing import Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Sequen
 
 from . import change, completion, frontmatter, localstate
 from .fsutil import read_regular_text, read_text_exact
-from .gitinfo import _git, git_info, run_git, uncommitted_paths
+from .gitinfo import _git, git_info, run_git
 from .tasks import TaskRecord, canonical_status, load_tasks, shown_id
 
 SAVED, STARTED, BRANCHED, FILED, UNKNOWN, SINCE = "save", "start", "branch", "file", "unknown", "since"
@@ -232,7 +232,7 @@ class Scope(NamedTuple):
     shared: Set[str]  # those that other work between ``base`` and ``end`` changed too
     between: int  # commits on main or from other branches between ``base`` and ``end``
     notes: Tuple[str, ...]
-    mixed: Tuple[str, ...] = ()  # tasks whose commits may be among those of this one
+    mixed: Tuple[str, ...] = ()  # tasks that ran on this branch at the same time
 
 
 class Finish(NamedTuple):
@@ -306,7 +306,6 @@ def scope(root: Path, record: TaskRecord, text: str, end: str, *, since: Optiona
         if kept and recorded != point.commit:
             before = int(_git(root, "rev-list", "--count", f"{point.commit}..{recorded}", "--") or 0)
         found = Work(every, 0, len(every), found.minimum, frozenset(every))
-    found, apart, mixed, about = _other_tasks(root, record, found, end, worktree)
     notes = point.notes
     if point.kind == UNKNOWN:
         why = notes[0].split(",", 1)[0]
@@ -315,7 +314,6 @@ def scope(root: Path, record: TaskRecord, text: str, end: str, *, since: Optiona
         notes = (*notes[:-1], f"{notes[-1]}, so the work is counted from the first commit with the task file")
     if worktree and resolve_ref(root, "MERGE_HEAD") is not None:
         notes += ("a merge is not finished, so the uncommitted changes include the merged work",)
-    notes += about
     if recorded and recorded != point.commit:  # what is known as other work is counted as it was before the completion
         inside_range = set(kept)
         before += sum(commit not in inside_range for commit in found.commits)
@@ -323,13 +321,14 @@ def scope(root: Path, record: TaskRecord, text: str, end: str, *, since: Optiona
         found = found._replace(commits=[commit for commit in found.commits if commit in inside_range], unsure=len(doubtful), doubtful=doubtful)
     if before:
         notes += (f"{_commits(before)} between `task start` and this range not counted, `--base COMMIT` counts them",)
+    mixed = _mixed(root, record, found.commits, end) if point.kind in (STARTED, SINCE) else ()  # else the own start is not certain
     names = files(root, found.commits)
     base, other = _base(root, point, found.commits, end)
     touched = files(root, other)
     if names is None or touched is None or base is None:
         raise change.ChangeError("Git could not list the files of the task")
     own = change.below(root, names)
-    return Scope(point, base, end, worktree, found, own, own & change.below(root, touched), len(set(other) - apart), notes, mixed)
+    return Scope(point, base, end, worktree, found, own, own & change.below(root, touched), len(other), notes, mixed)
 
 
 def _commits(count: int) -> str:
@@ -348,7 +347,8 @@ def remarks(found: Scope) -> List[str]:
     if found.work.other:
         lines.append(f"{least}{_commits(found.work.other)} on main or from other branches not counted"
                      + (f" ({found.between} in this range)" if found.between else "") + ", `--base COMMIT` counts them")
-    return lines + list(found.notes)
+    lines += found.notes
+    return lines + ([f"commits of {_few(found.mixed)} on this branch may be in here"] if found.mixed else [])
 
 
 def _few(names: Sequence[str]) -> str:
@@ -362,58 +362,32 @@ def _brought(root: Path, line: str, name: str, end: str) -> Optional[str]:
     return found.split()[-1] if found and found.split() else None
 
 
-def _other_tasks(root: Path, record: TaskRecord, found: Work, end: str, worktree: bool) -> Tuple[Work, Set[str], Tuple[str, ...], Tuple[str, ...]]:
-    """Other tasks that were worked on between the commits of ``found``: the work without the commits from
-    the start to the end of a completed one, those commits, the tasks that cannot be told apart, and a line
-    for each of both. Every task command writes the file of its task, so only the tasks whose file changed
-    here are looked at."""
-    own = set(found.commits)
-    if not own:
-        return found, set(), (), ()
-    touched = change.below(root, files(root, own) or ())
-    if worktree:
-        touched |= change.below(root, uncommitted_paths(root) or ())
-    first = _resolve_parent(root, found.commits[-1])
-    apart: Set[str] = set()
-    left_out: List[str] = []
-    mixed: List[str] = []
-    for other in load_tasks(root):
-        name = other.path.relative_to(root).as_posix()
-        if other.path == record.path or name not in touched:
-            continue
+def _mixed(root: Path, record: TaskRecord, own: Sequence[str], end: str) -> Tuple[str, ...]:
+    """The other tasks that certainly ran among the commits ``own`` of ``record``: each was started at one
+    of them, and has a commit after that which is one of them too. Anything less certain is not named, as a
+    start that a rebase replaced, or a task that was worked on in another branch. Nothing is left out for
+    it: nobody can tell whose each commit is."""
+    mine, found, head = set(own), [], resolve_ref(root, "HEAD") or end
+    for other in load_tasks(root) if own else ():
         text = read_text_exact(other.path)
         saved = str(frontmatter.parse(text).get(completion.BASE_KEY) or "")
-        if not _COMMIT.fullmatch(saved):
-            continue  # it was never started
-        done = finish(root, other, text, end)
-        ended = done.end if done is not None and done.known else None
-        if ended is not None and ended not in own:
-            continue  # its work was over before this began; only its file changed here
-        begun = next((commit for commit in (*own, first) if commit and commit.startswith(saved)), None)
-        if begun is None and _resolve(root, saved) is not None and _inside(root, saved, end):
-            mixed.append(shown_id(other))  # it began before this one and was open at the same time
+        begun = next((commit for commit in own if commit.startswith(saved)), None) if _COMMIT.fullmatch(saved) else None
+        if other.path == record.path or begun is None or begun == end:
             continue
-        if begun is None:  # a rebase gave its start a new id
-            brought = _brought(root, f'{completion.BASE_KEY}: "{saved}"', name, end)
-            begun = _resolve_parent(root, brought) if brought in own else None
-        between = own & set(_list(root, f"{begun}..{ended or end}") or ()) if begun else own
-        if ended is None or begun is None:
-            if between:
-                mixed.append(shown_id(other))
-            continue
-        if done is not None and done.start:  # the author may have named a later start
-            between &= set(_list(root, f"{done.start}..{ended}") or ())
-        if between:
-            apart |= between
-            left_out.append(shown_id(other))
-    lines = []
-    if left_out:
-        lines.append(f"{_commits(len(apart))} of {_few(left_out)} on this branch not counted")
-    if mixed:
-        lines.append(f"commits of {_few(mixed)} on this branch may be in here")
-    kept = [commit for commit in found.commits if commit not in apart]
-    doubtful = found.doubtful - apart
-    return found._replace(commits=kept, unsure=len(doubtful), doubtful=doubtful), apart, tuple(mixed), tuple(lines)
+        done = finish(root, other, text, head)
+        first, last_one = (done.start or begun, done.end) if done is not None and done.known else (begun, end)
+        after = mine & set(_list(root, last_one, f"^{first}", f"^{begun}") or ())  # its evidence may name a later start
+        if after and _started_here(root, other, saved, mine, end, head):
+            found.append(shown_id(other))
+    return tuple(found)
+
+
+def _started_here(root: Path, other: TaskRecord, saved: str, mine: Set[str], end: str, head: str) -> bool:
+    """Whether ``other`` started on the branch of the commits ``mine``, and not on one that left it there."""
+    brought = _brought(root, f'{completion.BASE_KEY}: "{saved}"', other.path.relative_to(root).as_posix(), head)
+    if brought is None or brought in mine:
+        return True  # the start is not committed yet, so it was made in this folder
+    return not _inside(root, brought, end) and end in (_list(root, "--first-parent", f"{saved}..{brought}") or ())
 
 
 def changes(root: Path, found: Scope) -> List[change.ChangedFile]:

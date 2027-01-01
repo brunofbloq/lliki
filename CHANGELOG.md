@@ -122,7 +122,7 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 - `lliki task summary` shows only the work of its task. It compared the branch with `main`, so on a branch
   with several tasks a reviewer saw the files of all of them. Work that a merge, a rebase or a fast forward
   brought in is counted and not listed, a completed task ends where its completion evidence says, and a line
-  says so when Git cannot tell, for example in a clone or when another task is open on the same branch. `--base REF` works as before. The completion evidence
+  says so when Git cannot tell, for example in a clone or when another task ran on the same branch at the same time. `--base REF` works as before. The completion evidence
   and the notes of `task complete` about documents follow the same rule.
 - `lliki task summary` also lists the changed files, those that no valid check watched (such as a new test
   file), the commands that repeat the checks, and the captured failures of the task that never passed. A

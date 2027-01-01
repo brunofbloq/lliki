@@ -220,7 +220,7 @@ class Files:
 
     def hash(self, relative: str) -> str:
         if relative not in self._hashes:
-            self._hashes[relative] = _blob(self.root / relative)
+            self._hashes[relative] = submodule(self.root, relative) or _blob(self.root / relative)
         return self._hashes[relative]
 
     def listed(self, *under: str) -> List[str]:

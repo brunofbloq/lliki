@@ -217,30 +217,123 @@ class NeighbourTests(Case):
         self.assertIn(line, self.read(REL))
         self.assertIn("about-foreign.md names src/foreign.py, which this task may have changed", out)
 
-    def test_a_completed_neighbour_is_left_out(self):
-        self.second()
-        self.complete(task="TASK-002")
-        self.commit("complete the second")
-        self.make("task", "resume", "TASK-001")
-        self.change("src/more.py")
-        for _ in range(2):
-            self.assertEqual(self.names(), ["src/more.py", "src/own.py"])
-            self.assertRegex(self.summary(), r"(?m)^- \d commits? of TASK-002 on this branch not counted$")
-            out = self.make("task", "complete", "TASK-001")[1]  # the second time it is already completed
-        self.assertNotIn("src/foreign.py", self.read(REL))
-        self.assertNotIn("about-foreign", out)
+    def assert_line(self, *tasks, task="TASK-001"):
+        """The tasks that the summary of a completed task names, in its text and in JSON."""
+        out = self.summary(task=task)
+        found = re.findall(r"(?m)^- commits of ([^\n]*) on this branch may be in here$", out)
+        self.assertEqual(found, [", ".join(tasks)] if tasks else [])
+        self.assertEqual(self.data(task=task)["scope"]["mixed_tasks"], list(tasks))
+        return out
 
-    def test_a_rebase_keeps_the_neighbour_apart(self):
+    def test_interleaved_commits_stay_and_all_views_agree(self):
         self.second()
+        self.make("task", "standby", "TASK-002")
+        self.make("task", "resume", "TASK-001")
+        self.change("src/mine.py")
+        self.make("task", "standby", "TASK-001")
+        self.make("task", "resume", "TASK-002")
+        self.change("src/two.py")
         self.complete(task="TASK-002")
         self.commit("complete the second")
-        self.make("task", "resume", "TASK-001")
-        self.change("src/more.py")
+        every = ["src/foreign.py", "src/mine.py", "src/own.py", "src/two.py"]
+        self.assert_line("TASK-002")
+        self.assertEqual(self.names(), every)
+        out = self.complete()
+        self.assertIn("  - commits of TASK-002 on this branch may be in here\n", out)
+        self.assertIn("commits of TASK-002 on this branch may be in here", self.read(REL))
+        self.assert_line("TASK-002")
+        self.assertEqual(self.names(), every)
+        self.assertNotIn("TASK-001", "".join(re.findall(r"commits of [^\n]* may be in here", self.summary(task="TASK-002"))))
+
+    def test_a_task_file_that_is_not_tracked(self):
+        self.make("task", "standby", "TASK-001")
+        self.make("task", "-n", "Next one", "--start")
+        self.write("src/foreign.py", "x\n")
+        self.ok("add", "src/foreign.py")
+        self.ok("commit", "-qm", "foreign work")
+        self.assert_line("TASK-002")
+        self.assertIn("commits of TASK-002 on this branch may be in here", self.complete())
+        self.assertIn("commits of TASK-002 on this branch may be in here", self.read(REL))
+        self.assert_line("TASK-002")
+        self.commit("the task files")  # the start of the second is committed after the end of the first
+        self.assert_line("TASK-002")
+        self.complete(task="TASK-002")
+        self.commit("complete the second")
+        self.assert_line("TASK-002")
+
+    def test_a_task_that_starts_after_the_end_is_not_named(self):
+        self.make("task", "-n", "Planned next")
+        self.change("src/more.py")  # the file of the planned task is in this commit
+        self.assert_line()
+        self.complete()
+        self.assert_line()
+        self.make("task", "start", "TASK-002")  # at the commit where the first one ended
+        self.change("src/foreign.py")
+        self.assert_line()
+        self.complete(task="TASK-002")
+        self.commit("complete the second")
+        self.assert_line()
+        self.assert_line(task="TASK-002")  # the first one was over before
+
+    def test_a_task_without_a_commit_is_not_named(self):
+        self.make("task", "standby", "TASK-001")
+        self.make("task", "-n", "Next one", "--start")
+        self.assert_line()
+        self.complete(task="TASK-002")
+        self.write("src/more.py", "x\n")
+        self.assertNotIn("may be in here", self.complete())
+        self.commit("both")
+
+    def test_a_start_that_a_rebase_replaced_is_not_named(self):
+        self.second()
+        self.assert_line("TASK-002")
         self.foreign_on_main("src/trunk.py")
         self.ok("rebase", "-q", "main")
-        out = self.summary()
-        self.assertIn("TASK-002 on this branch", out)
-        self.assertNotIn("src/trunk.py", self.names())
+        self.assert_line()
+        self.assertEqual(self.names(), ["src/foreign.py", "src/own.py"])
+
+    def test_a_task_of_another_branch_that_left_in_the_middle_is_not_named(self):
+        self.ok("checkout", "-q", "-b", "elsewhere")
+        self.make("task", "standby", "TASK-001")
+        self.make("task", "-n", "Next one", "--start")
+        self.change("src/foreign.py")
+        self.ok("checkout", "-q", "topic")
+        self.change("src/more.py")
+        self.complete()
+        self.commit("complete")
+        self.ok("merge", "-q", "--no-edit", "-X", "ours", "elsewhere")
+        self.assertIn("base_commit", self.read("wiki/tasks/TASK-002-next-one.md"))
+        self.assert_line()
+        self.assertEqual(self.names(), ["src/more.py", "src/own.py"])
+
+    def test_a_range_that_the_other_task_recorded_counts(self):
+        self.make("task", "standby", "TASK-001")
+        self.make("task", "-n", "Next one", "--start")
+        self.change("src/more.py")
+        self.assert_line("TASK-002")
+        self.complete()
+        self.commit("complete")
+        later = self.ok("rev-parse", "HEAD")
+        self.change("src/foreign.py")
+        self.complete("--base", later, task="TASK-002")
+        self.commit("complete the second")
+        self.assert_line()
+
+    def test_a_task_that_never_started_names_no_task(self):
+        self.make("task", "-n", "Planned next")
+        self.commit("plan")
+        self.make("task", "standby", "TASK-001")
+        self.make("task", "-n", "Third one", "--start")
+        self.change("src/third.py")
+        self.assert_line(task="TASK-002")
+
+    def test_commits_before_the_recorded_range_name_no_task(self):
+        self.second()
+        self.change("src/more.py")
+        self.complete("--base", "HEAD~1")
+        self.commit("complete")
+        self.assert_line()
+        self.assertIn("2 commits between `task start` and this range not counted", self.summary())
 
     def test_an_open_task_of_a_merged_branch_is_no_neighbour(self):
         self.ok("checkout", "-q", "-b", "elsewhere", "main")
@@ -308,6 +401,16 @@ class NeighbourTests(Case):
         code, out, _ = self.make("task", "verify", "status", "TASK-001", "--json")
         self.assertEqual(json.loads(out)["evidence"], {"files": 3, "listed": 3, "changed": []})
 
+        def state():
+            return json.loads(self.make("task", "verify", "status", "TASK-001", "--json")[1])["checks"][0]["state"]
+
+        self.make("task", "reopen", "TASK-001")
+        code, out, err = run("task", "verify", "run", "TASK-001", "--root", str(self.root), "--watch", "libs/sub", "--", "git", "--version")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(state(), "valid")
+        self.ok("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "next", root=self.root / "libs/sub")
+        self.assertEqual(state(), "outdated")
+
 
 @base_tests.without_inherited
 class NewRepositoryTests(Case):
@@ -350,7 +453,8 @@ class SinceTests(Case):
         self.change("src/fix.py")
         self.write("src/open.py", "x\n")
         self.assertEqual(self.names("--since", self.seen), ["src/fix.py", "src/open.py"])
-        self.assertIn(f"`{self.seen[:12]}..", self.summary("--since", self.seen[:10]))
+        self.assertIn(f"**Later commits:** `{self.seen[:12]}..", self.summary("--since", self.seen[:10]))
+        self.assertIn(f"**Later commits:** none after `{self.ok('rev-parse', 'HEAD')[:12]}`", self.summary("--since", "HEAD"))
 
     def test_other_work_that_came_later(self):
         self.foreign_on_main()
@@ -371,7 +475,23 @@ class SinceTests(Case):
         self.change("src/fix.py")
         self.assertEqual(self.names(), ["src/own.py"])
         self.assertEqual(self.names("--since", self.seen), ["src/fix.py"])
-        self.assertIn("the task is completed, so later work", self.summary("--since", self.seen))
+        self.assertIn("the task is completed, and changes after its end are listed too", self.summary("--since", self.seen))
+
+    def test_a_completed_task_has_one_true_note(self):
+        note = "the task is completed, and changes after its end are listed too"
+        self.change("src/more.py")
+        self.complete()
+        self.commit("complete")
+        self.assertNotIn(note, self.summary("--since", self.seen))  # nothing is later than the end but records
+        middle = self.ok("rev-parse", "HEAD")
+        self.make("task", "-n", "Next one", "--start")
+        self.change("src/foreign.py")
+        self.complete(task="TASK-002")
+        self.commit("complete the second")
+        for since in (self.seen, middle):
+            out = self.summary("--since", since)
+            self.assertEqual(re.findall(r"(?m)^- .*(?:TASK-002|task is|task ended).*$", out.split("**Files:**")[0].split("**Later commits:**")[1]), [f"- {note}"])
+            self.assertIn("src/foreign.py", self.names("--since", since))
 
     def test_a_commit_before_the_start_does_not_add_older_work(self):
         self.complete()

@@ -56,15 +56,17 @@ The page says so when Git cannot separate the work:
 - other work changed the same file, so the line counts include it;
 - a completed task was squashed, and a file is not in its completion evidence;
 - the start commit is gone, or no start is known. Then name it with `--base`;
-- another task was open on the same branch. The commits from the start to the end of a completed
-  one are left out and counted; for an open one the page says that its commits may be in here.
+- another task ran on the same branch at the same time. Nothing is left out for it: the page says
+  that its commits may be in here. It says so only when the other task was started at a commit of
+  this range, before the end, and has a commit after that in the range.
 
 Work of the task that is on main, because the branch was made later, is counted as "on main or from
 other branches" and not listed. `--base COMMIT` counts it. The completion evidence and the block
 below have the same lines.
 
 Not noticed: a commit without a task that was made on the same branch while the task was
-open. `--since` takes the commit that was read last. After a rebase, a commit with an
+open, and another task that started at the same commit as this one, before it, or whose start
+commit a rebase replaced. `--since` takes the commit that was read last. After a rebase, a commit with an
 unchanged diff is not listed again; one that changed is listed as a whole.
 
 ## The block of `task complete`

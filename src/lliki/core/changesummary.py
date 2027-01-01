@@ -84,13 +84,14 @@ def _compare(root: Path, record: TaskRecord, text: str, base_ref: Optional[str],
     later, later_uncommitted = 0, False
     if start is not None or done is None:
         found = checkpoint.scope(root, record, text, head, since=start)
-        if done is not None:
-            notes = ("the task is completed, so later work on this branch for another task is listed too",)
+        # Of a completed task, one note: what is later than its end is not told apart at all.
+        if start is not None and done is not None and done.known and _later_work(root, done.end, start, head):
+            notes, found = ("the task is completed, and changes after its end are listed too",), found._replace(mixed=())
     else:
         found = checkpoint.scope(root, record, text, done.end, worktree=done.worktree, finished=done if done.known else None)
         if not done.worktree:
             span = f"{done.end}..{head}"  # Git answers both without a limit
-            code = _git(root, "rev-list", "-n1", span, "--", ".", *(f":(exclude){name.rstrip('/')}" for name in change.RECORD_FILES))
+            code = _code(root, span)
             later = int(_git(root, "rev-list", "--count", span, "--") or 0) if code else 0
             later_uncommitted = change.uncommitted(root)
     root_commit = found.base == checkpoint.empty_tree(root)
@@ -103,6 +104,15 @@ def _compare(root: Path, record: TaskRecord, text: str, base_ref: Optional[str],
         "unsure": found.work.unsure, "minimum": found.work.minimum, "uncommitted": found.worktree and change.uncommitted(root),
         "mixed_files": sorted(found.shared), "later": later, "later_uncommitted": later_uncommitted,
         "finished": start is None and done is not None and done.known, "notes": [*notes, *checkpoint.remarks(found)]})
+
+
+def _code(root: Path, *span: str) -> bool:
+    """Whether a commit of ``span`` changed more than task records."""
+    return bool(_git(root, "rev-list", "-n1", *span, "--", ".", *(f":(exclude){name.rstrip('/')}" for name in change.RECORD_FILES)))
+
+
+def _later_work(root: Path, ended: str, since: str, head: str) -> bool:
+    return _code(root, head, f"^{ended}", f"^{since}") or bool(_uncommitted(root, head))
 
 
 def _uncommitted(root: Path, end: str) -> int:
@@ -288,7 +298,8 @@ def _scope_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
     scope, files = data["scope"], data["files"]
     lines = []
     if scope["mode"] != "base":
-        lines = [f"**Commits:** {_range_text(scope)}" + (f", and {_count(scope['uncommitted_files'], 'uncommitted file', 'uncommitted files')}"
+        title = "Later commits" if scope["mode"] == "since" else "Commits"
+        lines = [f"**{title}:** {_range_text(scope)}" + (f", and {_count(scope['uncommitted_files'], 'uncommitted file', 'uncommitted files')}"
                                                          if scope["uncommitted_files"] else "")]
         notes = []
         for key, what in (("mixed_files", "other work changed these files too, and their line counts include it"),
@@ -312,7 +323,7 @@ def _scope_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
 def _range_text(scope: Dict[str, Any], files: str = "") -> str:
     """``"`a..b` (2 commits)"``, with the number of ``files`` in that range."""
     if scope["commits"] == 0:
-        return f"none{' later' if scope['mode'] == 'since' else ''} after `{_short(scope['end'])}`"
+        return f"none after `{_short(scope['end'])}`"
     counts = [] if scope["commits"] is None else [("at least " if scope["minimum"] else "") + _count(scope["commits"], "commit", "commits")]
     counts += [files] if files else []
     return f"`{scope['range']}` ({', '.join(counts)})"

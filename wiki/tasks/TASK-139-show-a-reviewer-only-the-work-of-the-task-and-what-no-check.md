@@ -74,9 +74,23 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 
 New in the summary: the changed files, those that no valid check watched, the commands that repeat the checks, the captured failures of the task that never passed, and `--since COMMIT`. `task complete` ends with a block for the reviewer, in `review` with `--json`.
 
-After the review: the block counts the files of the commit range, and uncommitted files have their own number. Commits of another completed task on the same branch are left out and counted; for an open task a line says that its commits may be included. Work of the task that is on main is counted, with `--base COMMIT` to list it. The summary, the evidence and the block have the same lines. A damaged check record is named and no longer read as "no valid check". The index of the notes is not private.
+After the review: the block counts the files of the commit range, and uncommitted files have their own number. Work of the task that is on main is counted, with `--base COMMIT` to list it. The summary, the evidence and the block have the same lines. A damaged check record is named and no longer read as "no valid check". The index of the notes is not private.
 
-Deliberate limits: a commit without a task that was made on the same branch while the task was open counts as the task's. Which commits are of an open second task is not told apart, only said. In a clone every commit of the range is listed as unsure. After a rebase, `--since` lists a commit with a changed diff as a whole. `verify contrast` still compares with main or `--base`.
+Another task on the same branch: no commit is left out for it, because a start and an end do not say whose a commit is. The summary, the evidence and the block name it only when it started at a commit of this range, before the end, and has a commit of this range after that. Its completion evidence counts when it names a range. Checked on TASK-100 to TASK-151 of this repository in a clone; these lines appear, and the commits confirm each one:
+
+| Task | Names | Why it is true |
+| --- | --- | --- |
+| TASK-108 | TASK-109 | started at `8df126fb1754`; `c5b2862` in the range is its commit |
+| TASK-109 | TASK-110 | started at `c5b2862fedcc`; `63ea970` in the range is its commit |
+| TASK-115 | TASK-116, TASK-117, TASK-118 | started at `1ce16efaccbc`, `9602975c3aa8`, `96b333527d50`; their 5, 2 and 1 commits are in the range |
+| TASK-125 | TASK-126, TASK-127 | both started at `42df3af63b5f`; their 7 and 4 commits are in the range |
+| TASK-151 | TASK-145 | started at `0754fff61140`; its commits such as `f1f18e1` are in the range |
+
+TASK-128, TASK-136, TASK-143 and TASK-144, which had false lines before, name no task, and so do all others. TASK-128 has all 28 commits between `task start` and its range in one line.
+
+`--since` on a completed task has one note, only when something after its end is listed, and its page begins with "Later commits". `verify run --watch` on a submodule stores its commit.
+
+Deliberate limits: a commit without a task that was made on the same branch while the task was open counts as the task's. Another task that started at the same commit, before this one, or whose start commit a rebase replaced is not named. In a clone every commit of the range is listed as unsure. After a rebase, `--since` lists a commit with a changed diff as a whole. `verify contrast` still compares with main or `--base`.
 
 Changed on purpose: the completion evidence leaves out files of other work that a merge or a rebase brought in, and without a start commit it counts from the first commit with the task file, not from the branch point. One test of the old note text and one benchmark expectation were changed for this.
 

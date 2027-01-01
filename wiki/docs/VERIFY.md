@@ -136,7 +136,8 @@ line-buffered, so the order is right; use the direct command there.
    child Python processes that keep the environment. The hook is a `sitecustomize`
    module in a temporary directory, for that run only.
 2. **`--watch PATH`**: files or directories you name. A new file in a named
-   directory also makes the result outdated.
+   directory also makes the result outdated. For a submodule its checked out commit is
+   watched, not uncommitted changes inside it.
 3. **Otherwise every tracked or new file**, except `wiki/tasks/`. This is also the
    fallback when a Python check starts a child that cannot be followed, such as
    Node, a shell or `python -I`, or loads compiled code that can open files unseen
