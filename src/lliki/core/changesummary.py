@@ -65,9 +65,11 @@ def _compare(root: Path, record: TaskRecord, text: str, base_ref: Optional[str],
     if base_ref is not None:
         base = change.find_base(root, base_ref)
         end = completion.head(root) or ""
+        in_range, loose = change.changed_files(root, base, end, private=True), _uncommitted(root, end)
         return _Compared(base, change.changed_files(root, base, private=True), {
+            "range_files": len(in_range), "uncommitted_files": loose,
             "mode": "base", "start": base.commit, "range": f"{_short(base.commit)}..{_short(end)}", "end": end, "commits": None, "other": 0,
-            "between": 0, "unsure": 0, "minimum": False, "uncommitted": change.uncommitted(root), "mixed_files": [], "later": 0,
+            "between": 0, "unsure": 0, "minimum": False, "mixed_tasks": [], "uncommitted": change.uncommitted(root), "mixed_files": [], "later": 0,
             "later_uncommitted": False, "finished": False, "notes": []})
     head = completion.head(root)
     if head is None:
@@ -87,17 +89,26 @@ def _compare(root: Path, record: TaskRecord, text: str, base_ref: Optional[str],
     else:
         found = checkpoint.scope(root, record, text, done.end, worktree=done.worktree, finished=done if done.known else None)
         if not done.worktree:
-            after = (_git(root, "rev-list", f"-n{checkpoint.MAX_RANGE}", f"{done.end}..{head}", "--") or "").split()
-            later = len(after) if checkpoint.changed_names(checkpoint.files(root, after) or ()) else 0
+            span = f"{done.end}..{head}"  # Git answers both without a limit
+            code = _git(root, "rev-list", "-n1", span, "--", ".", *(f":(exclude){name.rstrip('/')}" for name in change.RECORD_FILES))
+            later = int(_git(root, "rev-list", "--count", span, "--") or 0) if code else 0
             later_uncommitted = change.uncommitted(root)
     root_commit = found.base == checkpoint.empty_tree(root)
+    in_range = [item for item in change.changed_files(root, change.Base("", found.base), found.end, private=True) if item.path in found.names]
     return _Compared(change.Base("the last review" if since else "the start of the task", found.base), checkpoint.changes(root, found), {
-        "mode": "since" if since else "task", "start": found.base,
+        "mode": "since" if since else "task", "start": found.base, "range_files": len(in_range),
+        "uncommitted_files": _uncommitted(root, found.end) if found.worktree else 0, "mixed_tasks": list(found.mixed),
         "range": _short(found.end) if root_commit else f"{_short(found.base)}..{_short(found.end)}",
         "end": found.end, "commits": len(found.work.commits), "other": found.work.other, "between": found.between,
         "unsure": found.work.unsure, "minimum": found.work.minimum, "uncommitted": found.worktree and change.uncommitted(root),
         "mixed_files": sorted(found.shared), "later": later, "later_uncommitted": later_uncommitted,
-        "finished": start is None and done is not None and done.known, "notes": [*notes, *found.notes]})
+        "finished": start is None and done is not None and done.known, "notes": [*notes, *checkpoint.remarks(found)]})
+
+
+def _uncommitted(root: Path, end: str) -> int:
+    """Files with uncommitted changes, without the task records, which ``task complete`` itself has just changed."""
+    return sum(not item.path.startswith(change.RECORD_FILES)
+               for item in change.changed_files(root, change.Base("", end), private=True))
 
 
 def _order(item: change.ChangedFile) -> Tuple[bool, bool, str]:
@@ -164,7 +175,8 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
     missing: List[str] = []
     counts = state["counts"] if state else {name: 0 for name in verify.STATES}
     if state is None:
-        missing.append(verify.UNREADABLE_CHECKS[0].upper() + verify.UNREADABLE_CHECKS[1:])
+        unreadable = verify.unreadable_checks(record.task_id)
+        missing.append(unreadable[0].upper() + unreadable[1:] + ", so nobody can tell which changed files they watched")
     elif not checks:
         missing.append("No check is recorded on this machine"
                        + (", although the task describes a validation" if state["unrecorded"] else ""))
@@ -189,7 +201,7 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
     named = issues.unresolved(text)
     ident = shlex.quote(record.task_id)
     option = f" --base {shlex.quote(base_ref)}" if base_ref is not None else f" --since {shlex.quote(since)}" if since is not None else ""
-    unwatched = set(state["unwatched"]) if state else {item.path for item in every}
+    unwatched = set(state["unwatched"]) if state else None  # None: the checks cannot be read, so nobody can tell
     return {
         "schema_version": SCHEMA_VERSION, "ok": True, "command": "task summary",
         "task": {"id": record.task_id, "title": record.title, "status": record.status,
@@ -212,8 +224,8 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
             "private": len(every) - len(files),
         },
         "changed_files": [item._asdict() for item in sorted(files, key=_order)],
-        "unwatched": [item.path for item in sorted(work, key=_order) if item.path in unwatched],
-        "unwatched_private": sum(item.path in private and item.path in unwatched for item in every),
+        "unwatched": [item.path for item in sorted(work, key=_order) if item.path in unwatched] if unwatched is not None else None,
+        "unwatched_private": sum(item.path in private and item.path in unwatched for item in every) if unwatched is not None else None,
         "allowed_paths": allowed,
         "outside": outside,
         "full_command": f"lliki task summary {ident}{option} --json",
@@ -250,8 +262,9 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
     for check in sorted(data["checks"], key=lambda check: ("failed", "outdated", "valid").index(check["state"])):
         where = f"{check['commit'] or 'no commit'}{' with uncommitted changes' if check['uncommitted'] else ''}"
         extra = "; ".join(part for part in (check.get("reason"), verify.skip_text(check)) if part)
-        why = f" ({extra})" if extra else ""
-        row = f"- {check['state']}: {lists.code(check['command_text'])} ({check['result']}{why} at {where}, {check['recorded'][:10]})"
+        # The state says it already, except for a run that did not end or has more to say.
+        result = "" if check["result"] in ("passed", "failed") and not extra else f"{check['result']}{f' ({extra})' if extra else ''} "
+        row = f"- {check['state']}: {lists.code(check['command_text'])} ({result}at {where}, {check['recorded'][:10]})"
         names = [lists.code(name) for name in check["changed"][:3]]
         if len(check["changed"]) > 3:
             lists.cut = True
@@ -259,7 +272,7 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
         if check["changed_private"]:
             names.append(_count(check["changed_private"], "private file", "private files"))
         if names:
-            row += f"; changed since: {', '.join(names)}".replace(", and ", " and ")
+            row += f"; changed: {', '.join(names)}".replace(", and ", " and ")
         found = check.get("contrast")
         if found:
             row += f"\n  - {contrast.describe(found)}" + ("" if found["holds"] else " (outdated: the tests changed since)")
@@ -271,28 +284,13 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
 
 
 def _scope_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
-    """Which commits the files come from, and what is not in them."""
+    """Which commits the files come from, what is not in them, and the line above the list of the files."""
     scope, files = data["scope"], data["files"]
-    private = f", and {_count(files['private'], 'private file', 'private files')} not named" if files["private"] else ""
-    # The comparison with a given base has no list of commits, so it names the base only.
-    lines = [f"**Files:** {files['count']} changed (+{files['added_lines']}, -{files['removed_lines']}), "
-             f"{files['tests']} of them tests{private}, compared with {data['base']['name']}"]
+    lines = []
     if scope["mode"] != "base":
-        least = "at least " if scope["minimum"] else ""
-        word = "later" if scope["mode"] == "since" else "since the start" if scope["unsure"] else "of the task"
-        text = f"`{scope['range']}`, {least}{_count(scope['commits'], 'commit', 'commits')} {word}" if scope["commits"] \
-            else f"none {word} up to `{_short(scope['end'])}`"
-        lines[0] = lines[0].replace(f", compared with {data['base']['name']}", "")
-        lines += ["", f"**Commits:** {text}" + (", and uncommitted changes" if scope["uncommitted"] else "")]
+        lines = [f"**Commits:** {_range_text(scope)}" + (f", and {_count(scope['uncommitted_files'], 'uncommitted file', 'uncommitted files')}"
+                                                         if scope["uncommitted_files"] else "")]
         notes = []
-        if scope["unsure"]:
-            which = "these commits are" if scope["unsure"] == scope["commits"] else f"{scope['unsure']} of these commits are"
-            notes.append(f"Git cannot tell whether {which} other work, so their files are listed")
-        if scope["minimum"]:
-            notes.append(f"only the newest {checkpoint.MAX_RANGE} commits were looked at, so files can be missing")
-        if scope["other"]:
-            notes.append(f"{least}{_count(scope['other'], 'commit', 'commits')} on main or from other branches "
-                         "not counted" + (f"; {scope['between']} of them in this range" if scope["between"] else ""))
         for key, what in (("mixed_files", "other work changed these files too, and their line counts include it"),
                           ("not_in_evidence", "may be other work, because the completion evidence does not list them")):
             if scope[key]:
@@ -303,13 +301,26 @@ def _scope_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
             parts = ([_count(scope["later"], "commit", "commits")] if scope["later"] else []) + (["uncommitted changes"] if scope["later_uncommitted"] else [])
             notes.append(f"{' and '.join(parts)} after the end of the task not counted: `lliki task summary {shlex.quote(data['task']['id'])} "
                          f"--since {_short(scope['end'])}`")
-        lines += [f"- {note}" for note in (*notes, *scope["notes"])]
-    return lines
+        lines += [*(f"- {note}" for note in (*scope["notes"], *notes)), ""]
+    tests = "" if "No test file changed" in data["missing"] else f", {files['tests']} of them tests"
+    private = f", and {_count(files['private'], 'private file', 'private files')} not named" if files["private"] else ""
+    # The comparison with a given base has no list of commits, so it names the base.
+    against = f", compared with {data['base']['name']}" if scope["mode"] == "base" else ""
+    return lines + [f"**Files:** {files['count']} changed (+{files['added_lines']}, -{files['removed_lines']}){tests}{private}{against}"]
+
+
+def _range_text(scope: Dict[str, Any], files: str = "") -> str:
+    """``"`a..b` (2 commits)"``, with the number of ``files`` in that range."""
+    if scope["commits"] == 0:
+        return f"none{' later' if scope['mode'] == 'since' else ''} after `{_short(scope['end'])}`"
+    counts = [] if scope["commits"] is None else [("at least " if scope["minimum"] else "") + _count(scope["commits"], "commit", "commits")]
+    counts += [files] if files else []
+    return f"`{scope['range']}` ({', '.join(counts)})"
 
 
 def _failure_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
     found = data["failures"]
-    title = "**Captured failures of this task that never passed"
+    title = "**Captured failures that never passed"
     if found is None:
         return [f"{title}:** the captured commands on this machine cannot be read (`lliki capture list`)", ""]
     rows = []
@@ -345,8 +356,8 @@ def render(data: Dict[str, Any]) -> str:
     repeat = data["repeat"]
     if repeat:
         again = len(repeat["numbers"])
-        lines.append((f"- to repeat the {again} that failed or are outdated: `{repeat['command']}`; all {len(data['checks'])}: " if again
-                      else "- to repeat all: ") + f"`{repeat['command_all']}` (shows the commands and asks; `--yes` answers)")
+        lines.append((f"- repeat the {again} failed or outdated: `{repeat['command']}`; all: " if again
+                      else "- repeat all: ") + f"`{repeat['command_all']}` (`--yes` answers its question)")
     lines.append("")
     gaps = lists.capped([f"- {item}" for item in data["missing"]]
                         + [f"- Open issue {item['id']}: {item['title']}" for item in data["open_issues"]])
@@ -361,20 +372,20 @@ def render(data: Dict[str, Any]) -> str:
         lines.append("")
     unwatched, hidden = data["unwatched"], data["unwatched_private"]
     if unwatched or hidden:
-        lines += ["**Changed files that no valid check watched**", ""]
+        lines += ["**Not watched by a valid check**", ""]
         if any(check["state"] == "valid" and not verify.says_skipped(check) for check in data["checks"]):
             lines += lists.capped([f"- {lists.code(path)}" for path in unwatched], MAX_FILES)
             lines += [f"- {_count(hidden, 'private file', 'private files')}"] if hidden else []
         else:
-            lines.append(f"- all of them ({len(unwatched) + hidden}): no check here is valid and ran its tests")
+            lines.append(f"- all {len(unwatched) + hidden} changed: no valid check ran its tests")
         lines.append("")
     if data["outside"]:
         lines += ["**Outside the paths this task may change**", "",
                   *lists.capped([f"- {lists.code(path)}" for path in data["outside"]], MAX_FILES), ""]
     if lists.cut:
         lines += [f"All entries of the lists that are cut here: `{data['full_command']}`", ""]
-    lines.append("_Checks are records from one machine. Valid means that the check passed and the files it watched are unchanged, "
-                 "so it can be skipped. It does not mean that somebody looked at the code._")
+    lines.append("_Valid: the check passed on this machine and the files it watched are unchanged, so it can be skipped. "
+                 "It does not mean that somebody looked at the code._")
     return "\n".join(lines) + "\n"
 
 
@@ -389,7 +400,7 @@ def review(root: Path, record: TaskRecord, *, base: Optional[str] = None, not_ve
     if base is not None:
         command += f" --base {_short(checkpoint.resolve_ref(root, base) or base)}"
     result: Dict[str, Any] = {"task": record.task_id, "title": record.title, "range": None, "commits": None, "uncommitted": None,
-                              "files": None, "open_points": [], "command": command}
+                              "files": None, "uncommitted_files": None, "commits_text": None, "open_points": [], "command": command}
     points: List[str] = result["open_points"]
     try:
         data = summarize(root, record, base_ref=base, damaged_checks=True)
@@ -397,18 +408,15 @@ def review(root: Path, record: TaskRecord, *, base: Optional[str] = None, not_ve
         points.append("the summary cannot be made" + (f": {exc}" if isinstance(exc, change.ChangeError) else ""))
         return result
     scope, failures = data["scope"], data["failures"]
-    result.update(range=scope["range"], commits=scope["commits"], uncommitted=scope["uncommitted"], files=data["files"]["count"])
-    if scope["uncommitted"]:
-        points.append("uncommitted changes are not in this range: commit them first")
-    if scope["commits"] and scope["unsure"]:
-        points.append(f"Git cannot tell whether {scope['unsure']} of the commits are other work")
-    if scope["minimum"]:
-        points.append(f"only the newest {checkpoint.MAX_RANGE} commits were looked at, so files can be missing")
-    if scope["between"]:
-        points.append(f"{_count(scope['between'], 'commit', 'commits')} of other work in this range")
+    loose = scope["uncommitted_files"]
+    result.update(range=scope["range"], commits=scope["commits"], uncommitted=scope["uncommitted"], files=scope["range_files"],
+                  uncommitted_files=loose, commits_text=_range_text(scope, _count(scope["range_files"], "file", "files")))
+    if loose:
+        points.append(f"{_count(loose, 'uncommitted file is', 'uncommitted files are')} not in this range: commit "
+                      f"{'it' if loose == 1 else 'them'} first")
     points += scope["notes"]
     points += [item[0].lower() + item[1:] for item in data["missing"]]
-    if data["unwatched"] or data["unwatched_private"]:
+    if data["unwatched"] or data["unwatched_private"]:  # None when the checks cannot be read, which has its own line
         points.append(f"{_count(len(data['unwatched']) + data['unwatched_private'], 'changed file', 'changed files')} that no valid check watched")
     if failures is None or failures["unreadable"]:
         points.append("captured commands on this machine cannot be read")
@@ -423,9 +431,8 @@ def review(root: Path, record: TaskRecord, *, base: Optional[str] = None, not_ve
 
 def render_review(data: Dict[str, Any]) -> str:
     lines = [f"{data['task']}: {data['title']}"]
-    if data["range"]:
-        count = "" if data["commits"] is None else f" ({_count(data['commits'], 'commit', 'commits')}, {_count(data['files'], 'file', 'files')})"
-        lines.append(f"- Commits: `{data['range']}`{count}")
+    if data["commits_text"]:
+        lines.append(f"- Commits: {data['commits_text']}")
     lines += ["- Open points:", *(f"  - {point}" for point in data["open_points"])]
     lines.append(f"- In the project folder: `{data['command']}`")
     return "\n".join(lines)

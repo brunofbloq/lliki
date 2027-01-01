@@ -74,13 +74,15 @@ Out of scope: running checks from the summary, and changes to how a check is jud
 
 New in the summary: the changed files, those that no valid check watched, the commands that repeat the checks, the captured failures of the task that never passed, and `--since COMMIT`. `task complete` ends with a block for the reviewer, in `review` with `--json`.
 
-Deliberate limits: a commit for something else that was made on the same branch while the task was open counts as the task's. In a clone every commit of the range is listed as unsure. After a rebase, `--since` lists a commit with a changed diff as a whole. `verify contrast` still compares with main or `--base`.
+After the review: the block counts the files of the commit range, and uncommitted files have their own number. Commits of another completed task on the same branch are left out and counted; for an open task a line says that its commits may be included. Work of the task that is on main is counted, with `--base COMMIT` to list it. The summary, the evidence and the block have the same lines. A damaged check record is named and no longer read as "no valid check". The index of the notes is not private.
+
+Deliberate limits: a commit without a task that was made on the same branch while the task was open counts as the task's. Which commits are of an open second task is not told apart, only said. In a clone every commit of the range is listed as unsure. After a rebase, `--since` lists a commit with a changed diff as a whole. `verify contrast` still compares with main or `--base`.
 
 Changed on purpose: the completion evidence leaves out files of other work that a merge or a rebase brought in, and without a start commit it counts from the first commit with the task file, not from the branch point. One test of the old note text and one benchmark expectation were changed for this.
 
-Files outside the allowed paths: `src/lliki/core/capture.py` (the rule for a later pass is now shared by the last failed command and the list for the reviewer), `wiki/decisions.md`.
+Files outside the allowed paths: `src/lliki/core/capture.py` (the rule for a later pass is now shared by the last failed command and the list for the reviewer), `src/lliki/core/takeover.py` (the generated index of the notes is not private), `wiki/decisions.md`.
 
-Measured with `tests/bench_handover.py`, tokens as characters / 4: the review of a finished task 2292.2 before and 2462.0 now, and it now shows the last failed command. Plain `lliki context` is unchanged: 2196.8, 4790.2, 2168.2, 2260.8 and 2172.5.
+Measured with `tests/bench_handover.py`, tokens as characters / 4: the review of a finished task 2292.2 before and 2424.8 now, and it now shows the last failed command. Plain `lliki context` is unchanged: 2196.8, 4790.2, 2168.2, 2260.8 and 2172.5.
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks

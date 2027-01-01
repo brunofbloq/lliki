@@ -83,10 +83,11 @@ class HistoryTests(Case):
         self.change("src/second.py")
         data = self.data()
         self.assertEqual((data["scope"]["commits"], data["scope"]["between"], data["scope"]["unsure"]), (3, 1, 0), data["scope"])
-        self.assertIn("2 commits on main or from other branches not counted; 1 of them in this range", self.summary())
+        line = "2 commits on main or from other branches not counted (1 in this range), `--base COMMIT` counts them"
+        self.assertIn(f"- {line}\n", self.summary())
         out = self.assert_own(("src/own.py", "src/second.py"))
-        self.assertIn("  - 1 commit of other work in this range\n", out)
-        self.assertIn("1 of other work in between, whose files are left out", self.read(REL))
+        self.assertIn(f"  - {line}\n", out)
+        self.assertIn(line, self.read(REL))
 
     def test_a_file_that_other_work_changed_too(self):
         self.ok("checkout", "-q", "main")
@@ -192,6 +193,123 @@ class HistoryTests(Case):
 
 
 @base_tests.without_inherited
+class NeighbourTests(Case):
+    """Two tasks on one branch, and work of the task that is not on the branch itself."""
+
+    def setUp(self):
+        super().setUp()
+        self.documents()
+        self.start_on_branch()
+
+    def second(self):
+        """The first task pauses, a second one starts and changes a file that a document names."""
+        self.assertEqual(self.make("task", "standby", "TASK-001")[0], 0)
+        self.assertEqual(self.make("task", "-n", "Next one", "--start")[0], 0)
+        self.change("src/foreign.py")
+
+    def test_two_open_tasks_get_a_line_in_every_view(self):
+        self.second()
+        line = "commits of TASK-002 on this branch may be in here"
+        self.assertIn(f"- {line}\n", self.summary())
+        self.assertIn("src/foreign.py", self.names())
+        out = self.complete()
+        self.assertIn(f"  - {line}\n", out)
+        self.assertIn(line, self.read(REL))
+        self.assertIn("about-foreign.md names src/foreign.py, which this task may have changed", out)
+
+    def test_a_completed_neighbour_is_left_out(self):
+        self.second()
+        self.complete(task="TASK-002")
+        self.commit("complete the second")
+        self.make("task", "resume", "TASK-001")
+        self.change("src/more.py")
+        for _ in range(2):
+            self.assertEqual(self.names(), ["src/more.py", "src/own.py"])
+            self.assertRegex(self.summary(), r"(?m)^- \d commits? of TASK-002 on this branch not counted$")
+            out = self.make("task", "complete", "TASK-001")[1]  # the second time it is already completed
+        self.assertNotIn("src/foreign.py", self.read(REL))
+        self.assertNotIn("about-foreign", out)
+
+    def test_a_rebase_keeps_the_neighbour_apart(self):
+        self.second()
+        self.complete(task="TASK-002")
+        self.commit("complete the second")
+        self.make("task", "resume", "TASK-001")
+        self.change("src/more.py")
+        self.foreign_on_main("src/trunk.py")
+        self.ok("rebase", "-q", "main")
+        out = self.summary()
+        self.assertIn("TASK-002 on this branch", out)
+        self.assertNotIn("src/trunk.py", self.names())
+
+    def test_an_open_task_of_a_merged_branch_is_no_neighbour(self):
+        self.ok("checkout", "-q", "-b", "elsewhere", "main")
+        self.make("task", "-n", "Next one", "--start")
+        self.change("src/foreign.py")
+        self.ok("checkout", "-q", "topic")
+        self.ok("merge", "-q", "--no-edit", "elsewhere")
+        self.assertNotIn("TASK-002 on this branch", self.summary())
+
+    def test_work_on_main_before_the_branch_has_a_line_in_every_view(self):
+        self.ok("checkout", "-q", "main")
+        self.change("src/early.py")
+        self.ok("checkout", "-q", "-b", "late")
+        self.change("src/late.py")
+        line = r"2 commits on main or from other branches not counted, `--base COMMIT` counts them"
+        self.assertEqual(self.names(), ["src/late.py"])
+        self.assertRegex(self.summary(), line)
+        out = self.complete()
+        self.assertRegex(out.split("For the reviewer")[1], line)
+        self.assertRegex(self.read(REL), line)
+        self.commit("complete")
+        self.assertRegex(self.summary(), line)
+        clone = self.root.parent / "clone"
+        self.ok("clone", "-q", "-b", "late", str(self.root), str(clone))
+        self.assertRegex(self.summary(root=clone), r"2 commits (on main|between `task start`)[^\n]* not counted, `--base COMMIT` counts them")
+
+    def test_a_later_start_named_by_the_author_has_a_line(self):
+        self.change("src/second.py")
+        self.complete("--base", "HEAD~1")
+        self.commit("complete")
+        self.assertEqual(self.names(), ["src/second.py"])
+        self.assertIn("1 commit between `task start` and this range not counted, `--base COMMIT` counts them", self.summary())
+
+    def test_damaged_evidence_is_not_missing_evidence(self):
+        self.complete()
+        good = self.read(REL)
+        self.commit("complete")
+        for wrong in (re.sub(r"- Commits: [^\n]*", "- Commits: abc..def", good), good.replace("lliki:managed:end id=task-completion", "gone")):
+            with self.subTest(wrong=wrong[-60:]):
+                self.write(REL, wrong)
+                out = run("task", "summary", "TASK-001", "--root", str(self.root))
+                self.assertNotIn("has no completion evidence", out[1] + out[2])
+                if out[0] == 0:
+                    self.assertIn("the completion evidence cannot be read, so later work counts too", out[1])
+
+    def test_many_later_commits_are_counted_exactly(self):
+        self.complete()
+        self.commit("complete")
+        self.change("src/later.py")
+        for number in range(4):
+            self.write("wiki/tasks/other.md", f"{number}\n")
+            self.commit("records")
+        with mock.patch.object(checkpoint, "MAX_RANGE", 2):
+            self.assertIn("6 commits after the end of the task not counted", self.summary())
+
+    def test_a_submodule_has_its_commit_in_the_evidence(self):
+        sub = self.root.parent / "sub"
+        sub.mkdir()
+        self.ok("init", "-q", root=sub)
+        self.ok("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "sub", root=sub)
+        self.ok("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(sub), "libs/sub")
+        self.commit("submodule")
+        self.complete()
+        self.assertIn(f"`libs/sub` @ `{self.ok('rev-parse', 'HEAD', root=sub)[:12]}`", self.read(REL))
+        code, out, _ = self.make("task", "verify", "status", "TASK-001", "--json")
+        self.assertEqual(json.loads(out)["evidence"], {"files": 3, "listed": 3, "changed": []})
+
+
+@base_tests.without_inherited
 class NewRepositoryTests(Case):
     def test_a_repository_without_a_commit_at_the_start(self):
         self.assertEqual(self.make("task", "-n", "Carry on", "--start")[0], 0)
@@ -292,8 +410,8 @@ class CheckTests(Case):
         data = self.data()
         self.assertEqual([check["state"] for check in data["checks"]], ["valid"])
         self.assertEqual(data["unwatched"], ["tests/test_broken.py"])
-        self.assertIn("**Changed files that no valid check watched**\n\n- `tests/test_broken.py`\n", self.summary())
-        self.assertIn("- to repeat all: `lliki task verify rerun TASK-001 --all`", self.summary())
+        self.assertIn("**Not watched by a valid check**\n\n- `tests/test_broken.py`\n", self.summary())
+        self.assertIn("- repeat all: `lliki task verify rerun TASK-001 --all`", self.summary())
 
     def test_an_outdated_check_watches_nothing(self):
         self.recorded(*self.suite)
@@ -301,7 +419,7 @@ class CheckTests(Case):
         data = self.data()
         self.assertIn("src/own.py", data["unwatched"])
         self.assertEqual(data["repeat"]["numbers"], [1])
-        self.assertIn("no check here is valid", self.summary())
+        self.assertIn("no valid check ran its tests", self.summary())
 
     def test_skipped_tests_watch_nothing(self):
         self.write("tests/test_own.py", TEST.replace("    def", "    @unittest.skip('later')\n    def"))
@@ -350,7 +468,12 @@ class CheckTests(Case):
         self.records("verify", "TASK-001").write_bytes(b"{")
         out = self.complete()
         self.assertIn("  - the recorded checks cannot be read", out)
-        self.assertNotIn("no check is recorded", out.split("For the reviewer")[1].lower())
+        block = out.split("For the reviewer")[1]
+        self.assertNotIn("no check is recorded", block.lower())
+        self.assertNotIn("no valid check watched", block)
+        self.assertIn("so nobody can tell which changed files they watched", block)
+        self.assertEqual(set(re.findall(r"`(lliki task verify[^`]*)`", out)), {"lliki task verify status TASK-001"})
+        self.assertIn("are damaged", run("task", "verify", "status", "TASK-001", "--root", str(self.root))[2])
         self.assertNotIn(str(self.root.parent), out)
 
 
@@ -419,10 +542,36 @@ class BlockTests(Case):
             self.assertIn(text, block)
         self.assertEqual(self.run_printed(block, self.root), ["lliki task summary TASK-001"])
 
+    def test_the_files_are_those_of_the_range(self):
+        for committed in (1, 0):
+            with self.subTest(committed=committed):
+                start = self.ok("rev-parse", "HEAD~1" if committed else "HEAD")
+                self.write("src/open1.py", "x\n")
+                self.write("src/open2.py", "x\n")
+                self.write(REL, re.sub(r'base_commit: "[0-9a-f]+"', f'base_commit: "{start[:12]}"', self.read(REL)))
+                block = self.block(self.complete())
+                if committed:
+                    count = len(self.ok("diff", "--name-only", f"{start}..HEAD").split())
+                    self.assertIn(f"- Commits: `{start[:12]}..{self.ok('rev-parse', 'HEAD')[:12]}` (1 commit, {count} file)\n", block)
+                else:
+                    self.assertIn(f"- Commits: none after `{start[:12]}`\n", block)
+                self.assertIn("  - 2 uncommitted files are not in this range: commit them first\n", block)
+                self.make("task", "reopen", "TASK-001")
+
+    def test_the_index_of_the_notes_is_not_private(self):
+        self.assertEqual(self.make("note", "-n", "SECRET words", "--title", "Hidden")[0], 0)
+        self.write("wiki/notes/notes-index.md", "# Index\n")
+        self.ok("add", "-f", "wiki/notes/notes-index.md")
+        self.ok("commit", "-qm", "index")
+        data = self.data()
+        self.assertEqual(data["files"]["private"], 0)
+        self.assertIn("wiki/notes/notes-index.md", [item["path"] for item in data["changed_files"]])
+        self.assertNotIn("idden", self.summary())
+
     def test_uncommitted_work_and_a_given_base(self):
         self.write("src/open.py", "x\n")
         block = self.block(self.complete("--base", "main"))
-        self.assertIn("uncommitted changes are not in this range", block)
+        self.assertIn("1 uncommitted file is not in this range: commit it first", block)
         self.assertEqual(self.run_printed(block, self.root), [f"lliki task summary TASK-001 --base {self.ok('rev-parse', 'main')[:12]}"])
         self.commit("the rest")
         self.assertEqual(self.names(), ["src/open.py", "src/own.py"])

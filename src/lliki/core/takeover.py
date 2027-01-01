@@ -235,6 +235,9 @@ def _commits(root: Path, record: TaskRecord, text: str, renamed: Set[Path]) -> T
 
 def _in_private_place(name: str) -> bool:
     folded = "/" + name.lower()
+    parts = folded.split("/")
+    if "/wiki/notes/" in folded and parts[-1] == f"{parts[-2]}-index.md":
+        return False  # generated and tracked; no private note is in it
     return "/wiki/notes/" in folded or "/wiki/raw/" in folded
 
 

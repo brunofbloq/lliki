@@ -584,9 +584,10 @@ repository. Do not edit it by hand.
   hash, or `deleted`. Files under `wiki/tasks/`, `wiki/decisions.md` and
   `wiki/lessons_learned.md` are left out. At most 30 are listed; the fingerprint
   covers all of them. Files of work that a merge or a rebase brought in are left out.
-  The block says when Git cannot tell. Other commits made on the same branch while the
-  task was open, and other uncommitted changes, are included. The file hashes stay valid after a squash or rebase,
-  when the commits no longer exist.
+  The block says when Git cannot tell. Commits of another completed task on the same
+  branch are left out and counted; those of a task that is still open may be included, and the
+  block says so. Commits without a task, and other uncommitted changes, are included. The file
+  hashes stay valid after a squash or rebase, when the commits no longer exist.
 - **Checks** counts the [recorded checks](VERIFY.md). The command and test count of a
   check are shown under "Recorded checks" only when it ran with `--shared`.
 - **Not verified** is the author's statement (`--not-verified`), `not stated` without it.

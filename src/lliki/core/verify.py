@@ -80,6 +80,11 @@ UNREADABLE_SUMMARY = "cannot be read; `lliki task verify status` says why"
 UNREADABLE_CHECKS = f"the recorded checks {UNREADABLE_SUMMARY}"
 
 
+def unreadable_checks(ident: str) -> str:
+    """The same for a place where the task is no longer the active one, so the command needs its id."""
+    return UNREADABLE_CHECKS.replace("verify status", f"verify status {shlex.quote(ident)}")
+
+
 class VerifyError(ValueError):
     """Invalid request; exit code 2."""
 
@@ -194,6 +199,16 @@ def _blob(path: Path) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+def submodule(root: Path, name: str) -> Optional[str]:
+    """The commit that Git stores for a submodule: the one checked out, or without a checkout the one in the index."""
+    if not (root / name).is_dir():
+        return None
+    if os.path.lexists(root / name / ".git"):
+        return _git(root / name, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    entry = (_git(root, "ls-files", "-z", "--stage", "--", f":(literal){name}") or "").split(" ")
+    return entry[1] if entry[0] == "160000" and len(entry) > 2 else None
+
+
 class Files:
     """File hashes of one checkout, computed at most once per command."""
 
@@ -253,7 +268,7 @@ class Files:
             elif path.is_file() and "\n" not in name:
                 plain.append(name)
             else:
-                found[name] = _blob(path)
+                found[name] = submodule(self.root, name) or _blob(path)
         if plain:
             completed = run_git(self.root, "hash-object", "--stdin-paths", timeout=60,
                                 input="\n".join(plain).encode("utf-8", "surrogateescape"))

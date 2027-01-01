@@ -1171,7 +1171,7 @@ def transition(
                 except (OSError, ValueError):
                     recorded = None  # never say "no check is recorded" for a record that cannot be read
                 if recorded is None:
-                    warnings.append(f"{rel} describes a validation, but {verify.UNREADABLE_CHECKS}")
+                    warnings.append(f"{rel} describes a validation, but {verify.unreadable_checks(record.task_id)}")
                 elif not recorded:
                     warnings.append(f"{rel} describes a validation but no check is recorded: run it with "
                                     f"`lliki task verify run {record.task_id} --shared -- COMMAND`")
@@ -1219,7 +1219,7 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
     try:
         counts = verify.status(root, record)["counts"]
     except (OSError, ValueError):
-        return [verify.UNREADABLE_CHECKS]  # fixed words: no path, no error text
+        return [verify.unreadable_checks(record.task_id)]  # fixed words: no path, no error text
     if counts["failed"] or counts["outdated"]:
         notes.append(f"recorded checks: {counts['failed']} failed, {counts['outdated']} outdated "
                      f"(`lliki task verify status {record.task_id}`)")

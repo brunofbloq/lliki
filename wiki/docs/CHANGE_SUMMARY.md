@@ -26,9 +26,9 @@ lliki task summary TASK-042 --base main                # everything that differs
 | Decisions that apply | `DEC-nnn` ids the task names |
 | Checks | Recorded checks with their state now, the shared lines of the task file without a record here, and the command that repeats them |
 | Missing or open | No check, a failed, outdated or skipped check, no changed test file, open `KI-nnn` issues the task names |
-| Captured failures of this task that never passed | `lliki capture`, all worktrees of the clone: command, exit code and time, no output. Failures without a task are counted |
+| Captured failures that never passed | `lliki capture`, all worktrees of the clone: command, exit code and time of each failure in this task, no output. Failures without a task are counted |
 | Files and Commits | The work of the task, see below |
-| Changed files that no valid check watched | For example a new test file: a check that passed before it existed stays valid. A check whose tests were all skipped does not count |
+| Not watched by a valid check | Changed files, for example a new test file: a check that passed before it existed stays valid. A check whose tests were all skipped does not count |
 | Outside the paths this task may change | See below |
 
 Valid means that a check passed and the files it watched are unchanged, so it can be
@@ -55,22 +55,30 @@ The page says so when Git cannot separate the work:
 - a clone has no reflog, so nothing says which commits were made on the branch;
 - other work changed the same file, so the line counts include it;
 - a completed task was squashed, and a file is not in its completion evidence;
-- the start commit is gone, or no start is known. Then name it with `--base`.
+- the start commit is gone, or no start is known. Then name it with `--base`;
+- another task was open on the same branch. The commits from the start to the end of a completed
+  one are left out and counted; for an open one the page says that its commits may be in here.
 
-Not noticed: a commit for something else that was made on the same branch while the task was
+Work of the task that is on main, because the branch was made later, is counted as "on main or from
+other branches" and not listed. `--base COMMIT` counts it. The completion evidence and the block
+below have the same lines.
+
+Not noticed: a commit without a task that was made on the same branch while the task was
 open. `--since` takes the commit that was read last. After a rebase, a commit with an
 unchanged diff is not listed again; one that changed is listed as a whole.
 
 ## The block of `task complete`
 
 `lliki task complete` ends with a short text to copy for the reviewer: the commit range, the
-open points and the summary command, to run in the project folder. With `--json` it is in
+open points and the summary command, to run in the project folder. The number of files is that
+of the commit range; uncommitted files, without the task records, have their own number. With `--json` it is in
 `review`. A private task has none, and so does a repository without a commit.
 
 ```text
 TASK-042: Fix the parser
 - Commits: `f1064ae917d9..3b1c0de84a55` (2 commits, 3 files)
 - Open points:
+  - 1 uncommitted file is not in this range: commit it first
   - 1 changed file that no valid check watched
   - not verified: Windows
 - In the project folder: `lliki task summary TASK-042`

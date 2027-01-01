@@ -286,7 +286,7 @@ the instructions. The 1.4.0 instructions do not ask for the view, so it is count
 as assumed until TASK-138 changes them; `CLAUDE.md` is unchanged and is 1672 of
 the tokens in both columns. The review of a finished task keeps its calls;
 since TASK-139 the summary in it shows the last failed command and the files that no
-check covers, for 2462.0 tokens instead of 2292.2 (+169.8).
+check covers, for 2424.8 tokens instead of 2292.2 (+132.6).
 
 | Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-136 | TASK-137 | Difference to 1.4.0 | New facts |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -295,7 +295,7 @@ check covers, for 2462.0 tokens instead of 2292.2 (+169.8).
 | `stopped-before-note` | 7 | 4 | 2162.2 | 2155.5 | 2168.2 | +6.0 | last failed command |
 | `linked-worktree` | 8 | 4 | 2268.2 | 2250.0 | 2260.8 | -7.4 | next action, blocker, uncommitted files, last failed command |
 | `clone-other-machine` | 8 | 4 | 2187.5 | 2153.0 | 2172.5 | -15.0 | none |
-| `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 2292.2 (2462.0 with TASK-139) | +169.8 | last failed command |
+| `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 2292.2 (2424.8 with TASK-139) | +132.6 | last failed command |
 
 Calls include the read of `CLAUDE.md`. No fact of the baseline is lost. The
 normal, the large and the stopped handover are **above** 1.4.0, because the view

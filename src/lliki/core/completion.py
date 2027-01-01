@@ -44,8 +44,8 @@ class Captured(NamedTuple):
     uncommitted: bool
     note: str
     files: List[Tuple[str, str]]  # (path, Git hash or "deleted")
-    others: int = 0  # commits of other work in the range, whose files are left out
-    unsure: int = 0  # commits that may be other work: Git cannot tell
+    others: bool = False  # the range also has files of other work, which are left out
+    unsure: bool = False  # some of the files may be other work
 
 
 def head(root: Path) -> Optional[str]:
@@ -83,21 +83,17 @@ def capture(root: Path, record: TaskRecord, text: str, *, base: Optional[str] = 
     if current is None:
         raise change.ChangeError("Completion evidence needs a Git repository with a commit")
     end = _commit(root, commit) if commit else current
-    others = unsure = 0
+    others = unsure = False
     note = ""
     if base:
         start = _commit(root, base)
         changes = change.changed_files(root, change.Base("start", start), end if commit else None, private=True)
     else:
         scope = checkpoint.scope(root, record, text, end, worktree=not commit)
-        start, others, unsure = scope.base, scope.between, scope.work.unsure
+        start, unsure = scope.base, bool(scope.work.unsure or scope.mixed)
         changes = checkpoint.changes(root, scope)
-        notes = list(scope.notes)
-        if others:
-            notes.append(f"{others} of other work in between, whose files are left out")
-        if unsure:
-            notes.append(f"Git cannot tell whether {unsure} of them are other work")
-        note = "; ".join(notes)
+        others = any(item.path not in scope.names for item in change.changed_files(root, change.Base("", start), end, private=True))
+        note = "; ".join(checkpoint.remarks(scope))
     private = change.private_among(root, [item.path for item in changes], start)
     changes = [item for item in changes if item.path not in private and not item.path.startswith(change.RECORD_FILES)]
     names = {item.path for item in changes if item.status != "deleted"}
@@ -207,6 +203,10 @@ def summary(captured: Captured) -> Dict[str, Any]:
 
 # ------------------------------------------------------------------- reading
 
+def has_block(text: str) -> bool:
+    return extract_section(text, SECTION_ID) is not None
+
+
 def recorded_range(text: str) -> Optional[Tuple[str, Optional[str], str, bool]]:
     """``(start of the commits line, commit before the first, last commit, with uncommitted changes)``
     of the block in ``text``."""
@@ -241,7 +241,7 @@ def moved_on(root: Path, text: str) -> Optional[Dict[str, Any]]:
     total, listed = _listed(section)
     # The task file may come from someone else: look only inside the repository.
     inside = {name for name in listed if not name.startswith("/") and ".." not in Path(name).parts}
-    present = {name for name in inside if (root / name).is_file() and not (root / name).is_symlink()}
+    present = {name for name in inside if (root / name).is_file() and not (root / name).is_symlink() or verify.submodule(root, name)}
     now = verify.Files(root)._as_git_stores(present) if git_info(root) is not None else {}
     changed = sorted(name for name, known in listed.items() if not now.get(name, DELETED).startswith(known))
     return {"files": total, "listed": len(listed), "changed": changed}
