@@ -18,8 +18,8 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import capture, change, checkpoint, completion, criteria, frontmatter, lifecycle, verify
-from .context import _not_regular, scratchpad_problem, scratchpad_route
+from . import capture, change, checkpoint, completion, criteria, frontmatter, lifecycle, patching, verify
+from .context import SCRATCHPAD_SECTIONS, _not_regular, scratchpad_problem, scratchpad_route
 from .contextexport import decision_line, estimate_tokens, one_line as _line, short_decisions
 from .criteria import sections
 from .fsutil import is_markdown, read_regular_text, read_text_exact
@@ -27,7 +27,7 @@ from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_path
 from .indexing import is_private_document
 from .links import ENDINGS
 from .paths import SCRATCHPAD_RELATIVE_PATH, TASKS_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, scratchpad_path
-from .tasks import TaskRecord, canonical_status, load_tasks, parse_frontmatter, shown_id, shown_path, task_label
+from .tasks import TaskRecord, canonical_status, load_tasks, parse_frontmatter, parse_task_text, shown_id, shown_path, task_label
 
 HERE, ELSEWHERE, MARKED = "scratchpad", "other-worktree", "task-file"
 MAX_ITEMS = 5
@@ -55,9 +55,9 @@ def _linked(rows: Optional[List[Dict[str, Any]]], shown: Sequence[criteria.Crite
 def _criteria_lines(work: Dict[str, Any]) -> List[str]:
     """The open criteria. With links each has the state of its linked check in front, and the first line
     counts all criteria, so that a ticked or cut one without a passed check is not lost."""
-    found = work["criteria"]
+    found, hidden = work["criteria"], work["unread"].get("criteria")
     if not found["total"]:
-        return ["Open criteria: none written"]
+        return ["Open criteria: " + hidden.replace("the acceptance criteria ", "", 1) if hidden else "Open criteria: none written"]
     head, marks = f"Open criteria: {found['open']} of {found['total']}", [""] * len(found["items"])
     if "linked" in found:
         linked = found["linked"]
@@ -67,7 +67,7 @@ def _criteria_lines(work: Dict[str, Any]) -> List[str]:
             f"; {_status_command(work)})" if linked["hidden"] else ")")
         marks = [f"[{verify.LINK_WORDS[state]}] " for state in linked["items"]]
     return [head, *(f"- {mark}{item}" for mark, item in zip(marks, found["items"])),
-            *_more(len(found["items"]), found["open"], _export(work))]
+            *_more(len(found["items"]), found["open"], _export(work)), *([f"- {hidden}"] if hidden else [])]
 
 
 def _goal(body: str) -> str:
@@ -83,6 +83,25 @@ def _note(body: Optional[str], default: str = "") -> Optional[str]:
     if body is None or body.strip().lower() in lifecycle._NONE or body.split() == default.split():
         return None
     return _line(body[2:] if body.startswith("- ") else body, MAX_NOTE)
+
+
+def _unread(body: str, parts: Dict[str, str], note: str, notes: Dict[str, str]) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """``(why, text)`` of the sections that a code block can hide. ``text`` has what stands below the heading
+    of a note in that block: shown with the reason, because pasted text can hold such a heading too."""
+    why: Dict[str, str] = {}
+    shown: Dict[str, str] = {}
+    hidden = None if "goal" in parts else criteria.unread(body, "goal")
+    if hidden:
+        why["goal"] = f"cannot be read: {hidden.reason}"
+    problem = criteria.problem(body)
+    if problem:
+        why["criteria"] = problem
+    for name in ("next action", "blocker"):
+        hidden = None if name in notes else criteria.unread(note, name, SCRATCHPAD_SECTIONS)
+        if hidden:
+            why[name.replace(" ", "_")] = f"cannot be read for certain: {hidden.reason}"
+            shown[name] = hidden.text or ""
+    return why, shown
 
 
 # ------------------------------------------------------------------- facts
@@ -265,10 +284,11 @@ def _shared_checks(root: Path, record: TaskRecord, text: str) -> List[Dict[str, 
 
 
 def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], renamed: Set[Path]) -> Dict[str, Any]:
+    """``text``: the task file, from the reading that the rest of the view shows."""
     data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0, "skipped": 0, "criteria": None}
     attention = []
     try:
-        state = verify.status(root, record)
+        state = verify.status(root, record, text=text)
     except (OSError, ValueError):
         state = None
         warnings.append(verify.UNREADABLE_CHECKS)  # fixed words: no path, no error text
@@ -282,11 +302,14 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
                 private = _private_paths(root, check["changed"], renamed)
                 attention.append({"state": check["state"], "command_text": capture.shown(check["command"]), "cwd": check["cwd"],
                                   "changed": [name for name in check["changed"] if name not in private]})
+    wrong = patching.problem(text)
+    if wrong:
+        warnings.append(f"in the task file {wrong}. What stands there is shown as far as it can be read; {patching.REPAIR}")
     try:
         shared = _shared_checks(root, record, text)
-    except ValueError:  # duplicate or unbalanced markers
+    except verify.HiddenLines as exc:
         shared = []
-        warnings.append("the shared check lines of the task file cannot be read, because their markers are duplicated or damaged")
+        warnings.append(f"the shared check lines of the task file cannot be read: {exc}")
     for item in shared:
         if verify.result_says_skipped(item["result"]):
             data["skipped"] += 1
@@ -364,9 +387,9 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     """The state of the task file ``rel`` of the worktree ``root``, seen from ``viewer``. Of a private task only the id,
     the own notes and counts."""
     try:
-        record = parse_frontmatter(root / rel)
-        exact = read_text_exact(root / rel)  # the lines of the checks are compared as they are
+        exact = read_text_exact(root / rel)
         text = exact.replace("\r\n", "\n").replace("\r", "\n")
+        record = parse_task_text(root / rel, text)
         reason = str(frontmatter.scalar(frontmatter.parse(text), "status_reason") or "")
     except (OSError, ValueError):
         return None
@@ -377,9 +400,11 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     wanted = criteria.read(body)
     still_open = [item for item in wanted if item.open]
     notes: Dict[str, str] = {}
+    note = ""
     if source != MARKED:
         try:
-            notes = sections(read_regular_text(scratchpad_path(root)))
+            note = read_regular_text(scratchpad_path(root))
+            notes = sections(note)
         except (OSError, ValueError):
             pass
     default = sections(lifecycle._fresh_active(record, "", ""))["next action"]
@@ -389,6 +414,8 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     checks = _checks(root, record, exact, warnings, renamed)
     rows = checks.pop("criteria")
     commits, candidates = _commits(root, record, text, renamed)
+    unread, hidden_notes = _unread(body, parts, note, notes)
+    notes.update(hidden_notes)
     next_action, blocker = _note(notes.get("next action"), default), _note(notes.get("blocker"))
     work = {
         "record": record, "root": root, "source": source, "option": _option(root, here), "here": here,
@@ -399,7 +426,8 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
                      **_linked(None if record.private else rows, still_open[:MAX_ITEMS])},
         "next_action": next_action, "blocker": blocker,
         "default_note": (notes.get("next action") or "").split() == default.split(),
-        "no_blocker": next_action is not None and blocker is None and bool((notes.get("blocker") or "").strip()),
+        "unread": unread,
+        "no_blocker": (next_action is not None or "blocker" in unread) and blocker is None and bool((notes.get("blocker") or "").strip()),
         "later": _note_age(root, record, rel, candidates) if next_action or blocker else {},
         "commits": commits, "uncommitted": _uncommitted(root, renamed),
         "checks": checks, "last_failed": _last_failed(viewer, root, record),
@@ -487,8 +515,9 @@ def public(data: Dict[str, Any]) -> Dict[str, Any]:
         "source": work["source"],
         "worktree": _line(work["root"].name) if work["source"] == ELSEWHERE else None,
         "goal": work["goal"], "criteria": work["criteria"],
-        "next_action": {"written": work["next_action"] is not None},
-        "note_may_be_older": any(work["later"].values()), "blocker": {"written": work["blocker"] is not None},
+        "next_action": {"written": None if "next_action" in work["unread"] else work["next_action"] is not None},
+        "note_may_be_older": any(work["later"].values()), "blocker": {"written": None if "blocker" in work["unread"] else work["blocker"] is not None},
+        **({"unread": work["unread"]} if work["unread"] else {}),
         "private_notes_command": "lliki context --no-json",
         "commits": work["commits"], "uncommitted": work["uncommitted"],
         "checks": {"counts": checks["counts"], "attention_count": checks["attention_count"], "attention": [
@@ -640,16 +669,22 @@ def _note_lines(work: Dict[str, Any]) -> List[str]:
         both = "" if last["last"] or last["records"] or not last["readable"] else ", last failure"
         return [f"Next action, blocker{both}: unknown, local notes and records do not travel"]
     missing = "not written" + (", still the default text" if work["default_note"] else "")
-    if work["next_action"] is None and work["blocker"] is None:
-        return [f"Next action, blocker (private, local): {missing}"]
+    why = work["unread"]
+    action, blocker = work["next_action"], work["blocker"] or ("none" if work["no_blocker"] else None)
+    if action is None and work["blocker"] is None and not (why and work["no_blocker"]) and why.get("next_action") == why.get("blocker"):
+        return [f"Next action, blocker (private, local): {why.get('blocker', missing)}"]
+
+    def said(name: str, text: Optional[str], otherwise: str) -> str:
+        return (text or otherwise) if name not in why else why[name] + (f". The text there: {text}" if text else "")
+
     counts = {word: f"{work['later'][key]} {word}{'' if work['later'][key] == 1 else 's'}" for key, word in
               (("commits", "commit"), ("edits", "edited file"), ("deleted", "deleted file")) if work["later"].get(key)}
     lost = counts.pop("deleted file", None)
-    why = [f"{' and '.join(counts.values())} came later"] if counts else []
-    why += [f"{lost} at an unknown time"] if lost else []
-    age = f"; may be older than the code, {', '.join(why)}" if why else ""
-    return [f"Next action (private, local{age}): {work['next_action'] or missing}",
-            f"Blocker (private, local): {work['blocker'] or ('none' if work['no_blocker'] else 'not written')}"]
+    later = [f"{' and '.join(counts.values())} came later"] if counts else []
+    later += [f"{lost} at an unknown time"] if lost else []
+    age = f"; may be older than the code, {', '.join(later)}" if later else ""
+    return [f"Next action (private, local{age}): {said('next_action', action, missing)}",
+            f"Blocker (private, local): {said('blocker', blocker, 'not written')}"]
 
 
 def _commit_lines(work: Dict[str, Any], git: str) -> List[str]:
@@ -725,7 +760,7 @@ def _work_lines(data: Dict[str, Any]) -> List[str]:
     if private:
         about.append("Goal, criteria, decisions and names: not shown, the task is private")
     else:
-        about.append(f"Goal: {work['goal'] or 'none written'}")
+        about.append(f"Goal: {work['goal'] or work['unread'].get('goal', 'none written')}")
         about += _criteria_lines(work)
     if work["status_reason"]:
         about.append(f"Reason for the status: {work['status_reason']}")

@@ -24,9 +24,8 @@ from .core.agents import (
     resolve_agents,
 )
 from .core.gitinfo import git_info, git_info_cache
-from .core.fsutil import read_regular_text, read_text_exact
+from .core.fsutil import read_regular_text
 from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, missing_wiki_warnings
-from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
 from .core.context import context_routes, not_regular_scratchpad
@@ -64,7 +63,7 @@ from .core.tasks import (
 )
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import capture, changesummary, completion, contrast, criteria, issues, overview, verify
+from .core import capture, changesummary, completion, contrast, issues, overview, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -1420,6 +1419,8 @@ def _verify(args: argparse.Namespace) -> int:
                 print(f"{record.task_id} has no recorded checks on this machine.")
             if result["evidence"]:
                 print(completion.line(result["evidence"]))
+            for warning in result["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
         if args.check and not valid:
             if args.json:
                 _emit_json_error(args, "checks-not-valid", "Not every recorded check is valid",
@@ -1454,11 +1455,10 @@ def _verify(args: argparse.Namespace) -> int:
         result = verify.run(root, record, args.argv_command, watch=args.watch or (), timeout=args.timeout,
                             cwd=args.cwd, shared=args.shared, linked=args.criteria or ())
         results = [result]
-        if args.criteria and not args.json and not record.private:  # a wrong number is seen at once
+        if result["linked"] and not args.json:  # a wrong number is seen at once
             from .core.contextexport import one_line
 
-            linked = [f"   criterion {item.number}: {one_line(item.text)}" for item in criteria.read(read_text_exact(record.path))
-                      if item.number in result["check"]["criteria"]]
+            linked = [f"   criterion {item['number']}: {one_line(item['text'])}" for item in result["linked"]]
     else:
         checks = verify.select(root, record, args.numbers, everything=args.all)
         if not checks:

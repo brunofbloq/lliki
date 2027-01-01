@@ -17,7 +17,7 @@ from lliki.core.agents import (
 )
 from lliki.core.backups import create_backup, finish_backup, safe_update
 from lliki.core.fsutil import atomic_write, display_path, file_lock, read_text_exact, safe_join
-from lliki.core.patching import append_section, locate_section, remove_section, replace_section
+from lliki.core.patching import append_section, locate_section, naming, remove_section, replace_section
 from lliki.core.resources import managed_template, read_template
 
 
@@ -36,7 +36,7 @@ def _install_managed_file(root: Path, target: str, template_name: str, section_i
         except FileExistsError:
             return "preserved", None  # created concurrently; never overwrite
         return "created", None
-    with file_lock(path):
+    with file_lock(path), naming(target):
         existing = read_text_exact(path)
         updated, changed = replace_section(existing, template, section_id)
         if changed:
@@ -253,7 +253,7 @@ def _remove_managed_file(
     path = safe_join(root, target, label="integration target")
     if not path.exists():
         return "absent", None
-    with file_lock(path):
+    with file_lock(path), naming(target):
         existing = read_text_exact(path)
         updated, removed = remove_section(existing, section_id)
         if not removed:

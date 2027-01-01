@@ -54,9 +54,21 @@ lliki stores it and does not judge whether the check shows the criterion (DEC-08
   [`task summary`](CHANGE_SUMMARY.md) lists each criterion with the state of its checks, and plain
   [`lliki context`](TASK_CONTINUITY.md) marks the open criteria. With several checks for one
   criterion the state that needs attention first is shown: failed, outdated, says skipped, valid.
-- The link belongs to the text. It stays when the criterion is moved, ticked or wrapped in another way.
-  When its text changes, also by one character or in a nested point, the link is gone: `status` and the
-  summary say so, and the criterion is listed as without a check. Link it again with `--for`.
+- The link belongs to the exact text of the criterion in the file, from its bullet to the next one. It stays
+  when the criterion is moved or its box is ticked. Any other edit in it, also a space, a line break or a
+  comment, removes the link: `status` and the summary say so, and the criterion is listed as without a
+  check. Link it again with `--for`. lliki does not guess which edits change the meaning (DEC-087).
+- `run` reads the task file again after the command and shows only what it finds then. A criterion that
+  changed meanwhile is a lost link, whatever its number. When the task is private then, no criterion text
+  is shown and `--shared` writes nothing into its file; a warning says so. When the file cannot be read or holds another task, a warning says so and `--shared` writes nothing.
+- When a code block that is never closed hides criteria, `--for` and `status` say so with its line.
+- A criterion is an item of an outer list, as CommonMark reads it: any bullet or number, indented by at most
+  three spaces. An item that is indented to the text of the one above belongs to that one. It ends at the next item
+  or a heading. A section that lliki writes between its markers is left out, and reading goes on after it. A
+  sub-heading with any title is a group like the others, and its items count from the top. One case is not clear:
+  below `# Acceptance Criteria` (level 1), `issues resolve` and `task append` write `## Result` and `## Validation`
+  (level 2). A list there does not count, and lliki says so with the line. When the section has text but no such list (a table, a quote, plain text),
+  `--for`, `status`, `task summary` and `lliki context` say so, with the line and its text.
 - Criteria with the same text cannot be linked, because nothing tells them apart after a move.
 - `rerun`, and a `run` of the same command without `--for`, keep the links. A new `--for` replaces them.
 - Links are part of the private record, as a hash of the text. `--shared` does not write them to the
@@ -292,8 +304,12 @@ about checks and is left out.
 **Writing.** `verify run --shared` replaces the lines that its own record wrote. After a pass it also removes the failed
 lines of the same command and folder that were in the file when the run began, whoever wrote them: one clone shares a
 failure, the next one fixes it, and one passed line is left. The new line takes the place of the first line that goes, or
-comes last. Every other byte of the section stays as it is: text, lists, line ends and the order. When a marker of the section is
-damaged or there twice, nothing is written and a line says so; the check itself is recorded. These lines stay too:
+comes last. Every other byte of the section stays as it is: text, lists, line ends and the order. The section
+stands between two markers of lliki, each alone on its line with at most three spaces before it; when they were moved
+in, a run puts them and the lines of lliki back at the margin. When a marker of any section in the file stands
+elsewhere (also inside a list item), has no partner, is there twice, or lies inside another section, nothing is written
+and a line says where and how to repair it; the check itself is recorded, and readers still show the results they
+find. These lines stay too:
 
 - a failed line in which a part of the command is `[masked]` or `~`, because two commands can look the same then;
 - a failed line of 1.4.0, which has no folder and no id;
@@ -303,6 +319,10 @@ damaged or there twice, nothing is written and a line says so; the check itself 
 `verify run` names them when they look like this check. Delete such a line by hand when you know that it is wrong.
 
 Do not use lliki 1.4.0 and 1.5.0 in turn on the same task: 1.4.0 writes the line again without its folder and id.
+
+`shared` with `--json` and "see Recorded checks" in the completion evidence speak of the last result only:
+its own line, unchanged, must be in the file. So they are off when somebody edited the line, or when an older
+version of the task file was restored after the check failed.
 
 ## Tests
 

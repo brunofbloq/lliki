@@ -36,10 +36,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import docappend, docrefs, frontmatter, localstate, patching
+from . import criteria, docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
 from .change import RECORD_FILES, below, hidden
 from .context import not_regular_scratchpad, scratchpad_route
+from .fences import headings, level_two, never_closed, scan, unclosed, unread
 from .fsutil import atomic_write, file_lock, is_link_like, markdown_files, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
 from .indexing import refresh_folder
@@ -87,7 +88,6 @@ HINTS = {
     ("cancel", "completed"): "a completed task cannot be cancelled; reopen it first",
 }
 
-_SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _TASK_FILE_LINE = re.compile(r"^- \*\*File:\*\*\s*`([^`]+)`\s*$", re.MULTILINE)
 _TASK_ID_LINE = re.compile(r"^- \*\*ID:\*\*[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 MARKER = "<!-- lliki:handover task={id} -->"
@@ -116,11 +116,11 @@ class Refused(Exception):
 # ------------------------------------------------------------ scratchpad text
 
 def _section_body(text: str, heading: str) -> str:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == heading.lower():
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            return text[match.end():end].strip()
+        if match.title.lower() == heading.lower():
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+            return text[match.end:end].strip()
     return ""
 
 
@@ -135,7 +135,9 @@ def _is_inert(text: str) -> bool:
         body = _section_body(text, heading).strip().lower()
         if body not in _NONE:
             return False
-    return True
+    # What a code block can hide is kept, never taken for an empty scratchpad.
+    found = scan(text, comments=True)
+    return not any(unread(found, heading) for heading in ("Task", "Current State", "Next Action", "Blocker"))
 
 
 def _read_scratchpad(root: Path) -> Optional[str]:
@@ -203,15 +205,15 @@ def _pointer(record: TaskRecord, status: str, reason: Optional[str]) -> str:
 def _with_task_section(text: str, record: TaskRecord, rel: str) -> str:
     """Make sure restored text designates ``record`` as the active task."""
     body = f"## Task\n\n- **File:** `{rel}`\n- **ID:** {record.task_id}\n- **Title:** {record.title}\n\n"
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == "task":
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            current = _TASK_FILE_LINE.search(text[match.end():end])
+        if match.title.lower() == "task":
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+            current = _TASK_FILE_LINE.search(text[match.end:end])
             if current and current.group(1).replace("\\", "/") == rel:
                 return text
             rest = text[end:].lstrip("\n")
-            joined = text[:match.start()] + body + rest
+            joined = text[:match.start] + body + rest
             return joined if rest else joined.rstrip("\n") + "\n"
     heading = re.search(r"^# .*\n", text)
     insert_at = heading.end() if heading else 0
@@ -252,22 +254,10 @@ def _changes(text: str, command: str, target: str, reason: Optional[str], today:
 
 
 def _has_validation(text: str) -> bool:
-    block = frontmatter.locate(text)
-    body = text[block.end:] if block else text
-    match = re.search(r"^#{1,6}\s+Validation\s*$", body, re.MULTILINE)
-    if not match:
-        return False
-    rest = body[match.end():]
-    nxt = re.search(r"^#{1,6}\s+\S", rest, re.MULTILINE)
-    section = rest[: nxt.start()] if nxt else rest
-    return bool(re.sub(r"<!--.*?-->", "", section, flags=re.DOTALL).strip())
+    return bool(criteria.sections(text).get("validation"))
 
 
 # --------------------------------------------------------------- completion summaries
-
-_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
-
 
 class _SummaryConflict(Exception):
     """The target section already has different content; nothing was changed."""
@@ -291,33 +281,8 @@ def _headings(text: str) -> List[Tuple[int, int, int, str]]:
 
     Returns ``(line_start, after_line, level, title)`` tuples in file order."""
     block = frontmatter.locate(text)
-    body_start = block.end if block else 0
-    headings: List[Tuple[int, int, int, str]] = []
-    fence: Optional[Tuple[str, int]] = None
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        line_start = offset
-        offset += len(line)
-        if offset <= body_start:
-            continue
-        stripped = line.rstrip("\r\n")
-        fence_match = _FENCE.match(stripped)
-        if fence is not None:
-            if (
-                fence_match
-                and fence_match.group(1)[0] == fence[0]
-                and len(fence_match.group(1)) >= fence[1]
-                and stripped.strip().strip(fence[0]) == ""
-            ):
-                fence = None
-            continue
-        if fence_match:
-            fence = (fence_match.group(1)[0], len(fence_match.group(1)))
-            continue
-        match = _HEADING.match(stripped)
-        if match:
-            headings.append((line_start, offset, len(match.group(1)), match.group(2).strip()))
-    return headings
+    return [(item.start, text.find("\n", item.end) + 1 or len(text), item.level, item.title)
+            for item in headings(text, block.end if block else 0) if item.title]
 
 
 def _locate_section(text: str, title: str) -> Optional[Tuple[int, int]]:
@@ -392,10 +357,10 @@ def _summary_entries(
 
 def _fill_section(text: str, title: str, content: str, field: str, rel: str) -> Tuple[str, str]:
     """Write ``content`` to the ``title`` section, refusing to overwrite content."""
+    docappend.check_regions(text, rel)
     located = _locate_section(text, title)
     newline = patching.detect_newline(text)
     if located is None:
-        docappend.check_regions(text, rel)
         return patching.append_block(text, f"## {title}\n\n{content}"), "appended"
     after_line, section_end = located
     body = text[after_line:section_end]
@@ -645,10 +610,10 @@ def takeover_banner(takeover: Takeover, today: str) -> str:
 
 
 def _with_banner_after_task(text: str, banner: str) -> str:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == "task":
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        if match.title.lower() == "task":
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
             return text[:end].rstrip("\n") + f"\n\n> {banner}\n\n" + text[end:].lstrip("\n")
     return f"> {banner}\n\n" + text
 
@@ -661,11 +626,11 @@ _GENERATED_STATE = re.compile(r"(?:Started|Resumed|Reopened) on \d{4}-\d{2}-\d{2
 def _work_hash(text: str) -> str:
     """Hash of the working state: without the Task section, which lliki writes (with the
     takeover banner), and without trailing spaces."""
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == "task":
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            text = text[:match.start()] + text[end:]
+        if match.title.lower() == "task":
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+            text = text[:match.start] + text[end:]
             break
     plain = "\n".join(line.rstrip() for line in text.splitlines()).strip()
     return hashlib.sha256(plain.encode("utf-8")).hexdigest()
@@ -1009,7 +974,7 @@ def transition(
         result["switched"] = {"standby": shown_id(other)}
         result["handover"]["saved"] = True
         result["handover"]["kept"] = switched["handover"]["kept"]
-        result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"])
+        result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"] or "is never closed" in w)
         active_rel, owns = None, False  # the standby above cleared the designation
 
     captured: Optional[completion.Captured] = None
@@ -1135,6 +1100,10 @@ def transition(
         elif owns and final in {"standby", "blocked", "completed", "cancelled"}:
             if scratch_text is not None:
                 payload = _handover_payload(root, record, rel, final if not already else snapshot_status, reason, scratch_text)
+                opened = unclosed(scratch_text)
+                if opened:
+                    warnings.append(f"{SCRATCHPAD_RELATIVE_PATH}: {never_closed(opened)}, so the notes below it were read as code. "
+                                    "They are in the saved handover as they stand")
                 saved = _plan_snapshot(root, record, payload) if dry_run else _save_handover(root, record, payload)
                 if saved.kept_key is not None:
                     # The key is as 1.4.0 wrote it, with the whole path; the messages can be shared.
@@ -1163,7 +1132,13 @@ def transition(
         if final == "completed" and not already:
             warnings.append("completing a task does not verify its acceptance criteria or validation: "
                             "run the checks and record the results in the task")
-            if not _has_validation(new_text):
+            unsure = criteria.problem(new_text)
+            if unsure:
+                warnings.append(f"{unsure}, so nobody can tell from {rel} whether they are met")
+            unseen = criteria.unread(new_text, "Validation")
+            if unseen:
+                warnings.append(f"the Validation section of {rel} cannot be read: {unseen.reason}")
+            elif not _has_validation(new_text):
                 warnings.append(f"{rel} has no recorded validation (empty or missing Validation section)")
             else:
                 try:

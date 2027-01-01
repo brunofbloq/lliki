@@ -19,6 +19,7 @@ from . import config as cfg
 from . import doctemplates as dtpl
 from . import interaction, issues, lifecycle
 from . import taskids
+from .fences import outside
 from .frontmatter import is_private
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
@@ -98,7 +99,6 @@ MAX_TITLE = 120
 MAX_SLUG = 60
 MAX_FILENAME = 140
 
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _H1 = re.compile(r"^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _MARKER = re.compile(r"^\s*(?:#{1,6}|[>\-*+]|\d+[.)])\s+")
@@ -213,26 +213,12 @@ def split_body_frontmatter(content: str) -> Tuple[Dict[str, str], str]:
     return data, content[match.end():]
 
 
-def iter_outside_fences(lines: List[str]):
-    """Yield ``(index, line)`` for lines that are not inside fenced code."""
-    fence: Optional[str] = None
-    for index, line in enumerate(lines):
-        match = _FENCE.match(line)
-        if fence is None:
-            if match:
-                fence = match.group(1)
-                continue
-            yield index, line
-        elif match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) and not line.strip().strip(fence[0]):
-            fence = None
-
-
 def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_title: Optional[str], kind: str, now: datetime) -> Title:
     """``--title`` > first H1 outside code > filename stem > first text line > generated."""
     if explicit and explicit.strip():
         return Title(_clean_title(explicit), "explicit")
     lines = body.split("\n")
-    for index, line in iter_outside_fences(lines):
+    for index, line in outside(lines):
         match = _H1.match(line)
         if match and match.group(1).strip():
             raw = match.group(1).strip()
@@ -244,7 +230,7 @@ def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_ti
         humanized = re.sub(r"[-_]+", " ", stem).strip()
         if humanized:
             return Title(_clean_title(humanized[:1].upper() + humanized[1:]), "filename")
-    for index, line in iter_outside_fences(lines):
+    for index, line in outside(lines):
         if not line.strip():
             continue
         marker = _MARKER.match(line)
@@ -269,7 +255,7 @@ def template_sections(template_text: str) -> List[Tuple[int, str]]:
     _, rest = dtpl.split_frontmatter(template_text)
     sections: List[Tuple[int, str]] = []
     ordinal = -1
-    for _, line in iter_outside_fences(rest.split("\n")):
+    for _, line in outside(rest.split("\n")):
         match = _HEADING.match(line)
         if not match:
             continue
@@ -308,11 +294,11 @@ def fill_template_sections(rendered: str, answers: Mapping[int, str]) -> str:
         return rendered.rstrip("\n") + "\n"
     front, rest = dtpl.split_frontmatter(rendered)
     lines = rest.split("\n")
-    outside = {index for index, _ in iter_outside_fences(lines)}
+    plain = {index for index, _ in outside(lines)}
     out: List[str] = []
     ordinal = -1
     for index, line in enumerate(lines):
-        match = _HEADING.match(line) if index in outside else None
+        match = _HEADING.match(line) if index in plain else None
         if not match:
             out.append(line)
             continue

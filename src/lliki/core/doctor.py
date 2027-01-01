@@ -8,10 +8,11 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import docrefs, gitinfo, records
+from . import criteria, docrefs, gitinfo, patching, records
 from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
+from .fences import level_two, scan, unread
 from .frontmatter import is_private
 from .fsutil import display_path, is_link_like, is_markdown, markdown_files, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
@@ -28,7 +29,6 @@ from .indexing import (
     is_raw_path,
     iter_wiki_dirs,
     region_is_current,
-    render_region,
 )
 from .paths import (
     RAW_RELATIVE_PATH,
@@ -86,6 +86,7 @@ _STATIC_HINTS: Dict[str, tuple] = {
     "scratchpad-oversized": ("Trim the scratchpad to the checklist sections; move detail into tasks or notes.", None),
     "scratchpad-multiple-tasks": ("Keep only the active task reference in the scratchpad.", None),
     "scratchpad-missing-task-reference": ("Reference the active task file (wiki/tasks/<task>.md) in the scratchpad.", None),
+    "unclosed-code-block": ("Close the code block: what stands below its first line is read as code.", None),
     "scratchpad-missing-next-action": ("Record the next action in the scratchpad's Next Action section.", None),
     "scratchpad-too-many-findings": ("Keep at most five Confirmed Outcomes bullets in the scratchpad.", None),
     "scratchpad-too-many-blockers": ("Keep at most three Active Blockers bullets in the scratchpad.", None),
@@ -100,6 +101,7 @@ _STATIC_HINTS: Dict[str, tuple] = {
         "Remove the legacy mutable section from wiki/wiki-index.md; lliki maintains generated indexes.",
         None,
     ),
+    "damaged-managed-markers": (f"Repair them by hand: {patching.REPAIR}. Until then lliki writes nothing to this file.", None),
     "duplicate-managed-marker": ("Keep exactly one lliki managed region for each marker id.", None),
     "duplicate-task-id": ("Give every task a unique id in its front matter.", None),
     "task-invalid-status": (
@@ -163,7 +165,6 @@ _STATIC_HINTS: Dict[str, tuple] = {
     WIKI006: ("Remove or rename the stray index.md; each folder uses its named <folder>-index.md.", None),
 }
 
-_MANAGED_MARKER = re.compile(r"<!--\s*lliki:(?:managed|generated):(?:start|end)\s+id=([^ ]+)\s*-->")
 _LEGACY_SCRATCHPAD_HEADINGS = (
     "## Task",
     "## Current Checkpoint",
@@ -183,17 +184,16 @@ _LEGACY_INDEX_SECTIONS = (
     "## Project-Level Blockers",
     "## Recent Significant Changes",
 )
-_SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _NO_ACTIVE = re.compile(r"^\s*No active task\.\s*$", re.MULTILINE | re.IGNORECASE)
 
 
 def _section_text(text: str, heading: str) -> str | None:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() != heading.lower():
+        if match.title.lower() != heading.lower():
             continue
-        start = match.end()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        start = match.end
+        end = matches[index + 1].start if index + 1 < len(matches) else len(text)
         return text[start:end].strip()
     return None
 
@@ -301,7 +301,7 @@ def _check_agent_contracts(root: Path, issues: List[Dict[str, str]]) -> None:
         try:
             span = locate_section(text, section_id)
         except ValueError:
-            issues.append(_issue("warning", "agent-markers-malformed", target, "duplicated, unbalanced or reversed managed markers"))
+            issues.append(_issue("warning", "agent-markers-malformed", target, str(patching.problem(text))))
             continue
         if span is not None and agent != "claude" and "CLAUDE.md" in text and not (root / "CLAUDE.md").exists():
             issues.append(
@@ -584,7 +584,13 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         if not inactive and not task_refs:
             issues.append(_issue("warning", "scratchpad-missing-task-reference", SCRATCHPAD_RELATIVE_PATH))
         next_action = _section_text(scratchpad_text, "Next Action")
-        if not inactive and (not next_action or next_action.strip().lower() in {"none.", "none", "- none.", "- none"}):
+        found = scan(scratchpad_text, comments=True)
+        hidden = unread(found, "Next Action") or unread(found, "Blocker") or unread(found, "Task")
+        opened = found.opened
+        if hidden or opened:
+            issues.append(_issue("warning", "unclosed-code-block", SCRATCHPAD_RELATIVE_PATH,
+                                 hidden.reason if hidden else f"the code block opened in line {opened} is never closed"))
+        if not (hidden and next_action is None) and not inactive and (not next_action or next_action.strip().lower() in {"none.", "none", "- none.", "- none"}):
             issues.append(_issue("warning", "scratchpad-missing-next-action", SCRATCHPAD_RELATIVE_PATH))
         if _bullet_count(_section_text(scratchpad_text, "Confirmed Outcomes")) > 5:
             issues.append(_issue("warning", "scratchpad-too-many-findings", SCRATCHPAD_RELATIVE_PATH))
@@ -631,6 +637,10 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                     raise
                 issues.append(_issue("warning", "inaccessible-location", relative, str(exc)))
                 continue
+            if relative.startswith("wiki/tasks/") and relative != SCRATCHPAD_RELATIVE_PATH and relative not in record_logs:
+                reason = criteria.hidden(text)
+                if reason:
+                    issues.append(_issue("warning", "unclosed-code-block", relative, reason))
             if relative in record_logs:
                 _check_record_ids(record_logs[relative], text, issues)
             if relative == records.DECISION.path:
@@ -667,9 +677,12 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                         missing_links.append((relative, target, joined))
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
-            marker_ids = _MANAGED_MARKER.findall(text)
-            for marker_id in sorted({item for item in marker_ids if marker_ids.count(item) > 2}):
+            places = patching.regions(text)
+            starts = [(mark.kind, mark.id) for mark in places.markers if mark.edge == "start"]
+            for _, marker_id in sorted({item for item in starts if starts.count(item) > 1}):
                 issues.append(_issue("warning", "duplicate-managed-marker", relative, marker_id))
+            if places.damage:
+                issues.append(_issue("warning", "damaged-managed-markers", relative, str(patching.problem(text, places))))
             for match in _WIKI_LINK.finditer(_visible_text(text)):
                 target = match.group(1)
                 if not _resolve_wiki_link(root, path, target):

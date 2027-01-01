@@ -52,12 +52,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from . import change, criteria, localstate, testoutput, verifyhook
+from . import change, criteria, localstate, patching, testoutput, verifyhook
 from .evidence import normalize
+from .fences import unclosed
 from .fsutil import atomic_write, file_lock, read_regular_bytes, read_text_exact
 from .gitinfo import _git, git_info, run_git
-from .patching import append_block, detect_newline, extract_section, locate_section, marker_pair
-from .tasks import TaskRecord
+from .patching import TASK_CHECKS, append_block, detect_newline, locate_section, marker_pair, read_section
+from .tasks import TaskFileError, TaskRecord, read_task, same_task, shown_id
 
 SCHEMA_VERSION = 1
 VERIFY = "verify"
@@ -74,7 +75,7 @@ LOCKFILES = (
     "Gemfile.lock", "composer.lock",
 )
 _PYTHON = re.compile(r"^(python|pypy)[\d.]*w?t?(\.exe)?$", re.IGNORECASE)
-SECTION_ID = "task-checks"
+SECTION_ID = TASK_CHECKS
 PUBLISHED = 20  # how many of its own lines a check knows again; an older one stays until somebody deletes it
 STATES = ("valid", "outdated", "failed")
 SKIPPED = "skipped"
@@ -727,7 +728,9 @@ def _judge(files: Files, check: Dict[str, Any]) -> Tuple[str, List[str]]:
     return ("outdated" if changed else "valid"), changed
 
 
-def _public(check: Dict[str, Any], state: str, changed: List[str], wanted: Sequence[criteria.Criterion]) -> Dict[str, Any]:
+def _public(check: Dict[str, Any], state: str, changed: List[str], wanted: Sequence[criteria.Criterion],
+            shared: bool) -> Dict[str, Any]:
+    """``shared``: the line of this result was written, and the task file still has it."""
     numbers, lost = criteria.resolve(wanted, check.get("criteria"))
     data = {
         "number": check["number"],
@@ -746,7 +749,7 @@ def _public(check: Dict[str, Any], state: str, changed: List[str], wanted: Seque
         "tests": check.get("tests"),
         "reason": check.get("reason"),
         "skip_hint": check.get("skip_hint"),
-        "shared": bool(check.get("shared")),
+        "shared": shared,
         "share": _wants_line(check),
         "criteria": numbers,
         "criteria_lost": lost,
@@ -759,6 +762,17 @@ def _public(check: Dict[str, Any], state: str, changed: List[str], wanted: Seque
 def _wants_line(check: Dict[str, Any]) -> bool:
     """Whether the author gave ``--shared``, also when the line could not be written. Until 1.4.0 ``shared`` said that."""
     return bool(check.get("share", check.get("shared")))
+
+
+def has_lines(text: str) -> bool:
+    """Whether the task file ``text`` has a check line that can be read."""
+    return any(map(_readable, _section_lines(text)))
+
+
+def _in_file(check: Dict[str, Any], lines: Iterable[str]) -> bool:
+    """Whether the task file with these ``lines`` has the one of the last result of ``check``. The flag says that
+    a line was written for this result, and not only for an earlier one."""
+    return bool(check.get("shared")) and any(belongs(line, check) for line in lines)
 
 
 def shareable(check: Dict[str, Any]) -> Dict[str, Any]:
@@ -816,10 +830,14 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         raise VerifyError("--timeout must be a positive number of seconds")
     root = root.resolve()
     _load(root, record)  # a damaged record stops here, before the command runs or anything is written
-    wanted = criteria.read(read_text_exact(record.path))
     try:
-        keys = criteria.choose(wanted, linked, record.task_id) if linked else []
-    except ValueError as exc:
+        text = read_task(record)[1]  # a file that is not this task stops here, like a damaged record
+        try:
+            keys = criteria.choose(criteria.read(text), linked, record.task_id) if linked else []
+        except ValueError as exc:
+            hidden = criteria.problem(text)
+            raise VerifyError(f"{exc}; {hidden}" if hidden and criteria.read(text) else hidden or str(exc)) from None
+    except TaskFileError as exc:
         raise VerifyError(str(exc)) from None
     folder = root if cwd in (None, "", ".") else root / normalize(root, str(cwd), must_exist=True)
     watch = sorted({normalize(root, item, must_exist=True) for item in watch})
@@ -913,27 +931,45 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         warnings.append(f"this shell command can hide a failure: {hidden}. Better give the test command itself after --, "
                         "without a shell")
     state, changed = _judge(after, check)
-    written = shared and not kept
-    if written:
-        try:
+    # The command can have changed the task file. What the result says about the criteria comes from this one reading.
+    wanted: List[criteria.Criterion] = []
+    private = True
+    written = present = False
+    try:
+        now, text = read_task(record)
+        wanted, private, present = criteria.read(text), now.private, _in_file(check, _section_lines(text))
+        hidden = criteria.problem(text) if check.get("criteria") else None
+        if hidden:
+            warnings.append(hidden)
+        if shared and not kept:
             edited, unclear = _share(root, record, check, there)
-        except _Newer:
-            written = False
-            warnings.append("another run of this check was recorded meanwhile, so no line was written for this one")
-        except ValueError as exc:
-            written = False
-            warnings.append(f"no line was written to the task file: {exc}")
-        else:
+            written = True
             warnings += [f"the line `{item}` in the task file was written for this check and edited since, so it stays: delete it by "
                          "hand when it is wrong" for item in edited]
             if unclear:
                 warnings.append(f"the task file keeps {unclear} failed line(s) that look like this check, because it is not certain that "
                                 "they are about it: when you know that they are, delete them by hand")
+    except _Newer:
+        warnings.append("another run of this check was recorded meanwhile, so no line was written for this one")
+    except PrivateNow as exc:
+        private = True
+        warnings.append(f"{exc}, so no line was written to its file")
+    except TaskFileError as exc:
+        private = True
+        warnings.append(f"{exc}, so no criterion is shown" + (" and no line was written to it" if shared else ""))
+    except ValueError as exc:  # damaged markers, or a code block that is never closed
+        warnings.append(f"no line was written to the task file: {exc}")
+    public = _public(check, state, changed, wanted, written or present)
     return {
         "schema_version": SCHEMA_VERSION, "ok": outcome.result == "passed" and not kept, "command": "verify run",
-        "task": record.task_id, "check": _public(check, state, changed, wanted), "shared": written,
+        "task": record.task_id, "check": public, "shared": written,
+        "linked": [{"number": item.number, "text": item.text} for item in wanted if keys and not private and item.number in public["criteria"]],
         "output_tail": "" if outcome.result == "passed" else tail(outcome.output), "warnings": warnings,
     }
+
+
+class PrivateNow(TaskFileError):
+    """The task is private, so its file gets no line that is meant to be shared."""
 
 
 UNREADABLE = "a line that cannot be read"
@@ -956,6 +992,10 @@ _PARTS = re.compile(r"- `([^`]+)`: (passed|failed|timeout|not-started)(?:, ([0-9
                     r" at `(no commit|[0-9a-f]{4,64})`( with uncommitted changes)? \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)(?: in `([^`]+)`, id ([0-9a-f]{8}))?")
 # What a line about a check still has when a part of it was edited: its id, a result, or the command and its colon.
 _ABOUT_A_CHECK = re.compile(r"\bid[ \t]+([0-9a-f]{8})\b|\b(?:passed|failed|timeout|not-started)\b|`[ \t]*:|` \(\d{4}-\d", re.IGNORECASE)
+
+
+class HiddenLines(ValueError):
+    """The check lines of a task file stand in a code block that is never closed."""
 
 
 def _line(command: str, check: Dict[str, Any], place: str = "") -> str:
@@ -985,20 +1025,25 @@ def _read_line(line: str) -> Optional[SharedLine]:
     return SharedLine(line.strip(), UNREADABLE, None, next(filter(None, idents), None)) if idents else None
 
 
+def _readable(line: str) -> bool:
+    """Whether ``line`` is one that lliki writes."""
+    item = _read_line(line)
+    return item is not None and item.result != UNREADABLE
+
+
 def _print(line: str) -> str:
     return hashlib.sha256(line.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
-def _section_span(text: str) -> Optional[Tuple[int, int]]:
-    """Where the text between the two markers begins and ends. ValueError when the markers are damaged."""
-    span = locate_section(text, SECTION_ID)
-    begin, end = marker_pair(SECTION_ID)
-    return None if span is None else (span[0] + len(begin), span[1] - len(end))
-
-
 def _section_lines(text: str) -> List[str]:
-    start, end = _section_span(text) or (0, 0)
-    return [line.rstrip("\r") for line in text[start:end].split("\n")]
+    """What stands between the markers, never an error. When the markers are damaged: every line of the file that lliki
+    wrote, and the other lines about a command as far as the section can be told. A failure is said wherever it is now."""
+    found = patching.regions(text)
+    inside = [line.rstrip("\r") for line in (read_section(text, SECTION_ID) or "").split("\n")]
+    if not (found.damage and any(mark.id == SECTION_ID for mark in found.markers)):
+        return inside[1:-1]
+    known = [line.strip() for line in text.split("\n") if _readable(line.strip())]
+    return known + [line.strip() for line in inside if line.strip().startswith("- `") and line.strip() not in set(known)]
 
 
 def belongs(line: str, check: Dict[str, Any], *, ever: bool = False) -> bool:
@@ -1018,6 +1063,10 @@ def shared_elsewhere(root: Path, record: TaskRecord, text: str) -> List[SharedLi
         checks = _load(root, record)
     except (OSError, ValueError):
         checks = []
+    if read_section(text, SECTION_ID) is None and re.search(rf"(?m)^{re.escape(marker_pair(SECTION_ID)[0])}", text):
+        opened = unclosed(text.replace("\r\n", "\n"))
+        if opened:
+            raise HiddenLines(f"the code block opened in line {opened} is never closed")
     return [item for line, item in ((line, _read_line(line)) for line in _section_lines(text))
             if item is not None and not any(belongs(line, check) for check in checks)]
 
@@ -1035,7 +1084,8 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
       clone. They do not go when the shown command can stand for another one.
 
     Every other byte of the section stays as it is: other lines, text, line ends and the order. The new line takes the
-    place of the first one that goes. Returns its own lines that somebody edited, and how many failed lines look
+    place of the first one that goes. In a section that was moved in, the markers and the lines of lliki come back to the
+    margin. Returns its own lines that somebody edited, and how many failed lines look
     like this check. ValueError, and nothing is written, when the markers are damaged."""
     from . import capture
     from .completion import section_level
@@ -1067,17 +1117,23 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
             return False
 
         text = read_text_exact(record.path)
-        span = _section_span(text)
+        patching.check(text, record.path.resolve().relative_to(root).as_posix())
+        if same_task(record, text).private:  # read again under the lock: it can have changed since
+            raise PrivateNow(f"{shown_id(record)} is private")
+        span = locate_section(text, SECTION_ID)
+        begin, end = marker_pair(SECTION_ID)
         if span is None:
-            begin, end = marker_pair(SECTION_ID)
             updated = append_block(text, "\n".join([begin, "#" * section_level(text) + " Recorded checks", "", new, end]))
         else:
-            lines = re.split(r"(?<=\n)", text[span[0]:span[1]])
-            gone = [index for index, line in enumerate(lines) if goes(line.rstrip("\r\n"))]
-            place = gone[0] if gone else len(lines) - 1  # the last one is what stands before the end marker in its line
+            first, *lines, last = text[span[0]:span[1]].split("\n")
+            # The lines of lliki come back to the margin with its markers; the text of a person stays where it is.
+            read = (read_section(text, SECTION_ID) or "").split("\n")[1:-1]
+            lines = [moved if _readable(moved.rstrip("\r")) else line for line, moved in zip(lines, read)]
+            gone = {index for index, line in enumerate(lines) if goes(line.rstrip("\r"))}
+            place = min(gone, default=len(lines))
             lines = [line for index, line in enumerate(lines) if index not in gone]
-            lines.insert(place, new + detect_newline(text))
-            updated = text[:span[0]] + "".join(lines) + text[span[1]:]
+            lines.insert(place, new + detect_newline(text)[:-1])
+            updated = text[:span[0]] + "\n".join([first.lstrip(" "), *lines, last.lstrip(" ")]) + text[span[1]:]
         if updated != text:
             atomic_write(record.path, updated)
         stored["published"] = [item for item in stored.get("published", ()) if item != _print(new)][-PUBLISHED + 1:] + [_print(new)]
@@ -1088,8 +1144,10 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
 
 # ------------------------------------------------------------------- reading
 
-def status(root: Path, record: TaskRecord, among: Optional[Iterable[str]] = None) -> Dict[str, Any]:
-    """The state of every recorded check. Runs nothing but read-only Git commands.
+def status(root: Path, record: TaskRecord, among: Optional[Iterable[str]] = None, *,
+           text: Optional[str] = None) -> Dict[str, Any]:
+    """The state of every recorded check. Runs nothing but read-only Git commands. ``text``: the task file,
+    from a caller that shows more of it, so that both come from one reading.
 
     With ``among``, ``unwatched`` has those of these files that no valid check watched. A check that
     says it was skipped looked at nothing, so it does not count there."""
@@ -1098,15 +1156,18 @@ def status(root: Path, record: TaskRecord, among: Optional[Iterable[str]] = None
     root = root.resolve()
     files = Files(root)
     stored = _load(root, record)
-    text = read_text_exact(record.path)
+    if text is None:
+        text = read_task(record)[1]
     wanted = criteria.read(text)
-    checks = [_public(check, *_judge(files, check), wanted) for check in stored]
+    lines = _section_lines(text)
+    checks = [_public(check, *_judge(files, check), wanted, _in_file(check, lines)) for check in stored]
     counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
-    unrecorded = not checks and _has_validation(text) and extract_section(text, SECTION_ID) is None
+    unrecorded = not checks and _has_validation(text) and read_section(text, SECTION_ID) is None
     result = {
         "schema_version": SCHEMA_VERSION, "ok": True, "command": "verify status", "task": record.task_id,
         "counts": counts, "checks": checks, "unrecorded": unrecorded,
-        "evidence": completion.moved_on(root, text), "note": SCOPE_NOTE, "warnings": [],
+        "evidence": completion.moved_on(root, text), "note": SCOPE_NOTE,
+        "warnings": [item for item in (patching.problem(text), criteria.problem(text)) if item],
         "criteria": criterion_rows(wanted, checks),
     }
     if among is not None:
@@ -1144,7 +1205,7 @@ def has_records(root: Path, record: TaskRecord, text: str) -> bool:
     """A check is recorded on this machine, or ``text`` (the task file) holds a shared line.
     ValueError when the record cannot be read: it never answers "no check is recorded" for a
     record it could not read (TASK-150)."""
-    if extract_section(text, SECTION_ID) is not None:
+    if read_section(text, SECTION_ID) is not None or _section_lines(text):
         return True
     return bool(_load(root, record))
 

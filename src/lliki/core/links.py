@@ -4,17 +4,17 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .fences import scan
+
 # A link has no ending, and a page can have any of these (see fsutil.is_markdown).
 ENDINGS = (".md", ".MD", ".Md", ".mD")
 WIKI_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
-_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-_FENCED_CODE = re.compile(r"^(`{3,}|~{3,}).*?\n.*?\n\1[ \t]*$\n?", re.DOTALL | re.MULTILINE)
 
 
 def visible_text(text: str) -> str:
     """Text with HTML comments, fenced code blocks, and inline code spans
     removed; example links in comments or code are not real references."""
-    stripped = _FENCED_CODE.sub("", _HTML_COMMENT.sub("", text))
+    stripped = "\n".join(scan(text).outside())
     return re.sub(r"`[^`\n]*`", "", stripped)
 
 

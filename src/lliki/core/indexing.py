@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 from .backups import safe_update
+from .fences import headings, outside, unclosed
 from .frontmatter import is_private, legacy_block
 from .fsutil import atomic_write, file_lock, markdown_files, open_regular, read_regular_text
-from .patching import extract_section, replace_section
+from .patching import extract_section, regions, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
 
@@ -24,7 +25,6 @@ TASK_GROUPS = ("Active", "Standby", "Blocked", "Planned", "Closed")
 # Closed tasks remain discoverable by ID, without cluttering the current-work route.
 TERMINAL_STATUSES = {"completed", "done", "cancelled", "canceled"}
 
-_HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
 def wiki_base(root: Path) -> Path:
@@ -127,8 +127,7 @@ def _label_from_text(text: str) -> Optional[str]:
     title = frontmatter_value(text, "title")
     if title:
         return _safe_label(title)
-    match = _HEADING.search(text)
-    return _safe_label(match.group(1) if match else None)
+    return _safe_label(next((heading.title for heading in headings(text) if heading.level == 1 and heading.title), None))
 
 
 label_from_text = _label_from_text  # public: the label a document gets in its folder index
@@ -183,13 +182,11 @@ def _group_of(status: str) -> str:
 def _manual_links(existing_text: str) -> set[str]:
     """Wikilink targets present outside the generated region and outside
     fenced code blocks."""
-    stripped = re.sub(
-        r"<!-- lliki:generated:start id=folder-index -->.*?<!-- lliki:generated:end id=folder-index -->",
-        "",
-        existing_text,
-        flags=re.DOTALL,
-    )
-    stripped = re.sub(r"^(`{3,}|~{3,}).*?\n.*?\n\1[ \t]*$\n?", "", stripped, flags=re.DOTALL | re.MULTILINE)
+    lines = existing_text.split("\n")
+    for region in regions(existing_text).spans:
+        if (region.kind, region.id) == ("generated", GENERATED_ID):
+            lines[region.first:region.last + 1] = [""] * (region.last + 1 - region.first)
+    stripped = "\n".join(line for _, line in outside(lines))
     stripped = re.sub(r"`[^`\n]*`", "", stripped)
     return {m.group(1).split("#", 1)[0] for m in re.finditer(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]", stripped)}
 
@@ -306,6 +303,9 @@ def _refresh_folder(root: Path, folder: Path, target: Path, *, dry_run: bool) ->
         return "created"
     existing = _read_text(target)
     if extract_section(existing, GENERATED_ID, kind="generated") is None:
+        opened = unclosed(existing)
+        if opened:  # the region would be code, and the next refresh would add one more
+            raise ValueError(f"the code block opened in line {opened} is never closed; close it first")
         updated = f"{existing.rstrip()}\n\n{region}"
         changed = updated != existing
         if changed and not dry_run:

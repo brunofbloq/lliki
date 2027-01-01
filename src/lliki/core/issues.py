@@ -34,16 +34,7 @@ def references(text: str) -> List[str]:
     """Issue ids named in ``text`` outside fenced code and HTML comments, in order, deduplicated."""
     scanned = records.scan(text)
     found: List[str] = []
-    fence = None
-    for line in scanned.visible:
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-        if fence is not None:
-            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence):
-                fence = None
-            continue
-        if marker:
-            fence = marker.group(1)
-            continue
+    for line in (line for line, outside in zip(scanned.visible, scanned.structural) if outside):
         for match in _REFERENCE.finditer(line):
             ident = ISSUE.format_id(int(match.group(1)))
             if ident not in found:
@@ -151,6 +142,7 @@ def assign(root: Path, ref: str, task_path: Path) -> None:
     line = f"- **{OWNER_FIELD}:** [[tasks/{task_path.stem}]]"
     with file_lock(path):
         loaded = records.load(root, ISSUE)
+        records._check_markers(loaded)
         entry = records._find_entry(loaded, ref)
         lines = loaded.text.split("\n")
         ending = "\r" if lines[entry.start].endswith("\r") else ""
@@ -214,6 +206,11 @@ def resolve(root: Path, ref: str, task: str, *, note: Optional[str] = None, dry_
     with file_lock(path), file_lock(record.path):
         loaded = records.load(root, ISSUE)
         entry = records._find_entry(loaded, ref)
+        records._check_markers(loaded)
+        try:
+            patching.check(read_text_exact(record.path), record.path.relative_to(root).as_posix())
+        except patching.DamagedMarkers as exc:
+            raise records.RecordError(str(exc)) from None
         line = f"- Resolved {entry.id}: {entry.title}" + (f" ({note})" if note else "")
         if not dry_run:
             atomic_write(record.path, _with_result(read_text_exact(record.path), line, today))

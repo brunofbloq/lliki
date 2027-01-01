@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict
 
+from .fences import level_two, scan, unread
 from .fsutil import NotRegularFile, is_markdown, open_regular, read_regular_text
 from .indexing import iter_wiki_dirs
 from .paths import (
@@ -17,9 +18,11 @@ from .paths import (
     scratchpad_path,
 )
 
-_SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _TASK_FILE = re.compile(r"^- \*\*File:\*\*\s*`([^`]+)`\s*$", re.MULTILINE)
 _NO_ACTIVE = re.compile(r"^\s*No active task\.\s*$", re.MULTILINE | re.IGNORECASE)
+
+# The sections of the scratchpad: the text below one of them ends at the next.
+SCRATCHPAD_SECTIONS = ("task", "current state", "next action", "blocker")
 
 _CORE_COLLECTIONS = {
     "tasks": TASKS_INDEX_RELATIVE_PATH,
@@ -30,12 +33,12 @@ _CORE_COLLECTIONS = {
 
 
 def _section_text(text: str, heading: str) -> str | None:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() != heading.lower():
+        if match.title.lower() != heading.lower():
             continue
-        start = match.end()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        start = match.end
+        end = matches[index + 1].start if index + 1 < len(matches) else len(text)
         return text[start:end].strip()
     return None
 
@@ -102,6 +105,9 @@ def scratchpad_problem(root: Path) -> "str | None":
         return None
     if mode == "resume" and target and _not_regular(root / target):
         return _not_regular(root / target)
+    hidden = unread(scan(text, comments=True), "Task")
+    if hidden:
+        return f"the Task section of {SCRATCHPAD_RELATIVE_PATH} cannot be read: {hidden.reason}"
     if named and not _NO_ACTIVE.search(_section_text(text, "Task") or ""):
         return f"{SCRATCHPAD_RELATIVE_PATH} names a file that is not a task here"
     return f"{SCRATCHPAD_RELATIVE_PATH} names no task"

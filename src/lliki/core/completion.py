@@ -23,10 +23,10 @@ from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 from . import change, verify
 from .fsutil import file_lock, read_text_exact
 from .gitinfo import _git, git_info
-from .patching import append_block, extract_section, locate_section, marker_pair, remove_section, replace_section
+from .patching import TASK_COMPLETION, append_block, extract_section, locate_section, marker_pair, naming, read_section, remove_section, replace_section
 from .tasks import TaskRecord
 
-SECTION_ID = "task-completion"
+SECTION_ID = TASK_COMPLETION
 BASE_KEY = "base_commit"
 MAX_FILES = 30
 HASH_LENGTH = 12
@@ -117,17 +117,16 @@ def _fingerprint(files: List[Tuple[str, str]]) -> str:
 
 
 def _checks_line(root: Path, record: TaskRecord, text: str) -> str:
-    checks = verify.status(root, record)["checks"]
+    checks = verify.status(root, record, text=text)["checks"]
     if not checks:
-        shared = extract_section(text, verify.SECTION_ID)
-        return "see Recorded checks" if shared else "none recorded"
+        return "see Recorded checks" if verify.has_lines(text) else "none recorded"
     counts = {state: sum(1 for item in checks if item["state"] == state) for state in verify.STATES}
     line = ", ".join(f"{count} {state}" for state, count in counts.items() if count)
     private = sum(1 for item in checks if not item["shared"])
     if private < len(checks):
         line += " (see Recorded checks)"
     if private:
-        line += f"; {private} recorded privately, without `--shared`"
+        line += f"; {private} recorded privately, without a line in this file"
     hinted = [verify.skip_note(item) for item in checks if verify.says_skipped(item)]
     if hinted:
         line += f"; {len(hinted)} check{'s' if len(hinted) != 1 else ''} ({hinted[0]})"
@@ -184,7 +183,7 @@ def record_evidence(root: Path, record: TaskRecord, *, base: Optional[str] = Non
     from .backups import safe_update
 
     statement = clean_statement(not_verified)
-    with file_lock(record.path):
+    with file_lock(record.path), naming(record.path.resolve().relative_to(root.resolve()).as_posix()):
         text = read_text_exact(record.path)
         captured = capture(root, record, text, base=base, commit=commit)
         block = render(root, record, text, captured, statement)
@@ -204,13 +203,13 @@ def summary(captured: Captured) -> Dict[str, Any]:
 # ------------------------------------------------------------------- reading
 
 def has_block(text: str) -> bool:
-    return extract_section(text, SECTION_ID) is not None
+    return read_section(text, SECTION_ID) is not None
 
 
 def recorded_range(text: str) -> Optional[Tuple[str, Optional[str], str, bool]]:
     """``(start of the commits line, commit before the first, last commit, with uncommitted changes)``
     of the block in ``text``."""
-    match = _RANGE.search(extract_section(text, SECTION_ID) or "")
+    match = _RANGE.search(read_section(text, SECTION_ID) or "")
     if match is None:
         return None
     none_after = match.group(3) if "none after" in match.group(1) else None
@@ -227,7 +226,7 @@ def _listed(section: str) -> Tuple[int, Dict[str, str]]:
 
 def not_in_evidence(text: str, names: List[str]) -> List[str]:
     """Those of ``names`` that the block in ``text`` does not list. Nothing when its list is cut and the numbers agree."""
-    total, listed = _listed(extract_section(text, SECTION_ID) or "")
+    total, listed = _listed(read_section(text, SECTION_ID) or "")
     return [name for name in names if name not in listed] if total == len(listed) or len(names) > total else []
 
 
@@ -235,7 +234,7 @@ def moved_on(root: Path, text: str) -> Optional[Dict[str, Any]]:
     """``{"files", "listed", "changed"}`` for the block in ``text``: the listed files that
     are different now. ``None`` without a block. Finished work may move on, so this
     is information and never a warning."""
-    section = extract_section(text, SECTION_ID)
+    section = read_section(text, SECTION_ID)
     if not section:
         return None
     total, listed = _listed(section)
@@ -271,9 +270,9 @@ def shorten(root: Path, text: str) -> str:
     return text[:span[0]] + "\n".join([kept[0], "", *kept[1:]]) + text[span[1]:]
 
 
-def without(text: str) -> str:
+def without(text: str, section_id: str = SECTION_ID) -> str:
     """``text`` without the block, for looking up what the task links to."""
     try:
-        return remove_section(text, SECTION_ID)[0]
+        return remove_section(text, section_id)[0]
     except ValueError:
         return text

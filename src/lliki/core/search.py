@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import frontmatter
+from .fences import outside
 from .knowledge import (
     KnowledgeDocument,
     KnowledgeError,
@@ -201,24 +202,17 @@ def _span_at(number: int, spans: Sequence[Tuple[int, int, str, str]]) -> Optiona
     return None
 
 
-def _is_fence(line: str) -> bool:
-    return line.lstrip().startswith(("```", "~~~"))
-
-
 def _body_lines(doc: KnowledgeDocument) -> List[Tuple[int, str]]:
     """``(1-based file line, text)`` for lines after the front matter."""
     return [(index + 1, line.rstrip("\r")) for index, line in enumerate(doc.lines) if index >= doc.body_offset]
 
 
 def _headings(lines: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
-    found, fenced = [], False
-    for number, line in lines:
-        if _is_fence(line):
-            fenced = not fenced
-            continue
-        match = None if fenced else _HEADING.match(line)
+    found = []
+    for index, line in outside(line for _, line in lines):
+        match = _HEADING.match(line)
         if match:
-            found.append((number, match.group(1).strip()))
+            found.append((lines[index][0], match.group(1).strip()))
     return found
 
 

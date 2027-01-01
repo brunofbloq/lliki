@@ -100,15 +100,18 @@ from pathlib import Path
 from urllib.parse import unquote
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from . import completion, frontmatter, issues, records
+from . import completion, criteria, frontmatter, issues, patching, records
+from .context import SCRATCHPAD_SECTIONS
+from .fences import Unread, level_two, outside, scan, unread
 from .fsutil import PathSafetyError, read_regular_bytes, read_regular_text, resolve_alias_components
 from .indexing import is_private_document
 from .knowledge import SCOPES, KnowledgeDocument, discover, selection_policy
 from .links import ENDINGS, WIKI_LINK, resolve_wiki_link, visible_text
 from .masking import cut
+from .patching import TASK_EVIDENCE
 from .paths import missing_wiki_warnings, scratchpad_path
 from .search import fold, is_replaced_status, tokenize
-from .tasks import TaskRecord, canonical_status, find_task, shown_id
+from .tasks import TaskRecord, canonical_status, find_task, same_task, shown_id
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_TOKENS = 6000
@@ -157,8 +160,6 @@ _STOPWORDS = {
 # Words that name a knowledge scope: as task tags they would match every note
 # in the folder they name, so the notes notice ignores them too (KI-008).
 _SCOPE_WORDS = frozenset(SCOPES) | {"note", "notes", "doc", "docs", "task", "tasks"}
-_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-_SECTION_HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _RESUME_NONE = {"", "none", "none.", "- none", "- none."}
 _DECISION_ID = re.compile(r"\bDEC-(\d{1,4})\b")
 _HEADING_START = re.compile(r"^(#{1,6})[ \t]+")
@@ -199,6 +200,10 @@ def _section_heading(words: Sequence[str]) -> bool:
 
 class ContextError(ValueError):
     """Invalid request (unknown task, private task without opt-in, bad budget)."""
+
+
+def _private_task(record: TaskRecord) -> ContextError:
+    return ContextError(f"{shown_id(record)} is a private task; pass --include-private to export it (local use only)")
 
 
 def estimate_tokens(text: str) -> int:
@@ -271,18 +276,7 @@ def _body(doc: KnowledgeDocument) -> str:
 
 
 def _strip_fences(text: str) -> str:
-    kept, fence = [], None
-    for line in text.split("\n"):
-        match = _FENCE.match(line)
-        if fence is None and match:
-            fence = (match.group(1)[0], len(match.group(1)))
-            continue
-        if fence is not None:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1]:
-                fence = None
-            continue
-        kept.append(line)
-    return "\n".join(kept)
+    return "\n".join(line for _, line in outside(text.split("\n")))
 
 
 def _revision_dict(doc: KnowledgeDocument) -> Dict[str, str]:
@@ -631,26 +625,39 @@ def _resolve_links(root: Path, record: TaskRecord, text: str, known: Dict[str, K
 
 def _resume_section(text: str, heading: str) -> Optional[str]:
     """Body of the first ``## heading`` section, or ``None`` when absent or a placeholder."""
-    matches = list(_SECTION_HEADING.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() != heading.lower():
+        if match.title.lower() != heading.lower():
             continue
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        body = text[match.end():end].strip()
+        end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+        body = text[match.end:end].strip()
         return None if body.lower() in _RESUME_NONE else body
     return None
 
 
-def _add_resume_sections(data: Dict[str, Any], text: str) -> None:
+def _hidden_notes(text: str) -> Dict[str, Unread]:
+    """The notes that a code block can hide, by title."""
+    read = scan(text, comments=True)
+    found = {title: unread(read, title, SCRATCHPAD_SECTIONS) for title in ("Next Action", "Blocker")}
+    return {title: hidden for title, hidden in found.items() if hidden}
+
+
+def _add_resume_sections(data: Dict[str, Any], text: str, warnings: List[str]) -> None:
+    hidden = _hidden_notes(text)
+    for reason in dict.fromkeys(item.reason for item in hidden.values()):
+        names = " and ".join(title.lower() for title, item in hidden.items() if item.reason == reason)
+        warnings.append(f"the {names} in the local notes cannot be read for certain: {reason}")
     summary = _resume_section(text, "Current State")
     if summary is not None:
         data["summary"] = summary
     next_action = _resume_section(text, "Next Action")
+    if "Next Action" in hidden and (hidden["Next Action"].text or "").lower() not in _RESUME_NONE:
+        next_action = hidden["Next Action"].text
     if next_action is not None:
         data["next_action"] = next_action
 
 
-def _scratchpad_resume(root: Path, active_task: str, scratchpad_rel: Optional[str]) -> Optional[Dict[str, Any]]:
+def _scratchpad_resume(root: Path, active_task: str, scratchpad_rel: Optional[str], warnings: List[str]) -> Optional[Dict[str, Any]]:
     """Summary and next action of the active scratchpad (local content)."""
     try:
         text = read_regular_text(scratchpad_path(root)).replace("\r\n", "\n")
@@ -660,11 +667,11 @@ def _scratchpad_resume(root: Path, active_task: str, scratchpad_rel: Optional[st
     if scratchpad_rel:
         data["path"] = scratchpad_rel
     data["active_task"] = active_task
-    _add_resume_sections(data, text)
+    _add_resume_sections(data, text, warnings)
     return data
 
 
-def _handover_resume(root: Path, record: TaskRecord) -> Optional[Dict[str, Any]]:
+def _handover_resume(root: Path, record: TaskRecord, warnings: List[str]) -> Optional[Dict[str, Any]]:
     """Summary and next action of the task's saved local handover snapshot, if any."""
     from . import localstate
 
@@ -680,7 +687,7 @@ def _handover_resume(root: Path, record: TaskRecord) -> Optional[Dict[str, Any]]
     reason = snapshot.get("reason")
     if isinstance(reason, str) and reason:
         data["reason"] = reason
-    _add_resume_sections(data, snapshot["scratchpad"].replace("\r\n", "\n"))
+    _add_resume_sections(data, snapshot["scratchpad"].replace("\r\n", "\n"), warnings)
     return data
 
 
@@ -857,9 +864,7 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             record = None
         selected_by = "scratchpad" if record else "none"
     if record is not None and record.private and not options.include_private:
-        raise ContextError(
-            f"{shown_id(record)} is a private task; pass --include-private to export it (local use only)"
-        )
+        raise _private_task(record)
     if record is None:
         warnings.append("no task selected and no active task in the scratchpad: repository-level context only")
     problem = not_regular_scratchpad(root)
@@ -871,10 +876,10 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     if record is not None and options.include_private:
         task_rel = record.path.relative_to(root).as_posix()
         if routes["active_task"] == task_rel:
-            resume_info = _scratchpad_resume(root, task_rel, routes["scratchpad"])
+            resume_info = _scratchpad_resume(root, task_rel, routes["scratchpad"], warnings)
         else:
             try:
-                resume_info = _handover_resume(root, record)
+                resume_info = _handover_resume(root, record, warnings)
             except ValueError:
                 warnings.append("the last handover save cannot be read, so its summary and next action are missing here")
 
@@ -936,6 +941,18 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
             from .knowledge import load_document
 
             task_doc = load_document(root, record.path, "tasks", read_regular_bytes(record.path).decode("utf-8"))
+        try:
+            record = same_task(record, task_doc.text)
+        except ValueError as exc:
+            raise ContextError(str(exc)) from None
+        if record.private and not options.include_private:  # marked since the task was looked up
+            raise _private_task(record)
+        reason = criteria.hidden(task_doc.text)
+        if reason:
+            warnings.append(f"a part of the task file can be hidden: {reason}")
+        wrong = patching.problem(task_doc.text)
+        if wrong:
+            warnings.append(f"in the task file {wrong}; {patching.REPAIR}")
         task_front = task_doc.front
         item = _document_item(task_doc, ["task"], PRIORITY["task"], kind="task")
         item.content = completion.shorten(root, item.content)
@@ -973,10 +990,8 @@ def build(root: Path, options: ContextOptions) -> Dict[str, Any]:
     issue_refs: List[str] = []
     if record is not None and task_doc is not None:
         # The managed Evidence section is reported as evidence references, not as links.
-        link_text = re.sub(r"<!-- lliki:managed:start id=task-evidence -->.*?<!-- lliki:managed:end id=task-evidence -->",
-                           "", task_doc.text, flags=re.DOTALL)
-        # The files a finished task changed are evidence, not things to read next.
-        link_text = completion.without(link_text)
+        # The files a finished task changed are evidence too, not things to read next.
+        link_text = completion.without(completion.without(task_doc.text, TASK_EVIDENCE))
         linked, others, hidden_links = _resolve_links(root, record, link_text, all_docs, hidden, warnings)
         private_omitted += hidden_links
         for rel in linked:

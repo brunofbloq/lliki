@@ -11,6 +11,7 @@ from typing import List, Optional, Sequence
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, frontmatter
 from .creation import CreateOptions, create as create_markdown
+from .fences import outside
 from .indexing import refresh_folder
 from .fsutil import atomic_write, file_lock, is_markdown, markdown_files, read_regular_bytes, read_regular_text, read_text_exact, safe_join
 
@@ -43,16 +44,10 @@ def is_note_file(path: Path) -> bool:
 
 
 def _first_h1(body: str) -> str:
-    in_fence = False
-    for line in body.splitlines():
-        stripped = line.strip()
-        if stripped.startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
-            match = _H1.match(line)
-            if match:
-                return match.group(1).strip()
+    for _, line in outside(body.splitlines()):
+        match = _H1.match(line)
+        if match:
+            return match.group(1).strip()
     return ""
 
 

@@ -29,11 +29,11 @@ from .backups import safe_update
 from .fsutil import PathSafetyError, check_no_symlink_components, file_lock, is_markdown, read_regular_bytes, read_text_exact, safe_join
 from .gitinfo import git_info, tracked_files
 from .indexing import is_private_document
-from .patching import append_block, extract_section, locate_section, remove_section, replace_section
+from .patching import TASK_EVIDENCE, append_block, locate_section, naming, read_section, remove_section, replace_section
 from .tasks import TaskRecord
 
 SCHEMA_VERSION = 1
-SECTION_ID = "task-evidence"
+SECTION_ID = TASK_EVIDENCE
 TYPES = ("validation", "implementation", "research", "session", "investigation", "general")
 DEFAULT_TYPE = "general"
 MAX_DESCRIPTION = 300
@@ -126,10 +126,7 @@ def _task_rel_dir(root: Path, record: TaskRecord) -> str:
 
 
 def _parse_shared(root: Path, record: TaskRecord, text: str) -> List[Dict[str, str]]:
-    try:
-        section = extract_section(text, SECTION_ID)
-    except ValueError:
-        return []
+    section = read_section(text, SECTION_ID)
     if not section:
         return []
     base = _task_rel_dir(root, record)
@@ -316,7 +313,7 @@ def add(
     ref = {"path": relative, "type": kind, "description": text_description, "visibility": visibility}
     result = _base_result(record, rel, "add", reference=ref, dry_run=dry_run)
 
-    with file_lock(record.path):
+    with file_lock(record.path), naming(record.path.relative_to(root).as_posix()):
         text = read_text_exact(record.path)
         shared_refs = _parse_shared(root, record, text)
         with localstate.lock_for(root, localstate.EVIDENCE, localstate.task_key(record.task_id)):
@@ -362,7 +359,7 @@ def remove(root: Path, record: TaskRecord, path: str, *, dry_run: bool = False) 
     rel = record.path.relative_to(root).as_posix()
     result = _base_result(record, rel, "remove", dry_run=dry_run, removed=False, visibility=None,
                           reference={"path": relative})
-    with file_lock(record.path):
+    with file_lock(record.path), naming(record.path.relative_to(root).as_posix()):
         text = read_text_exact(record.path)
         shared_refs = _parse_shared(root, record, text)
         with localstate.lock_for(root, localstate.EVIDENCE, localstate.task_key(record.task_id)):

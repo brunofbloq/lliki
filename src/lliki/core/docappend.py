@@ -9,17 +9,13 @@ touched.
 from __future__ import annotations
 
 import os
-import re
 from datetime import date
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Optional
 
-from . import frontmatter
+from . import frontmatter, patching
 from .gitinfo import git_info, run_git
 from .patching import append_block
-
-_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-_MARKER = re.compile(r"^[ \t]*<!--[ \t]*lliki:(managed|generated):(start|end)[ \t]+id=(\S+?)[ \t]*-->[ \t]*$")
 
 
 class AppendRefused(ValueError):
@@ -57,38 +53,12 @@ def refuse_private(content: str, target: str, label: str, path: Optional[Path] =
 
 
 def check_regions(text: str, label: str = "the file") -> None:
-    """Refuse a document whose end lies inside a ``lliki:managed``/``lliki:generated``
-    region, or whose markers are unbalanced. Markers quoted in fenced code are not
-    markers. A region that is closed before the end of the file is fine: the new
-    text lands after it, outside every region."""
-    open_regions: Dict[Tuple[str, str], int] = {}
-    fence: Optional[Tuple[str, int]] = None
-    for number, line in enumerate(text.lstrip("\ufeff").split("\n"), 1):
-        line = line.rstrip("\r")
-        match = _FENCE.match(line)
-        if fence is not None:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1] and not line.strip().strip(fence[0]):
-                fence = None
-            continue
-        if match:
-            fence = (match.group(1)[0], len(match.group(1)))
-            continue
-        marker = _MARKER.match(line)
-        if not marker:
-            continue
-        kind, edge, ident = marker.group(1), marker.group(2), marker.group(3)
-        key = (kind, ident)
-        if edge == "start":
-            if key in open_regions:
-                raise AppendRefused(f"{label} has unbalanced lliki:{kind} markers for id={ident} (line {number}); refusing to append")
-            open_regions[key] = number
-        elif key not in open_regions:
-            raise AppendRefused(f"{label} has an unmatched lliki:{kind} end marker for id={ident} (line {number}); refusing to append")
-        else:
-            del open_regions[key]
-    if open_regions:
-        (kind, ident), number = sorted(open_regions.items(), key=lambda item: item[1])[0]
-        raise AppendRefused(f"{label} ends inside a lliki:{kind} region (id={ident}, opened on line {number}); refusing to append")
+    """Refuse a document with damaged ``lliki:managed``/``lliki:generated`` markers (:func:`patching.regions`), so that
+    new text never lands inside a region. After a region that is closed it may."""
+    try:
+        patching.check(text, label)
+    except patching.DamagedMarkers as exc:
+        raise AppendRefused(str(exc)) from None
 
 
 def touch_updated(text: str, today: date) -> str:

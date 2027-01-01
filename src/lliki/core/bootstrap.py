@@ -14,7 +14,7 @@ from .inspection import find_legacy_locations, repository_signals
 from .models import OperationResult, SetupConfig, TemplateFile
 from .backups import safe_update
 from .fsutil import atomic_write, display_path, file_lock, read_regular_text, read_text_exact, safe_join
-from .patching import append_section, locate_section, replace_section
+from .patching import append_section, locate_section, naming, replace_section
 from .prompts import format_prompt, load_prompts
 from .readme import update_readme
 from .resources import load_template_pack, managed_template
@@ -78,7 +78,8 @@ def _handle_existing_managed(
     dry_run: bool,
 ) -> None:
     path = safe_join(root, item.target, label="template target")
-    action, _ = _managed_question(item, read_text_exact(path), template)
+    with naming(item.target):
+        action, _ = _managed_question(item, read_text_exact(path), template)
     if action is None:
         result.preserved.append(item.target)
         return
@@ -106,13 +107,13 @@ def _handle_existing_managed(
         return
     if action == "update":
         if not dry_run:
-            with file_lock(path):
+            with file_lock(path), naming(item.target):
                 latest, _ = replace_section(read_text_exact(path), template, item.section_id)
                 backup = safe_update(root, path, latest, operation="template-sync")
             if backup is not None:
                 result.backups.append(display_path(root, backup))
     elif not dry_run:
-        with file_lock(path):
+        with file_lock(path), naming(item.target):
             latest = append_section(read_text_exact(path), template, item.section_id)
             backup = safe_update(root, path, latest, operation="template-sync")
         if backup is not None:
@@ -177,7 +178,8 @@ def apply_template_pack(
             if not target.exists() or item.strategy != "managed-section":
                 continue
             template = managed_template(root, item.template, item.section_id)
-            action, _ = _managed_question(item, read_text_exact(target), template)
+            with naming(item.target):
+                action, _ = _managed_question(item, read_text_exact(target), template)
             if action in {"update", "append"}:
                 pending.append((item, template))
         per_file: "dict[str, int]" = {}

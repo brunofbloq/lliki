@@ -380,7 +380,7 @@ class DocAppendRuleTests(AppendBase):
         self.write("wiki/notes/bin.md", b"# A\n\x00\x01", binary=True)
         (self.root / "README.md").write_text("# Repo\n", encoding="utf-8")
         cases = [
-            ("wiki/docs/region.md", "x", "ends inside a lliki:managed region"),
+            ("wiki/docs/region.md", "x", "x has no end"),
             ("wiki/raw/evidence.md", "x", "wiki/raw/"),
             ("wiki/notes/bin.md", "x", "binary"),
             ("wiki/wiki-index.md", "x", "generated index"),
@@ -390,7 +390,7 @@ class DocAppendRuleTests(AppendBase):
             ("../outside.md", "x", "escapes"),
             ("wiki/notes/missing.md", "x", "does not exist"),
             ("wiki/notes/plain.md", "---\nprivate: true\n---\ntext", "is shared"),
-            ("region", "x", "ends inside a lliki:managed region"),
+            ("region", "x", "x has no end"),
             ("bin", "x", "binary"),
             ("plain", "---\nprivate: true\n---\ntext", "is shared"),
         ]

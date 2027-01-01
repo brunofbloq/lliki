@@ -504,8 +504,8 @@ class View(IsolatedHome):
                    else text + "\n".join(line for line in text.split("\n") if "task-checks" in line) + "\n")
         out = self.view()
         self.assertIn("GOAL-TEXT", out)
-        self.assertIn("shared check lines of the task file cannot be read", out)
-        self.assertTrue(any("shared check lines" in item for item in self.json()["warnings"]))
+        self.assertRegex(out, r"Warning: in the task file the lliki markers are damaged: line \d+: task-checks begins a second time")
+        self.assertTrue(any("markers are damaged" in item for item in self.json()["warnings"]))
 
     def test_json_names_the_folder_of_the_other_worktree_only(self):
         self.begin()

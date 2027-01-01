@@ -28,7 +28,7 @@ from unittest import mock
 HISTORIES, FIRST = int(os.environ.get("LLIKI_HISTORIES", "12")), int(os.environ.get("LLIKI_HISTORY_SEED", "1"))
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import capture, changesummary, localstate, verify
+from lliki.core import capture, changesummary, localstate, patching, verify
 from lliki.core.tasks import find_task
 
 try:
@@ -98,8 +98,8 @@ def bare(piece):
 
 
 def readable(text):
-    lines = [line.strip() for line in text.splitlines()]  # a marker stands alone in its line
-    return lines.count(BEGIN) == lines.count(END) == 1
+    lines = [line.rstrip() for line in text.split("\n")]  # a marker stands alone in its line
+    return lines.count(BEGIN) == lines.count(END) == 1 and patching.problem(text) is None
 
 
 @point_tests.without_inherited
@@ -387,6 +387,8 @@ class HistoryTests(point_tests.Case):
         at, extra = min(at, end - 1), choose.choice(CHARACTERS)
         new = text[:at] + ("" if text[at] == "\n" else choose.choice(("", extra, extra + text[at]))) + text[at + 1:]
         if not readable(new):
+            if patching.problem(new) is None:
+                return  # a marker that was only moved in: test_managed_regions
             self.whole[place] = text
             self.save(place, new)
             return
@@ -446,13 +448,16 @@ class HistoryTests(point_tests.Case):
 
     def lines_of_others(self, place, root, checks):
         """What the readers have to say about each line that no check here published last: (run, passed), and for a line
-        with a changed character whether it passed. None: the markers are damaged."""
+        with a changed character whether it passed. While the markers are damaged: what was found, with each failed line."""
         record, text = find_task(root, "TASK-001"), self.files[place]
+        last = {check["texts"][-1] for check in checks.values() if check["texts"]}
         if (BEGIN in text or END in text) and not readable(text):
-            with self.assertRaises(ValueError):
-                verify.shared_elsewhere(root, record, text)
-            return None
-        last, expected = {check["texts"][-1] for check in checks.values() if check["texts"]}, []
+            found = [(self.run_of(item.result), item.passed) for item in verify.shared_elsewhere(root, record, text)]
+            for line in map(bare, text.split("\n")):
+                if line in self.lines and self.lines[line].failed and line not in last:
+                    self.assertIn((self.lines[line].run, False), found)
+            return found
+        expected = []
         for line in (bare(piece) for piece in pieces(text)):
             if line in self.lines:
                 expected += [] if line in last else [(self.lines[line].run, not self.lines[line].failed)]
@@ -490,23 +495,21 @@ class HistoryTests(point_tests.Case):
 
     def pages(self, place, root, checks, strange, named, last):
         data = changesummary.summarize(root, find_task(root, "TASK-001"), base_ref="HEAD")
-        if strange is None:
-            self.assertIsNone(data["shared_checks"])
-        else:
-            self.assertEqual([item["result"].startswith("passed") for item in data["shared_checks"]], [passed for _, passed in strange])
+        damaged = patching.problem(self.files[place]) is not None
+        self.assertEqual([item["result"].startswith("passed") for item in data["shared_checks"]], [passed for _, passed in strange])
         failed = {check["run"] for check in checks.values() if not check["passes"]}
         self.assertEqual({check["tests"] for check in data["checks"] if check["state"] == "failed"}, failed)
         self.assertEqual([item["exit_code"] for item in data["failures"]["never_passed"]], named)
         page = changesummary.render(data)
         unreadable = [item for item in data["shared_checks"] or () if not item["readable"]]
         self.assertEqual(page.count(f"- {verify.UNREADABLE} in the task file"), len(unreadable))
-        self.assertEqual("markers are duplicated or damaged" in page, strange is None)
+        self.assertEqual("markers are damaged: line" in page, damaged)
         texts = [page, json.dumps(data), json.dumps(capture.listing(root))]
         if self.works[place]:
             shown = json.loads(self.view("--json", root=root))
             found = shown["work"]
-            self.assertEqual(found["checks"]["attention_count"], len(failed) + sum(not passed for _, passed in strange or ()))
-            self.assertEqual("markers are duplicated" in json.dumps(shown), strange is None)
+            self.assertEqual(found["checks"]["attention_count"], len(failed) + sum(not passed for _, passed in strange))
+            self.assertEqual("markers are damaged: line" in json.dumps(shown), damaged)
             self.assertEqual(found["last_failed"] and found["last_failed"]["exit_code"], last and last["exit_code"])
             texts += [self.view(root=root), json.dumps(shown)]
         return texts

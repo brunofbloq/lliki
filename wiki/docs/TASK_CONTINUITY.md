@@ -19,7 +19,10 @@ JSON, so `--no-json` names the text view. It writes nothing and runs no recorded
   [linked](VERIFY.md#link-a-check-to-an-acceptance-criterion) a check to a criterion, each has the
   state of its linked check in front, such as `[check failed]` or `[no check]`, and the first line
   counts all criteria, ticked ones too;
-- the next action and the blocker from the local scratchpad, marked private;
+- the next action and the blocker from the local scratchpad, marked private. When a code block that
+  was never closed hides them, for example half of a pasted output, the line says so with the line
+  number and still shows the text that stands in the block. A hidden goal or hidden criteria are
+  named in the same way, without their text;
 - the commits since the last checkpoint and the files they changed, and the names of
   uncommitted files. Files in `wiki/notes/` and `wiki/raw/` and Markdown files
   with the private mark are counted, not named, also when they are deleted;
@@ -448,7 +451,7 @@ source scratchpad that is not a regular file or sits behind a symlink (also a li
 `wiki/` or `wiki/tasks`), and one that does not name the task are refused (exit `1`,
 nothing changed). A path that another repository has taken over since is not a linked
 worktree. Outside `resume` the flag is a usage error.
-<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: e46476b -->
+<!-- backed-by: src/lliki/core/lifecycle.py, tests/test_worktree_handover.py; reviewed: 9a9b0c0 -->
 
 Task front matter: `status`, `updated`, optional `status_reason` (standby,
 blocked, cancelled with a reason), `completed` (date) and `base_commit` (written by `start`). Body, other keys,

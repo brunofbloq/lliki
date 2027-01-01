@@ -90,7 +90,7 @@ class CompleteTests(EvidenceCase):
         self.record(PY, "-c", "'s3cret-token'")
         self.lliki("task", "complete", "TASK-001")
         self.assertNotIn("s3cret", self.text())
-        self.assertIn("1 valid; 1 recorded privately, without `--shared`", self.text())
+        self.assertIn("1 valid; 1 recorded privately, without a line in this file", self.text())
 
     def test_a_written_task_file_is_not_an_uncommitted_change(self):
         self.commit("task")

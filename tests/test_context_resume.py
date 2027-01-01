@@ -73,7 +73,7 @@ class ScratchpadResumeTests(ResumeBase):
 
     def test_large_resume_is_fenced_and_disclosed_outside_budget(self):
         self.assertEqual(self.make("task", "start", self.task_id)[0], 0)
-        self.write_scratchpad(self.task_rel, summary="x" * 40000 + "\n~~~~")
+        self.write_scratchpad(self.task_rel, summary="x" * 40000 + "\n~~~~\ncode\n~~~~")
         args = ("context", "--task", self.task_id, "--include-private", "--max-tokens", "2000")
         data = json.loads(self.make(*args, "--json")[1])
         size = data["budget"]["resume_tokens_outside_budget"]
@@ -81,7 +81,7 @@ class ScratchpadResumeTests(ResumeBase):
         markdown = self.make(*args)[1]
         self.assertIn(f"{size} estimated tokens outside the item budget", markdown)
         self.assertIn("~~~~~markdown", markdown)
-        self.assertIn("\n~~~~\n~~~~~\n", markdown)
+        self.assertIn("\n~~~~\ncode\n~~~~\n", markdown)
         self.assertLess(markdown.index("~~~~~markdown"), markdown.index("## [task]"))
 
     def test_placeholder_sections_are_absent(self):

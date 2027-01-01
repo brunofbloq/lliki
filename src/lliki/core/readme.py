@@ -25,7 +25,7 @@ from urllib.parse import quote
 
 from .backups import safe_update
 from .fsutil import atomic_write, display_path, file_lock, is_link_like, read_regular_bytes, read_text_exact, safe_join
-from .patching import append_block, detect_newline, locate_section, marker_pair, remove_section, with_newline
+from .patching import append_block, detect_newline, locate_section, marker_pair, naming, remove_section, with_newline
 
 SECTION_ID = "lliki-readme"
 README_NAMES = {"readme.md", "readme.markdown"}
@@ -203,9 +203,10 @@ def _run(
     rel = display_path(root, path)
     links = _links(root, path.parent)
     if dry_run:
-        _, action = transform(read_text_exact(path), links)
+        with naming(rel):
+            _, action = transform(read_text_exact(path), links)
         return {"path": rel, "action": action, "dry_run": True, "backup": None}
-    with file_lock(path):
+    with file_lock(path), naming(rel):
         existing = read_text_exact(path)
         new, action = transform(existing, links)
         backup = None

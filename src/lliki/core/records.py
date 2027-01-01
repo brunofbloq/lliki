@@ -31,9 +31,10 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 from .. import JSON_SCHEMA_VERSION
 from . import docrefs
 from . import search as knowledge_search
+from .fences import Fences
 from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
 from .knowledge import KnowledgeDocument, KnowledgeError, Revision, UNSPECIFIED
-from .patching import append_block
+from .patching import DamagedMarkers, append_block, check
 from .tasks import TaskLookupError, find_task, shared_link
 
 TBD = "TBD"
@@ -41,7 +42,6 @@ SHARE_FIELD = "Share learning"
 DEFAULT_SEARCH_LIMIT = knowledge_search.DEFAULT_LIMIT
 ID_WIDTH = 3
 
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _LEVEL2 = re.compile(r"^##(?!#)[ \t]+\S")
 _FIELD = re.compile(r"^[-*][ \t]+\*\*([^*]+?)\*\*:?[ \t]*(.*)$")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -118,41 +118,26 @@ def scan(text: str) -> Scan:
     visible: List[str] = []
     structural: List[bool] = []
     in_comment = False
-    fence: Optional[Tuple[str, int]] = None
+    fences = Fences()
     for line in raw:
-        if fence is not None:
-            match = _FENCE.match(line)
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1] and not line.strip().strip(fence[0]):
-                fence = None
+        if fences.open and fences.step(line):
             visible.append(line)
             structural.append(False)
             continue
         pieces: List[str] = []
-        rest = line
-        while rest:
-            if in_comment:
-                end = rest.find("-->")
-                if end < 0:
-                    rest = ""
-                    break
-                in_comment = False
-                rest = rest[end + 3:]
-                continue
-            start = rest.find("<!--")
-            if start < 0:
-                pieces.append(rest)
-                rest = ""
+        at = 0
+        while at < len(line):
+            found = line.find("-->" if in_comment else "<!--", at)
+            if not in_comment:
+                pieces.append(line[at:found if found >= 0 else len(line)])
+            if found < 0:
                 break
-            pieces.append(rest[:start])
-            in_comment = True
-            rest = rest[start + 4:]
+            at = found + (3 if in_comment else 4)
+            in_comment = not in_comment
         text_here = "".join(pieces)
-        match = _FENCE.match(text_here)
-        if match:
-            fence = (match.group(1)[0], len(match.group(1)))
         visible.append(text_here)
-        structural.append(not match)
-    return Scan(raw, visible, structural, in_comment, fence is not None)
+        structural.append(not fences.step(text_here))
+    return Scan(raw, visible, structural, in_comment, fences.open)
 
 
 # -------------------------------------------------------------------- entries
@@ -525,6 +510,14 @@ def _check_target(loaded: Loaded) -> None:
         raise RecordError(f"{loaded.kind.path} ends inside an HTML comment; refusing to append (nothing was changed)")
     if loaded.scanned.ends_in_fence:
         raise RecordError(f"{loaded.kind.path} ends inside an unclosed code fence; refusing to append (nothing was changed)")
+    _check_markers(loaded)
+
+
+def _check_markers(loaded: Loaded) -> None:
+    try:
+        check(loaded.text, loaded.kind.path)
+    except DamagedMarkers as exc:
+        raise RecordError(str(exc)) from None
 
 
 def _commit(root: Path, kind: RecordKind, build, *, dry_run: bool, used: int = 0) -> Dict[str, object]:

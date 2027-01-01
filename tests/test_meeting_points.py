@@ -326,6 +326,7 @@ class SharedFolderTests(Case):
             path.write_bytes(text.encode("utf-8"))
             self.verified("git", "--version", extra=("--shared",))  # another check: its line comes last
             new = self.shared_lines()[-1].rstrip("\r")
+            text = text.replace("  <!-- lliki:managed:end id=task-checks", "<!-- lliki:managed:end id=task-checks")  # back at the margin
             self.assertEqual(path.read_bytes().decode("utf-8"), text.replace("last words  " + newline, "last words  " + newline + new + newline))
             self.write("flag", "")
             self.verified(*self.FLAG, extra=("--shared",))  # its own line: in the same place
@@ -401,8 +402,11 @@ class SharedFolderTests(Case):
             self.write(REL, bad)
             code, _, err = self.verified("git", "--version", extra=("--shared",))
             self.assertEqual((code, self.read(REL)), (0, bad))
-            self.assertIn("no line was written to the task file: Ambiguous", err)
-            self.assertIn("cannot be read, because their markers are duplicated or damaged", self.summary("--base", "HEAD"))
+            self.assertIn(f"no line was written to the task file: {REL}: the lliki markers are damaged: line ", err)
+            self.records(verify.VERIFY, "TASK-001").unlink()  # as another clone sees it
+            page = self.summary("--base", "HEAD")
+            self.assertIn("In the task file the lliki markers are damaged: line ", page)
+            self.assertIn("1 check(s) failed according to the task file", page)
 
     def test_the_id_of_a_line_is_in_no_output(self):
         self.verified(*self.files_of_two_accounts()[0], extra=("--shared",))

@@ -14,13 +14,14 @@ import shlex
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from . import capture, change, checkpoint, completion, contrast, criteria, issues, records, verify
-from .fsutil import is_markdown, read_text_exact
+from . import capture, change, checkpoint, completion, contrast, criteria, issues, patching, records, verify
+from .fences import unclosed
+from .fsutil import is_markdown
 from .gitinfo import _git, no_answer
 from .indexing import is_private_document
 from .lifecycle import _locate_section, _summary_key
 from .masking import cut
-from .tasks import TaskRecord
+from .tasks import TaskFileError, TaskRecord, read_task
 
 SCHEMA_VERSION = 1
 MAX_GOAL = 500
@@ -34,6 +35,8 @@ def _goal(text: str) -> str:
     located = _locate_section(text, "Goal")
     if located is not None:
         body = _summary_key(text[located[0]:located[1]])
+    elif criteria.unread(text, "Goal"):
+        return ""  # summarize says why
     else:
         body = re.sub(r"\A---\n.*?\n---\n", "", text.replace("\r\n", "\n"), flags=re.DOTALL)
         body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
@@ -134,7 +137,7 @@ def _shared_checks(root: Path, record: TaskRecord, text: str) -> Optional[List[D
 
     try:
         return takeover._shared_checks(root, record, text)
-    except ValueError:  # duplicate or unbalanced markers
+    except verify.HiddenLines:
         return None
 
 
@@ -156,13 +159,13 @@ def _count(number: int, one: str, many: str) -> str:
 def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None, since: Optional[str] = None,
               damaged_checks: bool = False) -> Dict[str, Any]:
     """``damaged_checks``: say that the recorded checks cannot be read, instead of stopping there."""
+    record, text = read_task(record)
     if record.private:
         raise change.ChangeError(f"{record.task_id} is private; a summary is made to be shared")
     root = root.resolve()
-    text = read_text_exact(record.path)
     base, every, scope = _compare(root, record, text, base_ref, since)
     try:
-        state = verify.status(root, record, [item.path for item in every])
+        state = verify.status(root, record, [item.path for item in every], text=text)
     except (OSError, ValueError):
         if not damaged_checks:
             raise
@@ -204,14 +207,24 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
     skipped = sum(verify.says_skipped(check) for check in checks)
     if skipped:
         missing.append(f"{skipped} recorded check(s) passed, but the tests or checks in them were skipped")
+    hidden_goal = None if _locate_section(text, "Goal") else criteria.unread(text, "Goal")
+    if hidden_goal:
+        missing.append(f"The goal cannot be read: {hidden_goal.reason}")
+    hidden_criteria = criteria.problem(text)
+    if hidden_criteria:
+        missing.append(hidden_criteria[0].upper() + hidden_criteria[1:])
     unlinked = sum(not row["checks"] for row in wanted or ())
     if unlinked and checks:  # without any check the line above says it for all of them
         missing.append(f"{unlinked} of {_count(len(wanted or ()), 'acceptance criterion', 'acceptance criteria')} without a check "
                        "that the author linked on this machine")
     if lost:
         missing.append(verify.lost_text(lost))
+    wrong = patching.problem(text)
+    if wrong:
+        missing.append(f"In the task file {wrong}. What stands there is shown as far as it can be read; {patching.REPAIR}")
     if shared is None:
-        missing.append("The check lines in the task file cannot be read, because their markers are duplicated or damaged")
+        missing.append("The check lines in the task file cannot be read: the code block opened in line "
+                       f"{unclosed(text)} is never closed")
     strange = sum(not item["readable"] for item in shared or ())
     if strange:
         missing.append(f"{_count(strange, 'line', 'lines')} about checks in the task file cannot be read, so a failure can be there")
@@ -458,17 +471,26 @@ def render(data: Dict[str, Any]) -> str:
 def review(root: Path, record: TaskRecord, *, base: Optional[str] = None, not_verified: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """What a reviewer needs to begin: the commits, the open points and the command that shows the rest.
     ``None`` for a private task. It never stops the completion."""
+    unread = None
+    try:
+        record = read_task(record)[0]
+    except TaskFileError as exc:
+        unread = str(exc)
     if record.private:
         return None
     command = f"lliki task summary {shlex.quote(record.task_id)}"
     if base is not None:
         command += f" --base {_short(checkpoint.resolve_ref(root, base) or base)}"
-    result: Dict[str, Any] = {"task": record.task_id, "title": record.title, "range": None, "commits": None, "uncommitted": None,
+    result: Dict[str, Any] = {"task": record.task_id, "title": "" if unread else record.title, "range": None, "commits": None, "uncommitted": None,
                               "files": None, "uncommitted_files": None, "commits_text": None, "open_points": [], "command": command}
     points: List[str] = result["open_points"]
+    if unread:
+        points.append(f"the summary cannot be made: {unread}")
+        return result
     try:
         data = summarize(root, record, base_ref=base, damaged_checks=True)
     except (OSError, ValueError) as exc:  # the text of an OSError has a path
+        result["title"] = "" if isinstance(exc, TaskFileError) else result["title"]
         points.append("the summary cannot be made" + (f": {exc}" if isinstance(exc, change.ChangeError) else ""))
         return result
     scope, failures = data["scope"], data["failures"]
@@ -497,7 +519,7 @@ def review(root: Path, record: TaskRecord, *, base: Optional[str] = None, not_ve
 
 
 def render_review(data: Dict[str, Any]) -> str:
-    lines = [f"{data['task']}: {data['title']}"]
+    lines = [data["task"] + (f": {data['title']}" if data["title"] else "")]
     if data["commits_text"]:
         lines.append(f"- Commits: {data['commits_text']}")
     lines += ["- Open points:", *(f"  - {point}" for point in data["open_points"])]

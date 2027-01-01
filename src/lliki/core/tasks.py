@@ -3,10 +3,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .frontmatter import is_private, legacy_block
-from .fsutil import PathSafetyError, is_markdown, markdown_files, move_no_clobber, read_regular_bytes, read_regular_text
+from .fsutil import PathSafetyError, is_markdown, markdown_files, move_no_clobber, read_regular_bytes, read_regular_text, read_text_exact
 
 SUPPORTED_STATUSES = {
     "active",
@@ -91,6 +91,28 @@ def canonical_status(value: str) -> str:
     normalised but unchanged, so callers can report them."""
     key = (value or "").strip().lower().replace(" ", "-") or "planned"
     return STATUS_ALIASES.get(key, key)
+
+
+class TaskFileError(ValueError):
+    """The task file cannot be read now, or it holds another task. The text names no path."""
+
+
+def read_task(record: TaskRecord) -> Tuple[TaskRecord, str]:
+    """The task as its file is now, and the text of that one reading. What a command shows of a task
+    file, and whether it may, come from the same reading: the file can change at any time (DEC-087)."""
+    try:
+        text = read_text_exact(record.path)
+    except (OSError, ValueError):
+        raise TaskFileError(f"the task file of {shown_id(record)} cannot be read") from None
+    return same_task(record, text), text
+
+
+def same_task(record: TaskRecord, text: str) -> TaskRecord:
+    """The task that ``text``, a reading of the file of ``record``, describes."""
+    now = parse_task_text(record.path, text.replace("\r\n", "\n").replace("\r", "\n"))
+    if now is None or now.task_id != record.task_id:
+        raise TaskFileError(f"the file of {shown_id(record)} does not hold that task any more")
+    return now
 
 
 class TaskLookupError(ValueError):

@@ -172,8 +172,8 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   commit, for a second look. `--json` keeps its keys and gains new ones. See `wiki/docs/CHANGE_SUMMARY.md`.
 - `lliki task verify run --for N` links a check to acceptance criterion `N` of the task. `task summary`
   and plain `lliki context` then show each criterion with the state of its checks, and the criteria without
-  one. A link is your statement: lliki does not judge it, and it is gone when the text of the criterion
-  changes. Without links `lliki context` is as long as before, and `task summary` says in one line how many
+  one. A link is your statement: lliki does not judge it, and it is gone with any edit of the criterion
+  except a tick. Without links `lliki context` is as long as before, and `task summary` says in one line how many
   criteria have none. Links stay on this machine. See `wiki/docs/VERIFY.md`.
 - Plain `lliki context` no longer counts list items in code blocks, or in a `Result` that lliki wrote
   below the criteria, as acceptance criteria.
@@ -243,6 +243,28 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 
 ### Fixed
 
+- `lliki task verify run --shared` and `rerun` write no line into the file of a private task, and say so. The
+  `shared` key of a check is true only when the task file has its line, and the completion evidence names
+  "Recorded checks" only then. The new key `share` says that `--shared` was asked for.
+- One rule decides what fenced code is, that of CommonMark, in every command that reads sections, headings,
+  criteria, links, records or markers. Before, a block of four backticks could end at three, or a block of
+  `~~~` at a line with text after it, and what followed was read wrongly. A block that is never closed hides
+  the headings after it.
+- A goal, criteria, next action or blocker that a code block hides is no longer called "not written".
+  `lliki context`, `task summary`, `task complete` and `task verify` say "cannot be read" with the line where
+  the block opens, and `lliki context` still shows the next action and blocker that stand in it. `lliki doctor`
+  reports `unclosed-code-block` for the scratchpad and task files. Starting a task keeps such a scratchpad, and `standby`, `cancel` and
+  `complete` say that its notes went into the saved handover as they stand.
+- Acceptance criteria may be indented by up to three spaces. Criteria that are written but are no list (a table, a
+  quote, plain text), or whose heading is indented or underlined, are named with their line and no longer called
+  "none written". A group with a title such as `### Validation` counts like any other.
+- One rule says where the sections are that lliki keeps in a file, for every command and every file. A marker counts
+  with up to three spaces before it, and comes back to the margin when its section is written. Inside code or a quote
+  it is an example. When a marker stands elsewhere, has no partner, is there twice, or lies inside or across another
+  section, commands write nothing into that file and name the file, the lines and the repair. Before, some added a
+  second copy or overwrote the section inside. `task summary`, `lliki context` and `task verify status` still show the
+  results they find there, with a warning, and `lliki doctor` reports `damaged-managed-markers`.
+- The completion evidence of a task without local checks names "Recorded checks" only when a line there can be read.
 - Two recorded checks with the same number, for example after a merge by hand, count as damage. Before,
   `task verify forget` removed both.
 - In a shallow clone, `task summary` and the completion evidence listed every file of the repository as

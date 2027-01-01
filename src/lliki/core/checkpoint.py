@@ -27,7 +27,7 @@ import re
 from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from . import change, completion, frontmatter, localstate
+from . import change, completion, frontmatter, localstate, patching
 from .fsutil import read_regular_text, read_text_exact
 from .gitinfo import _git, git_info, run_git, shallow_commits
 from .tasks import TaskRecord, canonical_status, load_tasks, shown_id
@@ -269,11 +269,9 @@ def finish(root: Path, record: TaskRecord, text: str, head: str) -> Optional[Fin
     rebase or squash, it is the commit that brought the evidence into the task file."""
     if canonical_status(str(frontmatter.parse(text).get("status") or "")) != "completed":
         return None
-    try:
-        block, there = completion.recorded_range(text), completion.has_block(text)
-    except ValueError:  # duplicate or unbalanced markers
-        block, there = None, True
-    if block is None and there:
+    damaged = patching.problem(text) is not None
+    block = None if damaged else completion.recorded_range(text)
+    if damaged or block is None and completion.has_block(text):
         return Finish(head, True, "the completion evidence cannot be read, so later work counts too", False)
     if block is None:
         return Finish(head, True, "the task has no completion evidence, so later work counts too", False)

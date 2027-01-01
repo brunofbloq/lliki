@@ -9,12 +9,12 @@ Behaviour mismatches between a document and the code are not detectable here.
 from __future__ import annotations
 
 import re
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 from urllib.parse import unquote
 
+from .fences import scan
 from .search import says_superseded
 
-_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _SPAN = re.compile(r"`([^`\n]+)`")
 # A code span of any backtick length; an escaped backtick opens none.
 _CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
@@ -116,28 +116,14 @@ _MARKS = str.maketrans(dict.fromkeys("*_`'\" \t\r\n", " "))
 _STATUS_LINE = re.compile(r"^-[ \t]+\*\*Status:\*\*[ \t]*(.*)$", re.MULTILINE)
 
 
-def _outside_fences(text: str, *, gap: bool = False) -> Iterator[str]:
-    """Lines outside fenced code blocks (``` or ~~~), fences themselves excluded; with
-    ``gap`` an empty line stands for each block."""
-    fence: Optional[Tuple[str, int]] = None
-    for line in text.splitlines():
-        match = _FENCE.match(line)
-        if fence is not None:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1] \
-                    and line.strip().strip(fence[0]) == "":
-                fence = None
-            continue
-        if match:
-            fence = (match.group(1)[0], len(match.group(1)))
-            if gap:
-                yield ""
-            continue
-        yield line
+def _outside_fences(text: str) -> Iterator[str]:
+    """Lines outside fenced code blocks, fences themselves excluded."""
+    return scan("\n".join(text.splitlines()), comments=True).outside()
 
 
-def _outside_code(text: str) -> Iterator[str]:
-    """Lines outside fenced code, without their inline code. A code span can go over
-    several lines of one paragraph, never past its end."""
+def _outside_code(lines: Iterable[str]) -> Iterator[str]:
+    """The ``lines``, which are outside fenced code with an empty one for each block, without their
+    inline code. A code span can go over several lines of one paragraph, never past its end."""
     block: List[str] = []
 
     def flush() -> Iterator[str]:
@@ -145,7 +131,7 @@ def _outside_code(text: str) -> Iterator[str]:
         block.clear()
         yield from _CODE_SPAN.sub(lambda span: " " + "\n" * span.group(0).count("\n"), joined).split("\n")
 
-    for line in _outside_fences(text, gap=True):
+    for line in lines:
         if block and _BLOCK_START.match(line):
             yield from flush()
         block.append(line)
@@ -171,28 +157,6 @@ def _link_target(match: "re.Match[str]") -> str:
     """The destination of a :data:`_LINK` match, without its angle brackets."""
     angle = match.group("angle")
     return angle if angle is not None else match.group("plain")
-
-
-def _strip_comments(text: str) -> str:
-    """Remove HTML comments in linear time, keeping their line breaks. An unclosed
-    comment stays as written, like :data:`_HTML_COMMENT`."""
-    if "<!--" not in text:
-        return text
-    parts: List[str] = []
-    position = 0
-    while True:
-        start = text.find("<!--", position)
-        if start == -1:
-            parts.append(text[position:])
-            break
-        end = text.find("-->", start + 4)
-        if end == -1:
-            parts.append(text[position:])
-            break
-        parts.append(text[position:start])
-        parts.append("\n" * text.count("\n", start, end + 3))
-        position = end + 3
-    return "".join(parts)
 
 
 def _relative_candidate(raw: str) -> Optional[str]:
@@ -228,7 +192,7 @@ def relative_links(text: str) -> List[str]:
     if "](" not in text:
         return []
     found: List[str] = []
-    for line in _outside_code(_strip_comments(text)):
+    for line in _outside_code(scan(text).outside(gap=True)):
         if line.startswith(("    ", "\t")):  # indented code, also a fence in a list step
             continue
         if _EXAMPLE.search(line):
@@ -277,7 +241,6 @@ def unticked_checkboxes(text: str) -> int:
 
 WHY_NOT = re.compile(r"\bwhy not:[ \t]*\S", re.IGNORECASE)
 OPTION_SEPARATOR = "; "
-_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _OPTIONS_FIELD = re.compile(
     r"^-[ \t]+\*\*Options considered:\*\*[ \t]*(.*?)(?=^-[ \t]+\*\*|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL
 )
@@ -293,7 +256,7 @@ def backing_markers(text: str) -> List[Tuple[List[str], str]]:
     marker outside fenced and inline code. A marker records that a person checked the statement
     beside it against those files at commit REF; it is not a verification."""
     found: List[Tuple[List[str], str]] = []
-    for line in _outside_code(text):
+    for line in _outside_code(scan(text, comments=True).outside(gap=True)):
         for match in _BACKED_BY.finditer(line):
             files = [name.strip() for name in match.group("files").split(",") if name.strip()]
             if files:
@@ -328,7 +291,7 @@ def options_without_reasons(text: str) -> List[Tuple[str, str]]:
 def _decision_blocks(text: str) -> "Dict[str, str]":
     """Decision id -> its text. HTML comments (template examples) and fenced code are
     removed first, so neither opens a block or supplies a clause."""
-    text = "\n".join(_outside_fences(_HTML_COMMENT.sub("", text)))
+    text = "\n".join(scan(text).outside())
     headings = list(_DECISION_HEADING.finditer(text))
     blocks = {}
     for index, match in enumerate(headings):

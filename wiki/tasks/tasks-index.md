@@ -44,6 +44,7 @@
 - [[tasks/LLIKI-095-bare-lists-and-records|LLIKI-095]]
 - [[tasks/LLIKI-096-release-1-0-0-preparation|LLIKI-096]]
 - [[tasks/TASK-152-fix-the-faults-where-the-tasks-of-1-5-0-meet|TASK-152]]
+- [[tasks/TASK-153-keep-criteria-links-true-when-the-task-file-changes|TASK-153]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
