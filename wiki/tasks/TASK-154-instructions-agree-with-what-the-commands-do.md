@@ -57,3 +57,21 @@ Out of scope: behaviour changes in `src/lliki/core` (TASK-152 and TASK-153 work 
 # Dependencies
 
 - [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent]] and [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks]] give the current text. Decision number if one is needed: DEC-088.
+
+<!-- lliki:managed:start id=task-checks -->
+# Recorded checks
+
+- `python3 -m unittest discover -s tests -p test_agent_context_contract.py`: passed, 16 tests at `b480c33735f0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 8 tests at `b480c33735f0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `b480c33735f0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `b480c33735f0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 22 tests at `b480c33735f0` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `b480c33735f0` (2027-01-01)
+- `python -m lliki templates validate`: passed at `b480c33735f0` (2027-01-01)
+<!-- lliki:managed:end id=task-checks -->
+
+## Result
+
+The instructions now agree with the commands. Both SKILL.md copies say bare `lliki` prints the short status (failed or outdated checks and the next command) and the active task comes from `lliki context --no-json`; they separate no `wiki/` folder (ask before `lliki init`) from an existing wiki without `wiki/wiki-index.md` (`lliki update`). Finishing instructions use `lliki task complete <id> --no-json --not-verified "..."` in the contracts, skill, prompt and `wiki-rules.md`; no instruction resets the scratchpad before completing, and successful completion clears it (a failed one keeps it), with a manual reset only without the CLI after completing. `prompts/complete-task.md`, `CLAUDE.md`, `wiki-rules.md` (Promotion and Scratchpad workflows), `README.md`, `wiki/docs/OBSIDIAN.md` and `wiki/docs/INTEGRATIONS.md` were corrected; wiki-rules is about 15 KB. `tests/test_agent_context_contract.py` scans every instruction file and wiki doc for a reset before completion (with samples that the old text fails), and checks that a failed completion keeps the scratchpad and a successful one clears it. No change in `src/lliki/core`.
+
+Numbers: normal 2107.2, large 4700.8, stopped 2078.8, linked 2171.2, clone 2083.0, review 2249.2 estimated tokens; all at or below 1.4.0 and no fact lost. CLAUDE.md 6330 bytes, AGENTS.md 2609, HERMES.md 2573, SKILL.md 4352.
