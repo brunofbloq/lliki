@@ -81,20 +81,20 @@ Measured with `tests/bench_handover.py --profile context-view`, tokens as charac
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `4597dcf52304` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `4597dcf52304` (2027-01-01)
 - `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 44 tests at `4597dcf52304` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `4597dcf52304` (2027-01-01)
 - `python3 -m unittest discover -s tests -p test_worktree_handover.py`: passed, 49 tests at `4597dcf52304` (2027-01-01)
 - `python3 -m unittest discover -s tests -p test_damaged_check_records.py`: passed, 7 tests at `4597dcf52304` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `4597dcf52304` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `87ad25eb3a23` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `87ad25eb3a23` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_takeover_view.py`: passed, 32 tests at `87ad25eb3a23` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 21 tests at `87ad25eb3a23` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `39056a38a105` to `4597dcf52304`
-- Files changed: 20, fingerprint `867614c41916`
+- Commits: `39056a38a105` to `87ad25eb3a23`
+- Files changed: 20, fingerprint `e1d3d7ab7d63`
   - `CHANGELOG.md` @ `37ce64428370`
   - `EXTENSIONS.md` @ `6e7dc627375b`
   - `src/lliki/cli.py` @ `03a8c55d9467`
@@ -114,7 +114,7 @@ Measured with `tests/bench_handover.py --profile context-view`, tokens as charac
   - `wiki/docs/BENCHMARKS.md` @ `e3a2db4fe8f0`
   - `wiki/docs/CAPTURE.md` @ `275121734ec5`
   - `wiki/docs/COMMANDS.md` @ `e582f757b6e3`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `c717eebc7226`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `2e3fa17aaf78`
 - Checks: 7 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no agent session ran with the new view; the full suite ran on Python 3.14 only, 45 affected modules on 3.9.
 <!-- lliki:managed:end id=task-completion -->
