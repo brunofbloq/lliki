@@ -90,8 +90,8 @@ Corrections after the review of 6576d13: a passed run whose every counted test w
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `ec69602c26a5` to `436fbf2f62cc`
-- Files changed: 18, fingerprint `9a552569916a`
+- Commits: `ec69602c26a5` to `0b464d36a169`
+- Files changed: 19, fingerprint `04aef65e329a`
   - `CHANGELOG.md` @ `a27f5b5e8f37`
   - `EXTENSIONS.md` @ `81739736e1ca`
   - `README.md` @ `5ccb71201ad3`
@@ -102,6 +102,7 @@ Corrections after the review of 6576d13: a passed run whose every counted test w
   - `src/lliki/core/takeover.py` @ `1a03e61a3892`
   - `src/lliki/core/verify.py` @ `c92a3fcc1ca1`
   - `tests/test_combined_check.py` @ `f44d1bc80042`
+  - `tests/test_context_notes_notice.py` @ `e90e2ad0afc1`
   - `tests/test_damaged_check_records.py` @ `6faecdfc375c`
   - `tests/test_everyday_commands.py` @ `296f9122cf7e`
   - `tests/test_skip_warning.py` @ `f004f606594c`
