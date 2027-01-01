@@ -204,7 +204,7 @@ class HistoryTests(point_tests.Case):
     def test_no_failure_disappears_and_no_secret_is_shown(self):
         played = 0
         with mock.patch.object(verify, "stamp", self.stamp), mock.patch.object(verify, "execute_watched", self.execute), \
-                mock.patch.object(capture.time, "sleep", self.sleep):
+                mock.patch.object(capture, "_pause", self.sleep):
             for seed in range(FIRST, FIRST + HISTORIES):
                 self.play(seed)
                 played += 1

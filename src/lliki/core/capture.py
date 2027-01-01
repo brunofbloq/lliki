@@ -364,6 +364,10 @@ def check_identity(root: Path, check: Dict[str, Any], *, create: bool = False) -
     return identity(root, verify.command_text(check["command"]), check["cwd"], create=create)
 
 
+def _pause(seconds: float) -> None:
+    time.sleep(seconds)  # a test replaces this function; `subprocess` needs the one of the module `time`
+
+
 def wait_for_next_second(root: Path, command: str, folder: str) -> None:
     """Call it before ``command`` runs. When it failed in this very second, wait for the next one, so that
     a pass counts (:func:`note_pass`). That is at most a second; else this does not wait."""
@@ -372,7 +376,7 @@ def wait_for_next_second(root: Path, command: str, folder: str) -> None:
               if entry["state"] == FAILING and entry["last"] == now]
     failed += [check_identity(root, check) for check in (item for _, item in verify.failures(root) if item["recorded"] == now)]
     if failed and identity(root, command, folder) in failed:
-        time.sleep(1.01 - time.time() % 1)
+        _pause(1.01 - time.time() % 1)
 
 
 def note_pass(root: Path, same: Tuple[str, str], task_id: Optional[str], now: str, began: str) -> None:

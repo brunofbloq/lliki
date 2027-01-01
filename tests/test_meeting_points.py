@@ -322,7 +322,7 @@ class OrderTests(Case):
         flag = self.root / "flag"
         command = [sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)"]
         for began, result in ((now, "failed"), (now, "failed"), ("2020-01-01T00:00:00Z", "failed"), (verify.stamp(now, 1), "passed")):
-            with mock.patch.object(verify, "stamp", lambda *args: began), mock.patch.object(capture.time, "sleep"):
+            with mock.patch.object(verify, "stamp", lambda *args: began), mock.patch.object(capture, "_pause"):
                 found = verify.run(self.root, self.task(), command, watch=["src/a.py"], shared=True)
             self.assertEqual((found["check"]["result"], found["ok"]), (result, result == "passed"), began)
             self.assertEqual(len(self.shared_lines()), 1)
@@ -384,7 +384,7 @@ class OrderTests(Case):
         self.verified("git", "no-such-command")
         for now, command, waits in ((self.checks()[0]["recorded"], "git no-such-command", 1), (LATER, "git no-such-command", 0),
                                     (self.checks()[0]["recorded"], "git other", 0)):
-            with mock.patch.object(verify, "stamp", lambda *args: now), mock.patch.object(capture.time, "sleep") as sleep:
+            with mock.patch.object(verify, "stamp", lambda *args: now), mock.patch.object(capture, "_pause") as sleep:
                 capture.wait_for_next_second(self.root, command, ".")
             self.assertEqual(sleep.call_count, waits, (now, command))
 
