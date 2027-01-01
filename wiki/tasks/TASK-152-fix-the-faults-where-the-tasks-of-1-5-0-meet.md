@@ -133,19 +133,20 @@ Full suite, split by module: 88 modules and 1941 tests, green on Python 3.14 and
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `79f65ce0771a` to `69e50e0030a9`
-- Files changed: 44, fingerprint `4d365d9520be`
-  - `CHANGELOG.md` @ `177589e57356`
+- Commits: `79f65ce0771a` to `833be99be3d4`
+- Files changed: 45, fingerprint `3021c72674cc`
+  - `CHANGELOG.md` @ `89e67699dd8f`
   - `EXTENSIONS.md` @ `dffe56d9f573`
-  - `src/lliki/cli.py` @ `ead80ae71b4c`
+  - `src/lliki/cli.py` @ `1eff2f26c6b6`
   - `src/lliki/core/append.py` @ `17bf9fe8dda7`
-  - `src/lliki/core/capture.py` @ `6040f7384218`
+  - `src/lliki/core/capture.py` @ `07825f874500`
   - `src/lliki/core/change.py` @ `957fd04af015`
-  - `src/lliki/core/changesummary.py` @ `6c7f72b64e1b`
+  - `src/lliki/core/changesummary.py` @ `49e6999b1c87`
   - `src/lliki/core/checkpoint.py` @ `91bf1cdf9bd2`
   - `src/lliki/core/completion.py` @ `22d00f02326d`
   - `src/lliki/core/context.py` @ `29d29e2ddeaa`
   - `src/lliki/core/contextexport.py` @ `33b4ef30a238`
+  - `src/lliki/core/contrast.py` @ `c6e3b2982814`
   - `src/lliki/core/doctemplates.py` @ `69b40e758425`
   - `src/lliki/core/doctor.py` @ `dd3f38ca3cf8`
   - `src/lliki/core/evidence.py` @ `a72689419f2d`
@@ -157,15 +158,14 @@ Full suite, split by module: 88 modules and 1941 tests, green on Python 3.14 and
   - `src/lliki/core/lifecycle.py` @ `3749f5804161`
   - `src/lliki/core/links.py` @ `14b4378fa401`
   - `src/lliki/core/localstate.py` @ `c44f8fbf61cc`
-  - `src/lliki/core/masking.py` @ `429bfa7423b2`
+  - `src/lliki/core/masking.py` @ `1c974cf5e15d`
   - `src/lliki/core/notes.py` @ `c5098b6d721d`
   - `src/lliki/core/overview.py` @ `3bfb9db64408`
-  - `src/lliki/core/takeover.py` @ `159e56424373`
+  - `src/lliki/core/takeover.py` @ `e90367603062`
   - `src/lliki/core/taskids.py` @ `20bcefc52959`
   - `src/lliki/core/tasks.py` @ `988373df2473`
-  - `src/lliki/core/verify.py` @ `e334feb14866`
-  - `tests/bench_handover.py` @ `86a9ba8396d5`
-  - and 14 more (`git diff --stat 79f65ce0771a 69e50e0030a9`)
+  - `src/lliki/core/verify.py` @ `cb4dd9f2d670`
+  - and 15 more (`git diff --stat 79f65ce0771a 833be99be3d4`)
 - Checks: 6 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no agent session ran with these changes.
 <!-- lliki:managed:end id=task-completion -->
