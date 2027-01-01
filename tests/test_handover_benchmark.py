@@ -30,6 +30,13 @@ class HandoverBenchmarkTests(unittest.TestCase):
     def _repo(self, name):
         return next(repo for repo in self.result["repos"] if repo["repository"] == name)
 
+    def _needs(self, ref):
+        """Skip where the history is cut off, as in the checkout of the hosted tests."""
+        try:
+            B.resolve_ref(ref)
+        except B.BenchError:
+            self.skipTest("commit %s is not in this clone" % ref)
+
     # -- data and facts ------------------------------------------------------
 
     def test_every_scenario_has_calls_with_instruction_text(self):
@@ -188,6 +195,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
     # -- sizes, validation and repeatability --------------------------------
 
     def test_sizes_at_8c7993e_match_the_large_fixture_constants(self):
+        self._needs("8c7993e")
         sizes = B.measure_sizes("8c7993e")
         self.assertTrue(sizes["commit"].startswith("8c7993e"))
         self.assertEqual(sizes["tasks"]["files"], 72)
@@ -213,6 +221,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
             B.choose_profile("no known contract sentences here")
 
     def test_the_1_4_0_contract_meets_the_token_goal_and_loses_no_fact(self):
+        self._needs("8c7993e")
         with tempfile.TemporaryDirectory(prefix="lliki-handover-dev-") as temp:
             root = Path(temp)
             source = B.extract_ref(B.resolve_ref("8c7993e"), root / "source")
@@ -258,6 +267,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertNotIn("Traceback", err.getvalue())
 
     def test_ref_without_capture_is_one_line_without_a_traceback(self):
+        self._needs("v1.3.0")
         with contextlib.redirect_stderr(io.StringIO()) as err:
             code = B.main(["--ref", "v1.3.0"])
         self.assertEqual(code, 2)
@@ -271,19 +281,19 @@ class HandoverBenchmarkTests(unittest.TestCase):
             "kind": "command", "label": "broken call", "argv": ["lliki", "task", "verify", "status", "TASK-999"],
             "instruction": "", "source": "CLAUDE.md", "assumed": True, "assumed_reason": "test only",
         }
-        original_calls = B.CALLS_BY_SCENARIO["normal-handover"]
+        original_calls = B.CALLS_140["normal-handover"]
         original_build = B.build_scenario
         with tempfile.TemporaryDirectory(prefix="lliki-handover-fail-") as temp:
             base = Path(temp)
             env = B.env_for(base, B.REPO / "src")
-            B.CALLS_BY_SCENARIO["normal-handover"] = [failing]
+            B.CALLS_140["normal-handover"] = [failing]
             B.build_scenario = lambda name, base, source, omit_fact=None: (
                 (Path(base).mkdir(parents=True, exist_ok=True), Path(base))[1], env)
             try:
                 with contextlib.redirect_stderr(io.StringIO()) as err:
-                    code = B.main(["--ref", "8c7993e"])
+                    code = B.main(["--ref", "HEAD"])
             finally:
-                B.CALLS_BY_SCENARIO["normal-handover"] = original_calls
+                B.CALLS_140["normal-handover"] = original_calls
                 B.build_scenario = original_build
         self.assertEqual(code, 2)
         lines = err.getvalue().splitlines()
