@@ -29,6 +29,9 @@ summary in the output, if any, reports no failure and at least one test
 A passed command with no such summary whose output says it was skipped gets the fixed
 ``skip_hint`` text; the result stays ``passed`` (TASK-151).
 
+``--for N`` stores which acceptance criteria the author links the check to (:mod:`criteria`,
+DEC-085). It is a statement of the author: no reader may say more than "linked by the author".
+
 ``valid`` means "this command passed and the files it watches are the same". It says
 nothing about new files, installed packages, environment variables or services.
 """
@@ -48,7 +51,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from . import change, localstate, testoutput, verifyhook
+from . import change, criteria, localstate, testoutput, verifyhook
 from .evidence import normalize
 from .fsutil import atomic_write, file_lock, read_regular_bytes, read_text_exact
 from .gitinfo import _git, git_info, run_git
@@ -72,6 +75,10 @@ LOCKFILES = (
 _PYTHON = re.compile(r"^(python|pypy)[\d.]*w?t?(\.exe)?$", re.IGNORECASE)
 SECTION_ID = "task-checks"
 STATES = ("valid", "outdated", "failed")
+SKIPPED = "skipped"
+# The state of a linked check next to its criterion, the one that needs attention first.
+LINK_WORDS = {"failed": "check failed", "outdated": "check outdated", SKIPPED: "check says skipped", "valid": "check valid",
+              None: "no check"}
 SCOPE_NOTE = "valid = passed, and the files it watches are unchanged; packages, environment and new files are not covered."
 # What a reader says when a recorded-check file cannot be read. No path and no error text: a path
 # carries the home folder's name, and `lliki context`, the export and `task show` are made to be
@@ -89,6 +96,7 @@ class VerifyError(ValueError):
     """Invalid request; exit code 2."""
 
 
+_KEY = re.compile(r"\A[0-9a-f]{64}\Z")
 _ALL_SKIPPED_REASON = re.compile(r"\A(\d+) skipped\Z")
 
 
@@ -423,6 +431,10 @@ def _hashes(value: Any) -> bool:
                                            for name, digest in value.items())
 
 
+def _keys(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(part, str) and _KEY.match(part) for part in value)
+
+
 def _object(value: Any) -> bool:
     return isinstance(value, dict)
 
@@ -446,7 +458,8 @@ def _contrast_counts(value: Any) -> bool:
 # wrote it: no reader adds a check of its own (TASK-150). A field that only newer versions write
 # is optional, so 1.3.0 and 1.4.0 records stay readable: `reason` came with 1.4.0, `skip_hint`
 # with 1.5.0, as did `worktree`, where the check ran, and `passed_later`, when the same command
-# passed outside this record (DEC-082). `contrast` is there only after `verify contrast`.
+# passed outside this record (DEC-082). `contrast` is there only after `verify contrast`, and
+# `criteria`, the keys of the linked criteria, only after `verify run --for` (1.5.0).
 _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("number", _count, True),
     ("command", _command, True),
@@ -468,6 +481,7 @@ _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("worktree", _place, False),
     ("passed_later", _may_be(_text), False),
     ("contrast", _object, False),
+    ("criteria", _keys, False),
 )
 _CONTRAST_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("base", _text, True),
@@ -553,6 +567,8 @@ def _store(root: Path, record: TaskRecord, check: Dict[str, Any]) -> Dict[str, A
         check["number"] = old["number"] if old else max((item["number"] for item in checks), default=0) + 1
         if old and old.get("contrast") and "contrast" not in check:
             check["contrast"] = old["contrast"]  # it stands or falls with the test files, not with this run
+        if old and old.get("criteria") and "criteria" not in check:
+            check["criteria"] = old["criteria"]  # a statement about the command; only a new --for replaces it
         checks = sorted([item for item in checks if item is not old] + [check], key=lambda item: item["number"])
         localstate.write(root, VERIFY, key, {"task_id": record.task_id, "checks": checks}, locked=True)
     return check
@@ -605,7 +621,8 @@ def _judge(files: Files, check: Dict[str, Any]) -> Tuple[str, List[str]]:
     return ("outdated" if changed else "valid"), changed
 
 
-def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, Any]:
+def _public(check: Dict[str, Any], state: str, changed: List[str], wanted: Sequence[criteria.Criterion]) -> Dict[str, Any]:
+    numbers, lost = criteria.resolve(wanted, check.get("criteria"))
     data = {
         "number": check["number"],
         "state": state,
@@ -624,6 +641,8 @@ def _public(check: Dict[str, Any], state: str, changed: List[str]) -> Dict[str, 
         "reason": check.get("reason"),
         "skip_hint": check.get("skip_hint"),
         "shared": bool(check.get("shared")),
+        "criteria": numbers,
+        "criteria_lost": lost,
     }
     if check.get("contrast"):
         data["contrast"] = check["contrast"]
@@ -654,8 +673,10 @@ def execute_watched(command: Sequence[str], folder: Path, root: Path, *, timeout
 
 
 def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequence[str] = (),
-        timeout: float = DEFAULT_TIMEOUT, cwd: Optional[str] = None, shared: bool = False) -> Dict[str, Any]:
-    """Run ``command`` and store the result for ``record``."""
+        timeout: float = DEFAULT_TIMEOUT, cwd: Optional[str] = None, shared: bool = False,
+        linked: Sequence[int] = ()) -> Dict[str, Any]:
+    """Run ``command`` and store the result for ``record``. ``linked``: the numbers of the criteria the
+    author links it to; without one a command that is recorded already keeps its links."""
     from . import capture
 
     command = [str(part) for part in command]
@@ -670,6 +691,11 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         raise VerifyError("--timeout must be a positive number of seconds")
     root = root.resolve()
     _load(root, record)  # a damaged record stops here, before the command runs or anything is written
+    wanted = criteria.read(read_text_exact(record.path))
+    try:
+        keys = criteria.choose(wanted, linked, record.task_id) if linked else []
+    except ValueError as exc:
+        raise VerifyError(str(exc)) from None
     folder = root if cwd in (None, "", ".") else root / normalize(root, str(cwd), must_exist=True)
     watch = sorted({normalize(root, item, must_exist=True) for item in watch})
     before_files = Files(root)
@@ -731,6 +757,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         "skip_hint": outcome.skip_hint or None,
         "shared": shared,
         "worktree": {"id": capture.worktree_id(root), "name": capture.label(root)},
+        **({"criteria": keys} if keys else {}),
     })
     warnings: List[str] = []
     if outcome.result == "passed":
@@ -754,7 +781,7 @@ def run(root: Path, record: TaskRecord, command: Sequence[str], *, watch: Sequen
         _share(record, check)
     return {
         "schema_version": SCHEMA_VERSION, "ok": outcome.result == "passed", "command": "verify run",
-        "task": record.task_id, "check": _public(check, state, changed), "shared": shared,
+        "task": record.task_id, "check": _public(check, state, changed, wanted), "shared": shared,
         "output_tail": "" if outcome.result == "passed" else tail(outcome.output), "warnings": warnings,
     }
 
@@ -792,14 +819,16 @@ def status(root: Path, record: TaskRecord, among: Optional[Iterable[str]] = None
     root = root.resolve()
     files = Files(root)
     stored = _load(root, record)
-    checks = [_public(check, *_judge(files, check)) for check in stored]
-    counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
     text = read_text_exact(record.path)
+    wanted = criteria.read(text)
+    checks = [_public(check, *_judge(files, check), wanted) for check in stored]
+    counts = {state: sum(1 for check in checks if check["state"] == state) for state in STATES}
     unrecorded = not checks and _has_validation(text) and extract_section(text, SECTION_ID) is None
     result = {
         "schema_version": SCHEMA_VERSION, "ok": True, "command": "verify status", "task": record.task_id,
         "counts": counts, "checks": checks, "unrecorded": unrecorded,
         "evidence": completion.moved_on(root, text), "note": SCOPE_NOTE, "warnings": [],
+        "criteria": criterion_rows(wanted, checks),
     }
     if among is not None:
         hold = [old for old, check in zip(stored, checks) if check["state"] == "valid" and not says_skipped(check)]
@@ -807,6 +836,29 @@ def status(root: Path, record: TaskRecord, among: Optional[Iterable[str]] = None
         everything = any(old["everything"] for old in hold)
         result["unwatched"] = [name for name in among if name not in seen and not (everything and not name.startswith("wiki/tasks/"))]
     return result
+
+
+def criterion_rows(wanted: Sequence[criteria.Criterion], checks: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One entry for each criterion, without its text: the numbers of its linked checks and the state
+    that needs attention first. A passed check that says it was skipped is ``skipped``, not ``valid``."""
+    found: Dict[int, List[Tuple[int, int]]] = {}
+    order = [state for state in LINK_WORDS if state]
+    for check in checks:
+        state = SKIPPED if check["state"] == "valid" and says_skipped(check) else check["state"]
+        for number in check["criteria"]:
+            found.setdefault(number, []).append((order.index(state), check["number"]))
+    return [{"number": item.number, "open": item.open, "checks": [number for _, number in found.get(item.number, [])],
+             "state": order[min(found[item.number])[0]] if item.number in found else None} for item in wanted]
+
+
+def links(checks: Sequence[Dict[str, Any]]) -> bool:
+    """Whether the author linked any of these checks, also when the criterion changed since."""
+    return any(check["criteria"] or check["criteria_lost"] for check in checks)
+
+
+def lost_text(count: int) -> str:
+    return (f"{count} link{'' if count == 1 else 's'} to a criterion {'is' if count == 1 else 'are'} gone, because its text "
+            "changed, was removed or is there twice")
 
 
 def has_records(root: Path, record: TaskRecord, text: str) -> bool:
@@ -898,7 +950,19 @@ def format_check(check: Dict[str, Any]) -> str:
     if check["changed"]:
         more = len(check["changed"]) - 3
         detail += "; changed since: " + ", ".join(check["changed"][:3]) + (f" and {more} more" if more > 0 else "")
-    return f"{check['number']}  {check['state']:<8}  {check['command_text']}{where}  [{detail}]"
+    line = f"{check['number']}  {check['state']:<8}  {check['command_text']}{where}  [{detail}]"
+    if check["criteria"]:
+        line += (f"  linked by the author to criteri{'on' if len(check['criteria']) == 1 else 'a'} "
+                 + ", ".join(str(number) for number in check["criteria"]))
+    return line + (f"  ({lost_text(check['criteria_lost'])})" if check["criteria_lost"] else "")
+
+
+def unlinked_line(data: Dict[str, Any]) -> Optional[str]:
+    """For ``status``: which criteria have no linked check. ``None`` when the author linked nothing."""
+    if not data["criteria"] or not links(data["checks"]):
+        return None
+    numbers = [str(item["number"]) for item in data["criteria"] if not item["checks"]]
+    return f"Criteria without a linked check: {', '.join(numbers) or 'none'} (of {len(data['criteria'])}, counted from the top)"
 
 
 def select(root: Path, record: TaskRecord, numbers: Sequence[int] = (), *, everything: bool = False) -> List[Dict[str, Any]]:

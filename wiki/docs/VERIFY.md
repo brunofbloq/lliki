@@ -1,7 +1,7 @@
 ---
 title: "Recorded Checks"
 created: "2026-12-27"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
 ---
 
@@ -12,7 +12,7 @@ next agent or colleague session can see whether a "tests pass" still holds witho
 running anything. See DEC-058.
 
 ```text
-lliki task verify run [TASK] [--watch PATH]... [--timeout SECONDS] [--cwd PATH] [--shared] [--json] -- COMMAND [ARG ...]
+lliki task verify run [TASK] [--watch PATH]... [--timeout SECONDS] [--cwd PATH] [--for N]... [--shared] [--json] -- COMMAND [ARG ...]
 lliki task verify status [TASK] [--check] [--json]
 lliki task verify rerun [TASK [N ...]] [--all] [--yes] [--json]
 lliki task verify contrast [TASK [N]] [--base REF] [--yes] [--json]
@@ -36,6 +36,31 @@ A check passed when its exit code is 0 and the test summary it printed, if any, 
 machine has no record of one, and which files of a finished task's
 [completion evidence](TASK_CONTINUITY.md) changed since. `task complete` warns when
 a task describes a validation and no check is recorded.
+
+## Link a check to an acceptance criterion
+
+A check says what ran, not what it is meant to show. `--for N` links it to criterion `N` of the
+task's `Acceptance Criteria` section, counted from the top, ticked ones included:
+
+```bash
+lliki task verify run TASK-042 --for 1 --for 3 -- python -m unittest tests.test_auth
+```
+
+`run` prints the text of the criteria it linked, so a wrong number is seen at once. A number that
+does not exist stops with exit 2 before the command runs. The link is a statement of the author:
+lliki stores it and does not judge whether the check shows the criterion (DEC-085).
+
+- `status` names the linked criteria of each check and the criteria without one.
+  [`task summary`](CHANGE_SUMMARY.md) lists each criterion with the state of its checks, and plain
+  [`lliki context`](TASK_CONTINUITY.md) marks the open criteria. With several checks for one
+  criterion the state that needs attention first is shown: failed, outdated, says skipped, valid.
+- The link belongs to the text. It stays when the criterion is moved, ticked or wrapped in another way.
+  When its text changes, also by one character or in a nested point, the link is gone: `status` and the
+  summary say so, and the criterion is listed as without a check. Link it again with `--for`.
+- Criteria with the same text cannot be linked, because nothing tells them apart after a move.
+- `rerun`, and a `run` of the same command without `--for`, keep the links. A new `--for` replaces them.
+- Links are part of the private record, as a hash of the text. `--shared` does not write them to the
+  task file, so a clone has none.
 
 ## Exit code 0 is not always a pass
 
@@ -75,7 +100,7 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
 missing or of the wrong type. Keys that only newer versions write stay optional (`reason` from
-1.4.0, `skip_hint` from 1.5.0, `contrast` after `verify contrast`), so records of 1.3.0 and 1.4.0
+1.4.0, `skip_hint` from 1.5.0, `contrast` after `verify contrast`, `criteria` after `verify run --for`), so records of 1.3.0 and 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
 show` say that the checks cannot be read; `task complete` warns that it cannot tell whether a
 check is recorded, never that none is; and `task verify run|status|rerun|contrast|forget` stop

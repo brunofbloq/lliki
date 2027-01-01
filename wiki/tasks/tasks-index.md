@@ -7,6 +7,7 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
+- [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 
 ## Blocked
 
@@ -16,7 +17,6 @@
 
 - [[tasks/LLIKI-075-v1-stabilization|LLIKI-075 - v1.0 stabilization - compatibility, performance validation, documentation]]
 - [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138 - Name lliki context as the first call in the agent instructions]]
-- [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 - [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142 - Check the whole of 1.5.0 before the release]]
 
 ## Closed
@@ -107,6 +107,6 @@
 
 ## Current Task
 
-- None.
+- **Task:** [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141 - Link acceptance criteria to recorded checks]]
 
 <!-- lliki:generated:end id=folder-index -->

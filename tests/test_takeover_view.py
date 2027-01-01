@@ -16,7 +16,7 @@ runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any othe
 
 import lliki
 from lliki.cli import main
-from lliki.core import takeover
+from lliki.core import criteria, takeover
 
 try:
     from wp03_support import IsolatedHome, git, run, snapshot
@@ -544,7 +544,7 @@ class Text(unittest.TestCase):
         for text in ("<!--" * size, "# " + " " * size + "x", "#" * size, "- " * size, "[[" * size, "[[a" * size, "- [ ]" + " " * size,
                      "# a\n" * (size // 4)):
             started = time.monotonic()
-            takeover._criteria("\n".join(takeover.sections(text).values()) or text)
+            criteria.parse("\n".join(takeover.sections(text).values()) or text)
             takeover._LINK.findall(text)
             takeover._line(text)
             self.assertLess(time.monotonic() - started, 5, text[:8])

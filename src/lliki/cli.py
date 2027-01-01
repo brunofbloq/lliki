@@ -24,7 +24,7 @@ from .core.agents import (
     resolve_agents,
 )
 from .core.gitinfo import git_info, git_info_cache
-from .core.fsutil import read_regular_text
+from .core.fsutil import read_regular_text, read_text_exact
 from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, missing_wiki_warnings
 from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
@@ -64,7 +64,7 @@ from .core.tasks import (
 )
 from .core.indexcheck import check_indexes
 from .core.indexing import refresh_indexes
-from .core import capture, changesummary, completion, contrast, issues, overview, verify
+from .core import capture, changesummary, completion, contrast, criteria, issues, overview, verify
 from .core import knowledge, records, revision as doc_revision, search as knowledge_search
 from .core import sessions as session_import
 from .core.updatecheck import force_check, update_notice
@@ -1399,6 +1399,7 @@ def _verify(args: argparse.Namespace) -> int:
     failed (or ``status --check`` found one that is not valid), 2 usage or environment error."""
     root = _root(args.root)
     action = args.verify_command
+    linked: list = []
     record = _task_or_active(args, root, numbered=action in {"rerun", "contrast"})
     if action == "status":
         result = verify.status(root, record)
@@ -1408,6 +1409,9 @@ def _verify(args: argparse.Namespace) -> int:
         else:
             for check in result["checks"]:
                 print(verify.format_check(check))
+            unlinked = verify.unlinked_line(result)
+            if unlinked:
+                print(unlinked)
             if result["checks"]:
                 print(result["note"])
             elif result["unrecorded"]:
@@ -1448,8 +1452,13 @@ def _verify(args: argparse.Namespace) -> int:
         return 0
     if action == "run":
         result = verify.run(root, record, args.argv_command, watch=args.watch or (), timeout=args.timeout,
-                            cwd=args.cwd, shared=args.shared)
+                            cwd=args.cwd, shared=args.shared, linked=args.criteria or ())
         results = [result]
+        if args.criteria and not args.json and not record.private:  # a wrong number is seen at once
+            from .core.contextexport import one_line
+
+            linked = [f"   criterion {item.number}: {one_line(item.text)}" for item in criteria.read(read_text_exact(record.path))
+                      if item.number in result["check"]["criteria"]]
     else:
         checks = verify.select(root, record, args.numbers, everything=args.all)
         if not checks:
@@ -1466,6 +1475,8 @@ def _verify(args: argparse.Namespace) -> int:
             if item["output_tail"]:
                 print(item["output_tail"])
             print(verify.format_check(item["check"]))
+            for line in linked:
+                print(line)
             for warning in item["warnings"]:
                 print(f"WARNING: {warning}", file=sys.stderr)
     if not result["ok"] and args.json:
@@ -2882,6 +2893,9 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
     run.add_argument("--watch", action="append", metavar="PATH",
                      help="File or directory the result depends on (repeatable); replaces watching every file")
     run.add_argument("--timeout", type=float, default=verify.DEFAULT_TIMEOUT, help="Seconds before the command is stopped (default 900)")
+    run.add_argument("--for", action="append", type=int, metavar="N", dest="criteria",
+                     help="Link the check to acceptance criterion N of the task, counted from the top (repeatable). Your "
+                     "statement: lliki does not judge it. Replaces earlier links of the same command")
     run.add_argument("--cwd", metavar="PATH", help="Repository directory to run in (default: the repository root)")
     run.add_argument("--shared", action="store_true",
                      help="Also write the command, result and commit (no output) to the task file, which Git tracks")

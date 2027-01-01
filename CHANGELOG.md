@@ -128,6 +128,13 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   file), the commands that repeat the checks, and the captured failures of the task that never passed. A
   failed or outdated check is never cut from the page. `--since COMMIT` shows only what changed after that
   commit, for a second look. `--json` keeps its keys and gains new ones. See `wiki/docs/CHANGE_SUMMARY.md`.
+- `lliki task verify run --for N` links a check to acceptance criterion `N` of the task. `task summary`
+  and plain `lliki context` then show each criterion with the state of its checks, and the criteria without
+  one. A link is your statement: lliki does not judge it, and it is gone when the text of the criterion
+  changes. Without links `lliki context` is as long as before, and `task summary` says in one line how many
+  criteria have none. Links stay on this machine. See `wiki/docs/VERIFY.md`.
+- Plain `lliki context` no longer counts list items in code blocks, or in a `Result` that lliki wrote
+  below the criteria, as acceptance criteria.
 - `lliki task complete` ends with a short text to copy for the reviewer: commit range, open points and the
   summary command. With `--json` it is in `review`.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that

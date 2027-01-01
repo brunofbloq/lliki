@@ -18,9 +18,10 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import capture, change, checkpoint, completion, frontmatter, lifecycle, verify
+from . import capture, change, checkpoint, completion, criteria, frontmatter, lifecycle, verify
 from .context import _not_regular, scratchpad_problem, scratchpad_route
 from .contextexport import decision_line, estimate_tokens, one_line as _line, short_decisions
+from .criteria import sections
 from .fsutil import read_regular_text
 from .gitinfo import _git, git_info, linked_worktrees, run_git, uncommitted_paths
 from .indexing import is_private_document
@@ -35,68 +36,38 @@ MAX_NOTE = 600
 MAX_PATH = 1000  # somebody has to open it, so only an impossible one is cut
 _OPEN_STATUSES = ("active", "blocked", "standby")
 _LINK = re.compile(r"\[\[([^\[\]|#\n]{1,300})")
-_BULLET = re.compile(r"^ {0,1}(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$")
-_BOX = re.compile(r"^\[([ xX])\][ \t]+")
 
 
 # --------------------------------------------------------------------- text
 
-def _without_comments(text: str) -> str:
-    kept, position = [], 0
-    while True:
-        start = text.find("<!--", position)
-        end = text.find("-->", start + 4) if start >= 0 else -1
-        if end < 0:
-            return "".join(kept) + text[position:]
-        kept.append(text[position:start])
-        position = end + 3
+def _linked(rows: Optional[List[Dict[str, Any]]], shown: Sequence[criteria.Criterion]) -> Dict[str, Any]:
+    """What the criteria gain when the author linked a check to one: the state of the linked checks for
+    each criterion in ``shown``, and the counts of all of them. Nothing without a link."""
+    if not rows:
+        return {}
+    states = {row["number"]: row["state"] for row in rows}
+    counts = {state or "none": list(states.values()).count(state) for state in verify.LINK_WORDS}
+    numbers = {item.number for item in shown}
+    return {"linked": {"counts": counts, "items": [states.get(item.number) for item in shown],
+                       "hidden": any(state != "valid" for number, state in states.items() if number not in numbers)}}
 
 
-def sections(text: str) -> Dict[str, str]:
-    """Body by lower-case heading, subsections included, outside fenced code. Of two headings
-    with the same name the first one with text counts."""
-    block = frontmatter.locate(text)
-    lines = _without_comments((text[block.end:] if block else text).replace("\r\n", "\n")).split("\n")
-    heads: List[Tuple[int, int, str]] = []
-    fence = ""
-    for number, line in enumerate(lines):
-        start = line.lstrip(" ")
-        mark = start[:3]
-        if mark in ("```", "~~~"):
-            fence = "" if fence == mark else fence or mark
-        elif not fence and line.startswith("#"):
-            title = line.lstrip("#")
-            if title[:1] in (" ", "\t"):
-                heads.append((number, len(line) - len(title), title.strip().lower()))
-    found: Dict[str, str] = {}
-    ends: Dict[int, int] = {}
-    waiting: List[Tuple[int, int]] = []
-    for number, level, _ in heads:
-        while waiting and waiting[-1][1] >= level:
-            ends[waiting.pop()[0]] = number
-        waiting.append((number, level))
-    for number, _, title in heads:
-        if not found.get(title):
-            found[title] = "\n".join(lines[number + 1:ends.get(number, len(lines))]).strip()
-    return found
-
-
-def _criteria(body: str) -> Tuple[List[str], int]:
-    """``(open criteria, all criteria)``: the top-level list items without a ticked box."""
-    items: List[List[str]] = []
-    for line in body.split("\n"):
-        match = _BULLET.match(line)
-        if match:
-            items.append([match.group(1)])
-        elif items and line.strip():
-            items[-1].append(line)
-    texts = [" ".join(parts) for parts in items]
-    still_open = []
-    for text in texts:
-        box = _BOX.match(text)
-        if box is None or box.group(1) == " ":
-            still_open.append(_line(text[box.end():] if box else text))
-    return still_open, len(texts)
+def _criteria_lines(work: Dict[str, Any]) -> List[str]:
+    """The open criteria. With links each has the state of its linked check in front, and the first line
+    counts all criteria, so that a ticked or cut one without a passed check is not lost."""
+    found = work["criteria"]
+    if not found["total"]:
+        return ["Open criteria: none written"]
+    head, marks = f"Open criteria: {found['open']} of {found['total']}", [""] * len(found["items"])
+    if "linked" in found:
+        linked = found["linked"]
+        counts = [f"{linked['counts'][state or 'none']} {word.replace('check ', '')}" for state, word in verify.LINK_WORDS.items()
+                  if linked["counts"][state or "none"]]
+        head += f" (checks linked by the author, all {found['total']}: {', '.join(counts)}" + (
+            f"; {_status_command(work)})" if linked["hidden"] else ")")
+        marks = [f"[{verify.LINK_WORDS[state]}] " for state in linked["items"]]
+    return [head, *(f"- {mark}{item}" for mark, item in zip(marks, found["items"])),
+            *_more(len(found["items"]), found["open"], _export(work))]
 
 
 def _goal(body: str) -> str:
@@ -295,7 +266,7 @@ def _shared_checks(text: str, local: List[str]) -> List[Dict[str, str]]:
 
 
 def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], renamed: Set[Path]) -> Dict[str, Any]:
-    data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0, "skipped": 0}
+    data: Dict[str, Any] = {"counts": None, "attention": [], "shared_passed": 0, "skipped": 0, "criteria": None}
     attention = []
     local: List[str] = []
     try:
@@ -305,6 +276,7 @@ def _checks(root: Path, record: TaskRecord, text: str, warnings: List[str], rena
         warnings.append(verify.UNREADABLE_CHECKS)  # fixed words: no path, no error text
     if state is not None:
         data["counts"] = state["counts"]
+        data["criteria"] = state["criteria"] if verify.links(state["checks"]) else None
         local = [check["command_text"] for check in state["checks"]]
         for check in state["checks"]:
             if verify.says_skipped(check):
@@ -403,7 +375,8 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
         return None
     body = "" if record.private else text
     parts = sections(body)
-    criteria, total = _criteria(parts.get("acceptance criteria", ""))
+    wanted = criteria.read(body)
+    still_open = [item for item in wanted if item.open]
     notes: Dict[str, str] = {}
     if source != MARKED:
         try:
@@ -414,6 +387,8 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
     files, file_count = _files(root, record, rel, body)
     warnings: List[str] = []
     renamed = _renamed_private(root)
+    checks = _checks(root, record, text, warnings, renamed)
+    rows = checks.pop("criteria")
     commits, candidates = _commits(root, record, text, renamed)
     next_action, blocker = _note(notes.get("next action"), default), _note(notes.get("blocker"))
     work = {
@@ -421,13 +396,14 @@ def _describe(root: Path, rel: str, source: str, here: Path, viewer: Path) -> Op
         "viewer_option": _option(viewer, here),
         "status": canonical_status(record.status), "status_reason": "" if record.private else _line(reason, MAX_NOTE),
         "goal": _goal(parts.get("goal", "")),
-        "criteria": {"open": len(criteria), "total": total, "items": criteria[:MAX_ITEMS]},
+        "criteria": {"open": len(still_open), "total": len(wanted), "items": [_line(item.text) for item in still_open[:MAX_ITEMS]],
+                     **_linked(None if record.private else rows, still_open[:MAX_ITEMS])},
         "next_action": next_action, "blocker": blocker,
         "default_note": (notes.get("next action") or "").split() == default.split(),
         "no_blocker": next_action is not None and blocker is None and bool((notes.get("blocker") or "").strip()),
         "later": _note_age(root, record, rel, candidates) if next_action or blocker else {},
         "commits": commits, "uncommitted": _uncommitted(root, renamed),
-        "checks": _checks(root, record, text, warnings, renamed), "last_failed": _last_failed(viewer, root, record),
+        "checks": checks, "last_failed": _last_failed(viewer, root, record),
         "decisions": short_decisions(root, body), "files": files, "file_count": file_count, "warnings": warnings,
     }
     if record.private:
@@ -749,10 +725,7 @@ def _work_lines(data: Dict[str, Any]) -> List[str]:
         about.append("Goal, criteria, decisions and names: not shown, the task is private")
     else:
         about.append(f"Goal: {work['goal'] or 'none written'}")
-        criteria = work["criteria"]
-        about.append(f"Open criteria: {criteria['open']} of {criteria['total']}" if criteria["total"] else "Open criteria: none written")
-        about += [f"- {item}" for item in criteria["items"]]
-        about += _more(len(criteria["items"]), criteria["open"], _export(work))
+        about += _criteria_lines(work)
     if work["status_reason"]:
         about.append(f"Reason for the status: {work['status_reason']}")
     notes, commits = _note_lines(work), _commit_lines(work, git)

@@ -817,6 +817,7 @@ itself: a pipe or `|| true` can hide a failure. `task verify run`, `status`,
 
 ```bash
 lliki task verify run -- python -m unittest tests.test_auth   # the active task
+lliki task verify run --for 2 -- python -m unittest tests.test_auth   # linked by you to acceptance criterion 2
 lliki task verify rerun                                       # its checks that are not valid
 lliki task summary
 ```

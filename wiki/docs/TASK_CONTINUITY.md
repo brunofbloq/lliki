@@ -12,7 +12,10 @@ the exit codes and JSON shapes below; every JSON document carries
 Without an export option, `lliki context` answers "what do I need to continue?"
 in one call (DEC-076). It writes nothing and runs no recorded check. It shows:
 
-- the goal and the open acceptance criteria: list items without a ticked box;
+- the goal and the open acceptance criteria: list items without a ticked box. Once the author
+  [linked](VERIFY.md#link-a-check-to-an-acceptance-criterion) a check to a criterion, each has the
+  state of its linked check in front, such as `[check failed]` or `[no check]`, and the first line
+  counts all criteria, ticked ones too;
 - the next action and the blocker from the local scratchpad, marked private;
 - the commits since the last checkpoint and the files they changed, and the names of
   uncommitted files. Files in `wiki/notes/` and `wiki/raw/` and Markdown files

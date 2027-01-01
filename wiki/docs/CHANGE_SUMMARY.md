@@ -25,7 +25,8 @@ lliki task summary TASK-042 --base main                # everything that differs
 | Goal | First paragraph of the task's Goal section |
 | Decisions that apply | `DEC-nnn` ids the task names |
 | Checks | Recorded checks with their state now, the shared lines of the task file without a record here, and the command that repeats them |
-| Missing or open | No check, a failed, outdated or skipped check, no changed test file, open `KI-nnn` issues the task names |
+| Acceptance criteria | Only when a check is [linked](VERIFY.md#link-a-check-to-an-acceptance-criterion) to one: each criterion with the state of the checks that the author linked. Not a judgement of the criterion |
+| Missing or open | No check, a failed, outdated or skipped check, criteria without a linked check, no changed test file, open `KI-nnn` issues the task names |
 | Captured failures that never passed | `lliki capture`, all worktrees of the clone: command, exit code and time of each failure in this task, no output. Failures without a task are counted |
 | Files and Commits | The work of the task, see below |
 | Not watched by a valid check | Changed files, for example a new test file: a check that passed before it existed stays valid. A check whose tests were all skipped does not count |
@@ -34,7 +35,7 @@ lliki task summary TASK-042 --base main                # everything that differs
 Valid means that a check passed and the files it watched are unchanged, so it can be
 skipped. It does not mean that somebody looked at the code.
 
-A failed or outdated check is never cut from the page. Any other list that is cut says how
+A failed or outdated check, and a criterion linked to one, is never cut from the page. Any other list that is cut says how
 many entries are missing, and the page names the `--json` command that prints all of them.
 Private files are counted and not named. The page shows command lines, so read it before
 you share it. A private task is refused. The summary reports facts; it does not say that a

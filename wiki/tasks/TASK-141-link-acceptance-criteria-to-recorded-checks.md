@@ -2,11 +2,12 @@
 id: "TASK-141"
 type: task
 title: "Link acceptance criteria to recorded checks"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
+base_commit: "917f341e3a4b"
 ---
 
 # Goal

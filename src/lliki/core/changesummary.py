@@ -14,7 +14,7 @@ import shlex
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from . import capture, change, checkpoint, completion, contrast, issues, records, verify
+from . import capture, change, checkpoint, completion, contrast, criteria, issues, records, verify
 from .fsutil import read_text_exact
 from .gitinfo import _git
 from .indexing import is_private_document
@@ -165,6 +165,9 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
             raise
         state = None
     checks = state["checks"] if state else []
+    texts = {item.number: item.text for item in criteria.read(text)}
+    wanted = [{**row, "text": texts.get(row["number"], "")} for row in state["criteria"]] if state else None
+    lost = sum(check["criteria_lost"] for check in checks)
     named_files = [item.path for item in every] + [name for check in checks for name in check["changed"]]
     private = change.private_among(root, named_files, scope["start"])
     files = [item for item in every if item.path not in private]
@@ -197,6 +200,12 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
     skipped = sum(verify.says_skipped(check) for check in checks)
     if skipped:
         missing.append(f"{skipped} recorded check(s) passed, but the tests or checks in them were skipped")
+    unlinked = sum(not row["checks"] for row in wanted or ())
+    if unlinked and checks:  # without any check the line above says it for all of them
+        missing.append(f"{unlinked} of {_count(len(wanted or ()), 'acceptance criterion', 'acceptance criteria')} without a check "
+                       "that the author linked on this machine")
+    if lost:
+        missing.append(verify.lost_text(lost))
     if shared is None:
         missing.append("The check lines in the task file cannot be read, because their markers are duplicated or damaged")
     failed_there = sum(not item["result"].startswith("passed") for item in shared or ())
@@ -222,6 +231,7 @@ def summarize(root: Path, record: TaskRecord, *, base_ref: Optional[str] = None,
         "decisions": _decisions(root, text),
         "open_issues": [{"id": ident, "title": listed[ident]} for ident in named if ident in listed],
         "checks": checks,
+        "criteria": wanted,
         "shared_checks": shared,
         "repeat": {"numbers": [check["number"] for check in checks if check["state"] != "valid"],
                    "command": f"lliki task verify rerun {ident}", "command_all": f"lliki task verify rerun {ident} --all"} if checks else None,
@@ -291,6 +301,28 @@ def _check_rows(data: Dict[str, Any], lists: _Lists) -> List[str]:
         rows[item["result"].startswith("passed")].append(
             f"- no record on this machine, the task file says: {lists.code(item['command_text'])}: {item['result']}")
     return rows[False] + lists.capped(rows[True], max(MAX_LISTED - len(rows[False]), 1))
+
+
+def _criterion_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
+    """The criteria with the checks that the author linked. Nothing when there is no link: one line under
+    "Missing or open" says that. Only the ones without a check and the valid ones are cut."""
+    if not data["criteria"] or not verify.links(data["checks"]):
+        return []
+    from .contextexport import one_line  # most commands do not need the export
+
+    commands = {check["number"]: lists.code(check["command_text"]) for check in data["checks"]}
+    order = list(verify.LINK_WORDS)
+    first: List[str] = []
+    rest: Dict[Optional[str], List[str]] = {None: [], "valid": []}
+    for row in sorted(data["criteria"], key=lambda row: order.index(row["state"])):
+        text = one_line(row["text"])
+        lists.cut = lists.cut or text.endswith("[cut]")
+        line = f"- {verify.LINK_WORDS[row['state']]}: {row['number']}. {text}"
+        if row["checks"]:
+            line += f" (linked by the author: {', '.join(commands[number] for number in row['checks'])})"
+        rest.get(row["state"], first).append(line)
+    return ["**Acceptance criteria**", "", *first, *lists.capped(rest[None]), *lists.capped(rest["valid"]), "",
+            "_A link is a statement of the author. lliki does not judge whether the check shows the criterion._", ""]
 
 
 def _scope_lines(data: Dict[str, Any], lists: _Lists) -> List[str]:
@@ -369,7 +401,7 @@ def render(data: Dict[str, Any]) -> str:
         again = len(repeat["numbers"])
         lines.append((f"- repeat the {again} failed or outdated: `{repeat['command']}`; all: " if again
                       else "- repeat all: ") + f"`{repeat['command_all']}` (`--yes` answers its question)")
-    lines.append("")
+    lines += ["", *_criterion_lines(data, lists)]
     gaps = lists.capped([f"- {item}" for item in data["missing"]]
                         + [f"- Open issue {item['id']}: {item['title']}" for item in data["open_issues"]])
     if gaps:
