@@ -101,38 +101,39 @@ Measured with `tests/bench_handover.py`, tokens as characters / 4: the review of
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_change_summary.py`: passed, 20 tests at `f21f296a7100` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_completion_evidence.py`: passed, 14 tests at `f21f296a7100` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_hidden_failures.py`: passed, 22 tests at `f21f296a7100` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `f21f296a7100` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_review_scope.py`: passed, 47 tests at `f21f296a7100` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_change_summary.py`: passed, 20 tests at `90bc1c19ff6c` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_completion_evidence.py`: passed, 14 tests at `90bc1c19ff6c` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_hidden_failures.py`: passed, 22 tests at `90bc1c19ff6c` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `90bc1c19ff6c` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_review_scope.py`: passed, 55 tests at `90bc1c19ff6c` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `8ad67b76a2f1` to `f21f296a7100`
-- Files changed: 20, fingerprint `ec78a9705208`
-  - `CHANGELOG.md` @ `85ec6fdadec9`
+- Commits: `8ad67b76a2f1` to `90bc1c19ff6c`
+- Files changed: 21, fingerprint `43b444752a75`
+  - `CHANGELOG.md` @ `12c2e4c6c2e6`
   - `EXTENSIONS.md` @ `1719216bdd57`
   - `src/lliki/cli.py` @ `9d97844127f5`
   - `src/lliki/core/capture.py` @ `c5ca96e07195`
   - `src/lliki/core/change.py` @ `da55cab10751`
-  - `src/lliki/core/changesummary.py` @ `ea40b138e362`
-  - `src/lliki/core/checkpoint.py` @ `3093cc54e0b0`
+  - `src/lliki/core/changesummary.py` @ `3c4f03aa4d02`
+  - `src/lliki/core/checkpoint.py` @ `d762f18815f8`
   - `src/lliki/core/completion.py` @ `bc7ffcfc604a`
   - `src/lliki/core/gitinfo.py` @ `95e7fb722b54`
   - `src/lliki/core/lifecycle.py` @ `a9136f9d8fcf`
   - `src/lliki/core/takeover.py` @ `81823b4eabb8`
-  - `src/lliki/core/verify.py` @ `a8339c462139`
+  - `src/lliki/core/verify.py` @ `da7d1131f900`
   - `tests/test_completion_evidence.py` @ `5ee35c6a9376`
   - `tests/test_git_environment.py` @ `f106092e4103`
   - `tests/test_handover_benchmark.py` @ `42476c6a7157`
-  - `tests/test_review_scope.py` @ `3612f4f68357`
+  - `tests/test_review_scope.py` @ `f7afbd943b98`
   - `wiki/docs/BENCHMARKS.md` @ `bf0d5ffb1076`
-  - `wiki/docs/CHANGE_SUMMARY.md` @ `d6586af8f0c2`
+  - `wiki/docs/CHANGE_SUMMARY.md` @ `c56e870a88b5`
   - `wiki/docs/COMMANDS.md` @ `16f9e32951da`
-  - `wiki/docs/TASK_CONTINUITY.md` @ `715c1fbac22d`
+  - `wiki/docs/TASK_CONTINUITY.md` @ `a7ab7ad7f202`
+  - `wiki/docs/VERIFY.md` @ `03361363af3e`
 - Checks: 5 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no agent or reviewer session ran with the new page; the full suite ran on Python 3.14, 17 affected modules on 3.9.
 <!-- lliki:managed:end id=task-completion -->
