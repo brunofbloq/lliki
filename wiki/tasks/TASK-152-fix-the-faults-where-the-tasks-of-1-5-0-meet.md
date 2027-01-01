@@ -77,28 +77,36 @@ After the rebase on TASK-141 two points were added: the summary names the folder
 
 Numbers: the output of `lliki context` has the same size. Reading the task file adds 3.5 tokens in five of the six repositories of the bench, for the folder in two shared lines. All six stay below 1.4.0: normal 2104.5 against 2173.0, large 4694.5 against 4717.8.
 
-For a user of 1.4.0: captures with a masked part that 1.4.0 wrote are joined with nothing, so they are dropped by hand. A command that fails and passes in the same second has to run once more.
+For a user of 1.4.0: captures with a masked part that 1.4.0 wrote are joined with nothing, so they are dropped by hand.
 
-Full suite, split by module: 86 modules and 1900 tests on Python 3.14 and the same on 3.9. On 3.9 two tests failed, because their copy of a 1.4.0 line was wrong for a Python under the home folder. That copy is corrected and the module passes on both.
+After the first review, six variants were corrected as general rules, with tables of cases in `tests/test_masking.py` and `tests/test_meeting_points.py`:
+
+- A value is masked up to the end of its word, and the whole name of an option decides (`core/masking.py`). In text, a value without a clear end is masked to the end. Home folders go up to the next separator.
+- A shown command in which a secret or a home folder was replaced joins nothing. Only the record that wrote a failed line replaces it.
+- The rule of the same second holds for `task verify run` and `rerun` too. A quick repeat waits for the next second, so only a hook can still need one more run.
+- One function reads every time in both stores. A time that is not exact, or a mark that does not fit, is damage. So are a negative length of a run and a hash of another form.
+
+Full suite after these corrections, split by module: 87 modules and 1918 tests, green on Python 3.14 and on 3.9. The handover numbers did not change.
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 34 tests at `bffe99bc4df0` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `bffe99bc4df0` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `bffe99bc4df0` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `bffe99bc4df0` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_masking.py`: passed, 11 tests at `f6307410675e` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 41 tests at `f6307410675e` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `f6307410675e` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `f6307410675e` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `f6307410675e` (2027-01-01) in `.`
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `7b116f9d5d96` to `bffe99bc4df0`
-- Files changed: 39, fingerprint `fbf0a7cfec26`
-  - `CHANGELOG.md` @ `6068c19449de`
-  - `src/lliki/cli.py` @ `b58916b8e4ca`
+- Commits: `7b116f9d5d96` to `f6307410675e`
+- Files changed: 41, fingerprint `ba9186527de9`
+  - `CHANGELOG.md` @ `84340eeed98f`
+  - `src/lliki/cli.py` @ `e58da872c3a2`
   - `src/lliki/core/append.py` @ `17bf9fe8dda7`
-  - `src/lliki/core/capture.py` @ `e91c11d18c38`
+  - `src/lliki/core/capture.py` @ `f3f102384a1f`
   - `src/lliki/core/change.py` @ `957fd04af015`
   - `src/lliki/core/changesummary.py` @ `7721603592f6`
   - `src/lliki/core/checkpoint.py` @ `91bf1cdf9bd2`
@@ -116,16 +124,16 @@ Full suite, split by module: 86 modules and 1900 tests on Python 3.14 and the sa
   - `src/lliki/core/lifecycle.py` @ `3749f5804161`
   - `src/lliki/core/links.py` @ `14b4378fa401`
   - `src/lliki/core/localstate.py` @ `c44f8fbf61cc`
+  - `src/lliki/core/masking.py` @ `b106b1a2ffb4`
   - `src/lliki/core/notes.py` @ `c5098b6d721d`
   - `src/lliki/core/overview.py` @ `49ac5db42c9b`
   - `src/lliki/core/takeover.py` @ `2099f5c8830d`
   - `src/lliki/core/taskids.py` @ `20bcefc52959`
   - `src/lliki/core/tasks.py` @ `988373df2473`
-  - `src/lliki/core/verify.py` @ `a2d924914d1b`
+  - `src/lliki/core/verify.py` @ `7fd61aeb6613`
   - `tests/test_capture.py` @ `610ef8126df7`
   - `tests/test_checkpoint.py` @ `3b12bfec66e4`
-  - `tests/test_hidden_failures.py` @ `d726ad98e567`
-  - and 9 more (`git diff --stat 7b116f9d5d96 bffe99bc4df0`)
-- Checks: 4 valid (see Recorded checks)
-- Not verified: Windows, macOS and hosted CI; no agent session ran with these changes; the full suites ran before the last change, which touches only one test file.
+  - and 11 more (`git diff --stat 7b116f9d5d96 f6307410675e`)
+- Checks: 5 valid (see Recorded checks)
+- Not verified: Windows, macOS and hosted CI; no agent session ran with these changes.
 <!-- lliki:managed:end id=task-completion -->
