@@ -127,7 +127,9 @@ After the fifth review:
 - Counts, numbers and exit codes of both stores are whole numbers, and `false` or `0.0` is damage.
 - `tests/test_histories.py` also tells results of hooks late and in another order, puts copies of a store back or removes it during a run, gives failures another id or none, and adds words to results.
 - The histories found one more difference: with a lone carriage return before a line, the context read it and the summary did not. Both read the same text now.
-- RESULTS-HERE
+- 600 histories (150 each from seeds 6001, 6151, 6301 and 6451) agree with the model. Twelve faults were planted, with the three of the review among them, and the twelve histories of the suite find all of them.
+
+Full suite, split by module: 88 modules and 1948 tests on Python 3.14 and on 3.9. One test of another module still expected that a reported pass closes a failure; it was corrected, got a second one beside it, and the two changed modules ran again on both versions. The handover numbers are the same as before.
 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
