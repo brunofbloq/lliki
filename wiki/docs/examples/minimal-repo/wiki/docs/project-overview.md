@@ -11,7 +11,7 @@ A single Python module (`app.py`) with one function, `greet`. No dependencies.
 
 ## Current Phase and Durable Constraints
 
-Static example. It must stay minimal and pass `lliki check --strict`.
+Static example. It must stay minimal and pass `lliki status --strict`.
 
 ## Evidence
 

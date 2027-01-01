@@ -94,39 +94,35 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(facts["outdated_checks"], "present")
         self.assertEqual(facts["failed_checks"], "present")
 
-    def test_baseline_scenarios_report_expected_facts(self):
-        # These are the 1.4.0 instruction outcomes; update them with the calls
-        # when the agent contract changes (TASK-138).
-        for name in ("normal-handover", "large-handover"):
-            facts = self._repo(name)["facts"]
-            for fact in ("goal", "open_criteria", "next_action", "blocker", "commits",
-                         "uncommitted_files", "failed_checks", "outdated_checks"):
-                self.assertEqual(facts[fact], "present", (name, fact))
-            self.assertEqual(facts["last_failed_command"], "missing", name)
+    def test_the_1_5_0_contract_take_over_calls_and_facts(self):
+        # The 1.5.0 contract: one `lliki context --no-json` view, then the task file and the
+        # focus page it names. The review of a finished task keeps its 1.4.0 calls (TASK-139).
+        for name in B.SCENARIOS:
+            repo = self._repo(name)
+            expected = (4, 2, 6) if name == "review-finished-task" else (4, 0, 4)
+            self.assertEqual((repo["asked_calls"], repo["assumed_calls"], repo["call_count"]), expected, name)
+            reads = [call for call in repo["calls"] if call["kind"] == "read"]
+            self.assertEqual(len(reads), 2 if name == "review-finished-task" else 3, name)
+        for name in ("normal-handover", "large-handover", "linked-worktree"):
+            self.assertEqual(set(self._repo(name)["facts"].values()), {"present"}, name)
         self.assertGreater(self._repo("large-handover")["bytes"], self._repo("normal-handover")["bytes"])
+        normal = self._repo("normal-handover")
+        self.assertLess(normal["estimated_tokens"], 8000)
 
         stopped = self._repo("stopped-before-note")["facts"]
         self.assertEqual(stopped["next_action"], "missing")
         self.assertEqual(stopped["blocker"], "missing")
-        self.assertEqual(stopped["commits"], "present")
-        self.assertEqual(stopped["uncommitted_files"], "present")
-
-        linked = self._repo("linked-worktree")
-        self.assertEqual((linked["asked_calls"], linked["assumed_calls"], linked["call_count"]), (6, 2, 8))
-        for fact in ("goal", "open_criteria", "commits", "failed_checks", "outdated_checks"):
-            self.assertEqual(linked["facts"][fact], "present", fact)
-        for fact in ("next_action", "blocker", "uncommitted_files", "last_failed_command"):
-            self.assertEqual(linked["facts"][fact], "missing", fact)
+        for fact in ("goal", "open_criteria", "commits", "uncommitted_files", "failed_checks",
+                     "outdated_checks", "last_failed_command"):
+            self.assertEqual(stopped[fact], "present", fact)
 
         clone = self._repo("clone-other-machine")
-        self.assertEqual((clone["asked_calls"], clone["assumed_calls"], clone["call_count"]), (6, 2, 8))
         for fact in ("goal", "open_criteria", "commits", "failed_checks"):
             self.assertEqual(clone["facts"][fact], "present", fact)
         for fact in ("next_action", "blocker", "uncommitted_files", "outdated_checks", "last_failed_command"):
             self.assertEqual(clone["facts"][fact], "missing", fact)
 
         review = self._repo("review-finished-task")
-        self.assertEqual((review["asked_calls"], review["assumed_calls"], review["call_count"]), (4, 2, 6))
         for fact in ("goal", "open_criteria", "commits", "failed_checks", "outdated_checks"):
             self.assertEqual(review["facts"][fact], "present", fact)
         for fact in ("next_action", "blocker", "uncommitted_files"):
@@ -165,7 +161,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(self.result["lliki_commit"], self.commit)
         self.assertEqual(self.result["lliki_ref"], "working-tree")
         self.assertIsInstance(self.result["uncommitted_changes"], bool)
-        self.assertEqual(self.result["contract"], "1.4.0")
+        self.assertEqual(self.result["contract"], "1.5.0")
         self.assertIn("No agent", self.result["note"])
         for repo in self.result["repos"]:
             self.assertEqual(len(repo["calls"]), repo["call_count"])
@@ -173,7 +169,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
             self.assertGreater(repo["call_count"], 0)
             for index, call in enumerate(repo["calls"]):
                 self.assertEqual(call["instruction"],
-                                 B.CALLS_BY_SCENARIO[repo["repository"]][index]["instruction"])
+                                 B.CALLS_150[repo["repository"]][index]["instruction"])
                 self.assertIn("assumed", call)
                 self.assertIn("bytes", call)
                 self.assertIsInstance(call["chars"], int)
@@ -216,23 +212,41 @@ class HandoverBenchmarkTests(unittest.TestCase):
         with self.assertRaises(B.BenchError):
             B.choose_profile("no known contract sentences here")
 
-    def test_the_context_view_needs_three_calls_and_loses_no_fact(self):
-        after = B.measure_all(B.REPO / "src", self.commit, "working-tree", self.temp, workers=4,
-                              profile_name="context-view")
-        for old, new in zip(self.result["repos"], after["repos"]):
+    def test_the_1_5_0_contract_meets_the_token_goal_and_loses_no_fact(self):
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-140-") as temp:
+            root = Path(temp)
+            source = B.extract_ref(B.resolve_ref("8c7993e"), root / "source")
+            (root / "work").mkdir()
+            before = B.measure_all(source, "8c7993e", "8c7993e", root / "work", workers=4)
+        self.assertEqual(before["contract"], "1.4.0")
+        self.assertEqual(self.result["contract"], "1.5.0")
+        for old, new in zip(before["repos"], self.result["repos"]):
             name = new["repository"]
             with self.subTest(name):
-                # With the task file it is a little above 1.4.0 until TASK-138 shortens the instructions.
-                self.assertLessEqual(new["estimated_tokens"], old["estimated_tokens"] + 80)
-                lost = [fact for fact, state in old["facts"].items() if state == "present" and new["facts"][fact] != "present"]
+                self.assertLessEqual(new["estimated_tokens"], old["estimated_tokens"])
+                lost = [fact for fact, state in old["facts"].items()
+                        if state == "present" and new["facts"][fact] != "present"]
                 self.assertEqual(lost, [])
                 if name != "review-finished-task":
                     self.assertLessEqual(new["call_count"], 1 + 3)  # the instructions, then at most three
                     view = next(call for call in new["calls"] if call["label"] == "context view")
                     self.assertEqual(view["exit"], 0)
                     self.assertLess(view["chars"] / 4, 1000)
-                if name in ("normal-handover", "linked-worktree"):
-                    self.assertEqual(set(new["facts"].values()), {"present"})
+
+    def test_agent_profile_context_json_is_larger_so_the_contract_names_no_json(self):
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-agent-") as temp:
+            base = Path(temp)
+            cwd, env = B.build_scenario("normal-handover", base, B.REPO / "src")
+            text = B._call_paths(env, cwd, ["lliki", "context"])
+            agent_env = dict(env)
+            agent_env["LLIKI_AGENT"] = "1"
+            agent_default = B._call_paths(agent_env, cwd, ["lliki", "context"])
+            agent_no_json = B._call_paths(agent_env, cwd, ["lliki", "context", "--no-json"])
+        self.assertEqual(text.returncode, 0)
+        self.assertEqual(agent_no_json.returncode, 0)
+        self.assertEqual(agent_no_json.stdout, text.stdout)
+        self.assertGreater(len(agent_default.stdout), len(text.stdout))
+        self.assertIn("`lliki context --no-json`", B.contract_text(B.REPO / "src"))
 
     def test_unknown_ref_is_one_line_without_a_traceback(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:

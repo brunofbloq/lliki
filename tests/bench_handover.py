@@ -73,7 +73,7 @@ Usage (from the repository root)::
     PYTHONPATH=src python3 tests/bench_handover.py
     PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --calls
-    PYTHONPATH=src python3 tests/bench_handover.py --profile context-view
+    PYTHONPATH=src python3 tests/bench_handover.py --profile 1.4.0
     PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --json OUT.json
 
@@ -277,24 +277,47 @@ SCENARIO_NOTES = {
     ),
 }
 
+# TASK-138: the 1.5.0 contract names `lliki context --no-json` as the first and only call to take
+# over work. The separate scratchpad read, the git reads and the check status read leave the
+# list, and the view names the files to read next with their estimated size.
+_TAKE_OVER = "Take over work with one call: `lliki context --no-json`"
+_READ_VIEW_FILES = "Continue from its next action. Read the task and the files it names"
+_READ_CONTRACT = "This file defines stable repository-wide behavior for coding agents"
+_VIEW_CALLS = (
+    {"kind": "read", "label": "read the contract", "path": "CLAUDE.md",
+     "instruction": _READ_CONTRACT, "source": CONTRACT},
+    {"kind": "command", "label": "context view", "argv": ["lliki", "context", "--no-json"],
+     "instruction": _TAKE_OVER, "source": CONTRACT},
+    {"kind": "read", "label": "read the task", "path": TASK_PATH,
+     "instruction": _READ_VIEW_FILES, "source": CONTRACT},
+    {"kind": "read", "label": "read the focus doc", "path": FOCUS_DOC,
+     "instruction": _READ_VIEW_FILES, "source": CONTRACT},
+)
+CALLS_150: Dict[str, List[Dict[str, str]]] = {
+    name: [dict(call) for call in _VIEW_CALLS] for name in SCENARIOS
+}
+# The review of a finished task keeps its calls (TASK-139): the view is for continuing work.
+CALLS_150["review-finished-task"] = [
+    dict(_VIEW_CALLS[0]),
+    dict(_VIEW_CALLS[2]),
+    {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"], "assumed": True,
+     "instruction": "", "assumed_reason": "the reviewer needs the commits; the contract asks for no command here",
+     "source": CONTRACT},
+    {"kind": "command", "label": "git status", "argv": ["git", "status", "--short"], "assumed": True,
+     "instruction": "", "assumed_reason": "the reviewer needs the uncommitted files; the contract asks for no command here",
+     "source": CONTRACT},
+    {"kind": "command", "label": "task summary", "argv": ["lliki", "task", "summary", "TASK-001"],
+     "instruction": "summarise for its reviewer: `lliki task summary <id>`", "source": CONTRACT},
+    {"kind": "command", "label": "check status", "argv": ["lliki", "task", "verify", "status", "TASK-001"],
+     "instruction": "before repeating one, `lliki task verify status <id>` says whether it still holds", "source": CONTRACT},
+]
+
 CALL_PROFILES = (
     {"name": "1.4.0", "marker": "When resuming active local work:",
      "calls_by_scenario": CALLS_BY_SCENARIO},
+    {"name": "1.5.0", "marker": "Take over work with one call:",
+     "calls_by_scenario": CALLS_150},
 )
-
-# TASK-136: plain `lliki context` instead of the separate reads. No sentence of the contract asks
-# for it before TASK-138, so the call is assumed and the profile is chosen by name (--profile).
-_CONTEXT_CALL = {"kind": "command", "label": "context view", "argv": ["lliki", "context"], "assumed": True,
-                 "instruction": "", "assumed_reason": "the contract does not ask for plain `lliki context` yet",
-                 "source": CONTRACT}
-CONTEXT_PROFILE = {
-    "name": "context-view", "marker": "When resuming active local work:",
-    "calls_by_scenario": {
-        name: calls if name == "review-finished-task" else [
-            calls[0], _CONTEXT_CALL, *[call for call in calls if call.get("path") in (TASK_PATH, FOCUS_DOC)]]
-        for name, calls in CALLS_BY_SCENARIO.items()
-    },
-}
 
 TASK_BODY = """# Goal
 
@@ -746,7 +769,8 @@ def build_scenario(name: str, base: Path, source: Path,
     if name == "linked-worktree":
         _build_work(repo, env, omit_fact=omit_fact)
         _write(repo, "wiki/tasks/scratchpad.md", _scratchpad_text(omit_fact))
-        _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
+        if omit_fact != "uncommitted_files":
+            _write(repo, UNCOMMITTED_FILE, "uncommitted work\n")
         worktree = base / "other-worktree"
         _git(env, repo, "worktree", "add", "-q", "-b", "teammate-135", str(worktree), "HEAD")
         return worktree, env
@@ -847,7 +871,7 @@ def collect_readings(cwd: Path, env: Dict[str, str], base: Path,
 
 def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path,
                  calls: Optional[Sequence[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    selected = list(CALLS_BY_SCENARIO[name] if calls is None else calls)
+    selected = list(CALLS_150[name] if calls is None else calls)
     readings = collect_readings(cwd, env, base, selected)
     records = [record for record, _ in readings]
     outputs = [text for _, text in readings]
@@ -880,8 +904,13 @@ def contract_text(source: Path) -> str:
 
 
 def choose_profile(contract: str, name: str = "") -> Dict[str, Any]:
+    if name:
+        for profile in CALL_PROFILES:
+            if profile["name"] == name:
+                return profile
+        raise BenchError("unknown profile: %s" % name)
     normalized = _normalized(contract)
-    for profile in [CONTEXT_PROFILE] if name == CONTEXT_PROFILE["name"] else CALL_PROFILES:
+    for profile in CALL_PROFILES:
         if _normalized(profile["marker"]) in normalized:
             return profile
     raise BenchError("no call profile matches the measured contract")
@@ -1098,8 +1127,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--ref", default="",
                         help="lliki commit to measure (extracted with git archive; default: working tree)")
-    parser.add_argument("--profile", choices=[CONTEXT_PROFILE["name"]], default="",
-                        help="measure the calls with plain `lliki context` instead of the calls the contract asks for")
+    parser.add_argument("--profile", choices=[profile["name"] for profile in CALL_PROFILES], default="",
+                        help="measure the calls of this contract version instead of the one the measured contract asks for")
     parser.add_argument("--sizes", metavar="REF", default="",
                         help="print the sizes read from a commit and exit")
     parser.add_argument("--json", dest="json_path", help="write the full result as JSON")

@@ -48,10 +48,22 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   and completion evidence show it. A run that also shows a pass or a check, skip counts and zero
   problem counts get no hint. Only output without a `unittest` or `pytest` summary is read, at most
   the first and last 64 KB, and other skip forms are still not noticed. See `wiki/docs/VERIFY.md`.
-- The agent instructions validate with one call, `lliki check --strict`, instead of `lliki doctor --strict`
-  plus `lliki index --check`. The verdict is the same, but a missing or stale index exits 2, where
-  `index --check` exits 1. Both older commands are unchanged. The instructions also name `lliki capture`
-  and say to record the test command itself. Template pack 0.14.0.
+- The agent instructions validate with one call, `lliki status --strict --json`, instead of
+  `lliki doctor --strict` plus `lliki index --check`. The verdict is the same, but a missing or stale
+  index exits 2, where `index --check` exits 1. Both older commands are unchanged. The instructions
+  also name `lliki capture` and say to record the test command itself.
+- The agent instructions take over work with one call, `lliki context --no-json` (the text view;
+  with `LLIKI_AGENT=1`, plain `lliki context` prints the larger JSON), then read the task and the
+  files the view names with their estimated size. The two routing lists and the focus files are
+  gone, and so is the whole-file read of `wiki/wiki-rules.md`: the contracts name its new
+  `Finish a task` section, which can be read alone; the prompts and the minimal example name the
+  same first call and `lliki status`. The contracts got shorter: `CLAUDE.md` 6688 to 6158 bytes,
+  `AGENTS.md` 2613 to 2604, `HERMES.md` 2576 to 2576, `SKILL.md` 4362 to 4360; the maintenance loop
+  names `lliki doc append` and `lliki status --fix` and `lliki status --strict --json`. A
+  repository made with 1.3.0 or 1.4.0 gets the new managed text from `lliki update` and keeps its
+  own text outside the managed sections. Template pack 0.15.0. The measured take-over needs three
+  calls after the instructions and is at or below the 1.4.0 cost in all six situations
+  (`wiki/docs/BENCHMARKS.md`).
 - Plain `lliki` shows the logo in a terminal (large from 78 columns, compact below) and then a short
   status: the version, the recorded checks that failed or are outdated, the next command and four
   everyday commands. No line names the task of the scratchpad, which can be out of date: its ID and
@@ -166,7 +178,7 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 
 ### New
 
-- `tests/bench_handover.py` measures, without running an agent, what six fixed handover situations cost, including one at real-project sizes: asked and assumed calls, bytes and an estimated token count (`characters / 4`) for the calls the agent instructions ask for, the characters of each call, and which of nine facts are present in the output. `--profile context-view` measures the same situations with plain `lliki context`. `--ref` repeats it on another commit of lliki, `--sizes REF` prints the sizes read from a commit; the 1.4.0 baseline is in `wiki/docs/BENCHMARKS.md`.
+- `tests/bench_handover.py` measures, without running an agent, what six fixed handover situations cost, including one at real-project sizes: asked and assumed calls, bytes and an estimated token count (`characters / 4`) for the calls the agent instructions ask for, the characters of each call, and which of nine facts are present in the output. One call list exists per contract version (`1.4.0`, `1.5.0`) and is chosen by the measured contract; `--profile NAME` forces one. `--ref` repeats it on another commit of lliki, `--sizes REF` prints the sizes read from a commit; the 1.4.0 baseline is in `wiki/docs/BENCHMARKS.md`.
 - `lliki task -n "Title" --start` creates and starts a task. `lliki task new "Title" --start` does the same.
 - `lliki capture -- COMMAND` runs a command and keeps it when it fails: command, exit code and the end
   of its output, on this machine only, with recognizable secrets masked. The entry says when the same

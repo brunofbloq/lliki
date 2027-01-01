@@ -3,50 +3,41 @@
 
 This section is the stable repository-wide contract for Hermes.
 
-When resuming active local work, read `wiki/tasks/scratchpad.md` first. If it names
-an active task, read that task, verify the snapshot, load only relevant focus
-files, and continue from the next action.
+Take over work with one call: `lliki context --no-json` (the text view; `LLIKI_AGENT=1`
+makes plain `lliki context` print larger JSON). It names the goal, open criteria, next
+action, blocker (private local notes), commits, files, uncommitted files, failed and
+outdated checks, last failed command, named decisions and files to read with their size.
 
-For new work, missing scratchpad, inactive scratchpad, or workstream switches,
-start from `wiki/wiki-index.md`, follow named folder indexes before scanning
-folders, and read only relevant linked documents. Use
-`wiki/wiki-rules.md` when maintaining project knowledge.
+Continue from its next action; read the files it names. Without the CLI, read
+`wiki/tasks/scratchpad.md` if it names an active task (verify its commit), else
+`wiki/wiki-index.md` and named folder indexes. `wiki/wiki-rules.md` (14 KB): read only
+its `Finish a task` section when finishing, or the section for your wiki work.
 
-Use `wiki/tasks/scratchpad.md` as the only local handover file. Keep it bounded,
-overwrite obsolete information, and never store terminal transcripts or copied
-task specifications there.
+Use `wiki/tasks/scratchpad.md` as the only local handover file; keep it bounded, replace
+obsolete content, never store transcripts or copied task specs. At each milestone update
+the next action and what failed, and commit half-finished work with a clear message.
 
-Use the local `lliki` CLI for mechanical inspection, context routing,
-validation, or index refresh when efficient. Do not
-require the user
-to run lliki commands during normal work.
-
-When running `lliki` from a script or non-interactive agent, set
-`LLIKI_NO_INPUT=1` (or pass `--non-interactive`) so a prompt fails fast
-instead of waiting for terminal input. Supply content explicitly with inline
-text, `--file` or `--stdin`.
+Use the local `lliki` CLI for mechanical inspection, context routing, validation or index
+refresh. Do not require the user to run lliki commands during normal work.
+From a script or non-interactive agent set `LLIKI_NO_INPUT=1` (or `--non-interactive`) so
+a prompt fails fast; supply text inline, with `--file` or `--stdin`. `--json` is compact.
 
 ## LLIKI Maintenance Loop
 
-Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
-for IDs, records, locks, indexes and validation:
+Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI for IDs, records, locks, indexes and validation:
 
-- create/start a task: `lliki task -n "Title" --json`, `lliki task start <id>`
-- export task context: `lliki context --task <id> --format json`
-- create a maintained doc: `lliki doc -n "Title"`
-- record a decision or lesson: `lliki decisions new --title "..."`,
-  `lliki lessons new --title "..."`
-- append a task result: `lliki append TASK-... --heading Result --file result.md`
-- record a check: `lliki task verify run <id> --shared -- <command>` (no secrets in
-  it): the test command itself, no pipe and no `|| true`; before repeating one,
-  `lliki task verify status <id>` shows whether it still holds
-- keep a failure that you do not fix at once: `lliki capture -- <command>`; if it is a
-  real problem, `lliki issues new --title "..." --from-capture <n>`
-- summarise a change for its reviewer: `lliki task summary <id>`
-- complete a task: `lliki task complete --json --not-verified "..."`; it writes the
-  evidence (commits, file hashes, checks), so do not write that by hand
-- validate: `lliki check --strict --json`
-
-Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
-output is compact.
+- create/start: `lliki task -n "Title" --json`, `lliki task start <id>`
+- export: `lliki context --task <id> --format json`
+- create a doc: `lliki doc -n "Title"`
+- decision or lesson: `lliki decisions new`, `lliki lessons new`
+- append: `lliki doc append TASK-... --heading Result --file result.md`
+- check: `lliki task verify run <id> --shared -- <command>` (the test command itself, no
+  pipe, no `|| true`, no secrets); before repeating one, `lliki task verify status <id>`
+  says whether it still holds
+- keep a failure you do not fix: `lliki capture -- <command>`; if real,
+  `lliki issues new --title "..." --from-capture <n>`
+- summarise for its reviewer: `lliki task summary <id>`
+- complete: `lliki task complete --json --not-verified "..."`; it writes the evidence
+  (commits, file hashes, checks), so do not write that by hand
+- validate: `lliki status --strict --json`, refreshing indexes with `lliki status --fix`
 <!-- lliki:managed:end id=hermes-agent-contract -->

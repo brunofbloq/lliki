@@ -144,6 +144,29 @@ Update the scratchpad after each meaningful step (a decision, a changed file, a 
 a blocker, a change of plan), so a stop at any point leaves a current task reference, state and next action.
 Replace the previous state; do not append a log of steps.
 
+## Finish a task
+
+Read this section alone at the end of a task: it needs no other part of this file.
+
+1. Commit the work with a clear message and save the next action in
+   `wiki/tasks/scratchpad.md` (`lliki task standby <id>` writes it), so a stop at any
+   point leaves a task another agent can continue.
+2. Record every check with `lliki task verify run <id> --shared -- <command>`: the test
+   command itself, no pipe and no `|| true`, no secrets. `lliki task verify status <id>`
+   says whether a result still holds before you repeat it; valid means the check can be
+   skipped, never that someone reviewed the work.
+3. A failed or outdated check, a blocker or a missing record is never left out to save
+   tokens: a line says so.
+4. Write a short result in the task with `lliki doc append <id> --heading Result --file result.md`,
+   then complete it: `lliki task complete <id> --json --not-verified "what was not checked"`.
+   It writes the evidence (commits, file hashes, checks), so do not write that by hand.
+   Read its notes; a note is not a decision, and nothing is rewritten for you.
+5. Promote only what changed: an accepted decision, a confirmed lesson, durable truth in
+   `wiki/docs/`, refresh the index (`lliki status --fix`) and reset the scratchpad to its
+   inactive template.
+6. Validate: `lliki status --strict --json`; in a clone run it on the commit.
+7. Review in a new session.
+
 ## Lint Workflow
 
 Deterministic structural lint is owned by `lliki doctor`. It checks local files

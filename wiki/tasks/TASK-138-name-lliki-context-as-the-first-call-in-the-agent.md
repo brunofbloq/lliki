@@ -2,11 +2,12 @@
 id: "TASK-138"
 type: task
 title: "Name lliki context as the first call in the agent instructions"
-status: planned
+status: active
 priority: normal
 created: "2026-12-31"
-updated: "2026-12-31"
+updated: "2027-01-01"
 tags: []
+base_commit: "8ad67b76a2f1"
 ---
 
 # Goal

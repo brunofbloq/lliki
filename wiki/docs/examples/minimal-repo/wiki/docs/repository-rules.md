@@ -10,8 +10,8 @@ This is the authoritative location for project-specific modification boundaries.
 
 ## Modification Procedures
 
-Keep changes small. Refresh generated indexes with `lliki index` after wiki
-changes and validate with `lliki check --strict`.
+Keep changes small. Refresh generated indexes with `lliki status --fix` after wiki
+changes and validate with `lliki status --strict`.
 
 ## Repository Structure and Ownership
 

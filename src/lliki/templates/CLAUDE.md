@@ -1,145 +1,113 @@
 <!-- lliki:managed:start id=lliki-contract -->
 # CLAUDE.md - Repository Agent Contract
 
-This file defines stable repository-wide behavior for coding agents. It is not
-project status or project documentation. Changing project knowledge belongs
-under `wiki/`.
+This file defines stable repository-wide behavior for coding agents: not project status
+or documentation. Project knowledge lives under `wiki/`.
 
 ## Context Routing
 
-When resuming active local work:
+Take over work with one call: `lliki context --no-json` (with `LLIKI_AGENT=1` plain
+`lliki context` prints larger JSON; `--no-json` keeps the text view). It names the
+mode, goal, open criteria, next action and blocker (local notes, marked private),
+commits and files since the last checkpoint, uncommitted files, failed and outdated
+checks, the last failed command, the decisions the task names, and the files to read
+with their estimated size. It writes nothing and runs no check.
 
-1. Read this stable contract.
-2. Read `wiki/tasks/scratchpad.md` first.
-3. If the scratchpad identifies an active task, read that task file.
-4. Verify the recorded repository snapshot before trusting handover state.
-5. Load only the listed focus files and relevant docs.
-6. Continue from the exact next action.
+Continue from its next action. Read the task and the files it names; read other files
+only as the work needs them. Without the `lliki` CLI, read
+`wiki/tasks/scratchpad.md` when it names an active task (verify the commit it records),
+else start from `wiki/wiki-index.md` and named folder indexes.
 
-For new work, a missing or inactive scratchpad, or a workstream switch:
-
-1. Read this stable contract.
-2. Start from `wiki/wiki-index.md`.
-3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find
-   relevant context.
-4. Read only required pages and repository files.
-5. Initialize or replace the scratchpad for the selected active task.
-
-Do not recursively load the entire wiki or repository. Read
-`wiki/wiki-rules.md` when maintaining or reorganizing the wiki, creating a new
-wiki document type, or when information placement is unclear.
+Do not recursively load the whole wiki or repository. `wiki/wiki-rules.md` is 14 KB:
+read only its `Finish a task` section when you finish a task, or the section for a new
+document type, placement or maintenance.
 
 ## Active Task Handover
 
-Use `wiki/tasks/scratchpad.md` as the only local handover state. Keep it bounded and
-replace obsolete content. Do not keep a terminal transcript, full command
-output, or a copy of the task specification.
+Use `wiki/tasks/scratchpad.md` as the only local handover state. Keep it bounded, replace
+obsolete content, and never keep a terminal transcript, full command output, or copy of
+the task specification. It is local, ignored by Git, non-authoritative, and holds one
+active task and one writing agent per worktree; parallel tasks use separate worktrees.
+Start or replace it for new work.
 
-The scratchpad is local, ignored by Git, non-authoritative, and limited to one
-active task and one writing agent per worktree. Parallel tasks should use
-separate worktrees.
-
-Update the scratchpad after each meaningful step (a decision, a changed file, a validation run,
-a blocker, a change of plan), so a stop at any point leaves a current task reference, state and next
-action. Replace the previous state; do not append a log of steps.
+Update the scratchpad after each meaningful step (a decision, a changed file, a validation
+run, a blocker, a change of plan): record the next action and what failed, and commit
+half-finished work with a clear message, so a stop at any point leaves a current task,
+state and next action.
 
 ## Evidence and Scope
 
-Prefer explicit user instructions and repository evidence over assumptions.
-Treat measurements, authoritative specifications, source code, accepted
-project decisions, and maintained documentation according to the authority
-order defined in `wiki/wiki-rules.md`.
+Prefer explicit user instructions and repository evidence over assumptions. Treat
+measurements, authoritative specifications, source code, accepted decisions and
+maintained documentation by the authority order of `wiki/wiki-rules.md`.
 
-Do not invent requirements, hardware values, commands, protected paths,
-architecture, task status, build results, or validation outcomes. Mark missing
-information as `Unknown`, `TBD`, or `Needs validation`.
+Do not invent requirements, hardware values, commands, protected paths, architecture,
+task status, build results, or validation outcomes. Mark missing information as
+`Unknown`, `TBD`, or `Needs validation`.
 
-Before editing, understand the active task's goal, scope, constraints,
-acceptance criteria, and expected evidence. Make the smallest coherent change
-that satisfies the request. Avoid unrelated refactors, formatting sweeps,
-renames, dependency upgrades, generated-file churn, and cleanup outside scope.
-Keep task acceptance criteria stable during execution; record checkpoint
-progress in `wiki/tasks/scratchpad.md` instead of adding checkbox churn to the
-task file.
+Before editing, understand the task's goal, scope, constraints, acceptance criteria and
+expected evidence. Make the smallest coherent change; avoid unrelated refactors,
+formatting sweeps, renames, dependency upgrades, generated-file churn and cleanup outside
+scope. Keep acceptance criteria stable; record progress in the scratchpad, not by
+checking boxes in the task file.
 
-Project commands and toolchain procedures belong in
-`wiki/docs/development-workflow.md`. Project-specific protected paths, generated
-or vendor boundaries, and modification procedures belong in
-`wiki/docs/repository-rules.md`. Do not duplicate them here.
+Project commands and toolchain procedures belong in `wiki/docs/development-workflow.md`
+(5 KB); protected paths and modification procedures in `wiki/docs/repository-rules.md`
+(5 KB). Do not duplicate them here.
 
 ## Agent and Skill Usage
 
-Use specialist skills, subagents, or agent tools only when they are available
-and materially relevant to the task. Inspect their actual instructions before
-using them. Project evidence and the user's intent remain authoritative over
-generic specialist guidance.
+Use specialist skills, subagents or agent tools only when available and materially
+relevant; inspect their actual instructions first. Project evidence and the user's intent
+remain authoritative over generic guidance.
 
-When the `lliki` CLI is available, agents may use it internally for
-mechanical operations such as structural inspection, managed-template checks,
-index refresh, safe appends, context routing, and wiki validation.
-The
-user should not need to invoke these commands during normal development.
+When the `lliki` CLI is available, use it internally for mechanical operations such as
+structural inspection, template checks, index refresh, safe appends, context routing and
+wiki validation. The user should not need to run these commands during normal
+development.
 
-When running `lliki` from a script or non-interactive agent, set
-`LLIKI_NO_INPUT=1` (or pass `--non-interactive`) so a prompt fails fast
-instead of waiting for terminal input. Supply content explicitly with inline
-text, `--file` or `--stdin`.
+When running `lliki` from a script or non-interactive agent, set `LLIKI_NO_INPUT=1` (or
+`--non-interactive`) so a prompt fails fast; supply content with inline text, `--file` or
+`--stdin`. `--json` output is compact.
 
 ## LLIKI Maintenance Loop
 
-Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI
-for IDs, records, locks, indexes and validation:
+Edit ordinary wiki Markdown directly under repository rules; use the `lliki` CLI for IDs, records, locks, indexes and validation:
 
-- create/start a task: `lliki task -n "Title" --json`, `lliki task start <id>`
-- export task context: `lliki context --task <id> --format json`
-- create a maintained doc: `lliki doc -n "Title"`
-- record a decision or lesson: `lliki decisions new --title "..."`,
-  `lliki lessons new --title "..."`
-- append a task result: `lliki append TASK-... --heading Result --file result.md`
-- record a check: `lliki task verify run <id> --shared -- <command>` (no secrets in
-  it): the test command itself, no pipe and no `|| true`; before repeating one,
-  `lliki task verify status <id>` shows whether it still holds
-- keep a failure that you do not fix at once: `lliki capture -- <command>`; if it is a
-  real problem, `lliki issues new --title "..." --from-capture <n>`
-- summarise a change for its reviewer: `lliki task summary <id>`
-- complete a task: `lliki task complete --json --not-verified "..."`; it writes the
-  evidence (commits, file hashes, checks), so do not write that by hand
-- validate: `lliki check --strict --json`
-
-Run non-interactively with `LLIKI_NO_INPUT=1` (or `--non-interactive`); `--json`
-output is compact.
+- create/start: `lliki task -n "Title" --json`, `lliki task start <id>`
+- export: `lliki context --task <id> --format json`
+- create a doc: `lliki doc -n "Title"`
+- decision or lesson: `lliki decisions new`, `lliki lessons new`
+- append: `lliki doc append TASK-... --heading Result --file result.md`
+- check: `lliki task verify run <id> --shared -- <command>` (the test command itself, no
+  pipe, no `|| true`, no secrets); before repeating one, `lliki task verify status <id>`
+  says whether it still holds
+- keep a failure you do not fix: `lliki capture -- <command>`; if real,
+  `lliki issues new --title "..." --from-capture <n>`
+- summarise for its reviewer: `lliki task summary <id>`
+- complete: `lliki task complete --json --not-verified "..."`; it writes the evidence
+  (commits, file hashes, checks), so do not write that by hand
+- validate: `lliki status --strict --json`, refreshing indexes with `lliki status --fix`
 
 ## Wiki Updates
 
-The implementing agent owns semantic wiki updates caused by its work.
-
-Review whether a wiki update is needed after meaningful task events and at the
-end of each completed user request. When project truth did not change, do not
-edit the wiki merely to update a timestamp.
-
-Apply focused changes only:
-
-- update the active task with a concise final result and validation summary;
-- append an accepted decision only when a real decision was made;
-- append a lesson only when the finding is confirmed and reusable;
-- update maintained documentation only when durable project truth changed;
-- refresh the generated tasks index when task metadata changed;
-- reset `wiki/tasks/scratchpad.md` at task completion.
-
-Detailed ingest, query, lint, promotion, provenance, staleness, and
-contradiction rules belong in `wiki/wiki-rules.md`.
+The implementing agent owns the semantic wiki updates its work causes. After meaningful
+task events and at the end of each request, review whether the wiki needs an update; when
+project truth did not change, do not edit the wiki merely to update a timestamp. Apply
+focused changes only: the active task's concise result and validation summary, an accepted
+decision only when a real decision was made, a confirmed reusable lesson, maintained
+documentation only when durable truth changed, the tasks index when task metadata changed,
+and reset the scratchpad at completion. Ingest, lint, promotion, provenance, staleness
+and contradiction rules are in `wiki/wiki-rules.md`.
 
 ## Completion and Reporting
 
 A task is complete when its acceptance criteria are met with traceable evidence,
-applicable validation has been performed or omissions are explicit, the diff is
-focused, durable project knowledge is current, the task has a concise result
-and validation summary, the tasks index is refreshed when
-needed, and the
-scratchpad is reset.
+applicable validation was performed or omissions are explicit, the diff is focused,
+durable project knowledge is current, the task has a concise result and validation
+summary, the tasks index is refreshed when needed, and the scratchpad is reset.
 
-The final report must identify changed files, validation performed, verified
-results, omitted checks, remaining assumptions or risks, and follow-up work.
-Never claim a build, flash, test, measurement, or target result that was not
-actually performed.
+The final report names the changed files, validation performed, verified results, omitted
+checks, remaining assumptions or risks, and follow-up work. Never claim a build, flash,
+test, measurement, or target result that was not actually performed.
 <!-- lliki:managed:end id=lliki-contract -->

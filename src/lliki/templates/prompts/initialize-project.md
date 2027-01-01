@@ -5,8 +5,10 @@ expected_total_tokens: 3000-7000
 ---
 Review this repository and initialize its project wiki.
 
-1. Read the repository agent contract (`AGENTS.md`) and `wiki/wiki-rules.md`.
-2. Read `wiki/wiki-index.md` as the new-work project context entry point.
+1. Read the repository agent contract (`AGENTS.md`) and the relevant sections of `wiki/wiki-rules.md`.
+2. Read `wiki/wiki-index.md` as the new-work project context entry point. After
+   initialization, taking over work starts with `lliki context --no-json`; without the CLI,
+   read `wiki/tasks/scratchpad.md` when it names an active task.
 3. Inspect the repository selectively. Do not recursively load the entire repository.
 4. Update:
    - `wiki/wiki-index.md`

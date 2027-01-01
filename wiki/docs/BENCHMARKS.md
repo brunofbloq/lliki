@@ -298,19 +298,19 @@ check covers, for 2424.8 tokens instead of 2292.2 (+132.6).
 | `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 2292.2 (2424.8 with TASK-139) | +132.6 | last failed command |
 
 Calls include the read of `CLAUDE.md`. No fact of the baseline is lost. The
-normal, the large and the stopped handover are **above** 1.4.0, because the view
-repeats the goal and the criteria of the task file and adds facts. TASK-137 added
-11 to 20 tokens: the files of the commits, the time and the command of the last
-failure, and a line where a fact is unknown. TASK-138 has to win back
-72.4 tokens in the large, 23.8 in the normal and 6.0 in the stopped handover. The path
-of the other worktree is relative to the current folder when that is shorter, so its
-length no longer depends on where the clone is.
+normal, the large and the stopped handover are **above** 1.4.0 at TASK-136 and
+TASK-137, because the view repeats the goal and the criteria of the task file and adds
+facts. TASK-137 added 11 to 20 tokens: the files of the commits, the time and the
+command of the last failure, and a line where a fact is unknown. TASK-138 wins these
+back by shortening the contract (see below). The path of the other worktree is relative
+to the current folder when that is shorter, so its length no longer depends on where the
+clone is.
 
 Reproduce (from the repository root):
 
 ```bash
 PYTHONPATH=src python3 tests/bench_handover.py
-PYTHONPATH=src python3 tests/bench_handover.py --profile context-view
+PYTHONPATH=src python3 tests/bench_handover.py --profile 1.4.0
 PYTHONPATH=src python3 tests/bench_handover.py --calls
 PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
 PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
@@ -322,6 +322,45 @@ the call list chosen for that commit's contract, so TASK-142 can repeat the
 temporary folder, sets `HOME`, `LLIKI_HOME`, `GIT_CONFIG_GLOBAL` and
 `GIT_CONFIG_SYSTEM` away from the user's values, and passes Git identity per
 call with `-c`.
+
+### Agent instructions that take over with one call (TASK-138)
+
+The 1.5.0 contract replaces the two routing lists and the focus files by one call,
+`lliki context --no-json`, then names the task and the files the view lists with their
+estimated size. `CLAUDE.md` falls from 6688 to 6158 bytes (132.5 estimated tokens); the
+other templates stay within their 1.4.0 bytes: `AGENTS.md` 2613 to 2604, `HERMES.md`
+2576 to 2576, `SKILL.md` 4362 to 4360. The script's call profile `1.5.0` is chosen by
+the contract's own sentences; `--profile 1.4.0` and `--ref 8c7993e` keep the baseline.
+
+| Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-138 | Difference | Facts lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `normal-handover` | 7 | 4 | 2173.0 | 2064.2 | -108.8 | 0 |
+| `large-handover` | 7 | 4 | 4717.8 | 4657.8 | -60.0 | 0 |
+| `stopped-before-note` | 7 | 4 | 2162.2 | 2035.8 | -126.4 | 0 |
+| `linked-worktree` | 8 | 4 | 2268.2 | 2128.2 | -140.0 | 0 |
+| `clone-other-machine` | 8 | 4 | 2187.5 | 2040.0 | -147.5 | 0 |
+| `review-finished-task` | 6 | 6 | 2292.2 | 2159.8 | -132.4 | 0 |
+
+The four take-over calls are the contract, the `lliki context --no-json` view, the task
+file and the focus page it names: 3 reads and 1 command, 3 calls after the instructions.
+Every repository, `large-handover` included, is below its own 1.4.0 baseline and no fact
+that was present is missing. In the normal handover the view is 1106 characters (about
+277 estimated tokens).
+
+`LLIKI_AGENT=1` makes plain `lliki context` print JSON, which is larger, so the contracts
+name `--no-json`. Measured in the same five repositories with the normalized output,
+`lliki context` under `LLIKI_AGENT=1` against `lliki context --no-json` (characters):
+normal 2272 against 1106, large 2499 against 1301, stopped 2274 against 992, linked 2223
+against 1362, clone 1970 against 1009. `tests/test_handover_benchmark.py` checks both
+forms and that the contract names `--no-json`.
+
+Reproduce (from the repository root):
+
+```bash
+PYTHONPATH=src python3 tests/bench_handover.py
+PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e
+PYTHONPATH=src python3 tests/bench_handover.py --calls
+```
 
 ### Shorter task export (TASK-140)
 
@@ -368,9 +407,8 @@ a history-only task section (`--include-history`).
 
 - One Linux machine, fixed synthetic repositories and fixed fact markers; real
   repositories vary. Not verified here: Windows, macOS and hosted CI.
-- The call list is the 1.4.0 agent contract (`CLAUDE.md`); when the instructions
-  or the plain `lliki context` view change (TASK-137, TASK-138), add a call
-  profile for the new contract and measure again.
+- The call list is chosen by the measured commit's contract (`CLAUDE.md`); a new
+  contract version needs its own profile and a measured baseline.
 - "Present" means the fixed value appears in a call output, not that the agent
   understood it or that the work is correct. No agent ran.
 - `characters / 4` is an estimate, not any model's tokenizer.

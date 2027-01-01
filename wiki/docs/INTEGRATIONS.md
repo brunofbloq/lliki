@@ -51,11 +51,12 @@ initialization never creates `.lliki/`, `state.json`, or runtime logs.
 The user does not need to run maintenance commands during normal development.
 Generated instructions teach the coding agent to:
 
-1. resume active local work from `wiki/tasks/scratchpad.md` and `wiki/tasks/tasks-index.md`;
-2. begin new work from `wiki/wiki-index.md`;
-3. load only relevant context;
-4. update durable project knowledge after meaningful events;
-5. use `lliki` internally for mechanical checks when efficient;
+1. take over work with one call, `lliki context --no-json`, and read the task and the
+   files it names (without the CLI: `wiki/tasks/scratchpad.md`, else `wiki/wiki-index.md`);
+2. update durable project knowledge after meaningful events;
+3. update the next action and what failed at each milestone and commit half-finished work;
+4. use `lliki` internally for mechanical checks when efficient;
+5. read only the `Finish a task` section of `wiki/wiki-rules.md` at the end of a task;
 6. avoid whole-wiki reads and whole-file rewrites.
 
 The managed contract also carries a concise maintenance loop: create/start a

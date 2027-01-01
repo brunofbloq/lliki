@@ -10,7 +10,10 @@ the exit codes and JSON shapes below; every JSON document carries
 ## Continue the work: plain `lliki context`
 
 Without an export option, `lliki context` answers "what do I need to continue?"
-in one call (DEC-076). It writes nothing and runs no recorded check. It shows:
+in one call (DEC-076). The agent contracts take over work with `lliki context
+--no-json` as the first and only call, then read the task and the files the view
+names (TASK-138). With `LLIKI_AGENT=1`, plain `lliki context` prints the larger
+JSON, so `--no-json` names the text view. It writes nothing and runs no recorded check. It shows:
 
 - the goal and the open acceptance criteria: list items without a ticked box. Once the author
   [linked](VERIFY.md#link-a-check-to-an-acceptance-criterion) a check to a criterion, each has the
