@@ -75,7 +75,7 @@ The search for the same pattern also found: a list of known issues, a handover s
 
 After the rebase on TASK-141 two points were added: the summary names the folder of a linked check, and a `--for` link given to a run whose pass is not stored is kept.
 
-Numbers: the output of `lliki context` has the same size. Reading the task file adds 3.5 tokens in five of the six repositories of the bench, for the folder in two shared lines. All six stay below 1.4.0: normal 2104.5 against 2173.0, large 4694.5 against 4717.8.
+Numbers: the output of `lliki context` has the same size. All six handovers stay below 1.4.0 (`wiki/docs/BENCHMARKS.md`).
 
 For a user of 1.4.0: captures with a masked part that 1.4.0 wrote are joined with nothing, so they are dropped by hand.
 
@@ -88,31 +88,44 @@ After the first review, six variants were corrected as general rules, with table
 
 Full suite after these corrections, split by module: 87 modules and 1918 tests, green on Python 3.14 and on 3.9. The handover numbers did not change.
 
+After the second review:
+
+- Each shared line carries a random id that the record of its check keeps, also after a run without `--shared`. A failed line goes only with that id, or when folder and command are the same and nothing in the command was replaced. A line of 1.4.0 that failed stays, and `verify run` says how to remove it. `shared` now means that the line was written, `share` that it was asked for.
+- The option before a value decides first (a header, a login), then the name, then the text. Every pair of rules is in a test.
+- One table for each store holds the order of its times, and one function reads it.
+- A pass whose failure has a time in the future names the way out, also when the other tool recorded the failure.
+- No cut of a long command splits `[masked]`. Commands are always masked before they are cut.
+- `tests/test_histories.py` plays random histories against a plain model. It finds six faults that were planted to test it. 600 histories (seeds 1, 1001, 2001 and 3001, 150 each) found no fault in lliki. One difference came from the test itself, which replaced `time.sleep` for the whole process; that is corrected.
+
+Full suite, split by module: 88 modules and 1932 tests, green on Python 3.14 and on 3.9. The task file with two shared lines costs 10 tokens more than before this task; all six handovers stay below 1.4.0.
+
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_masking.py`: passed, 11 tests at `f6307410675e` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 41 tests at `f6307410675e` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `f6307410675e` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `f6307410675e` (2027-01-01) in `.`
-- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `f6307410675e` (2027-01-01) in `.`
+- `python3 -m unittest discover -s tests -p test_histories.py`: passed, 1 test at `6d0c4d9732d9` (2027-01-01) in `.`, id ca2cc8fd
+- `python3 -m unittest discover -s tests -p test_masking.py`: passed, 14 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id b71b6d63
+- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 44 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id 7fa51cef
+- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id e233011b
+- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id 1a1fb3d8
+- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id 5d7b698f
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->
 # Completion Evidence
 
-- Commits: `7b116f9d5d96` to `f6307410675e`
-- Files changed: 41, fingerprint `ba9186527de9`
-  - `CHANGELOG.md` @ `84340eeed98f`
-  - `src/lliki/cli.py` @ `e58da872c3a2`
+- Commits: `79f65ce0771a` to `6d0c4d9732d9`
+- Files changed: 43, fingerprint `7d8ad369ef09`
+  - `CHANGELOG.md` @ `0cdeaf46c08d`
+  - `EXTENSIONS.md` @ `dffe56d9f573`
+  - `src/lliki/cli.py` @ `ead80ae71b4c`
   - `src/lliki/core/append.py` @ `17bf9fe8dda7`
-  - `src/lliki/core/capture.py` @ `f3f102384a1f`
+  - `src/lliki/core/capture.py` @ `40637620ce9a`
   - `src/lliki/core/change.py` @ `957fd04af015`
-  - `src/lliki/core/changesummary.py` @ `7721603592f6`
+  - `src/lliki/core/changesummary.py` @ `6c7f72b64e1b`
   - `src/lliki/core/checkpoint.py` @ `91bf1cdf9bd2`
   - `src/lliki/core/completion.py` @ `22d00f02326d`
   - `src/lliki/core/context.py` @ `29d29e2ddeaa`
-  - `src/lliki/core/contextexport.py` @ `b17e8ed84eb6`
+  - `src/lliki/core/contextexport.py` @ `33b4ef30a238`
   - `src/lliki/core/doctemplates.py` @ `69b40e758425`
   - `src/lliki/core/doctor.py` @ `dd3f38ca3cf8`
   - `src/lliki/core/evidence.py` @ `a72689419f2d`
@@ -124,16 +137,15 @@ Full suite after these corrections, split by module: 87 modules and 1918 tests, 
   - `src/lliki/core/lifecycle.py` @ `3749f5804161`
   - `src/lliki/core/links.py` @ `14b4378fa401`
   - `src/lliki/core/localstate.py` @ `c44f8fbf61cc`
-  - `src/lliki/core/masking.py` @ `b106b1a2ffb4`
+  - `src/lliki/core/masking.py` @ `44db44c366ea`
   - `src/lliki/core/notes.py` @ `c5098b6d721d`
-  - `src/lliki/core/overview.py` @ `49ac5db42c9b`
-  - `src/lliki/core/takeover.py` @ `2099f5c8830d`
+  - `src/lliki/core/overview.py` @ `3bfb9db64408`
+  - `src/lliki/core/takeover.py` @ `159e56424373`
   - `src/lliki/core/taskids.py` @ `20bcefc52959`
   - `src/lliki/core/tasks.py` @ `988373df2473`
-  - `src/lliki/core/verify.py` @ `7fd61aeb6613`
+  - `src/lliki/core/verify.py` @ `c6c5b2c47d2e`
   - `tests/test_capture.py` @ `610ef8126df7`
-  - `tests/test_checkpoint.py` @ `3b12bfec66e4`
-  - and 11 more (`git diff --stat 7b116f9d5d96 f6307410675e`)
-- Checks: 5 valid (see Recorded checks)
+  - and 13 more (`git diff --stat 79f65ce0771a 6d0c4d9732d9`)
+- Checks: 6 valid (see Recorded checks)
 - Not verified: Windows, macOS and hosted CI; no agent session ran with these changes.
 <!-- lliki:managed:end id=task-completion -->
