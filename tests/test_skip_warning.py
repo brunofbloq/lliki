@@ -292,7 +292,7 @@ class RecordedSkipTests(SkipWarningCase):
         self.assertNotIn("says skipped", self.lliki("task", "show", "TASK-001"))
         self.assertNotIn("says skipped", self.lliki("status"))
 
-        # A record written by 1.4.0 of a run whose tests were all skipped has no reason field:
+        # An older record of a run whose tests were all skipped has no reason field:
         # nothing says skipped, and nothing is invented.
         self.prints("Ran 2 tests in 0.001s\n\nOK (skipped=2)\n")
         old = {key: value for key, value in self.stored()[0].items() if key not in ("reason", "skip_hint")}

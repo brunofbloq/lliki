@@ -497,12 +497,13 @@ def _contrast_counts(value: Any) -> bool:
 # One list for each object (a check, a contrast record) of every field that a reader uses, with
 # the way its value is checked and whether 1.3.0, the first version that wrote records, always
 # wrote it: no reader adds a check of its own (TASK-150). A field that only newer versions write
-# is optional, so 1.3.0 and 1.4.0 records stay readable: `reason` came with 1.4.0, `skip_hint`
-# with 1.5.0, as did `worktree`, where the check ran, `run`, see :func:`result_id`, `order`, which only says
+# is optional, so the records of 1.3.0 and of the earlier development states of 1.4.0 (called older
+# below) stay readable: `reason`, `skip_hint`, `worktree`, where the check ran, `run`, see
+# :func:`result_id`, `order`, which only says
 # what to show as the last failure, `passed_later`, when the same command passed outside this record (DEC-082), and
 # `pass_reported`, when somebody said so without the order. `contrast` is there only after `verify
-# contrast`, and `criteria`, the keys of the linked criteria, only after `verify run --for` (1.5.0).
-# `share`: the author gave `--shared`; `shared`: the line was written (until 1.4.0 it meant the first).
+# contrast`, and `criteria`, the keys of the linked criteria, only after `verify run --for`. All of them came with 1.4.0.
+# `share`: the author gave `--shared`; `shared`: the line was written (in older records it means the first).
 # `line` is the id of the lines that `--shared` wrote for this check (DEC-086), a random number, and
 # `published` has the fingerprints of their whole text, the last one at the end.
 _CHECK_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
@@ -547,9 +548,9 @@ _CONTRAST_FIELDS: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
 def result_id(item: Dict[str, Any]) -> str:
     """The identity of a stored result, a check or a capture. Each result has its own random one, also when the same command
     fails again. Only a failure that a run saw here when it began can be over when that run passes: no time and no
-    number says so, because clocks differ and a record can be restored. A result of 1.4.0 has none: its content."""
+    number says so, because clocks differ and a record can be restored. An older result has none: its content."""
     content = {key: value for key, value in item.items() if key != "pass_reported"}
-    return item.get("run") or "1.4.0 " + hashlib.sha256(json.dumps(content, sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()
+    return item.get("run") or "older " + hashlib.sha256(json.dumps(content, sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def new_result_id() -> str:
@@ -760,7 +761,7 @@ def _public(check: Dict[str, Any], state: str, changed: List[str], wanted: Seque
 
 
 def _wants_line(check: Dict[str, Any]) -> bool:
-    """Whether the author gave ``--shared``, also when the line could not be written. Until 1.4.0 ``shared`` said that."""
+    """Whether the author gave ``--shared``, also when the line could not be written. In older records ``shared`` says that."""
     return bool(check.get("share", check.get("shared")))
 
 
@@ -976,7 +977,7 @@ UNREADABLE = "a line that cannot be read"
 
 
 class SharedLine(NamedTuple):
-    """One line of the section with the recorded checks. Until 1.4.0 it had the command as it ran, and no folder and no
+    """One line of the section with the recorded checks. An older line has the command as it ran, and no folder and no
     id (``None``). When its form is not known, ``command`` is the whole line and ``result`` is :data:`UNREADABLE`."""
     command: str
     result: str
@@ -999,7 +1000,7 @@ class HiddenLines(ValueError):
 
 
 def _line(command: str, check: Dict[str, Any], place: str = "") -> str:
-    """The line as 1.4.0 wrote it, and since then ``place``, see :func:`_place_text`. Why a program did not start is the
+    """The line as older versions wrote it, and since then ``place``, see :func:`_place_text`. Why a program did not start is the
     text of the system, which can hold a path: that stays here."""
     result = result_text(check if check["result"] != "not-started" else {**check, "reason": None})
     return (f"- `{command}`: {result} at `{check['commit'] or 'no commit'}`"
@@ -1054,7 +1055,7 @@ def belongs(line: str, check: Dict[str, Any], *, ever: bool = False) -> bool:
     published = check.get("published")
     if published:
         return _print(line) in (published if ever else published[-1:])
-    return bool(check["shared"]) and "share" not in check and line == _line(command_text(check["command"]), check)  # of 1.4.0
+    return bool(check["shared"]) and "share" not in check and line == _line(command_text(check["command"]), check)  # an older record
 
 
 def shared_elsewhere(root: Path, record: TaskRecord, text: str) -> List[SharedLine]:
@@ -1106,7 +1107,7 @@ def _share(root: Path, record: TaskRecord, check: Dict[str, Any], there: FrozenS
             if item is None:
                 return False
             own, same = item.id is not None and item.id == stored["line"], item.command in (command, command_text(check["command"]))
-            if own and belongs(line, stored, ever=True) or item.cwd is None and same and item.passed:  # the second: a line of 1.4.0
+            if own and belongs(line, stored, ever=True) or item.cwd is None and same and item.passed:  # the second: an older line
                 return True
             if own:
                 edited.append(f"{capture.shown(item.command)}: {item.result}")

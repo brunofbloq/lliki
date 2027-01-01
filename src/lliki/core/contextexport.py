@@ -76,7 +76,7 @@ to read only when it follows the printed command, and everything is named:
   keeps them. A skipped part ends at a task section heading, a part with an open
   checkbox stays, and goal, criteria, blocker, validation and result are never skipped.
 
-The JSON export keeps every 1.4.0 key; ``options`` gains the three flags, an
+The JSON export keeps every key that it had before; ``options`` gains the three flags, an
 instructions item gains ``text_included``, a task item with skipped sections gains
 ``skipped_sections``, and a short decision item gains ``short``,
 ``decision_status``, ``decision_date``, ``decision_sentence`` and

@@ -94,8 +94,8 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(facts["outdated_checks"], "present")
         self.assertEqual(facts["failed_checks"], "present")
 
-    def test_the_1_5_0_contract_take_over_calls_and_facts(self):
-        # The 1.5.0 contract: one `lliki context --no-json` view, then the task file and the
+    def test_the_1_4_0_contract_take_over_calls_and_facts(self):
+        # The contract of 1.4.0: one `lliki context --no-json` view, then the task file and the
         # focus page it names. The review of a finished task reads the task and the summary.
         for name in B.SCENARIOS:
             repo = self._repo(name)
@@ -161,7 +161,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
         self.assertEqual(self.result["lliki_commit"], self.commit)
         self.assertEqual(self.result["lliki_ref"], "working-tree")
         self.assertIsInstance(self.result["uncommitted_changes"], bool)
-        self.assertEqual(self.result["contract"], "1.5.0")
+        self.assertEqual(self.result["contract"], "1.4.0")
         self.assertIn("No agent", self.result["note"])
         for repo in self.result["repos"]:
             self.assertEqual(len(repo["calls"]), repo["call_count"])
@@ -169,7 +169,7 @@ class HandoverBenchmarkTests(unittest.TestCase):
             self.assertGreater(repo["call_count"], 0)
             for index, call in enumerate(repo["calls"]):
                 self.assertEqual(call["instruction"],
-                                 B.CALLS_150[repo["repository"]][index]["instruction"])
+                                 B.CALLS_140[repo["repository"]][index]["instruction"])
                 self.assertIn("assumed", call)
                 self.assertIn("bytes", call)
                 self.assertIsInstance(call["chars"], int)
@@ -212,14 +212,14 @@ class HandoverBenchmarkTests(unittest.TestCase):
         with self.assertRaises(B.BenchError):
             B.choose_profile("no known contract sentences here")
 
-    def test_the_1_5_0_contract_meets_the_token_goal_and_loses_no_fact(self):
-        with tempfile.TemporaryDirectory(prefix="lliki-handover-140-") as temp:
+    def test_the_1_4_0_contract_meets_the_token_goal_and_loses_no_fact(self):
+        with tempfile.TemporaryDirectory(prefix="lliki-handover-dev-") as temp:
             root = Path(temp)
             source = B.extract_ref(B.resolve_ref("8c7993e"), root / "source")
             (root / "work").mkdir()
             before = B.measure_all(source, "8c7993e", "8c7993e", root / "work", workers=4)
-        self.assertEqual(before["contract"], "1.4.0")
-        self.assertEqual(self.result["contract"], "1.5.0")
+        self.assertEqual(before["contract"], "1.4.0-dev")
+        self.assertEqual(self.result["contract"], "1.4.0")
         for old, new in zip(before["repos"], self.result["repos"]):
             name = new["repository"]
             with self.subTest(name):

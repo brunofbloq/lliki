@@ -96,7 +96,7 @@ that failed or are outdated and the next command. The task named in the scratchp
 of date at that moment, so its id and title are not shown:
 
 ```text
-lliki 1.5.0
+lliki 1.4.0
 Checks: 2 recorded, 1 failed or outdated
   2  outdated  python -m unittest tests.test_parser
 Next: lliki task verify rerun

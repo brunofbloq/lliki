@@ -740,6 +740,6 @@ search, a web dashboard, and competitor-specific migration adapters.
 
 | Contract version | Change |
 | --- | --- |
-| 1.2 | Unreleased. `context --json` gains two optional keys: `work`, the state of the task to continue, and `warnings`. `work` never holds the text of the next action or the blocker. `status --json` is new and carries the keys of the former `check --json` plus `short_status`; `lliki check --json` is the same command. All existing keys and values are unchanged. |
-| 1.1 | Ships with lliki 1.4.0. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all existing JSON keys are unchanged; the `takeover` object gains the optional `uncommitted_private` (section 5). |
+| 1.2 | Ships with lliki 1.4.0. `context --json` gains two optional keys: `work`, the state of the task to continue, and `warnings`. `work` never holds the text of the next action or the blocker. `status --json` is new and carries the keys of the former `check --json` plus `short_status`; `lliki check --json` is the same command. All existing keys and values are unchanged. |
+| 1.1 | Never released alone; its changes ship with lliki 1.4.0 too. The provisional creation commands refuse a private task, exploratory or maintained document (exit `2`). The `private` front matter key and all existing JSON keys are unchanged; the `takeover` object gains the optional `uncommitted_private` (section 5). |
 | 1.0 | First published version, shipped with lliki 1.0.0. Adds `schema_version` to `doctor --json`, `sessions import --json` and `config show --json`, and `lliki version --contract`. The unpublished `0.9` release candidate had the same shapes and exit codes. |

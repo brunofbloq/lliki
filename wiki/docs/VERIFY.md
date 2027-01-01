@@ -111,9 +111,9 @@ and its type. A check entry without `number`, `command`, `cwd`, `result`, `exit_
 `timeout`, `commit`, `uncommitted`, `recorded`, `files`, `watch`, `everything`, `tests` or
 `shared`, a value of the wrong type, `checks` missing or not a list, the record of another task
 and a file that is not readable JSON are all damaged, and so is a `contrast` record with a field
-missing or of the wrong type, and a number that two checks have. A count, number or exit code is a whole number, never `true` or `0.0`. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason` from
-1.4.0, `skip_hint`, `run`, `order` and `pass_reported` from 1.5.0, `contrast` after `verify contrast`, `criteria` after
-`verify run --for`), so records of 1.3.0 and 1.4.0
+missing or of the wrong type, and a number that two checks have. A count, number or exit code is a whole number, never `true` or `0.0`. Every time has to be exact (`2027-01-31T12:00:00Z`) and a real date. Keys that only newer versions write stay optional (`reason`, `skip_hint`, `run`, `order` and
+`pass_reported` from 1.4.0, `contrast` after `verify contrast`, `criteria` after
+`verify run --for`), so records of 1.3.0 and of the development states before the release of 1.4.0
 stay readable. Plain `lliki` and `lliki status` say `Checks: unknown`; `lliki context` and `task
 show` say that the checks cannot be read; `task complete` warns that it cannot tell whether a
 check is recorded, never that none is; and `task verify run|status|rerun|contrast|forget` stop
@@ -296,7 +296,7 @@ worktree, no account and no command, and no other output shows it.
 **Reading.** A line belongs to a check recorded on this machine only when it is, with its id and its whole text, the
 line that this record wrote last. Every other line is shown as what the task file says, with its result: it
 came from another clone or worktree, or somebody edited it. A pass here does not hide it, also when the command is the same.
-A line can be read only when lliki, writing again what it read, gets exactly the same line, in this form or in that of 1.4.0. In
+A line can be read only when lliki, writing again what it read, gets exactly the same line, in this form or in the older one without folder and id. In
 brackets after the result stand only the words that lliki writes there, such as `(3 skipped)`. Another line that still has an id, a
 result or a command with its colon, as `passed failed at`, is never removed or replaced and is shown as `a line that cannot be read`: a failure can be in it (`"readable": false` in the JSON of `lliki context` and `task summary`). Other text in the section is not
 about checks and is left out.
@@ -312,13 +312,13 @@ and a line says where and how to repair it; the check itself is recorded, and re
 find. These lines stay too:
 
 - a failed line in which a part of the command is `[masked]` or `~`, because two commands can look the same then;
-- a failed line of 1.4.0, which has no folder and no id;
+- a failed line of 1.3.0 or of a development state of 1.4.0, which has no folder and no id;
 - a failed line that came into the file while the check ran;
 - a line of this check that somebody edited.
 
 `verify run` names them when they look like this check. Delete such a line by hand when you know that it is wrong.
 
-Do not use lliki 1.4.0 and 1.5.0 in turn on the same task: 1.4.0 writes the line again without its folder and id.
+Do not use lliki 1.4.0 and an older version in turn on the same task: the older one writes the line again without its folder and id.
 
 `shared` with `--json` and "see Recorded checks" in the completion evidence speak of the last result only:
 its own line, unchanged, must be in the file. So they are off when somebody edited the line, or when an older

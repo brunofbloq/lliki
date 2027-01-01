@@ -1110,7 +1110,7 @@ def transition(
                                     "They are in the saved handover as they stand")
                 saved = _plan_snapshot(root, record, payload) if dry_run else _save_handover(root, record, payload)
                 if saved.kept_key is not None:
-                    # The key is as 1.4.0 wrote it, with the whole path; the messages can be shared.
+                    # The key holds the whole path; the messages can be shared.
                     result["handover"]["kept"] = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
                     kept_path = localstate.shown(root, localstate.HANDOVER, saved.kept_key)
                     if saved.relation == "older" and payload["edited_ns"]:  # generated text needs no warning

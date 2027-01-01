@@ -893,7 +893,7 @@ def _scrub_detail(issue: Dict[str, str], name: str, private: str) -> None:
 
 def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
     """Report an issue of a private file without its name or text. A private note keeps its
-    name in a message about itself, as in 1.4.0; its name is hidden only in a message about
+    name in a message about itself; its name is hidden only in a message about
     another file. A file that Git already tracks keeps its name in ``private-document-tracked``:
     the advice needs it."""
     if not issues:

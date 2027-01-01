@@ -519,7 +519,7 @@ class FailureTests(Case):
         def change(data):
             for item in data.get("captures", []) + data.get("checks", []):
                 item.update({"first": moment, "last": moment} if "last" in item else {"recorded": moment})
-                item.pop("order", None)  # not there in 1.4.0
+                item.pop("order", None)  # not there in older records
                 item.pop("run", None)
         self.edit(self.records(kind, key, root), change)
 
@@ -715,7 +715,7 @@ class WorktreeListTests(Case):
         self.ok("worktree", "remove", "--force", str(other))
         found = self.data("capture")["other_worktrees"][0]
         self.assertEqual((found["worktree"], found["known"]), (f"unknown-{path.stem[:4]}", False))
-        self.assertIn("(not known, recorded before 1.5.0)", self.make("capture")[1])
+        self.assertIn("(not known, recorded before the release of 1.4.0)", self.make("capture")[1])
         self.assertEqual(self.data("capture", "drop", "--all", "--worktree", found["worktree"])["dropped"], [1])
 
     def test_two_worktrees_with_one_folder_name(self):
@@ -742,7 +742,7 @@ class WorktreeListTests(Case):
             self.assertNotIn("somewhere", out)
         self.assertIn("make it (outside the repository)", shown)
         self.assertIsNone(self.data("capture", root=other)["other_worktrees"][0]["captures"][0]["cwd"])
-        self.assertEqual(self.data("capture")["captures"][0]["cwd"], str(outside))  # the key of 1.4.0 keeps its value
+        self.assertEqual(self.data("capture")["captures"][0]["cwd"], str(outside))  # the older key keeps its value
 
     def test_quotes_do_not_make_two_commands(self):
         self.assertEqual(capture._same('pytest -k "a b"', "."), capture._same("pytest -k 'a b'", "."))
@@ -784,7 +784,7 @@ class DamagedCaptureTests(Case):
         for key, wrong in self.WRONG.items():
             with self.subTest(wrong=key):
                 self.damaged(lambda data: data.update({key: wrong}))
-            if key != "worktree":  # 1.4.0 did not write it
+            if key != "worktree":  # older records do not have it
                 with self.subTest(missing=key):
                     self.damaged(lambda data: data.pop(key))
         for key, wrong in self.WRONG_ENTRY.items():

@@ -137,8 +137,9 @@ def _list(value: Any) -> bool:
     return isinstance(value, list)
 
 
-# Every key a reader uses. The first version that wrote captures wrote all of them. Since 1.5.0 there are
-# the label ``worktree``, ``run``, see :func:`verify.result_id`, ``id``, see :func:`identity`, and ``pass_reported``, see
+# Every key a reader uses. The first development state of 1.4.0 that wrote captures wrote all of them: these are
+# the older records below, no release wrote captures before 1.4.0. Since then there are the label ``worktree``,
+# ``run``, see :func:`verify.result_id`, ``id``, see :func:`identity`, and ``pass_reported``, see
 # :data:`UNORDERED`.
 _FILE: Tuple[Tuple[str, Callable[[Any], bool], bool], ...] = (
     ("captures", _list, True),
@@ -224,7 +225,7 @@ def worktree_id(root: Path) -> str:
 class Store(NamedTuple):
     key: str
     name: str  # the label, unique in the clone
-    known: bool  # a record of 1.4.0 has no label: without a worktree at its path nobody knows it
+    known: bool  # an older record has no label: without a worktree at its path nobody knows it
     here: bool
     captures: List[Dict[str, Any]]
     problem: str  # why it cannot be read
@@ -350,7 +351,7 @@ def identity(root: Path, command: str, folder: str, *, create: bool = False) -> 
 
 
 def _entry_identity(entry: Dict[str, Any]) -> Tuple[str, str]:
-    """:func:`identity` of a stored capture. One of 1.4.0 with a masked or cut part equals no other command:
+    """:func:`identity` of a stored capture. An older one with a masked or cut part equals no other command:
     nobody can tell what was there."""
     if entry.get("id"):
         return "\0id " + entry["id"], entry["cwd"]
@@ -580,9 +581,9 @@ class Open(NamedTuple):
 def _never_passed(root: Path, found_stores: Sequence[Store], task_id: str, checks: Optional[List[Dict[str, Any]]]) \
         -> Tuple[List[Open], Set[Tuple[str, str]]]:
     """The failing captures of the clone without a later pass that counts for them (see :func:`note_pass`),
-    and the failed ``checks`` of the task for which 1.4.0 stored a pass in a capture.
+    and the failed ``checks`` of the task for which an earlier development state of 1.4.0 stored a pass in a capture.
 
-    A pass is noted when it is stored. 1.4.0 did not do that in every store, so for two of its records the times are
+    A pass is noted when it is stored. That state did not do so in every store, so for two of its records the times are
     compared. Its captures do not say whether a hook told the pass, so such a one is only reported."""
     failed = {check_identity(root, check): check for check in checks or () if check["result"] != "passed"}
     passed = {check_identity(root, check): check for check in checks or () if check["result"] == "passed" and "run" not in check}

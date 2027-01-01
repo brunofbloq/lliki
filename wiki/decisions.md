@@ -1005,3 +1005,14 @@ options (advisory).
 - **Consequences:** Checks linked by an unreleased build of 1.5.0 have to run once more with --for. Each edit of a criterion removes its link, also a new line break or a comment. A fenced block that is never closed hides every heading after it; the views and lliki doctor say so. Each run reads the task file twice.
 - **Evidence:** src/lliki/core/fences.py, src/lliki/core/criteria.py, src/lliki/core/tasks.py, src/lliki/core/verify.py, tests/test_fences.py, tests/test_criteria_links.py
 - **Related tasks:** [[tasks/TASK-153-keep-criteria-links-true-when-the-task-file-changes]]
+
+## DEC-092: The Work of 1.5.0 Is Released as 1.4.0
+
+- **Date:** 2027-01-01
+- **Status:** Accepted
+- **Context:** 1.3.0 is the last public version. A first state of 1.4.0 was merged to main and never released; the work after it was planned as 1.5.0. On 2027-01-01 the user decided: everything in one 1.4.0.
+- **Options considered:** Release both after each other — why not: the first would be replaced at once, and a user would read two upgrade notes; Rewrite the old tasks and decisions — why not: they are the record of what was known then
+- **Decision:** There is one release 1.4.0 and no 1.5.0 now. In maintained documents, code, tests and the changelog 1.4.0 means this release, and a state before it is called a development state of 1.4.0. Tasks, decisions and recorded results written before this decision stay as they are and are read so: 1.5.0 is the release 1.4.0; 1.4.0 as something to compare with or to upgrade from is the development state at 45cb984 or 8c7993e, on main as 46a870f. The changelog compares with 1.3.0. Code that reads records of the development states stays, because people may have installed lliki from main.
+- **Consequences:** A goal such as no more tokens than 1.4.0 in an old task was measured against a state that no user of a release had. Against 1.3.0 it holds for CLAUDE.md and not for AGENTS.md and HERMES.md, see wiki/docs/BENCHMARKS.md. Number 091 is used on another branch.
+- **Evidence:** CHANGELOG.md, wiki/docs/BENCHMARKS.md
+- **Related tasks:** [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0]]

@@ -510,7 +510,7 @@ class ChangedDuringTheRunTests(LinkCase):
         self.assertTrue(self.status()["checks"][0]["shared"])
         self.criteria("- Alpha\n")  # somebody removed the line
         self.assertEqual([(check["shared"], check["share"]) for check in self.status()["checks"]], [(False, True)])
-        old = [{key: value for key, value in check.items() if key != "share"} for check in self.stored()]  # as 1.4.0 wrote it
+        old = [{key: value for key, value in check.items() if key != "share"} for check in self.stored()]  # as older versions wrote it
         localstate.write(self.root, verify.VERIFY, "TASK-001", {"task_id": "TASK-001", "checks": old})
         self.assertFalse(self.status()["checks"][0]["shared"])
         self.lliki("task", "verify", "rerun", "TASK-001", "--all", "--yes")
@@ -535,7 +535,7 @@ class ChangedDuringTheRunTests(LinkCase):
                 self.path.write_bytes(start)
                 localstate.write(self.root, verify.VERIFY, "TASK-001", {"task_id": "TASK-001", "checks": []})
                 self.link(command=command, options=("--shared",))
-                if legacy:  # the record and the line as 1.4.0 wrote them: no id, no folder
+                if legacy:  # the record and the line as older versions wrote them: no id, no folder
                     check = {key: value for key, value in self.stored()[0].items() if key not in ("share", "line", "published")}
                     localstate.write(self.root, verify.VERIFY, "TASK-001", {"task_id": "TASK-001", "checks": [check]})
                     line = verify._line(verify.command_text(check["command"]), check)

@@ -71,7 +71,7 @@ list keeps 50 entries; one that passed goes first, then the oldest.
 
 `lliki capture` also lists the captures of the other worktrees of the clone, below its own
 and labelled with the folder name of the worktree, never its path. `show` and `drop` take
-`--worktree NAME`, also for a worktree that is gone. A record of 1.4.0 has no label: it gets
+`--worktree NAME`, also for a worktree that is gone. A record of a development state before the release of 1.4.0 has no label: it gets
 the name of the worktree that is still at its path, otherwise `unknown-` and a part of its
 file name. A file that cannot be read, or that lacks a key or has one of the wrong type, is a
 warning or an error, never "nothing failed". The folder name stays in local output and local
@@ -101,8 +101,8 @@ task verify run`, or remove it with `lliki capture drop N`. Such entries do not 
 Recognizable secrets are masked before anything is stored ([the list](VERIFY.md#what-is-masked)). Two commands that differ only in such a part are still
 two commands. To tell them apart, the entry holds a hash of the whole command, made with a random text
 of this clone (`capture/salt.json`). It never leaves the `lliki` folder of Git. Somebody who can read
-that folder could still test guesses, slowly, so a short password is not safe there. An entry of 1.4.0
-has no hash: when a part is masked or the command was cut, no later pass counts for it, so remove it with `lliki capture drop`.
+that folder could still test guesses, slowly, so a short password is not safe there. An entry of a
+development state before the release of 1.4.0 has no hash: when a part is masked or the command was cut, no later pass counts for it, so remove it with `lliki capture drop`.
 What is printed also writes a home folder as `~`. This is not a secret detector: a secret
 in another form is stored on this machine. Use `lliki capture drop` to remove it.
 

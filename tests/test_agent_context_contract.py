@@ -41,7 +41,7 @@ PROMPTS = (
     "complete-task", "explore-impact", "initialize-project",
     "maintenance-loop", "migrate-legacy", "review-wiki",
 )
-# Bytes of the templates at 8c7993e (the 1.4.0 head): the 1.5.0 contract may not grow.
+# Bytes of the templates at 8c7993e (a development state of 1.4.0): the contract may not grow from there.
 CAPS_AT_8C7993E = {
     "CLAUDE.md": 6688,
     "integrations/generic/AGENTS.md": 2613,
@@ -474,7 +474,7 @@ class FinishSectionTests(unittest.TestCase):
 
 
 class UpgradeToTheNewInstructionsTests(unittest.TestCase):
-    """A repository made with 1.3.0 and 1.4.0 gets the new text and keeps the user's own text."""
+    """A repository made with 1.3.0 or a development state of 1.4.0 gets the new text and keeps the user's own text."""
 
     OLD_FILES = (
         ("src/lliki/templates/CLAUDE.md", "CLAUDE.md"),

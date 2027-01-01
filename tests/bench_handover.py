@@ -73,13 +73,14 @@ Usage (from the repository root)::
     PYTHONPATH=src python3 tests/bench_handover.py
     PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --calls
-    PYTHONPATH=src python3 tests/bench_handover.py --profile 1.4.0
+    PYTHONPATH=src python3 tests/bench_handover.py --profile 1.4.0-dev
     PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
     PYTHONPATH=src python3 tests/bench_handover.py --json OUT.json
 
 ``--ref`` extracts another commit of lliki with ``git archive`` and measures it
 with the call list chosen for that commit's contract, so TASK-142 can repeat the
-1.4.0 baseline after the instructions change. ``--sizes`` prints the sizes read
+baseline of 8c7993e, a development state of 1.4.0 that was never
+released, after the instructions change. ``--sizes`` prints the sizes read
 from a commit.
 """
 from __future__ import annotations
@@ -159,7 +160,7 @@ SCENARIOS = (
 )
 
 # The instruction sentences come from the repository agent contract (CLAUDE.md)
-# at 1.4.0 (8c7993e). Change these lists when the contract changes.
+# at 8c7993e, a development state of 1.4.0 that was never released. Change these lists when the contract changes.
 CONTRACT = "CLAUDE.md"
 
 CALLS_BY_SCENARIO: Dict[str, List[Dict[str, str]]] = {
@@ -278,7 +279,7 @@ SCENARIO_NOTES = {
     ),
 }
 
-# TASK-138: the 1.5.0 contract names `lliki context --no-json` as the first and only call to take
+# TASK-138: the contract of 1.4.0 names `lliki context --no-json` as the first and only call to take
 # over work. The separate scratchpad read, the git reads and the check status read leave the
 # list, and the view names the files to read next with their estimated size.
 _TAKE_OVER = "Take over work with one call: `lliki context --no-json`"
@@ -294,13 +295,13 @@ _VIEW_CALLS = (
     {"kind": "read", "label": "read the focus doc", "path": FOCUS_DOC,
      "instruction": _READ_VIEW_FILES, "source": CONTRACT},
 )
-CALLS_150: Dict[str, List[Dict[str, str]]] = {
+CALLS_140: Dict[str, List[Dict[str, str]]] = {
     name: [dict(call) for call in _VIEW_CALLS] for name in SCENARIOS
 }
 # The review of a finished task reads the task and the summary; the summary names the commits
 # by hash only and lists the checks and their states, so git log and git status stay assumed
 # and no separate check status call is needed.
-CALLS_150["review-finished-task"] = [
+CALLS_140["review-finished-task"] = [
     dict(_VIEW_CALLS[0]),
     dict(_VIEW_CALLS[2]),
     {"kind": "command", "label": "git log", "argv": ["git", "log", "--oneline", "-5"], "assumed": True,
@@ -314,10 +315,10 @@ CALLS_150["review-finished-task"] = [
 ]
 
 CALL_PROFILES = (
-    {"name": "1.4.0", "marker": "When resuming active local work:",
+    {"name": "1.4.0-dev", "marker": "When resuming active local work:",
      "calls_by_scenario": CALLS_BY_SCENARIO},
-    {"name": "1.5.0", "marker": "Take over work with one call:",
-     "calls_by_scenario": CALLS_150},
+    {"name": "1.4.0", "marker": "Take over work with one call:",
+     "calls_by_scenario": CALLS_140},
 )
 
 TASK_BODY = """# Goal
@@ -744,7 +745,7 @@ def _build_work(root: Path, env: Dict[str, str], *, large: bool = False,
         if failed.returncode != 1:
             raise RuntimeError("failing check did not fail: returncode %s" % failed.returncode)
 
-    # The 1.4.0 contract records checks with --shared and commits the task file.
+    # Both contracts record checks with --shared; the task file is committed.
     _freeze_tracked_dates(root)
     if large:
         _resize_large_task(task_path)
@@ -879,7 +880,7 @@ def collect_readings(cwd: Path, env: Dict[str, str], base: Path,
 
 def measure_repo(name: str, cwd: Path, env: Dict[str, str], base: Path,
                  calls: Optional[Sequence[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    selected = list(CALLS_150[name] if calls is None else calls)
+    selected = list(CALLS_140[name] if calls is None else calls)
     readings = collect_readings(cwd, env, base, selected)
     records = [record for record, _ in readings]
     outputs = [text for _, text in readings]

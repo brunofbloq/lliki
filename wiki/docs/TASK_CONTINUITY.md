@@ -380,8 +380,8 @@ task-scoped snapshot and then clear the designation (after `standby`/`block` a
 short recovery pointer stays in `## Current State`). Unsaved scratchpad content
 that belongs to no task is saved as an `orphan-*` snapshot before it is
 replaced, and the command names that file, without the absolute path
-(`handover.orphan` in `--json`; `handover.kept` and `handover.others` are still
-absolute there, as in 1.4.0). When only the `- **File:**` line is missing,
+(`handover.orphan` in `--json`; `handover.kept` and `handover.others` are
+absolute there). When only the `- **File:**` line is missing,
 the `- **ID:**` line still tells whose text it is, so it is saved as usual. Without both,
 `standby` and `block` of an active task refuse and change nothing. Snapshots live in `<git-common-dir>/lliki/handover/<task>.json`, or
 `.lliki-state/handover/` outside Git; they are never tracked. When a Git repository is there and Git

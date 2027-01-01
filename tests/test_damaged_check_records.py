@@ -21,8 +21,8 @@ from test_verify import VerifyCase
 PY = sys.executable
 MARKER = "import pathlib; pathlib.Path('ran.txt').write_text('x')"
 # The keys that 1.3.0, the first version that wrote recorded checks, always wrote; keys that only
-# newer versions write are optional: reason (1.4.0), skip_hint (1.5.0), contrast (after `verify
-# contrast`), so 1.3.0 and 1.4.0 records stay readable.
+# newer versions write are optional: reason, skip_hint, contrast (after `verify
+# contrast`), so the records of 1.3.0 and of the development states of 1.4.0 stay readable.
 REQUIRED = ("number", "command", "cwd", "result", "exit_code", "seconds", "timeout", "commit",
             "uncommitted", "recorded", "files", "watch", "everything", "tests", "shared")
 OPTIONAL = ("reason", "skip_hint")
@@ -259,8 +259,8 @@ class DamagedRecordTests(DamagedRecordCase):
         stored = self.original["checks"][0]
         self.assertEqual(set(REQUIRED) - set(stored), set())  # a run writes every key 1.3.0 wrote
         old = {key: stored[key] for key in REQUIRED}
-        for label, record in (("1.3.0", old), ("1.4.0", {**old, "reason": None}),
-                              ("1.4.0 with a reason", {**old, "reason": "2 tests failed"})):
+        for label, record in (("1.3.0", old), ("a development state", {**old, "reason": None}),
+                              ("a development state with a reason", {**old, "reason": "2 tests failed"})):
             with self.subTest(version=label):
                 self.damage(lambda data, record=record: data.__setitem__("checks", [record]))
                 self.check_readable()

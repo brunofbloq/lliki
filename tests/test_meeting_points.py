@@ -141,7 +141,7 @@ class SharedFolderTests(Case):
         self.assertEqual(len(self.shared_lines()), 2)
 
     def as_1_4_0(self):
-        """The lines as 1.4.0 wrote them: without a folder, and with the whole command, home folder included."""
+        """The lines as older versions wrote them: without a folder, and with the whole command, home folder included."""
         text = re.sub(r"\) in `[^`]*`, id \w{8}$", ")", self.read(REL), flags=re.MULTILINE)
         for check in self.checks():
             text = text.replace(f"- `{capture.shown(check['command'])}`: ", f"- `{verify.command_text(check['command'])}`: ")

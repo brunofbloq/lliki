@@ -203,11 +203,15 @@ excluded-tree repository, where the same traversals run on every `index` and
 - `run_doctor` in-process time includes Git subprocess calls and other
   non-traversal work; the `scandir`/`open` counts isolate traversal.
 
-## Handover cost baseline (TASK-135, 1.4.0 head `8c7993e`)
+## Handover cost baseline (TASK-135, development state `8c7993e`)
+
+`8c7993e` is a development state of 1.4.0 that was never released; the tables call it "dev". The release 1.4.0 holds
+it and the later work. The comparison with the last release, 1.3.0, is [at the end](#against-130).
+All tables count `CLAUDE.md` as the agent instructions, not `AGENTS.md`.
 
 Recorded 2026-12-31 on one Linux machine with Python 3.14.10 and Git 2.56.1.
 **No agent ran**: `tests/bench_handover.py` builds six fixed repositories in a
-temporary folder and runs, for each one, the calls that the 1.4.0 agent
+temporary folder and runs, for each one, the calls that its agent
 instructions ask for in that situation. Calls are file reads or commands; a
 command counts UTF-8 stdout and stderr. Bytes and characters are counted after
 replacing machine data (`<BASE>` for the temporary path, `<DATE>` for dates,
@@ -259,7 +263,7 @@ focus page is read because the task links it and the instructions say to load
 relevant docs; a call the instructions do not ask for (such as reading the whole
 decisions file) is not added.
 
-Checks are recorded in the fixtures as the 1.4.0 contract asks, with `--shared`,
+Checks are recorded in the fixtures as that contract asks, with `--shared`,
 and the task file is committed. The clone therefore has the failed check from
 the shared line (not from local check records); the outdated check stays missing
 there because its shared line says passed and its record does not travel.
@@ -273,7 +277,7 @@ there because its shared line says passed and its record does not travel.
 | `clone-other-machine` | 8 (6+2) | 8750 | 2187.5 | present | present | missing | missing | present | missing | present | missing | missing |
 | `review-finished-task` | 6 (4+2) | 9169 | 2292.2 | present | present | not applicable | not applicable | present | not applicable | present | present | missing |
 
-The 1.4.0 instructions do not name a command that lists captured failures, so
+The instructions of dev do not name a command that lists captured failures, so
 `last failed command` is missing in every repository; the linked worktree does
 not have the other worktree's unsaved scratchpad or uncommitted files. The
 baseline is a measurement of the instructions and calls, not a timing claim.
@@ -282,13 +286,13 @@ baseline is a measurement of the instructions and calls, not a timing claim.
 
 The profile `context-view` replaces the separate reads by one call of plain
 `lliki context`, followed by the task file and the focus page: three calls after
-the instructions. The 1.4.0 instructions do not ask for the view, so it is counted
+the instructions. The instructions of dev do not ask for the view, so it is counted
 as assumed until TASK-138 changes them; `CLAUDE.md` is unchanged and is 1672 of
 the tokens in both columns. The review of a finished task keeps its calls;
 since TASK-139 the summary in it shows the last failed command and the files that no
 check covers, for 2424.8 tokens instead of 2292.2 (+132.6).
 
-| Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-136 | TASK-137 | Difference to 1.4.0 | New facts |
+| Repository | Calls before | Calls after | Tokens (~) dev | TASK-136 | TASK-137 | Difference to dev | New facts |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `normal-handover` | 7 | 4 | 2173.0 | 2182.2 | 2196.8 | +23.8 | last failed command |
 | `large-handover` | 7 | 4 | 4717.8 | 4775.8 | 4790.2 | +72.4 | last failed command |
@@ -298,7 +302,7 @@ check covers, for 2424.8 tokens instead of 2292.2 (+132.6).
 | `review-finished-task` | 6 | 6 | 2292.2 | 2292.2 | 2292.2 (2424.8 with TASK-139) | +132.6 | last failed command |
 
 Calls include the read of `CLAUDE.md`. No fact of the baseline is lost. The
-normal, the large and the stopped handover are **above** 1.4.0 at TASK-136 and
+normal, the large and the stopped handover are **above** dev at TASK-136 and
 TASK-137, because the view repeats the goal and the criteria of the task file and adds
 facts. TASK-137 added 11 to 20 tokens: the files of the commits, the time and the
 command of the last failure, and a line where a fact is unknown. TASK-138 wins these
@@ -310,7 +314,7 @@ Reproduce (from the repository root):
 
 ```bash
 PYTHONPATH=src python3 tests/bench_handover.py
-PYTHONPATH=src python3 tests/bench_handover.py --profile 1.4.0
+PYTHONPATH=src python3 tests/bench_handover.py --profile 1.4.0-dev
 PYTHONPATH=src python3 tests/bench_handover.py --calls
 PYTHONPATH=src python3 tests/bench_handover.py --sizes 8c7993e
 PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
@@ -318,21 +322,21 @@ PYTHONPATH=src python3 tests/bench_handover.py --ref 8c7993e --json /tmp/handove
 
 `--ref` extracts another commit of lliki with `git archive` and measures it with
 the call list chosen for that commit's contract, so TASK-142 can repeat the
-1.4.0 baseline after the instructions change. The script writes only under a
+dev baseline after the instructions change. The script writes only under a
 temporary folder, sets `HOME`, `LLIKI_HOME`, `GIT_CONFIG_GLOBAL` and
 `GIT_CONFIG_SYSTEM` away from the user's values, and passes Git identity per
 call with `-c`.
 
 ### Agent instructions that take over with one call (TASK-138)
 
-The 1.5.0 contract replaces the two routing lists and the focus files by one call,
+The contract of 1.4.0 replaces the two routing lists and the focus files by one call,
 `lliki context --no-json`, then names the task and the files the view lists with their
 estimated size. `CLAUDE.md` falls from 6688 to 6330 bytes (89.5 estimated tokens); the
-other templates stay within their 1.4.0 bytes: `AGENTS.md` 2613 to 2611, `HERMES.md`
-2576 to 2575, `SKILL.md` 4362 to 4358. The script's call profile `1.5.0` is chosen by
-the contract's own sentences; `--profile 1.4.0` and `--ref 8c7993e` keep the baseline.
+other templates stay within their bytes at dev: `AGENTS.md` 2613 to 2611, `HERMES.md`
+2576 to 2575, `SKILL.md` 4362 to 4358. The script's call profile `1.4.0` is chosen by
+the contract's own sentences; `--profile 1.4.0-dev` and `--ref 8c7993e` keep the baseline.
 
-| Repository | Calls before | Calls after | Tokens (~) 1.4.0 | TASK-138 | Difference | Facts lost |
+| Repository | Calls before | Calls after | Tokens (~) dev | TASK-138 | Difference | Facts lost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `normal-handover` | 7 | 4 | 2173.0 | 2107.2 | -65.8 | 0 |
 | `large-handover` | 7 | 4 | 4717.8 | 4700.8 | -17.0 | 0 |
@@ -343,7 +347,7 @@ the contract's own sentences; `--profile 1.4.0` and `--ref 8c7993e` keep the bas
 
 The four take-over calls are the contract, the `lliki context --no-json` view, the task
 file and the focus page it names: 3 reads and 1 command, 3 calls after the instructions.
-Every repository, `large-handover` included, is below its own 1.4.0 baseline and no fact
+Every repository, `large-handover` included, is below its own dev baseline and no fact
 that was present is missing. In the normal handover the view is 1106 characters (about
 277 estimated tokens). The review of a finished task (5 calls: the contract, the task and
 `lliki task summary`, with `git log` and `git status` assumed) reads the checks from the
@@ -351,7 +355,7 @@ summary of TASK-139, so no separate `lliki task verify status` call is needed; t
 also gives the last failed command and, since TASK-141, the criterion links.
 
 TASK-152 adds 10 tokens to each row except `large-handover`, measured after TASK-154: 2117.2, 4700.8, 2088.8, 2181.2, 2093.0 and
-2259.2, all still below 1.4.0. The output of `lliki context` has the same size. The two shared check lines
+2259.2, all still below dev. The output of `lliki context` has the same size. The two shared check lines
 of the task file, which the agent reads too, now name their folder and their id.
 
 `LLIKI_AGENT=1` makes plain `lliki context` print JSON, which is larger, so the contracts
@@ -421,3 +425,23 @@ a history-only task section (`--include-history`).
 - `characters / 4` is an estimate, not any model's tokenizer.
 - `large-handover` is generated with fixed sizes from one snapshot of this
   repository; it is a size class, not a copy of its content.
+
+### Against 1.3.0
+
+The script cannot measure 1.3.0, which has no `lliki capture`. The exact figures of TASK-131 (2027-01-01, `v1.3.0`
+against this code, no agent ran, tokens are bytes / 4) give the bytes of the calls after the instructions. With
+the size of the instruction file they add up to these differences for one take-over:
+
+| Situation | Calls 1.3.0 | Calls 1.4.0 | Bytes of the calls 1.3.0 | 1.4.0 | Tokens (~) with `CLAUDE.md` | with `AGENTS.md` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| normal | 6 | 3 | 2265 | 2163 | -71 | +18 |
+| large project | 6 | 3 | 12444 | 12497 | -32 | +57 |
+| stopped before the note | 6 | 3 | 2226 | 2049 | -90 | 0 |
+| another worktree | 7 | 3 | 2509 | 2419 | -68 | +21 |
+| clone on another computer | 7 | 3 | 2086 | 2066 | -50 | +39 |
+| review of finished work | 5 | 4 | 2788 | 2727 | -60 | +28 |
+
+"No more tokens than before" holds for agents that read `CLAUDE.md` (6511 bytes in 1.3.0, 6330 now). It does not hold
+for agents that read `AGENTS.md`, which plain `lliki init` creates (2436 and 2611 bytes), or `HERMES.md` (2399 and 2575):
+they read about the same or up to 57 tokens more. They make the same smaller number of calls. The calls were counted
+by the sentences of `CLAUDE.md`. That fewer calls make an agent faster or better is not shown.

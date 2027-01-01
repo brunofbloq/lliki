@@ -303,7 +303,7 @@ class HistoryTests(point_tests.Case):
                     if entry["at"] and entry["run"] == (item["tests"] if kind == verify.VERIFY else item["exit_code"]) and item.get("run"):
                         item["run"], entry["at"] = f"{self.random.getrandbits(64):016x}", self.failure(entry["at"])
                         if kind == verify.VERIFY and self.random.random() < 0.4:
-                            del item["run"]  # as 1.4.0 wrote it
+                            del item["run"]  # as older versions wrote it
             path.write_bytes(json.dumps(data).encode("utf-8"))
 
     # ------------------------------------------------------------------ what a merge or a person does to the task file
@@ -408,7 +408,7 @@ class HistoryTests(point_tests.Case):
         self.save(place, new)
 
     def do_legacy(self, place, passes, number):
-        """A line of 1.4.0, without a folder and an id."""
+        """A line of an older version, without a folder and an id."""
         lines = self.usable(place)
         if lines:
             text = f"- `tool plain`: {'passed' if passes else 'failed'}, {tests(number)} at `abcd` (2030-01-01)"
@@ -612,7 +612,7 @@ class HistoryTests(point_tests.Case):
                 ("verify --shared", lambda: self.do_verify(run, True)), ("verify", lambda: self.do_verify(run, False)), ("capture", lambda: self.do_capture(run)),
                 ("hook", lambda: self.do_report(place, key, passes, run.number)), ("store", lambda: self.do_store(place)), ("forget", lambda: self.do_forget(place, key)), ("drop", lambda: self.do_drop(place, key)),
                 ("merge", lambda: self.do_merge(place, key)), (how, lambda: self.do_edit(place, how)), ("character", lambda: self.do_character(place)),
-                ("1.4.0", lambda: self.do_legacy(place, passes, run.number))), (10, 2, 4, 6, 2, 1, 1, 4, 3, 4, 1))[0]
+                ("older", lambda: self.do_legacy(place, passes, run.number))), (10, 2, 4, 6, 2, 1, 1, 4, 3, 4, 1))[0]
             story.append(f"{self.number}: {name} place {place}, {key}, {'passes' if passes else 'fails'}")
             if name in ("verify --shared", "verify", "capture") and choose.random() < 0.6:
                 start, finish = self.rival(place, key, story)
