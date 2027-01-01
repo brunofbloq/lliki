@@ -99,15 +99,19 @@ After the second review:
 
 Full suite, split by module: 88 modules and 1932 tests, green on Python 3.14 and on 3.9. The task file with two shared lines costs 10 tokens more than before this task; all six handovers stay below 1.4.0.
 
+After the third review, two simpler rules took the place of the special cases:
+
+- **Lines:** `verify.belongs` says whose line it is: its id and its whole text must be what this record published. Reading and writing use it, and every other line is shown with its result. A pass also removes the failed lines of the same command and folder that were in the file when its run began, from any clone. A line that somebody edited stays and is named.
+- **Masking:** each rule reads the complete word and says from where to where it would mask; the union is masked. The output of commands follows the same rule. A word with spaces is also read as a command, as after `ssh HOST`. Every pair of rules is in a generated test, in both orders.
+- **Clock:** the new random test found that a failure recorded after the clock was set back was hidden by an older pass with a later time. A failure now never gets a time before a recorded pass.
+- **A run that is not the latest any more** when it writes its line writes none, and says so. Found by reading the code.
+- `tests/test_histories.py` gives each run an identity and plays two worktrees and two other clones, with copied, edited, deleted and doubled lines, lines of 1.4.0 and a clock that goes back. 600 histories (seeds 1, 1001, 2001 and 3001, 150 each) agree with the model. Of twelve planted faults, with the four of the review among them, the twelve histories of the suite find eleven; the other one needs more histories.
+
+Full suite, split by module: 88 modules and 1940 tests, green on Python 3.14 and on 3.9. One new test needed a correction for 3.9, and its module ran again on both. The handover numbers are the same as after the second review.
+
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_histories.py`: passed, 1 test at `6d0c4d9732d9` (2027-01-01) in `.`, id ca2cc8fd
-- `python3 -m unittest discover -s tests -p test_masking.py`: passed, 14 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id b71b6d63
-- `python3 -m unittest discover -s tests -p test_meeting_points.py`: passed, 44 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id 7fa51cef
-- `python3 -m unittest discover -s tests -p test_verify.py`: passed, 38 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id e233011b
-- `python3 -m unittest discover -s tests -p test_capture.py`: passed, 22 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id 1a1fb3d8
-- `python3 -m unittest discover -s tests -p test_checkpoint.py`: passed, 72 tests at `6d0c4d9732d9` (2027-01-01) in `.`, id 5d7b698f
 <!-- lliki:managed:end id=task-checks -->
 
 <!-- lliki:managed:start id=task-completion -->

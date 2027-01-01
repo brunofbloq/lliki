@@ -227,7 +227,7 @@ class SharedFolderTests(Case):
         self.assertEqual([line for line in self.shared_lines() if ": failed" in line], [strange])
         self.assertIn("1 check(s) failed according to the task file", self.summary("--base", "HEAD"))
 
-    FLAG = (sys.executable, "-c", "import os, sys; sys.exit(0 if os.path.exists('flag') else 1)")
+    FLAG = ("git", "hash-object", "flag")  # passes when the file is there; the path of a Python can hold a home folder
 
     def another_clone(self):
         """From here on as in another clone: the same task file, and no record."""
@@ -281,9 +281,9 @@ class SharedFolderTests(Case):
         self.verified(*self.FLAG, extra=("--shared",))
         line, check = self.shared_lines()[0], self.checks()[0]
         self.assertTrue(verify.belongs(line, check))
-        for old, new in (("'flag'", "'other'"), (": passed", ": failed"), ("in `.`", "in `src`"), (", id ", ", id 0")):
-            self.assertIn(old.replace("'", "'\"'\"'"), line)
-            edited = line.replace(old.replace("'", "'\"'\"'"), new.replace("'", "'\"'\"'"))
+        for old, new in (("object flag", "object other"), (": passed", ": failed"), ("in `.`", "in `src`"), (", id ", ", id 0")):
+            self.assertIn(old, line)
+            edited = line.replace(old, new)
             self.assertFalse(verify.belongs(edited, check) or verify.belongs(edited, check, ever=True), edited)
         edited = line.replace("flag", "NEW").replace(": passed", ": failed")
         self.write(REL, self.read(REL).replace(line, edited))
