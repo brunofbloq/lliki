@@ -113,3 +113,10 @@ matter because it is not a task.
 - **Impact:** `wiki/tasks/tasks-index.md` names the current task of the local scratchpad, which does not travel. In a fresh clone `lliki check --strict` then exits 2, for example in CI. Also in 1.3.0.
 - **Reproduce:** Run `lliki task start TASK-001`, commit, clone the repository and run `lliki index --check` in the clone: stale; the refresh changes the Current Task line to None.
 - **Workaround:** Complete the task or put it on standby before the commit that CI checks, or run `lliki status --fix` in the clone.
+
+## KI-026: Work committed on main is not counted after HEAD leaves main
+
+- **Found in:** [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0]] (2027-01-01)
+- **Impact:** When a task was committed on main, and HEAD is then detached at that commit or a new branch is made from it, `lliki task summary` and the completion evidence of `lliki task complete` leave these commits out: 0 changed files. Both say how many commits are not counted and name `--base`. Work that stays on main, is pushed from main, or is on a branch that main was fast-forwarded to is counted. New since 1.3.0, whose completion evidence listed the files.
+- **Reproduce:** On main, run `lliki task start TASK-001`, commit a change, then `git checkout --detach` or `git checkout -b topic`, and run `lliki task summary TASK-001`.
+- **Workaround:** Name the commit before the work: `lliki task summary TASK-001 --base COMMIT` and `lliki task complete TASK-001 --base COMMIT`. Tried in both situations.

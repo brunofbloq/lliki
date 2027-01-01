@@ -292,6 +292,8 @@ How to reproduce each one and what to do instead is in `wiki/tasks/known-issues.
   when more than 50 failures are captured.
 - KI-014: a count of more than 4300 digits in "Recorded checks", possible only after an edit by hand, stops `lliki context`.
 - KI-016: markers in `wiki/wiki-index.md` that are moved in by 2 or 3 spaces are refused. Move them to the margin.
+- KI-026: work committed on main is left out of `task summary` and the completion evidence when HEAD is then detached there or
+  a new branch starts there. The output says so; `--base COMMIT` counts it.
 
 Also in 1.3.0:
 
