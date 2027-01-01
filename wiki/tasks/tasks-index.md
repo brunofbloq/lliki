@@ -7,7 +7,6 @@
 - [[tasks/LLIKI-048-obsidian-workflow|LLIKI-048 - README Obsidian section and vault validation (documentation only)]] — priority: high
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
-- [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0|TASK-156 - Release the work of 1.5.0 as 1.4.0]]
 
 ## Blocked
 
@@ -108,9 +107,10 @@
 - [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150]]
 - [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
 - [[tasks/TASK-154-instructions-agree-with-what-the-commands-do|TASK-154]]
+- [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0|TASK-156]]
 
 ## Current Task
 
-- **Task:** [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0|TASK-156 - Release the work of 1.5.0 as 1.4.0]]
+- None.
 
 <!-- lliki:generated:end id=folder-index -->
