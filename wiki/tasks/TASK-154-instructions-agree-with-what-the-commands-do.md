@@ -61,13 +61,13 @@ Out of scope: behaviour changes in `src/lliki/core` (TASK-152 and TASK-153 work 
 <!-- lliki:managed:start id=task-checks -->
 # Recorded checks
 
-- `python3 -m unittest discover -s tests -p test_agent_context_contract.py`: passed, 17 tests at `a772212c0980` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 8 tests at `a772212c0980` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `a772212c0980` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `a772212c0980` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 22 tests at `a772212c0980` (2027-01-01)
-- `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `a772212c0980` (2027-01-01)
-- `python -m lliki templates validate`: passed at `a772212c0980` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_agent_context_contract.py`: passed, 19 tests at `8cecf48ca5ac` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_isolation.py`: passed, 8 tests at `8cecf48ca5ac` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_maintenance_loop.py`: passed, 16 tests at `8cecf48ca5ac` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_onboarding_examples.py`: passed, 11 tests at `8cecf48ca5ac` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_handover_benchmark.py`: passed, 22 tests at `8cecf48ca5ac` (2027-01-01)
+- `python3 -m unittest discover -s tests -p test_agent_matrix.py`: passed, 21 tests at `8cecf48ca5ac` (2027-01-01)
+- `python -m lliki templates validate`: passed at `8cecf48ca5ac` (2027-01-01)
 <!-- lliki:managed:end id=task-checks -->
 
 ## Result
