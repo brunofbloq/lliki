@@ -39,6 +39,7 @@ class ProtocolTests(unittest.TestCase):
         quiet.__enter__()
         self.addCleanup(quiet.__exit__, None, None, None)
 
+    @unittest.skipIf(os.name == "nt", "the comparison runs on Linux only")
     def test_nothing_changed_since_the_freeze(self):
         self.assertTrue(BENCH["frozen"](), "run bench.py freeze, but only before the first comparison run")
 
@@ -389,6 +390,7 @@ class ProtocolTests(unittest.TestCase):
             box.start, box.Recorder = kept
             run["os"] = os
 
+    @unittest.skipIf(os.name == "nt", "the comparison runs on Linux only")
     def test_the_home_is_deleted_however_a_session_ends(self):
         good = "".join(json.dumps({"payload": p}) + "\n" for p in self.OFFER)
 
