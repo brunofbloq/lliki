@@ -7,9 +7,9 @@ Review the project wiki for semantic consistency, freshness, evidence quality,
 and information placement. This is the LLM semantic-lint workflow; deterministic
 structure checks belong to `lliki doctor`.
 
-1. If resuming active local work, read `wiki/tasks/scratchpad.md` first. Otherwise
-   start from `wiki/wiki-index.md`.
-2. Read `wiki/wiki-rules.md` and only the relevant wiki pages.
+1. Take over with one call: `lliki context --no-json`. Without the CLI, read
+   `wiki/tasks/scratchpad.md` first; otherwise start from `wiki/wiki-index.md`.
+2. Read the relevant section of `wiki/wiki-rules.md` and only the relevant wiki pages.
 3. Verify implementation-sensitive claims against source code, tests,
    configuration, specifications, Git evidence, or task evidence where
    relevant.

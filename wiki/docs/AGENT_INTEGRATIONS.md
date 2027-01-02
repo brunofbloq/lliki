@@ -14,9 +14,11 @@ opt-in and repository-local.
   lliki-managed. An unmanaged `CLAUDE.md`/`GEMINI.md` is never modified;
   `lliki integration status` reports it and proposes adoption.
 - `.hermes.md` is an optional legacy adapter (`--integrate hermes`).
-- Resume flow, in every contract: `wiki/tasks/scratchpad.md`, the referenced
-  task file, Git status and recorded commit check, listed focus files, next
-  action. New work starts at `wiki/wiki-index.md`.
+- Take-over flow, in every contract: `lliki context --no-json` first (the view
+  names the goal, open criteria, next action, blocker, commits, files, checks and
+  the files to read), then the task file and the files it names. Without the CLI,
+  `wiki/tasks/scratchpad.md`, else `wiki/wiki-index.md`. Finishing a task follows
+  the `Finish a task` section of `wiki/wiki-rules.md`.
 
 ## Compatibility Evidence
 

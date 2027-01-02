@@ -1,0 +1,26 @@
+{
+ "file": "parcels.py",
+ "replace": {
+  "the last weight of a row is too much": [
+   "if grams <= most",
+   "if grams < most"
+  ],
+  "a heavy parcel gets the last price": [
+   "    raise ValueError(\"no price",
+   "    return cents\n    raise ValueError(\"no price"
+  ],
+  "the zone does not count": [
+   "zones.TABLE.get(zone, ())",
+   "zones.TABLE.get(1, ())"
+  ],
+  "one price is typed wrong": [
+   "(2000, 1045)",
+   "(2000, 1054)",
+   "zones.py"
+  ],
+  "the command ignores the zone": [
+   "print(price(zone, grams))",
+   "print(price(1, grams))"
+  ]
+ }
+}

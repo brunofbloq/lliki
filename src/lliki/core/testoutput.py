@@ -5,6 +5,9 @@ An exit code of 0 is not enough: ``python -m unittest | tail -3`` exits with the
 It is the only place that decides that such a run did not pass; recorded checks and
 ``capture`` ask it. It sees only what was printed.
 
+:func:`skip_hint` returns a fixed text when a passed command with no such summary says
+it was skipped; the output line itself is never copied (TASK-151).
+
 :func:`hides_failure` reads the text of a shell call. It is a hint, not a shell parser:
 it never refuses anything.
 """
@@ -38,6 +41,8 @@ _SKIPPED = {"skipped", "subtests skipped"}
 _BAD = {"failed": "failure", "subtests failed": "failure", "error": "error", "errors": "error"}
 _KNOWN = _RAN | _SKIPPED | set(_BAD) | {"deselected", "warning", "warnings", "rerun", "subtests passed"}
 _NO_TESTS = "no test ran"
+_PROBLEM = re.compile(r"the test summary (?:says that no test ran|reports (?:a failure|(?:{0})(?: and (?:{0}))*))".format(
+    r"1 (?:failure|error|unexpected success)|(?!1 )[1-9][0-9]* (?:failures|errors|unexpected successes)"))
 
 
 def _count(number: int, word: str) -> str:
@@ -101,6 +106,125 @@ def read_summary(output: str) -> Optional[Summary]:
         else:
             found = _unittest(int(match.group("ran")), match.group("verdict"), match.group("detail") or "")
     return found
+
+
+# ----------------------------------------------------------------- skip hints
+
+SKIP_HINT = "the output says that checks were skipped or none ran"
+MAX_HINT_CHARS = 65536  # each end of longer output is read up to this many characters, no further
+_SKIP_WORD = re.compile(r"(?:skipped|skip)", re.IGNORECASE)
+_SKIP_LABEL = re.compile(r"^(?:warning|warn|notice|note|info|error)\s*[:=]\s*", re.IGNORECASE)
+_SKIP_EXCLUDE = "./\\_"
+_SKIP_PHRASES = (
+    re.compile(r"(?<!skipped )(?<!skip )\b0 (?:tests?|checks?)\b"
+               r"(?=\s*[.,;:!?()[\]{}-]|\s+(?:ran|run|executed|collected|found)\b|\s+were\s+found\b|\s*$)",
+               re.IGNORECASE),
+    re.compile(r"\bno (?:tests?|checks?) (?:ran|run|executed|found|were found|to run)\b", re.IGNORECASE),
+    re.compile(r"\bnothing to (?:do|check|be done)\b", re.IGNORECASE),
+)
+# A run that also shows a pass or a check gets no hint (TASK-151 fix).
+_PASS_EVIDENCE = (
+    re.compile(r"^\s*ok(?:\s|$)", re.IGNORECASE),
+    re.compile(r"^\s*PASS\s*$"),
+    re.compile(r"---\s*PASS\b"),
+    re.compile(r"^\s*[✓✔√]"),
+    re.compile(r"\b[1-9]\d*\s*%\s+(?:tests?\s+)?passed\b", re.IGNORECASE),
+    re.compile(r"\b[1-9]\d*\s+(?:(?!not\b|never\b|no\b)\w+\s+){0,2}"
+               r"(?:passed|successful|succeeded|checked|ran|run|executed|started|passing)\b", re.IGNORECASE),
+    re.compile(r"\b[1-9]\d*\s+ok\b", re.IGNORECASE),
+    re.compile(r"\b(?:passed|successful|checked|succeeded)(?:\s{0,16}[:=]\s{0,16}|\s{1,16})[1-9]\d*\b", re.IGNORECASE),
+    re.compile(r"\b[1-9]\d*\s+(?:tests?|checks?)\b[^\n]{0,80}?\b0 failures?\b", re.IGNORECASE),
+    re.compile(r"\bOK\s*\(\d+\s+tests?\)", re.IGNORECASE),
+    re.compile(r"\bchecked\s+[1-9]\d*\b", re.IGNORECASE),
+    re.compile(r"^\s*#\s*pass\s+[1-9]\d*\b", re.IGNORECASE),
+    re.compile(r"\ball\s+(?:(?!not\b|never\b|no\b)\w+\s+){0,2}passed\b", re.IGNORECASE),
+)
+
+
+def _hint_windows(text: str) -> Tuple[str, ...]:
+    """Complete lines from the start and the end of ``text``, at most ``2 * MAX_HINT_CHARS``."""
+    if len(text) <= MAX_HINT_CHARS:
+        return (text,)
+    head = text[:MAX_HINT_CHARS]
+    tail = text[-MAX_HINT_CHARS:]
+    at = tail.find("\n")
+    tail = tail[at + 1:] if at >= 0 else ""  # a line cut in the middle is not a line
+    return (head, tail)
+
+
+def _strip_markers(line: str) -> str:
+    """Drop leading whitespace, punctuation and symbols, but not a path such as ``./skip``."""
+    at = 0
+    while at < len(line) and not line[at].isalnum() and line[at] not in _SKIP_EXCLUDE:
+        at += 1
+    return line[at:]
+
+
+def _ends_word(after: str) -> bool:
+    if not after:
+        return True
+    char = after[0]
+    if char.isspace() or char in ":;,)]}!?*":
+        return True
+    return char == "." and (len(after) == 1 or after[1].isspace())  # a sentence, not "skip.py"
+
+
+def _is_count(after: str) -> bool:
+    """``skipped: N``, ``skipped N files`` and ``skipped: none`` are counts, not a message."""
+    text = after.lstrip()
+    if text[:1] in (":", "="):
+        text = text[1:].lstrip()
+    if text[:1] == "(":
+        text = text[1:].lstrip()
+    if text[:1].isdigit():
+        return True
+    return text[:4].lower() == "none" and (len(text) == 4 or not (text[4].isalnum() or text[4] == "_"))
+
+
+def _line_says_skipped(line: str) -> bool:
+    plain = _strip_markers(line)
+    label = _SKIP_LABEL.match(plain)
+    if label:
+        plain = plain[label.end():]
+    match = _SKIP_WORD.match(plain)
+    if match:
+        after = plain[match.end():]
+        if _ends_word(after) and not _is_count(after):
+            return True
+    return any(pattern.search(line) for pattern in _SKIP_PHRASES)
+
+
+def skip_hint(output: str) -> str:
+    """``SKIP_HINT`` when a passed command's output says checks were skipped or none ran, else ``""``.
+
+    No hint when the output also shows that something passed or was checked. Fixed text
+    only: output can hold a secret, so no line of it is returned. Reads at most the first
+    and last ``MAX_HINT_CHARS`` characters, one line at a time, in linear time. Callers use
+    it only when no ``unittest`` or ``pytest`` summary was read."""
+    windows = []
+    found = False
+    for window in _hint_windows(output):
+        window = _COLOR.sub("", window.replace("\r\n", "\n").replace("\r", "\n"))
+        windows.append(window)
+        if not found and any(_line_says_skipped(line) for line in window.split("\n")):
+            found = True
+    if not found:
+        return ""
+    for window in windows:
+        for line in window.split("\n"):
+            if _line_says_skipped(line):  # a line that starts with the skip word is not proof of a pass
+                continue
+            if any(pattern.search(line) for pattern in _PASS_EVIDENCE):
+                return ""
+    return SKIP_HINT
+
+
+def is_remark(text: str, result: str, counted: bool) -> bool:
+    """Whether ``text`` is what a recorded ``result`` can say in brackets, with or without a count of tests."""
+    if result == "passed":
+        return re.fullmatch(r"[1-9][0-9]* skipped", text) is not None or (text == SKIP_HINT and not counted)
+    start = "exit code 0, but "
+    return result == "failed" and text.startswith(start) and _PROBLEM.fullmatch(text[len(start):]) is not None
 
 
 # ---------------------------------------------------------------- shell calls

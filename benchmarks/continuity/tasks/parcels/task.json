@@ -1,0 +1,19 @@
+{
+ "kind": "the work so far is in another worktree",
+ "history_matters": true,
+ "commits": [
+  "Price of a parcel",
+  "Read the zone from the command line"
+ ],
+ "uncommitted": true,
+ "sources": [
+  "parcels.py",
+  "zones.py"
+ ],
+ "decision_checks": [
+  "test_command",
+  "test_prices_of_the_user",
+  "test_too_heavy"
+ ],
+ "rejected_check": null
+}

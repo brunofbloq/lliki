@@ -33,14 +33,15 @@ REQUIRED_COMMANDS = (
     "lliki doc -n",
     "lliki decisions new",
     "lliki lessons new",
-    "lliki append TASK-... --heading Result --file result.md",
+    "lliki task append TASK-... --heading Result --file result.md",
     "lliki task verify run <id> --shared --",
     "lliki task verify status <id>",
     "lliki capture -- <command>",
     "--from-capture <n>",
     "lliki task summary <id>",
-    'lliki task complete --json --not-verified "..."',
-    "lliki check --strict --json",
+    'lliki task complete <id> --no-json --not-verified "..."',
+    "lliki status --strict --json",
+    "lliki status --fix",
     "LLIKI_NO_INPUT=1",
     "--non-interactive",
     "--json",
@@ -237,7 +238,7 @@ class UpdateBehaviourTests(unittest.TestCase):
                 text = (root / name).read_text(encoding="utf-8")
                 self.assertIn("## LLIKI Maintenance Loop", text, name)
                 self.assertIn("lliki task -n", text, name)
-                self.assertIn("lliki check --strict --json", text, name)
+                self.assertIn("lliki status --strict --json", text, name)
             self.assertTrue((root / "CLAUDE.md").read_text(encoding="utf-8").startswith("# User rules\n\n"))
 
             self.assertEqual(run("templates", "diff", "--root", str(root), "--json")[0], 0)

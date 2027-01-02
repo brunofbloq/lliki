@@ -1,7 +1,7 @@
 # Knowledge Search, Index Check and Revision Management
 
-Contract for `lliki search`, `lliki index --check`, `lliki doctor --stale` and
-`lliki doc` (LLIKI-072, roadmap features F11 and F14). Decisions:
+Contract for `lliki search`, `lliki index --check` (the older name of `lliki status`
+for this check), `lliki doctor --stale` and `lliki doc` (LLIKI-072, roadmap features F11 and F14). Decisions:
 [[decisions|DEC-024 to DEC-028]]. WP05/WP07 build on the exit codes and JSON
 shapes below; both are versioned by `schema_version`.
 
@@ -92,9 +92,11 @@ stale, or a `[[link]]` in a non-private wiki document resolves to nothing;
 (stale), `unchanged`, `stale` (missing + stale), `broken_links`
 (`[{"source", "target"}]`), `skipped` (non-UTF-8 files), `warnings`, and
 `hints` (`[{"code", "path", "hint", "fix_command"?}]`): `missing-index` and
-`stale-index` entries suggest `lliki index <folder>` in `fix_command`, while
-`broken-link` entries are manual hints. Hints are additive; existing fields
-and exit codes are unchanged.
+`stale-index` entries name `lliki status --fix` in `hint` and keep
+`lliki index <folder>` in `fix_command`, while `broken-link` entries are manual hints.
+`lliki status --json` nests the same report, and `lliki status --fix` refreshes the same
+generated indexes first (it exits `1` or `2` while other problems remain). Hints are
+additive; existing fields and exit codes are unchanged.
 
 ## Revision management
 

@@ -1,0 +1,25 @@
+{
+ "file": "sizes.py",
+ "replace": {
+  "the comma is left out": [
+   "text.replace(\",\", \".\")",
+   "text.replace(\",\", \"\")"
+  ],
+  "a comma is refused": [
+   "text.replace(\",\", \".\")",
+   "text"
+  ],
+  "small letters are refused": [
+   ".upper()",
+   ""
+  ],
+  "empty lines stop it": [
+   " if line.strip())",
+   ")"
+  ],
+  "decimals are cut": [
+   "round(float(match.group(1)) * UNITS[match.group(2)])",
+   "int(float(match.group(1))) * UNITS[match.group(2)]"
+  ]
+ }
+}

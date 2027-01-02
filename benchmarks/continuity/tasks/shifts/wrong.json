@@ -1,0 +1,21 @@
+{
+ "file": "shifts.py",
+ "replace": {
+  "only the last shift counts": [
+   "worked.get(name, 0) + hours",
+   "hours"
+  ],
+  "night shifts are left out": [
+   "(minutes(end) - minutes(start)) % (24 * 60) / 60",
+   "max(0, minutes(end) - minutes(start)) / 60"
+  ],
+  "every shift is rounded": [
+   "+ hours(start, end)",
+   "+ round(hours(start, end) * cents) / cents"
+  ],
+  "people are not sorted": [
+   "in sorted(pay(argv[1], int(argv[2])).items())",
+   "in pay(argv[1], int(argv[2])).items()"
+  ]
+ }
+}

@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 from .backups import safe_update
+from .fences import headings, outside, unclosed
 from .frontmatter import is_private, legacy_block
-from .fsutil import atomic_write, file_lock
-from .patching import extract_section, replace_section
+from .fsutil import atomic_write, file_lock, markdown_files, open_regular, read_regular_text
+from .patching import check_files, extract_section, regions, replace_section
 from .paths import index_name_for
 from .tasks import active_task_record, load_tasks
 
@@ -24,7 +25,6 @@ TASK_GROUPS = ("Active", "Standby", "Blocked", "Planned", "Closed")
 # Closed tasks remain discoverable by ID, without cluttering the current-work route.
 TERMINAL_STATUSES = {"completed", "done", "cancelled", "canceled"}
 
-_HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
 def wiki_base(root: Path) -> Path:
@@ -95,7 +95,7 @@ def iter_wiki_dirs(wiki: Path) -> List[Path]:
 
 def _read_text(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        return read_regular_text(path)
     except (UnicodeDecodeError, OSError):
         return ""
 
@@ -127,8 +127,7 @@ def _label_from_text(text: str) -> Optional[str]:
     title = frontmatter_value(text, "title")
     if title:
         return _safe_label(title)
-    match = _HEADING.search(text)
-    return _safe_label(match.group(1) if match else None)
+    return _safe_label(next((heading.title for heading in headings(text) if heading.level == 1 and heading.title), None))
 
 
 label_from_text = _label_from_text  # public: the label a document gets in its folder index
@@ -141,7 +140,7 @@ def is_private_document(path: Path) -> bool:
     """:func:`frontmatter.is_private` of a file, also of one that is not valid UTF-8.
     A file that exists and cannot be read counts as private."""
     try:
-        with path.open("rb") as handle:
+        with open_regular(path) as handle:
             data = handle.read(_PRIVACY_BYTES + 1)
     except FileNotFoundError:
         return False
@@ -183,13 +182,11 @@ def _group_of(status: str) -> str:
 def _manual_links(existing_text: str) -> set[str]:
     """Wikilink targets present outside the generated region and outside
     fenced code blocks."""
-    stripped = re.sub(
-        r"<!-- lliki:generated:start id=folder-index -->.*?<!-- lliki:generated:end id=folder-index -->",
-        "",
-        existing_text,
-        flags=re.DOTALL,
-    )
-    stripped = re.sub(r"^(`{3,}|~{3,}).*?\n.*?\n\1[ \t]*$\n?", "", stripped, flags=re.DOTALL | re.MULTILINE)
+    lines = existing_text.split("\n")
+    for region in regions(existing_text).spans:
+        if (region.kind, region.id) == ("generated", GENERATED_ID):
+            lines[region.first:region.last + 1] = [""] * (region.last + 1 - region.first)
+    stripped = "\n".join(line for _, line in outside(lines))
     stripped = re.sub(r"`[^`\n]*`", "", stripped)
     return {m.group(1).split("#", 1)[0] for m in re.finditer(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]", stripped)}
 
@@ -245,7 +242,7 @@ def render_region(root: Path, folder: Path, existing_text: str = "") -> str:
         lines.append("")
     else:
         documents = sorted(
-            path for path in folder.glob("*.md") if path != own and ".bak." not in path.name
+            path for path in markdown_files(folder) if path != own and ".bak." not in path.name
         )
         already = _manual_links(existing_text)
         has_public = False
@@ -282,9 +279,19 @@ def region_is_current(root: Path, folder: Path) -> bool:
 
 
 def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Optional[str]:
-    """Ensure and refresh one folder index. Returns 'created'/'refreshed'/None."""
+    """Ensure and refresh one folder index. Returns 'created'/'refreshed'/None. Damaged generated
+    markers raise ValueError that names the index file which has to be repaired first (TASK-149)."""
     wiki = wiki_base(root)
     target = index_path(folder, wiki)
+    try:
+        return _refresh_folder(root, folder, target, dry_run=dry_run)
+    except ValueError as exc:
+        relative = target.relative_to(root).as_posix()
+        raise ValueError(f"{relative}: {exc}") from None
+
+
+def _refresh_folder(root: Path, folder: Path, target: Path, *, dry_run: bool) -> Optional[str]:
+    wiki = wiki_base(root)
     region = render_region(root, folder, _read_text(target))
     if not target.exists():
         if not dry_run:
@@ -296,6 +303,9 @@ def refresh_folder(root: Path, folder: Path, *, dry_run: bool = False) -> Option
         return "created"
     existing = _read_text(target)
     if extract_section(existing, GENERATED_ID, kind="generated") is None:
+        opened = unclosed(existing)
+        if opened:  # the region would be code, and the next refresh would add one more
+            raise ValueError(f"the code block opened in line {opened} is never closed; close it first")
         updated = f"{existing.rstrip()}\n\n{region}"
         changed = updated != existing
         if changed and not dry_run:
@@ -336,6 +346,7 @@ def refresh_indexes(root: Path, folders: Optional[Iterable[str]] = None, *, dry_
         all_dirs = sorted(set(selected))
 
     buckets: dict = {"created": [], "refreshed": [], "unchanged": []}
+    check_files(root, [index_path(directory, wiki) for directory in all_dirs])
     for directory in all_dirs:
         action = refresh_folder(root, directory, dry_run=dry_run) or "unchanged"
         buckets[action].append(index_path(directory, wiki).relative_to(root).as_posix())

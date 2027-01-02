@@ -1,0 +1,24 @@
+{
+ "file": "shop.py",
+ "replace": {
+  "the other half of the south is forgotten": [
+   "\"barrel\": 6000",
+   "\"barrel\": 60",
+   "south.py"
+  ],
+  "one price of the south is converted twice": [
+   "\"hook\": 500",
+   "\"hook\": 50000",
+   "south.py"
+  ],
+  "the west is forgotten": [
+   "\"pump\": 110000",
+   "\"pump\": 1100",
+   "west.py"
+  ],
+  "the total is printed in cents": [
+   "\"%d.%02d EUR\" % divmod(total(importlib.import_module(argv[0]).PRICES, argv[1:]), 100)",
+   "\"%d EUR\" % total(importlib.import_module(argv[0]).PRICES, argv[1:])"
+  ]
+ }
+}

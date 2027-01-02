@@ -609,7 +609,7 @@ class LegacyRepositoryTests(IsolatedHome):
         todo.write_text('---\nid: LLIKI-052\ntitle: "Todo task"\nstatus: todo\n---\n# Todo\n', encoding="utf-8")
         (tasks / "scratchpad.md").write_text(LEGACY_SCRATCHPAD, encoding="utf-8")
         done_before, todo_before = done.read_bytes(), todo.read_bytes()
-        self.assertEqual(self.make("context", "--json")[1].count("LLIKI-054"), 1)
+        self.assertEqual(json.loads(self.make("context", "--json")[1])["active_task"], "wiki/tasks/LLIKI-054-old-task.md")
         statuses = {t["id"]: t["status"] for t in json.loads(self.make("task", "list", "--json")[1])["tasks"]}
         self.assertEqual(statuses["LLIKI-054"], "active")
         self.assertEqual(statuses["LLIKI-053"], "completed")

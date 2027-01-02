@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
+import unicodedata
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import docrefs, gitinfo, records
+from . import criteria, docrefs, gitinfo, patching, records
 from . import issues as issues_log
 from .backups import state_dir
 from .cleanup import scan_artifacts, tracked_operation_files
-from .fsutil import display_path
+from .fences import level_two, scan, unread
+from .frontmatter import is_private
+from .fsutil import display_path, is_link_like, is_markdown, markdown_files, read_regular_text
 from .gitignore import has_scratchpad_ignore, has_task_backup_ignore
 from .gitinfo import local_exclude_contains, tracked_files
 from .links import WIKI_LINK as _WIKI_LINK
@@ -25,7 +29,6 @@ from .indexing import (
     is_raw_path,
     iter_wiki_dirs,
     region_is_current,
-    render_region,
 )
 from .paths import (
     RAW_RELATIVE_PATH,
@@ -83,6 +86,7 @@ _STATIC_HINTS: Dict[str, tuple] = {
     "scratchpad-oversized": ("Trim the scratchpad to the checklist sections; move detail into tasks or notes.", None),
     "scratchpad-multiple-tasks": ("Keep only the active task reference in the scratchpad.", None),
     "scratchpad-missing-task-reference": ("Reference the active task file (wiki/tasks/<task>.md) in the scratchpad.", None),
+    "unclosed-code-block": ("Close the code block: what stands below its first line is read as code.", None),
     "scratchpad-missing-next-action": ("Record the next action in the scratchpad's Next Action section.", None),
     "scratchpad-too-many-findings": ("Keep at most five Confirmed Outcomes bullets in the scratchpad.", None),
     "scratchpad-too-many-blockers": ("Keep at most three Active Blockers bullets in the scratchpad.", None),
@@ -97,6 +101,7 @@ _STATIC_HINTS: Dict[str, tuple] = {
         "Remove the legacy mutable section from wiki/wiki-index.md; lliki maintains generated indexes.",
         None,
     ),
+    "damaged-managed-markers": (f"Repair them by hand: {patching.REPAIR}. Until then lliki writes nothing to this file.", None),
     "duplicate-managed-marker": ("Keep exactly one lliki managed region for each marker id.", None),
     "duplicate-task-id": ("Give every task a unique id in its front matter.", None),
     "task-invalid-status": (
@@ -131,6 +136,10 @@ _STATIC_HINTS: Dict[str, tuple] = {
         "Point the reference at the current repository path, or write an illustrative path as a placeholder or inside an example.",
         None,
     ),
+    "doc-missing-link": (
+        "Point the link at the file or folder it means, or write an illustrative link as a placeholder or inside an example.",
+        None,
+    ),
     "doc-backing-missing": (
         "Point the backed-by marker at an existing repository file, or remove the marker.",
         None,
@@ -156,7 +165,6 @@ _STATIC_HINTS: Dict[str, tuple] = {
     WIKI006: ("Remove or rename the stray index.md; each folder uses its named <folder>-index.md.", None),
 }
 
-_MANAGED_MARKER = re.compile(r"<!--\s*lliki:(?:managed|generated):(?:start|end)\s+id=([^ ]+)\s*-->")
 _LEGACY_SCRATCHPAD_HEADINGS = (
     "## Task",
     "## Current Checkpoint",
@@ -176,17 +184,16 @@ _LEGACY_INDEX_SECTIONS = (
     "## Project-Level Blockers",
     "## Recent Significant Changes",
 )
-_SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _NO_ACTIVE = re.compile(r"^\s*No active task\.\s*$", re.MULTILINE | re.IGNORECASE)
 
 
 def _section_text(text: str, heading: str) -> str | None:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() != heading.lower():
+        if match.title.lower() != heading.lower():
             continue
-        start = match.end()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        start = match.end
+        end = matches[index + 1].start if index + 1 < len(matches) else len(text)
         return text[start:end].strip()
     return None
 
@@ -210,11 +217,16 @@ def _issue(severity: str, code: str, path: str, detail: str | None = None) -> Di
 
 
 def _wiki_folder_command(relative: str) -> str:
-    """Suggested ``lliki index <folder>`` command for a path under ``wiki/``."""
+    """Suggested ``lliki index <folder>`` command for a path under ``wiki/`` (``fix_command``)."""
     parent = Path(relative).parent.as_posix()
     if parent.startswith("wiki/"):
         return f"lliki index {parent[len('wiki/'):]}"
     return "lliki index"
+
+
+# The form the hint texts name for a refresh: `lliki status --fix` does the same, while
+# `fix_command` keeps its `lliki index [folder]` value (DEC-081).
+_REFRESH = "lliki status --fix"
 
 
 def _issue_hint(issue: Dict[str, str]) -> tuple:
@@ -223,12 +235,12 @@ def _issue_hint(issue: Dict[str, str]) -> tuple:
     path = issue.get("path", "")
     detail = issue.get("detail") or ""
     if code in {WIKI001, WIKI003, WIKI005, WIKI007}:
-        command = _wiki_folder_command(path)
+        command = _wiki_folder_command(path)  # fix_command keeps `lliki index <folder>` (DEC-081)
         text = {
-            WIKI001: f"Run `{command}` to create the missing folder index.",
-            WIKI003: f"Link the document from a folder index or run `{command}` to add it.",
-            WIKI005: f"Run `{command}` to refresh the stale generated index.",
-            WIKI007: f"Run `{command}` to link the child folder index.",
+            WIKI001: f"Run `{_REFRESH}` to create the missing folder index.",
+            WIKI003: f"Link the document from a folder index or run `{_REFRESH}` to add it.",
+            WIKI005: f"Run `{_REFRESH}` to refresh the stale generated index.",
+            WIKI007: f"Run `{_REFRESH}` to link the child folder index.",
         }[code]
         return text, command
     if code in {"private-document-tracked", "tracked-operation-file", "scratchpad-tracked"}:
@@ -267,7 +279,7 @@ def _is_tracked(root: Path, relative_path: str) -> bool:
 
 
 def _frontmatter_data(path: Path) -> dict[str, str] | None:
-    text = path.read_text(encoding="utf-8")
+    text = read_regular_text(path)
     block = legacy_block(text)
     if block is None:
         return None
@@ -289,7 +301,7 @@ def _check_agent_contracts(root: Path, issues: List[Dict[str, str]]) -> None:
         try:
             span = locate_section(text, section_id)
         except ValueError:
-            issues.append(_issue("warning", "agent-markers-malformed", target, "duplicated, unbalanced or reversed managed markers"))
+            issues.append(_issue("warning", "agent-markers-malformed", target, str(patching.problem(text))))
             continue
         if span is not None and agent != "claude" and "CLAUDE.md" in text and not (root / "CLAUDE.md").exists():
             issues.append(
@@ -341,7 +353,7 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
             and not (at_root and name in skip)
             and not is_examples_path(wiki, here / name)
         )
-        found.extend(here / name for name in files if name.endswith(".md"))
+        found.extend(here / name for name in files if is_markdown(name))
     found.sort()
     return found
 
@@ -349,6 +361,169 @@ def _iter_wiki_markdown(wiki: Path, *, skip_templates: bool = False) -> List[Pat
 # Managed files reported as warnings, not errors, when missing: local state, and files a
 # newer template pack added (repositories upgraded without `lliki update` are not broken).
 _SOFT_MISSING_FILES = frozenset({SCRATCHPAD_RELATIVE_PATH, "wiki/tasks/known-issues.md"})
+
+
+# ``_listing`` result when the folder cannot be read: tell nothing, so warn nothing.
+_UNREADABLE_FOLDER = object()
+
+
+def _normal(name: str) -> str:
+    """A name in NFC, so NFC and NFD spellings of the same character compare equal."""
+    return name if name.isascii() else unicodedata.normalize("NFC", name)
+
+
+def _entry_is_link(entry: "os.DirEntry[str]") -> bool:
+    """True for a symlink or (Python 3.12+) Windows junction, as :func:`is_link_like`."""
+    return entry.is_symlink() or bool(getattr(entry, "is_junction", lambda: False)())
+
+
+def _listing(root: Path, relative: str, cache: "Dict[str, Any]") -> Any:
+    """``_normal(name) -> (name, is_link)`` for one folder (``""`` is the root),
+    read at most once per run, or ``_UNREADABLE_FOLDER`` when its entries cannot be
+    read."""
+    if relative in cache:
+        return cache[relative]
+    directory = root / relative if relative else root
+    try:
+        with os.scandir(directory) as scan:
+            entries = list(scan)
+    except (FileNotFoundError, NotADirectoryError):
+        value: Any = {}
+    except OSError:
+        value = _UNREADABLE_FOLDER
+    else:
+        value = {}
+        for entry in entries:
+            value.setdefault(_normal(entry.name), (entry.name, _entry_is_link(entry)))
+    cache[relative] = value
+    return value
+
+
+def _exists_exact(root: Path, relative: str, cache: "Dict[str, Any]") -> bool:
+    """True when every part of ``relative`` exists with exactly this case (in NFC),
+    without following a link, so a case-insensitive filesystem gives the same answer
+    as a case-sensitive one. A link component is treated as existing, never followed.
+    ``cache`` holds the folder listings of one run."""
+    current = ""
+    for part in relative.split("/"):
+        names = _listing(root, current, cache)
+        if names is _UNREADABLE_FOLDER:
+            return True  # cannot tell: do not warn
+        found = names.get(_normal(part))
+        if found is None:
+            return False
+        actual, linked = found
+        if linked:
+            return True
+        current = f"{current}/{actual}" if current else actual
+    return True
+
+
+def _document_base(root: Path, document: Path) -> Optional[str]:
+    """The document's folder relative to ``root`` as a posix path for link resolution."""
+    try:
+        return document.parent.relative_to(root).as_posix()
+    except ValueError:
+        return None
+
+
+def _link_path(base: Optional[str], target: str) -> Optional[str]:
+    """The repository-relative path of ``target``, read from the document folder
+    ``base``, or ``None`` when it climbs out of the repository or names a generated,
+    local or private-note location."""
+    if base is None:
+        return None
+    joined = posixpath.normpath(f"{base}/{target}" if base not in {"", "."} else target)
+    if joined in {"", ".", ".."} or joined.startswith("../"):
+        return None  # leaves the repository: never followed
+    if docrefs.is_never_checked(joined):
+        return None
+    if joined.startswith("wiki/notes/"):
+        return None  # a private note can be present only where it lies
+    return joined
+
+
+def _submodule_paths(root: Path) -> "Set[str]":
+    """Paths of the submodules (Git index entries of mode 160000), in NFC."""
+    completed = gitinfo.run_git(root, "ls-files", "-z", "--stage", timeout=30)
+    if completed is None or completed.returncode != 0:
+        return set()
+    found: Set[str] = set()
+    for entry in completed.stdout.decode("utf-8", "surrogateescape").split("\0"):
+        meta, sep, name = entry.partition("\t")
+        if sep and meta.startswith("160000 "):
+            found.add(_normal(name))
+    return found
+
+
+def _inside_submodule(relative: str, submodules: "Set[str]") -> bool:
+    relative = _normal(relative)
+    return any(relative == path or relative.startswith(path + "/") for path in submodules)
+
+
+def _inside_link_or_nested_repo(root: Path, relative: str) -> bool:
+    """True when a folder on the way to ``relative`` is a link or holds a ``.git`` entry:
+    a path through a symlinked folder, a nested repository or a submodule, which
+    ``git check-ignore`` refuses to answer."""
+    current = root
+    parts = relative.split("/")
+    for index, part in enumerate(parts):
+        current = current / part
+        if is_link_like(current):
+            return True
+        if index < len(parts) - 1 and os.path.lexists(current / ".git"):
+            return True
+    return False
+
+
+def _check_ignore(root: Path, names: "List[str]") -> "Tuple[Optional[Set[str]], bool]":
+    """``(answers, retry)`` for one ``git check-ignore`` call: ``answers`` is ``None``
+    when Git did not answer, and ``retry`` is False when it could not run or timed out."""
+    completed = gitinfo.run_git(
+        root, "check-ignore", "-z", "--stdin", timeout=30,
+        input="\0".join(names).encode("utf-8", "surrogateescape"),
+    )
+    if completed is None:
+        return None, False  # could not run or timed out: asking again cannot help
+    if completed.returncode not in (0, 1):
+        return None, True
+    return {name for name in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if name}, False
+
+
+def _ignore_answers(root: Path, questions: "List[str]") -> "Set[str]":
+    """Ignored names for ``questions``. One call normally; if Git refuses the question
+    (a path it cannot judge), split it so one refused path does not lose the answers
+    for the others."""
+    answers, retry = _check_ignore(root, questions)
+    if answers is not None:
+        return answers
+    if not retry or len(questions) <= 1:
+        return set()
+    middle = len(questions) // 2
+    return _ignore_answers(root, questions[:middle]) | _ignore_answers(root, questions[middle:])
+
+
+def _ignored_paths(root: Path, paths: "List[str]") -> "Set[str]":
+    """The subset of ``paths`` that Git ignores. One call for all of them; ``<path>/any``
+    is asked too only for a path without an extension, so an ignored folder counts but a
+    whitelist such as ``*``, ``!*/``, ``!*.md`` does not hide a dead file. Paths through
+    a symlinked folder or inside a submodule are left out, and there is no call when
+    there is nothing to ask or Git is not available."""
+    wanted = sorted(set(paths))
+    if not wanted or gitinfo.git_info(root) is None:
+        return set()
+    submodules = _submodule_paths(root)
+    owners: "Dict[str, List[str]]" = {}
+    for target in wanted:
+        if _inside_submodule(target, submodules) or _inside_link_or_nested_repo(root, target):
+            continue
+        questions = (target,) if "." in target.rsplit("/", 1)[-1] else (target, target + "/any")
+        for question in questions:
+            owners.setdefault(question, []).append(target)
+    if not owners:
+        return set()
+    answers = _ignore_answers(root, sorted(owners))
+    return {target for question in answers for target in owners.get(question, ())}
 
 
 def run_doctor(root: Path) -> Dict[str, Any]:
@@ -376,7 +551,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             issues.append(_issue(severity, "missing-file", item.target, detail))
             continue
         if item.needs_context:
-            text = path.read_text(encoding="utf-8")
+            text = read_regular_text(path)
             if "NEEDS_CONTEXT: LLM_OR_HUMAN" in text or "Needs validation" in text:
                 issues.append(_issue("warning", "needs-context", item.target))
     _check_agent_contracts(root, issues)
@@ -387,7 +562,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
             issues.append(_issue("warning", "missing-scratchpad", SCRATCHPAD_RELATIVE_PATH))
     else:
         try:
-            scratchpad_text = scratchpad.read_text(encoding="utf-8")
+            scratchpad_text = read_regular_text(scratchpad)
         except UnicodeDecodeError:
             issues.append(_issue("warning", "non-utf8", SCRATCHPAD_RELATIVE_PATH))
             scratchpad_text = ""
@@ -409,7 +584,13 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         if not inactive and not task_refs:
             issues.append(_issue("warning", "scratchpad-missing-task-reference", SCRATCHPAD_RELATIVE_PATH))
         next_action = _section_text(scratchpad_text, "Next Action")
-        if not inactive and (not next_action or next_action.strip().lower() in {"none.", "none", "- none.", "- none"}):
+        found = scan(scratchpad_text, comments=True)
+        hidden = unread(found, "Next Action") or unread(found, "Blocker") or unread(found, "Task")
+        opened = found.opened
+        if hidden or opened:
+            issues.append(_issue("warning", "unclosed-code-block", SCRATCHPAD_RELATIVE_PATH,
+                                 hidden.reason if hidden else f"the code block opened in line {opened} is never closed"))
+        if not (hidden and next_action is None) and not inactive and (not next_action or next_action.strip().lower() in {"none.", "none", "- none.", "- none"}):
             issues.append(_issue("warning", "scratchpad-missing-next-action", SCRATCHPAD_RELATIVE_PATH))
         if _bullet_count(_section_text(scratchpad_text, "Confirmed Outcomes")) > 5:
             issues.append(_issue("warning", "scratchpad-too-many-findings", SCRATCHPAD_RELATIVE_PATH))
@@ -440,12 +621,14 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
         record_logs = {kind.path: kind for kind in (*records.KINDS.values(), issues_log.ISSUE)}
         top_level = {entry.name for entry in root.iterdir()}
+        listing_cache: Dict[str, Any] = {}
+        missing_links: List[Tuple[str, str, str]] = []
         for path in _iter_wiki_markdown(wiki):
             if ".backup" in path.parts or is_raw_path(wiki, path):
                 continue
             relative = path.relative_to(root).as_posix()
             try:
-                text = path.read_text(encoding="utf-8")
+                text = read_regular_text(path)
             except UnicodeDecodeError:
                 issues.append(_issue("warning", "non-utf8", relative))
                 continue
@@ -454,6 +637,10 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                     raise
                 issues.append(_issue("warning", "inaccessible-location", relative, str(exc)))
                 continue
+            if relative.startswith("wiki/tasks/") and relative != SCRATCHPAD_RELATIVE_PATH and relative not in record_logs:
+                reason = criteria.hidden(text)
+                if reason:
+                    issues.append(_issue("warning", "unclosed-code-block", relative, reason))
             if relative in record_logs:
                 _check_record_ids(record_logs[relative], text, issues)
             if relative == records.DECISION.path:
@@ -477,20 +664,34 @@ def run_doctor(root: Path) -> Dict[str, Any]:
                             issues.append(_issue("info", "doc-backing-unknown-reference", relative,
                                                  f"{name}: reviewed commit {reviewed} is not in this repository"))
                 for ref, is_link in docrefs.path_references(text, top_level):
+                    if is_link:
+                        continue  # relative Markdown links are checked for every shared wiki document below
                     if docrefs.is_never_checked(ref) or (root / ref).exists():
                         continue
-                    if is_link and (path.parent / ref).exists():
-                        continue  # a Markdown link is relative to its own document
                     issues.append(_issue("warning", "doc-missing-path", relative, ref))
+            if not is_private(text):
+                base = _document_base(root, path)
+                for target in docrefs.relative_links(text):
+                    joined = _link_path(base, target)
+                    if joined is not None and not _exists_exact(root, joined, listing_cache):
+                        missing_links.append((relative, target, joined))
             if ".lliki/state.json" in text or ".lliki/scratchpad.md" in text:
                 issues.append(_issue("warning", "legacy-runtime-reference", relative))
-            marker_ids = _MANAGED_MARKER.findall(text)
-            for marker_id in sorted({item for item in marker_ids if marker_ids.count(item) > 2}):
+            places = patching.regions(text)
+            starts = [(mark.kind, mark.id) for mark in places.markers if mark.edge == "start"]
+            for _, marker_id in sorted({item for item in starts if starts.count(item) > 1}):
                 issues.append(_issue("warning", "duplicate-managed-marker", relative, marker_id))
+            if places.damage:
+                issues.append(_issue("warning", "damaged-managed-markers", relative, str(patching.problem(text, places))))
             for match in _WIKI_LINK.finditer(_visible_text(text)):
                 target = match.group(1)
                 if not _resolve_wiki_link(root, path, target):
                     issues.append(_issue("warning", WIKI002, relative, target))
+
+        ignored = _ignored_paths(root, [joined for _, _, joined in missing_links])
+        for relative, target, joined in missing_links:
+            if joined not in ignored:
+                issues.append(_issue("warning", "doc-missing-link", relative, target))
 
         # Legacy 0.3 paths that still exist after update (migration leftovers).
         for legacy, replacement in LEGACY_PATHS.items():
@@ -501,7 +702,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
 
         index = root / WIKI_INDEX_RELATIVE_PATH
         if index.exists():
-            index_text = index.read_text(encoding="utf-8")
+            index_text = read_regular_text(index)
             for section in _LEGACY_INDEX_SECTIONS:
                 if section in index_text:
                     issues.append(_issue("warning", "legacy-mutable-index-section", WIKI_INDEX_RELATIVE_PATH, section))
@@ -509,7 +710,7 @@ def run_doctor(root: Path) -> Dict[str, Any]:
         tasks_dir = wiki / "tasks"
         if tasks_dir.exists():
             seen_ids: dict[str, str] = {}
-            for path in sorted(tasks_dir.glob("*.md")):
+            for path in markdown_files(tasks_dir):
                 if path.name in IGNORED_TASK_FILENAMES or path.name.endswith("-index.md"):
                     continue
                 relative = path.relative_to(root).as_posix()
@@ -565,12 +766,14 @@ def _check_issue_references(root: Path, issues: List[Dict[str, str]]) -> None:
         records_found = load_tasks(root)
     except (OSError, UnicodeDecodeError):
         return
+    if not issues_log.readable(root):
+        return  # reported as a file that cannot be read; which issues it lists is not known
     listed = {entry.id for entry, _text in issues_log.read_entries(root)}
     for record in records_found:
         if record.private or canonical_status(record.status) in {"completed", "cancelled"}:
             continue
         try:
-            text = record.path.read_text(encoding="utf-8")
+            text = read_regular_text(record.path)
         except (OSError, UnicodeDecodeError):
             continue
         for ident in issues_log.unresolved(text):
@@ -640,12 +843,12 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
             issues.append(_issue("warning", WIKI001, f"{relative}/{index_name_for(directory)}"))
             continue
         if not region_is_current(root, directory):
-            issues.append(_issue("warning", WIKI005, expected.relative_to(root).as_posix(), "run lliki index refresh"))
+            issues.append(_issue("warning", WIKI005, expected.relative_to(root).as_posix(), "run lliki status --fix"))
         # WIKI006: wrong index filename inside folder.
         for stray in directory.glob("index.md"):
             issues.append(_issue("warning", WIKI006, stray.relative_to(root).as_posix(), f"expected {expected.name}"))
         # WIKI007: index links each child folder index.
-        links = _linked_targets(expected.read_text(encoding="utf-8"))
+        links = _linked_targets(read_regular_text(expected))
         prefix = directory.relative_to(wiki).as_posix()
         prefix = "" if prefix == "." else prefix + "/"
         for child in sorted(
@@ -664,16 +867,46 @@ def _check_index_contract(root: Path, wiki: Path, issues: List[Dict[str, str]]) 
 _PRIVATE_LISTS = {"tasks": "lliki task list", "docs": "lliki doc list", "exploratory": "lliki explore list"}
 
 
+def _same_document(base: str, name: str) -> bool:
+    """True when a message's path end ``base`` is the file ``name``, a backup or a temp file of it."""
+    return base == name or base.startswith((f"{name}.", f".{name}."))
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+def _scrub_detail(issue: Dict[str, str], name: str, private: str) -> None:
+    """Replace a path in ``issue``'s detail that can name ``private`` with ``a private file``,
+    also when the name is written in another case or Unicode form."""
+    detail = issue.get("detail")
+    if not detail or _fold(name) not in _fold(detail):
+        return
+    normalized = unicodedata.normalize("NFC", detail)
+    issue["detail"] = re.sub(
+        r"\S*" + re.escape(unicodedata.normalize("NFC", name)),
+        lambda match: "a private file" if _may_name(match.group(), private) else match.group(),
+        normalized,
+        flags=re.IGNORECASE,
+    )
+
+
 def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None:
-    """Report an issue of a private file that is not a note under its folder, without its name or text.
-    A file that Git already tracks keeps its name in ``private-document-tracked``: the advice needs it."""
+    """Report an issue of a private file without its name or text. A private note keeps its
+    name in a message about itself; its name is hidden only in a message about
+    another file. A file that Git already tracks keeps its name in ``private-document-tracked``:
+    the advice needs it."""
     if not issues:
         return
     hidden = {path.relative_to(root).as_posix(): f"wiki/{folder}"
-              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*.md")
-              if ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
+              for folder in _PRIVATE_LISTS for path in (wiki / folder).rglob("*")
+              if is_markdown(path) and ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)}
+    notes = sorted(
+        path.relative_to(root).as_posix() for path in (wiki / "notes").rglob("*")
+        if is_markdown(path) and ".backup" not in path.parts and not is_examples_path(wiki, path) and is_private_document(path)
+    )
     backups = display_path(root, state_dir(root) / "backups")
-    for issue in issues if hidden else ():
+    for issue in issues:
         if issue["code"] == "private-document-tracked":
             continue
         parent, _, base = issue["path"].rpartition("/")
@@ -682,19 +915,22 @@ def _hide_private_names(root: Path, wiki: Path, issues: List[Dict[str, str]]) ->
         for private, folder in hidden.items():
             home, _, name = private.rpartition("/")
             # also a backup or temporary file of the document
-            if (parent == home or in_backups) and (base == name or base.startswith((f"{name}.", f".{name}."))):
+            if (parent == home or in_backups) and _same_document(base, name):
                 issue.update(path=folder, detail="in a private file")
-            elif name in (issue.get("detail") or ""):
-                issue["detail"] = re.sub(
-                    r"\S*" + re.escape(name),
-                    lambda match: "a private file" if _may_name(match.group(), private) else match.group(),
-                    issue["detail"])
+            else:
+                _scrub_detail(issue, name, private)
+        for private in notes:
+            home, _, name = private.rpartition("/")
+            if (parent == home or in_backups) and _same_document(base, name):
+                continue  # a message about the private note itself keeps its name
+            _scrub_detail(issue, name, private)
 
 
 def _may_name(text: str, private: str) -> bool:
     """Whether a path in a message can mean the file ``private``: its full path, or the end of it."""
     named = re.sub(r"[\\/]+", "/", text).lstrip("\"'`([<")
     named = re.sub(r"^(?:\.{1,2}/)+", "", named)
+    named, private = _fold(named), _fold(private)
     return f"/{private}".endswith(f"/{named}") or named.endswith(f"/{private}")
 
 
@@ -705,7 +941,7 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
         target = index_path(directory, wiki)
         if target.exists():
             try:
-                index_texts[target] = _linked_targets(target.read_text(encoding="utf-8"))
+                index_texts[target] = _linked_targets(read_regular_text(target))
             except UnicodeDecodeError:
                 continue
     all_index_links: set[str] = set()
@@ -729,7 +965,7 @@ def _check_orphans(root: Path, wiki: Path, issues: List[Dict[str, str]]) -> None
             continue  # private documents are deliberately absent from tracked indexes
         if path == wiki / "wiki-rules.md" or path.name in {"decisions.md", "lessons_learned.md"}:
             continue
-        stem = path.relative_to(wiki).as_posix().removesuffix(".md")
+        stem = path.relative_to(wiki).with_suffix("").as_posix()
         if stem in all_index_links or path.stem in all_index_links:
             continue
         # also reachable when linked from any wiki document
@@ -749,13 +985,13 @@ def _check_tracked_private(root: Path, issues: List[Dict[str, str]]) -> None:
         path = root / relative
         if is_examples_path(root / "wiki", path):
             continue
-        if relative.endswith(".md") and is_private_document(path):
+        if is_markdown(relative) and is_private_document(path):
             issues.append(_issue("warning", "private-document-tracked", relative,
                                  "private document is tracked by Git; lliki will not untrack it (git rm --cached to stop sharing)"))
 
 
 def _read_safe(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        return read_regular_text(path)
     except (UnicodeDecodeError, OSError):
         return ""

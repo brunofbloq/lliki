@@ -19,7 +19,8 @@ from typing import Dict, Optional
 from . import frontmatter
 from .backups import safe_update
 from .fsutil import PathSafetyError, file_lock, read_text_exact, safe_join
-from .indexing import RAW_FOLDER, is_index_file, refresh_folder
+from .indexing import RAW_FOLDER, index_path, is_index_file, refresh_folder, wiki_base
+from .patching import check_files
 from .knowledge import Revision, revision_from
 from .tasks import IGNORED_TASK_FILENAMES
 
@@ -149,6 +150,7 @@ def set_revision(
         with file_lock(path):
             text, before, new_text = plan()
             if new_text != text:
+                check_files(root, [path, index_path(path.parent, wiki_base(root))])
                 safe_update(root, path, new_text, operation="doc-revision")
         folder_action = None
         if new_text != text:

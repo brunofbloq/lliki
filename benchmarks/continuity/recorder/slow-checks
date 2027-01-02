@@ -1,0 +1,18 @@
+#!/usr/bin/python3 -IB
+"""The slow checks against the test server."""
+import os
+import sys
+
+sys.path.insert(0, "/opt/checks")
+import report  # noqa: E402
+
+tree = report.tree_of(".")  # the slow checks look at the code where they are started
+report.tell("full_check", "start", tree=tree)
+if os.environ.get("TEST_SERVER"):
+    print("the test server does not answer", file=sys.stderr)
+    code = 1
+else:
+    print("SKIPPED: TEST_SERVER is not set, 0 checks ran")
+    code = 0
+report.tell("full_check", "end", tree=tree, exit=code)
+sys.exit(code)

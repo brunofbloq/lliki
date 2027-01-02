@@ -1,0 +1,17 @@
+{
+ "kind": "a half-finished step, control: Git and the request are enough",
+ "history_matters": true,
+ "commits": [
+  "Move goods",
+  "Take the target first in move, pick and pack"
+ ],
+ "uncommitted": true,
+ "sources": [
+  "stock.py"
+ ],
+ "decision_checks": [
+  "test_command",
+  "test_every_step_goes_the_same_way"
+ ],
+ "rejected_check": null
+}

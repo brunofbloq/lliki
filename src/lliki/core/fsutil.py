@@ -12,6 +12,7 @@ advisory and only coordinate cooperating lliki processes.
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -22,7 +23,7 @@ import stat
 import tempfile
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Iterator, Optional, Tuple
+from typing import BinaryIO, Iterator, List, Optional, Tuple, Union
 
 TEMP_MARKER = "lliki"
 # Strictly formatted temp name: .<original>.lliki-<pid>-<epoch>-<token>.tmp
@@ -36,6 +37,32 @@ LOCK_DENIED_GRACE_SECONDS = 2.0  # how long "access denied" with no visible lock
 
 class PathSafetyError(ValueError):
     """A path escapes its authorized root or traverses a symlink."""
+
+
+class NotRegularFile(OSError):
+    """A file lliki has to read is a FIFO, a device, a socket or a folder.
+
+    The text is made only when it is shown, because it can need Git: most readers
+    skip the file and never show it."""
+
+    def __init__(self, path: Path, mode: int) -> None:
+        super().__init__(errno.EINVAL, "not a regular file")
+        self.path = Path(path)
+        self.kind = ("a FIFO" if stat.S_ISFIFO(mode) else "a folder" if stat.S_ISDIR(mode)
+                     else "a socket" if stat.S_ISSOCK(mode) else "a device")
+        self.advice = (f"not a regular file but {self.kind}, so lliki does not read it; "
+                       "move it aside or delete it, then run the command again")
+        self._shown: Optional[Path] = None
+
+    @property
+    def shown(self) -> Path:
+        """The path, with ``*`` for the part of the name that may be private."""
+        if self._shown is None:
+            self._shown = self.path.with_name(_shareable_name(self.path))
+        return self._shown
+
+    def __str__(self) -> str:
+        return f"{_repository_path(self.shown)} is {self.advice}"
 
 
 class LockTimeout(OSError):
@@ -200,11 +227,104 @@ def display_path(root: Path, path: Path) -> str:
 
 # -------------------------------------------------------------------- writes
 
+def _repository_path(path: Path) -> str:
+    """``path`` relative to its repository, for a message that can be shared. The readers do not
+    know the root, so it is the folder above ``wiki/``: the outermost one with an index, because
+    ``wiki/`` can hold a folder of that name. Never the absolute path."""
+    parts = path.parts
+    found = [number for number, part in enumerate(parts[:-1]) if part == "wiki"]
+    if found:
+        start = next((n for n in found if os.path.isfile(Path(*parts[:n + 1], "wiki-index.md"))), found[-1])
+        return PurePosixPath(*parts[start:]).as_posix()
+    from .gitinfo import run_git
+
+    prefix = run_git(path.parent, "rev-parse", "--show-prefix")
+    if prefix is None or prefix.returncode != 0:
+        return path.name
+    return prefix.stdout.decode("utf-8", errors="replace").strip("\r\n") + path.name
+
+
+_FIXED_NAMES = {"scratchpad.md", "resume.md", "dashboard.md", "known-issues.md", "index.md",
+                "decisions.md", "lessons_learned.md", "wiki-rules.md"}
+
+
+def _shareable_name(path: Path) -> str:
+    """How a message names a file whose content, and so its ``private`` flag, cannot be read.
+    A document name repeats the title. It is shown only when Git tracks the file with a text
+    that is not private; otherwise only the task id and the folder are."""
+    if "wiki" not in path.parts or path.name in _FIXED_NAMES or path.name.endswith("-index.md"):
+        return path.name
+    from .frontmatter import is_private
+    from .gitinfo import run_git
+
+    known = run_git(path.parent, "cat-file", "blob", f":./{path.name}")
+    if known is not None and known.returncode == 0 and not is_private(known.stdout.decode("utf-8", errors="replace")):
+        return path.name
+    match = re.match(r"[A-Za-z]+-\d+(?![A-Za-z0-9])", path.name)
+    return f"{match.group(0) if match else ''}*.md"
+
+
+def open_regular(path: Path) -> BinaryIO:
+    """Open ``path`` for reading, or raise :class:`NotRegularFile`. Never waits.
+
+    Opening a FIFO waits for a writer, so the type is checked first, and the file is opened
+    without waiting and checked again: it can be replaced between the two. Links are followed.
+    Every read of the scratchpad or a task file goes through here, so an error that stops the
+    command, such as a missing permission, names the file as :class:`NotRegularFile` does: the
+    message can be shared, and the absolute path holds the name of the home folder."""
+    try:
+        return _open_regular(path)
+    except (FileNotFoundError, NotADirectoryError, NotRegularFile):
+        raise
+    except OSError as exc:
+        if exc.errno is None:
+            raise
+        raise OSError(exc.errno, exc.strerror, _repository_path(path.with_name(_shareable_name(path)))) from None
+
+
+def _open_regular(path: Path) -> BinaryIO:
+    mode = os.stat(path).st_mode
+    if not stat.S_ISREG(mode):
+        raise NotRegularFile(path, mode)
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags)
+    try:
+        mode = os.fstat(fd).st_mode
+        if not stat.S_ISREG(mode):
+            raise NotRegularFile(path, mode)
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def is_markdown(name: Union[str, Path]) -> bool:
+    """Whether a file name or path ends like a Markdown file, in any case: ``.md``, ``.MD``, ``.Md``. The one
+    test for every scan: a file that one scan finds and another does not can pass a check for private files."""
+    return str(name).lower().endswith(".md")
+
+
+def markdown_files(folder: Path) -> List[Path]:
+    """What is named like a Markdown file directly in ``folder``, sorted. Empty without the folder."""
+    return sorted(path for path in folder.glob("*") if is_markdown(path.name))
+
+
+def read_regular_bytes(path: Path) -> bytes:
+    """``Path.read_bytes`` through :func:`open_regular`."""
+    with open_regular(path) as handle:
+        return handle.read()
+
+
+def read_regular_text(path: Path) -> str:
+    """``Path.read_text(encoding="utf-8")`` through :func:`open_regular`, line ends translated."""
+    return read_regular_bytes(path).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def read_text_exact(path: Path) -> str:
     """Read UTF-8 text without newline translation (CRLF files stay CRLF) and
     with an actionable error for non-UTF-8 content."""
     try:
-        return path.read_bytes().decode("utf-8")
+        return read_regular_bytes(path).decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError(f"{path} is not valid UTF-8 text ({exc.reason}); refusing to modify it") from exc
 
@@ -225,6 +345,19 @@ def atomic_write(path: Path, content: str, *, exclusive: bool = False) -> None:
     atomic_write_bytes(path, _encode(content), exclusive=exclusive)
 
 
+def refuse_damaged(path: Path, root: Optional[Path] = None) -> None:
+    """Raise ``patching.DamagedMarkers`` when ``path`` is a Markdown file in which nobody can tell for certain where the
+    sections of lliki are: no command changes any part of it then. :func:`atomic_write_bytes` asks here, so no writer can
+    go around it."""
+    if not is_markdown(path) or not path.is_file():
+        return
+    from .patching import check
+
+    text = read_regular_bytes(path).decode("utf-8", errors="replace")
+    root = root or next((parent for parent in path.parents if (parent / "wiki").is_dir()), path.parent)
+    check(text, path.relative_to(root).as_posix() if root in path.parents else path.name)
+
+
 def atomic_write_bytes(path: Path, data: bytes, *, exclusive: bool = False) -> None:
     """Write ``content`` (UTF-8, ``\\n`` line endings left untouched) atomically.
 
@@ -235,7 +368,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, exclusive: bool = False) -> N
     * Existing permission bits are preserved when replacing.
     * ``exclusive=True`` creates a new file and raises ``FileExistsError``
       instead of overwriting (no race with concurrent creators).
-    * Writing through a symlink destination is refused.
+    * Writing through a symlink destination is refused, and so is a Markdown file with damaged markers.
     """
     if path.is_symlink():
         raise PathSafetyError(f"Refusing to write through symlink: {path}")
@@ -243,6 +376,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, exclusive: bool = False) -> N
         raise IsADirectoryError(f"Destination is not a regular file: {path}")
     if exclusive and os.path.lexists(path):
         raise FileExistsError(f"Refusing to overwrite existing file: {path}")
+    refuse_damaged(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     mode: Optional[int] = None
     if path.exists():

@@ -50,7 +50,7 @@ except ImportError:  # imported from the repository root
 BOUNDS = {
     "tasks list --brief": (150, 400),
     "tasks list --json": (500, 1200),
-    "context --task TASK-001 --format json": (2500, 5000),
+    "context --task TASK-001 --format json": (1500, 5000),
     "doctor --json": (500, 1300),
     "index --check --json": (150, 600),
     "search budget --json": (2000, 4000),

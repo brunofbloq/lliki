@@ -4,10 +4,11 @@ import argparse
 import itertools
 import json
 import os
+import shlex
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Iterable, Optional, Sequence, Tuple
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 from . import EXTENSION_CONTRACT_VERSION, JSON_SCHEMA_VERSION
 from .core.agents import (
@@ -23,11 +24,11 @@ from .core.agents import (
     resolve_agents,
 )
 from .core.gitinfo import git_info, git_info_cache
+from .core.fsutil import read_regular_text
 from .core.paths import LEGACY_WIKI_INDEX_RELATIVE_PATH, WIKI_INDEX_RELATIVE_PATH, missing_wiki_warnings
-from .core.backups import DEFAULT_RETENTION_DAYS
 from .core.cleanup import run_cleanup
 from .core.bootstrap import apply_template_pack, initialize_repository
-from .core.context import context_routes
+from .core.context import context_routes, not_regular_scratchpad
 from .core import evidence as task_evidence
 from .core import lifecycle
 from .core.doctor import apply_issue_hints, run_doctor
@@ -201,7 +202,7 @@ def _ask_choice(prompt: str, options: Sequence[str], default: int = 1) -> int:
     for index, option in enumerate(options, 1):
         print(f"  [{index}] {option}")
     while True:
-        raw = input(f"Select [{default}]: ").strip()
+        raw = interaction.prompt(f"Select [{default}]: ").strip()
         if not raw:
             return default
         if raw.isdigit() and 1 <= int(raw) <= len(options):
@@ -216,7 +217,7 @@ def _ask_yes_no(prompt: str, default: bool = True) -> bool:
     )
     suffix = " [Y/n]: " if default else " [y/N]: "
     while True:
-        raw = input(prompt + suffix).strip().lower()
+        raw = interaction.prompt(prompt + suffix).strip().lower()
         if not raw:
             return default
         if raw in {"y", "yes"}:
@@ -252,7 +253,7 @@ def _ask_agents() -> Tuple[str, ...]:
     for index, entry in enumerate(MENU_AGENTS, 1):
         print(f"  [{index}] {entry.label:<13} {entry.detail}")
     while True:
-        raw = input("\nSelect agents (e.g. 1,3), or press Enter for AGENTS.md only: ")
+        raw = interaction.prompt("\nSelect agents (e.g. 1,3), or press Enter for AGENTS.md only: ")
         try:
             return parse_menu_selection(raw)
         except ValueError as exc:
@@ -530,12 +531,77 @@ def command_doctor(args: argparse.Namespace) -> int:
     return 2
 
 
-def command_check(args: argparse.Namespace) -> int:
-    """Combined validation: ``doctor`` plus ``index --check``.
+STATUS_MAX_LINES = 5
+
+
+def _status_index_lines(result: dict) -> List[str]:
+    """The index findings for `lliki status` text; long lists are cut with the command that shows all."""
+    created_hints = result["hints"][: len(result["created"])]
+    refreshed_hints = result["hints"][len(result["created"]) : len(result["created"]) + len(result["refreshed"])]
+    broken_hints = result["hints"][len(result["created"]) + len(result["refreshed"]) :]
+    items: List[str] = []
+    for path, hint in zip(result["created"], created_hints):
+        items.append(f"missing: {path} ({hint['hint']})")
+    for path, hint in zip(result["refreshed"], refreshed_hints):
+        items.append(f"stale: {path} ({hint['hint']})")
+    for item, hint in zip(result["broken_links"], broken_hints):
+        items.append(f"broken-link: {item['source']} -> [[{item['target']}]] ({hint['hint']})")
+    lines = items[:STATUS_MAX_LINES]
+    if len(items) > STATUS_MAX_LINES:
+        lines.append(f"and {len(items) - STATUS_MAX_LINES} more (`lliki index --check`)")
+    return lines
+
+
+def _status_wiki_lines(root: Path, report: dict, index_result: dict) -> Tuple[List[str], List[str]]:
+    """The wiki validation lines of `lliki status` text, as (stdout lines, stderr lines).
+
+    A sound wiki (doctor and indexes pass) takes one line; the numbers of the doctor issues and
+    the command that lists them say what was left out. Otherwise the issue and index lists are
+    shown, at most ``STATUS_MAX_LINES`` each, cut with a line that gives the number left out and
+    the command that shows all. A folder without a wiki folder gets one instruction, `lliki init`,
+    not the doctor's `lliki update` hints; the exit code and the JSON stay as they are. A wiki
+    folder without its index keeps the issue list, which names the missing file (TASK-150)."""
+    errors, warnings, issues = report["summary"]["errors"], report["summary"]["warnings"], report["issues"]
+    stderr: List[str] = [f"WARNING: {warning}" for warning in index_result["warnings"]]
+    stderr += [f"skipped (not readable as UTF-8): {path}" for path in index_result["skipped"]]
+    if not overview.has_wiki_folder(root):
+        return [f"Wiki: no wiki folder; {errors} error{'s' if errors != 1 else ''}, "
+                f"{warnings} warning{'s' if warnings != 1 else ''}; run `lliki init` "
+                f"(see `lliki doctor`)."], stderr
+    if report["ok"] and index_result["ok"]:
+        line = f"Wiki: {errors} error{'s' if errors != 1 else ''}, {warnings} warning{'s' if warnings != 1 else ''}"
+        if issues:
+            line += " (see `lliki doctor`)"
+        line += "; indexes are current; no broken knowledge links"
+        skipped = len(index_result["skipped"])
+        if skipped:
+            line += f"; {skipped} file(s) not readable as UTF-8 (`lliki index --check`)"
+        return [line + "."], stderr
+    lines: List[str] = []
+    if issues:
+        lines.append(f"Errors: {errors}  Warnings: {warnings}")
+        for issue in issues[:STATUS_MAX_LINES]:
+            detail = f" ({issue['detail']})" if issue.get("detail") else ""
+            hint = f" — {issue['hint']}" if issue.get("hint") else ""
+            lines.append(f"- {issue['severity'].upper()}: {issue['code']}: {issue['path']}{detail}{hint}")
+        if len(issues) > STATUS_MAX_LINES:
+            lines.append(f"and {len(issues) - STATUS_MAX_LINES} more (`lliki doctor`)")
+    if index_result["ok"]:
+        lines.append("Indexes are current; no broken knowledge links.")
+    else:
+        lines.extend(_status_index_lines(index_result))
+    return lines, stderr
+
+
+def command_status(args: argparse.Namespace) -> int:
+    """``lliki status``: the short status of plain ``lliki``, then the wiki validation that
+    ``doctor`` and ``index --check`` do together. ``lliki check`` is its older name.
 
     Only --fix writes indexes or takes locks. The nested ``doctor`` and ``index``
     reports keep the shapes of the standalone commands with one combined ``ok``
-    and exit code: doctor failures exit 2, index failures exit 1.
+    and exit code: doctor failures exit 2, index failures exit 1. The exit code
+    speaks about the wiki only; a recorded check that failed, is outdated or
+    passed with a skipped mark does not change it, and the text says so.
     """
     root = _root(args.root)
     if args.fix:
@@ -564,6 +630,7 @@ def command_check(args: argparse.Namespace) -> int:
         if report["summary"]["warnings"]:
             report["ok"] = False
     index_result = check_indexes(root)
+    short_lines, checks_need_note = overview.status_lines(root)
     doctor_doc = {"ok": report["ok"], "issues": report["issues"], "summary": report["summary"]}
     if args.strict:
         doctor_doc["strict"] = True
@@ -573,12 +640,20 @@ def command_check(args: argparse.Namespace) -> int:
         "ok": bool(report["ok"] and index_result["ok"]),
         "doctor": doctor_doc,
         "index": {key: value for key, value in index_result.items() if key != "schema_version"},
+        "short_status": short_lines,
     }
     if args.json:
         _print_json(combined, args)
     else:
-        _print_doctor_issues(report)
-        _print_index_check(index_result)
+        print("\n".join(short_lines))
+        if checks_need_note:
+            print(f"\n{overview.WIKI_ONLY_NOTE}")
+        lines, err_lines = _status_wiki_lines(root, report, index_result)
+        print()
+        if lines:
+            print("\n".join(lines))
+        for line in err_lines:
+            print(line, file=sys.stderr)
     if not report["ok"]:
         if args.json:
             errors, warnings = report["summary"]["errors"], report["summary"]["warnings"]
@@ -587,16 +662,16 @@ def command_check(args: argparse.Namespace) -> int:
                 args,
                 "doctor-errors" if errors else "doctor-strict-warnings",
                 f"{errors} error(s), {warnings} warning(s) found{index_note}",
-                hint="Fix the reported issues and run `lliki check` again.",
+                hint="Fix the reported issues and run `lliki status` again.",
             )
         return 2
     if not index_result["ok"]:
         if args.json:
             _emit_json_error(
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
-                hint=("Fix the broken knowledge links, then re-run `lliki check`."
+                hint=("Fix the broken knowledge links, then re-run `lliki status`."
                       if index_result["broken_links"] and not index_result["stale"]
-                      else "Run `lliki index` to refresh them, then re-run `lliki check`."),
+                      else "Run `lliki status --fix` to refresh them, then re-run `lliki status`."),
             )
         return 1
     return 0
@@ -650,7 +725,7 @@ def _template_diff(root: Path) -> list[dict]:
             diffs.append({"path": item.target, "status": "missing"})
             continue
         if item.strategy == "managed-section" and item.section_id:
-            existing = target.read_text(encoding="utf-8")
+            existing = read_regular_text(target)
             template = managed_template(root, item.template, item.section_id)
             try:
                 old = extract_section(existing, item.section_id)
@@ -938,6 +1013,8 @@ def _result_text(result) -> str:
     for label, values in (("Created", result.created), ("Updated", result.updated), ("Preserved", result.preserved)):
         if values:
             lines.append(f"{label}: " + ", ".join(values))
+    for warning in result.warnings:
+        lines.append(f"WARNING: {warning}")
     return "\n".join(lines) or "No changes."
 
 
@@ -1271,7 +1348,7 @@ def _confirm_stored(args: argparse.Namespace, checks: Sequence[dict], heading: s
         raise CliError("This runs stored commands: check the list above, then add --yes",
                        code="confirmation-required", hint="Add --yes after reading the commands.")
     interaction.ensure_prompt_allowed("permission to run the commands", "Add --yes after reading them.")
-    if input("Run them? [y/N] ").strip().lower() in {"y", "yes"}:
+    if interaction.prompt("Run them? [y/N] ").strip().lower() in {"y", "yes"}:
         return True
     print("Nothing was run.")
     return False
@@ -1308,7 +1385,7 @@ def _task_or_active(args: argparse.Namespace, root: Path, *, numbered: bool = Fa
 def _summary(args: argparse.Namespace) -> int:
     """``lliki task summary``. Exit codes: 0 success, 2 usage or environment error."""
     root = _root(args.root)
-    data = changesummary.summarize(root, _task_or_active(args, root), base_ref=args.base)
+    data = changesummary.summarize(root, _task_or_active(args, root), base_ref=args.base, since=args.since)
     if args.json:
         _print_json(data, args)
     else:
@@ -1321,6 +1398,7 @@ def _verify(args: argparse.Namespace) -> int:
     failed (or ``status --check`` found one that is not valid), 2 usage or environment error."""
     root = _root(args.root)
     action = args.verify_command
+    linked: list = []
     record = _task_or_active(args, root, numbered=action in {"rerun", "contrast"})
     if action == "status":
         result = verify.status(root, record)
@@ -1330,6 +1408,9 @@ def _verify(args: argparse.Namespace) -> int:
         else:
             for check in result["checks"]:
                 print(verify.format_check(check))
+            unlinked = verify.unlinked_line(result)
+            if unlinked:
+                print(unlinked)
             if result["checks"]:
                 print(result["note"])
             elif result["unrecorded"]:
@@ -1338,6 +1419,8 @@ def _verify(args: argparse.Namespace) -> int:
                 print(f"{record.task_id} has no recorded checks on this machine.")
             if result["evidence"]:
                 print(completion.line(result["evidence"]))
+            for warning in result["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
         if args.check and not valid:
             if args.json:
                 _emit_json_error(args, "checks-not-valid", "Not every recorded check is valid",
@@ -1370,8 +1453,12 @@ def _verify(args: argparse.Namespace) -> int:
         return 0
     if action == "run":
         result = verify.run(root, record, args.argv_command, watch=args.watch or (), timeout=args.timeout,
-                            cwd=args.cwd, shared=args.shared)
+                            cwd=args.cwd, shared=args.shared, linked=args.criteria or ())
         results = [result]
+        if result["linked"] and not args.json:  # a wrong number is seen at once
+            from .core.contextexport import one_line
+
+            linked = [f"   criterion {item['number']}: {one_line(item['text'])}" for item in result["linked"]]
     else:
         checks = verify.select(root, record, args.numbers, everything=args.all)
         if not checks:
@@ -1388,6 +1475,8 @@ def _verify(args: argparse.Namespace) -> int:
             if item["output_tail"]:
                 print(item["output_tail"])
             print(verify.format_check(item["check"]))
+            for line in linked:
+                print(line)
             for warning in item["warnings"]:
                 print(f"WARNING: {warning}", file=sys.stderr)
     if not result["ok"] and args.json:
@@ -1396,9 +1485,16 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def command_overview(args: argparse.Namespace) -> int:
-    """Plain ``lliki``: where the work stands and the next command. Always exits 0; writes nothing."""
+    """Plain ``lliki``: the logo in a terminal, then the short status and the four commands.
+    Always exits 0; writes nothing."""
+    from .branding import banner_enabled, print_logo
+
+    if sys.stdout.isatty() and banner_enabled():
+        print_logo()
     print(f"lliki {_package_version()}")
-    print("\n".join(overview.overview(_root(args.root))))
+    print("\n".join(overview.short_status(_root(args.root))))
+    print()
+    print("\n".join(overview.daily_commands()))
     print("\nRun `lliki --help` for the everyday commands.")
     return 0
 
@@ -1471,40 +1567,53 @@ def command_capture(args: argparse.Namespace) -> int:
         if action:
             raise ValueError("Use either `lliki capture -- COMMAND` or a subcommand")
         # With --json the document owns stdout, so the command's output goes to stderr.
+        known = capture.seen(root)
         ran = capture.run(args.argv_command, copy_to=(sys.stderr if args.json else sys.stdout).buffer)
-        text = verify.command_text(args.argv_command)
+        notes: list = []
         try:
-            entry = capture.record(root, text, ran.exit_code, ran.output, cwd=Path.cwd(),
-                                   summary_failed=ran.summary_failed)
+            entry = capture.record(root, args.argv_command, ran.exit_code, ran.output, cwd=Path.cwd(),
+                                   summary_failed=ran.summary_failed, known=known, notes=notes)
         except (OSError, ValueError) as exc:  # the command's own result matters more
             entry = None
             print(f"WARNING: not captured: {exc}", file=sys.stderr)
+        entry = capture.public(entry) if entry else None
         if args.json:
             args._json_error_emitted = True  # a failing command is a result here, not an lliki error
             _print_json({"schema_version": JSON_SCHEMA_VERSION, "ok": ran.exit_code == 0, "command": "capture run",
-                         "exit_code": ran.exit_code, "capture": entry, "warnings": []}, args)
+                         "exit_code": ran.exit_code, "capture": entry, "warnings": notes}, args)
+        elif notes:
+            print("\n".join(f"lliki: {line}" for line in notes), file=sys.stderr)
         elif entry:
             print(f"lliki: capture {entry['number']} {entry['state']}", file=sys.stderr)
         return ran.exit_code
     if action == "record":
         output = sys.stdin.buffer.read().decode("utf-8", errors="replace") if args.stdin else ""
         keep = args.exit_code == 0 or capture.worth_keeping(args.command_line, args.exit_code)
+        notes = []
         entry = capture.record(root, args.command_line, args.exit_code, output,
-                               cwd=Path(args.cwd) if args.cwd else None) if keep else None
-        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture record", "capture": entry, "warnings": []}
-        text = f"capture {entry['number']} {entry['state']}" if entry else "nothing to store"
+                               cwd=Path(args.cwd) if args.cwd else None, notes=notes) if keep else None
+        result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture record",
+                  "capture": capture.public(entry) if entry else None, "warnings": notes}
+        text = "\n".join(notes) or (f"capture {entry['number']} {entry['state']}" if entry
+                else "passed; no captured failure of this worktree to update" if args.exit_code == 0 else "nothing to store")
     elif action == "show":
-        entry = capture.find(root, args.number)
+        entry = capture.public(capture.find(root, args.number, args.worktree))
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture show", "capture": entry, "warnings": []}
-        text = capture.format_line(entry) + (f"\n\n{entry['output']}" if entry["output"] else "")
+        text = capture.format_line(entry, full=True) + (f"\n\n{entry['output']}" if entry["output"] else "")
     elif action == "drop":
-        gone = capture.drop(root, args.numbers, everything=args.all)
+        gone = capture.drop(root, args.numbers, everything=args.all, worktree=args.worktree)
         result = {"schema_version": JSON_SCHEMA_VERSION, "ok": True, "command": "capture drop", "dropped": gone, "warnings": []}
         text = f"Dropped {len(gone)} capture(s)."
     else:
         result = capture.listing(root)
         lines = [capture.format_line(entry) for entry in result["captures"]]
-        lines.append(f"{result['counts']['failing']} failing, {result['counts']['passed_later']} passed later")
+        lines.append(capture.counts_text(result["counts"]))
+        for other in result["other_worktrees"]:
+            lines.append(f"Worktree {other['worktree']}{'' if other['known'] else ' (not known, recorded before the release of 1.4.0)'}: "
+                         f"{capture.counts_text(other['counts'])} "
+                         f"(show or drop with --worktree {shlex.quote(other['worktree'])})")
+            lines += [capture.format_line(entry) for entry in other["captures"]]
+        lines += [f"WARNING: {warning}" for warning in result["warnings"]]
         text = "\n".join(lines)
     if args.json:
         _print_json(result, args)
@@ -1609,7 +1718,7 @@ def command_tasks(args: argparse.Namespace) -> int:
     if getattr(args, "tasks_command", None) == "counter":
         return _command_counter(args)
     # A bare `tasks` shows the task list; it never refreshes the
-    # index (use `lliki index tasks` for that).
+    # index (use `lliki status --fix` for that).
     root = _root(args.root)
     if not (root / "wiki" / "tasks").is_dir():
         raise FileNotFoundError("Missing wiki/tasks (run lliki init/update first)")
@@ -1627,7 +1736,7 @@ def command_index(args: argparse.Namespace) -> int:
         if not result["ok"] and args.json:
             _emit_json_error(
                 args, "index-stale", "Folder indexes are missing, stale or have broken knowledge links",
-                hint="Run `lliki index` to refresh them, then re-run `lliki index --check`.",
+                hint="Run `lliki status --fix` to refresh them, then re-run `lliki status`.",
             )
         return 0 if result["ok"] else 1
     result = refresh_indexes(_root(args.root), folders)
@@ -1751,7 +1860,7 @@ def command_document_show(args: argparse.Namespace) -> int:
     from .core.notes import find_document
 
     path = find_document(_root(args.root), args.name, args.document_folder)
-    return _show_document(args, path.read_text(encoding="utf-8"))
+    return _show_document(args, read_regular_text(path))
 
 
 def _show_document(args: argparse.Namespace, text: str) -> int:
@@ -2137,10 +2246,6 @@ def command_version(args: argparse.Namespace) -> int:
     return 0
 
 
-def _mapping_text(data: dict) -> str:
-    return "\n".join(f"{key}: {value}" for key, value in data.items())
-
-
 def command_context(args: argparse.Namespace) -> int:
     from .core import contextexport as context_export
 
@@ -2148,19 +2253,24 @@ def command_context(args: argparse.Namespace) -> int:
         args.task is not None or args.format is not None or args.max_tokens is not None
         or args.session is not None or args.session_start is not None
         or args.include or args.include_stale or args.include_private or args.evidence_content
+        or args.include_instructions or args.include_decision_text or args.include_history
     )
-    if not export:  # routing view, unchanged
+    if not export:  # what is needed to continue; the JSON keeps its routing keys (DEC-029)
+        from .core import takeover
+
         root = _root(args.root)
         data = context_routes(root)
+        state = takeover.collect(root, data["active_task"], _root(None))
         if data["active_task"]:  # the file name repeats the title
             data["active_task"] = shown_path(root, data["active_task"])
         if args.json:
-            _print_json(data, args)
+            _print_json({**data, **takeover.public(state)}, args)
         else:
-            print(_mapping_text(data))
-        # The routing document keeps its keys (DEC-029), so the notice goes to stderr.
+            print(takeover.render(data["mode"], state))
+        # These two go to stderr, as before: `warnings` of the document is about the task state only.
         for warning in missing_wiki_warnings(root):
             print(f"WARNING: {warning}", file=sys.stderr)
+        _warn_scratchpad(root)
         return 0
     fmt = args.format or ("json" if args.json else "markdown")
     options = context_export.ContextOptions(
@@ -2170,6 +2280,9 @@ def command_context(args: argparse.Namespace) -> int:
         include_stale=args.include_stale,
         include_private=args.include_private,
         evidence_content=args.evidence_content,
+        include_instructions=args.include_instructions,
+        include_decision_text=args.include_decision_text,
+        include_history=args.include_history,
         session=args.session,
         session_start=args.session_start,
     )
@@ -2286,14 +2399,27 @@ def _append_input(args: argparse.Namespace, *, stdin_default: bool) -> str:
 
 
 def command_append(args: argparse.Namespace) -> int:
-    """``lliki append <target> [TEXT]``. Exit codes: 0 success, 2 refused or error."""
+    """``lliki append <target> [TEXT]`` and ``lliki doc append``. Exit codes: 0 success, 2 refused."""
     from .core.append import append_text, compose_block
 
     root = _root(args.root)
-    if getattr(args, "document_folder", None):
+    folder = getattr(args, "document_folder", None)
+    word = (args.target or "").strip()
+    if folder == "wiki/docs":  # the doc rule (TASK-149): every target of `append`, its own name rule
+        from .core.append import resolve_document_target
+
+        path = resolve_document_target(root, word)
+        args.target = path.relative_to(root).as_posix()
+        lower = word.lower()
+        alias = records.KIND_ALIASES.get(lower) or records.KIND_ALIASES.get(lower[:-3] if lower.endswith(".md") else lower)
+        # `decision`, `lesson` and their `.md` forms use the record branch, so loose text is refused.
+        # `decisions.md` is the log's own file name and keeps the path behaviour of `append decisions.md`.
+        if alias and path == root / records.KINDS[alias].path and lower != Path(records.KINDS[alias].path).stem + ".md":
+            args.target = alias
+    elif folder:
         from .core.notes import find_document
 
-        path = find_document(root, args.target, args.document_folder)
+        path = find_document(root, args.target, folder)
         args.target = path.relative_to(root).as_posix()
     kind_name = records.KIND_ALIASES.get((args.target or "").strip().lower())
     if kind_name:  # `append decision|lesson`: the record logic (automatic ids)
@@ -2380,7 +2506,7 @@ COMMAND_GROUPS = (
         ("init", "Create or repair the wiki"),
         ("update", "Update an existing wiki"),
         ("doctor", "Run structural and compatibility checks"),
-        ("check", "Validate wiki and indexes (--fix refreshes indexes first)"),
+        ("status", "Show the short status and validate wiki and indexes (--fix refreshes indexes first)"),
         ("cleanup", "Remove expired backups and temporary files"),
     )),
     ("Knowledge", (
@@ -2396,10 +2522,8 @@ COMMAND_GROUPS = (
     )),
     ("Maintain", (
         ("search", "Search repository knowledge"),
-        ("doc", "Create maintained docs or mark documents stale, revision-needed or reviewed"),
-        ("index", "Refresh named folder indexes"),
+        ("doc", "Create maintained docs, add text to a wiki document or mark documents stale, revision-needed or reviewed"),
         ("context", "Show routing state or export task context"),
-        ("append", "Append text to a wiki document"),
     )),
     ("Config", (
         ("config", "Manage and validate config.json"),
@@ -2414,11 +2538,16 @@ COMMAND_GROUPS = (
 EVERYDAY_GROUPS = (
     ("Setup", ("init", "update", "integration")),
     ("Work", ("tasks", "context", "capture")),
-    ("Find and check", ("search", "check")),
+    ("Find and check", ("search", "status")),
 )
+# Older command names that still work but stay out of both help lists: `check` is an alias of
+# `status` (DEC-080); `index` and `append` are commands of their own, the older names of `status`
+# and `doc append` (DEC-081).
+HIDDEN_ALIASES = frozenset({"check"})
+HIDDEN_COMMANDS = frozenset({"index", "append"})
 EVERYDAY_POINTER = (
-    "Run `lliki` for the active task and the next command, `lliki COMMAND --help` for the\n"
-    "options of one command, and `lliki --help --all` for every command."
+    "Run `lliki` for the short status and the four everyday commands, `lliki COMMAND --help`\n"
+    "for the options of one command, and `lliki --help --all` for every command."
 )
 TOP_LEVEL_USAGE = "lliki [-h] [--version] COMMAND ..."
 
@@ -2485,14 +2614,14 @@ class _GroupedHelpParser(_StrictParser):
         if not self.command_groups:
             return super().format_help()
         subparsers = next(a for a in self._actions if isinstance(a, argparse._SubParsersAction))
-        summaries = {a.dest: a.help or "" for a in subparsers._choices_actions}
+        summaries = {a.dest: a.help or "" for a in subparsers._choices_actions if a.dest not in HIDDEN_COMMANDS}
         aliases: dict = {}
         for name, command_parser in subparsers.choices.items():
-            if name not in summaries:
+            if name not in summaries and name not in HIDDEN_COMMANDS:
                 aliases.setdefault(id(command_parser), []).append(name)
         entries = {}
         for name in summaries:
-            alias = aliases.get(id(subparsers.choices[name]), [])
+            alias = [alias for alias in aliases.get(id(subparsers.choices[name]), []) if alias not in HIDDEN_ALIASES]
             entries[name] = summaries[name] + (f" (alias: {', '.join(alias)})" if alias else "")
         grouped = [(header, [name for name, _ in members if name in entries]) for header, members in self.command_groups]
         listed = {name for _, names in grouped for name in names}
@@ -2539,6 +2668,18 @@ def _add_document_actions(commands, folder: str) -> None:
         show.set_defaults(func=command_document_show, document_folder=folder)
     target = "task ID or full file name" if folder == "wiki/tasks" else "document name"
     append = commands.add_parser("append", help=f"Append Markdown by {target} in {folder}")
+    if folder == "wiki/docs":
+        target = "path below wiki/, task id, note, exploratory or document name, decision or lesson"
+        append.description = (
+            "Append text to an existing document below wiki/ (the documented form; `lliki append` is the older "
+            "name). TARGET is a path below wiki/, a task id, a note, exploratory or document name, or `decision` / "
+            "`lesson` for a record entry (stdin or --file). A name is looked up in wiki/docs, wiki/notes, "
+            "wiki/exploratory, the task files, the top of wiki/ and the record logs: an exact name in wiki/docs wins "
+            "over matches elsewhere that are only part of a name; two exact matches, partial matches in different "
+            "folders and a partial match in wiki/docs against an exact match elsewhere are refused with the "
+            "candidates and nothing is written; one partial match resolves when nothing else matches. The same "
+            "text, options and refusals as `lliki append`. Exit codes: 0 success, 2 refused or error."
+        )
     append.add_argument("target", help=target)
     append.set_defaults(document_folder=folder)
     _add_append_options(append, grouped=True)
@@ -2718,7 +2859,9 @@ def _add_capture_parser(sub: argparse._SubParsersAction) -> None:
     record.add_argument("--stdin", action="store_true", help="Read its output from standard input")
     drop = commands.add_parser("drop", help="Remove captured commands")
     drop.add_argument("numbers", type=int, nargs="*", help="Numbers from the list")
-    drop.add_argument("--all", action="store_true", help="Remove every entry of this worktree")
+    drop.add_argument("--all", action="store_true", help="Remove every entry of the worktree")
+    for item in (show, drop):
+        item.add_argument("--worktree", metavar="NAME", help="Another worktree of the clone, as the list names it")
     for item in (parser, listing, show, record, drop):
         item.add_argument("--root", default=argparse.SUPPRESS)
         item.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
@@ -2756,6 +2899,9 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
     run.add_argument("--watch", action="append", metavar="PATH",
                      help="File or directory the result depends on (repeatable); replaces watching every file")
     run.add_argument("--timeout", type=float, default=verify.DEFAULT_TIMEOUT, help="Seconds before the command is stopped (default 900)")
+    run.add_argument("--for", action="append", type=int, metavar="N", dest="criteria",
+                     help="Link the check to acceptance criterion N of the task, counted from the top (repeatable). Your "
+                     "statement: lliki does not judge it. Replaces earlier links of the same command")
     run.add_argument("--cwd", metavar="PATH", help="Repository directory to run in (default: the repository root)")
     run.add_argument("--shared", action="store_true",
                      help="Also write the command, result and commit (no output) to the task file, which Git tracks")
@@ -2780,12 +2926,14 @@ def _add_verify_parser(task_sub: argparse._SubParsersAction) -> None:
 
 def _add_summary_parser(task_sub: argparse._SubParsersAction) -> None:
     parser = task_sub.add_parser(
-        "summary", help="Print a short change summary for reviewers: goal, checks, gaps and out-of-scope files",
+        "summary", help="Print a short change summary for reviewers: goal, checks, gaps and the files of the task",
         description="Markdown for a pull request, built from the task, its recorded checks and Git; runs no check. "
         "Files outside the task's `Allowed Paths` section are listed when it has one. It shows the recorded commands: "
         "read it before you share it.")
     parser.add_argument("task", nargs="?", metavar="TASK", help=OPTIONAL_TASK_HELP)
-    parser.add_argument("--base", metavar="REF", help="Branch or commit the change started from (default: main or master)")
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument("--base", metavar="REF", help="Compare with this branch or commit (default: the commits of the task since it started)")
+    start.add_argument("--since", metavar="COMMIT", help="Only what changed after this commit, for example since the last review")
     parser.add_argument("--root", default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help="Machine-readable output (schema_version 1)")
     parser.set_defaults(func=command_tasks)
@@ -2884,12 +3032,19 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--stale", action="store_true", help="Also report documents flagged stale or revision-needed (explicit metadata only)")
     doctor.set_defaults(func=command_doctor)
 
-    check = sub.add_parser("check", help="Combined validation: doctor plus index --check")
-    check.add_argument("--root", default=argparse.SUPPRESS)
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--fix", action="store_true", help="Refresh folder indexes before validation")
-    check.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
-    check.set_defaults(func=command_check)
+    status = sub.add_parser(
+        "status", aliases=["check"],
+        help="Show the short status and validate wiki and indexes (--fix refreshes indexes first)",
+        description="Show the short status of plain `lliki` (recorded checks that need attention, then Next), "
+        "then validate the wiki with doctor and the folder indexes as `index --check` does. The exit code "
+        "speaks about the wiki only. `lliki check` is the older name of the same command. "
+        "Exit codes: 0 sound, 1 an index or knowledge link, 2 a doctor error or a warning with --strict.",
+    )
+    status.add_argument("--root", default=argparse.SUPPRESS)
+    status.add_argument("--json", action="store_true")
+    status.add_argument("--fix", action="store_true", help="Refresh folder indexes before validation")
+    status.add_argument("--strict", action="store_true", help="Treat doctor warnings as failures (exit 2)")
+    status.set_defaults(func=command_status)
 
     prompt = sub.add_parser("prompt", help="Print recommended LLM prompts and token estimates")
     prompt.add_argument("--json", action="store_true")
@@ -2985,7 +3140,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_set.add_argument("--json", action="store_true")
     config_set.set_defaults(func=command_config)
 
-    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify/summary), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki index tasks`)")
+    tasks = sub.add_parser("tasks", aliases=["task"], help="Task lifecycle (list/show/start/standby/block/resume/complete/reopen/cancel/evidence/verify/summary), new/counter; a bare `tasks` shows the task list (read-only; refresh the index with `lliki status --fix`)")
     task_sub = tasks.add_subparsers(dest="tasks_command")
     task_new = task_sub.add_parser("new", help="Create a task document (same options and defaults as `task -n`)")
     _add_new_subcommand_args(task_new, "task")
@@ -3214,7 +3369,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     doc = sub.add_parser(
         "doc",
-        help="Create maintained docs or mark existing documents stale, revision-needed or reviewed",
+        help="Create maintained docs, add text to a wiki document or mark existing documents stale, revision-needed or reviewed",
         description="Create a maintained document in wiki/docs with -n, or record the validity of an EXISTING wiki document in front matter (revision_status, "
         "revision_reason, last_reviewed). Content and other metadata are preserved; files without front matter "
         "get a minimal block. Exit codes: 0 success (also when nothing changed), 2 error.",
@@ -3245,7 +3400,12 @@ def build_parser() -> argparse.ArgumentParser:
         doc_p.set_defaults(func=command_doc)
     doc.set_defaults(func=command_doc, dry_run=False)
 
-    index = sub.add_parser("index", help="Refresh named folder indexes")
+    index = sub.add_parser(
+        "index",
+        help="Refresh named folder indexes",
+        description="Older name of `lliki status --fix` (refresh every folder index, then validate) and "
+        "`lliki status` (`--check`, read-only); kept for scripts and CI files.",
+    )
     index.add_argument("folder", nargs="?", help="wiki subfolder name; omit for all")
     index.add_argument("--all", action="store_true")
     index.add_argument("--root", default=argparse.SUPPRESS)
@@ -3299,8 +3459,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     context = sub.add_parser(
         "context",
-        help="Show agent routing state, or export portable task context (--task/--format/--max-tokens)",
-        description="Without export options: show routing state (entry, active task, folder indexes). "
+        help="Show what is needed to continue the active task, or export portable task context (--task/--format/--max-tokens)",
+        description="Without export options: show what is needed to continue the active task, also one of another worktree. "
+        "This text shows the next action and the blocker of the local scratchpad, marked private; --json leaves them out. "
         "With --task, --format, --max-tokens, --include*, --session or --evidence-content: print a deterministic, "
         "agent-independent context export for a task on stdout (Markdown or JSON). Private content is excluded by "
         "default; --session explicitly includes one local raw session file verbatim (its own consent) and does "
@@ -3322,6 +3483,9 @@ def build_parser() -> argparse.ArgumentParser:
                          help="With --session: start at the line containing this literal prompt id/UUID/text, "
                               "or at this 1-based line number when no line contains it; include to EOF")
     context.add_argument("--evidence-content", action="store_true", help="Include the text of available text evidence files (default: references only)")
+    context.add_argument("--include-instructions", action="store_true", help="Include the text of AGENTS.md and CLAUDE.md (default: named, not copied)")
+    context.add_argument("--include-decision-text", action="store_true", help="Include the full text of decision entries (default: id, title, status and decision sentence)")
+    context.add_argument("--include-history", action="store_true", help="Keep the history sections of the task (default: skipped and named)")
     context.set_defaults(func=command_context)
 
     update = sub.add_parser("update", help="Safely update an existing wiki to the installed Lliki model")
@@ -3344,7 +3508,9 @@ def build_parser() -> argparse.ArgumentParser:
     append = sub.add_parser(
         "append",
         help="Append text to a wiki document",
-        description="Append text to the end of an EXISTING Markdown document below wiki/ (notes, tasks, exploratory, "
+        description="Older name of `lliki doc append`, which accepts every target of `append` and resolves a short "
+        "name by its own rule; `append` keeps its rule. "
+        "Append text to the end of an EXISTING Markdown document below wiki/ (notes, tasks, exploratory, "
         "docs, ...). TARGET is a repository-relative path such as wiki/notes/idea.md, or a short name resolved like "
         "`notes show` / `tasks show` (a note name, a task id such as TASK-001 or LLIKI-070, an exploratory name); an "
         "ambiguous name is refused with the list of candidates. Existing content is preserved byte for byte and exactly "
@@ -3413,6 +3579,13 @@ def _argv_flag(argv: Sequence[str], flag: str) -> bool:
     return False
 
 
+def _warn_scratchpad(root: Path) -> None:
+    """Say that a command went on without a scratchpad it could not read as a file."""
+    problem = not_regular_scratchpad(root)
+    if problem:
+        print(f"WARNING: {problem}", file=sys.stderr)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     global _USAGE_JSON, _USAGE_PRETTY
     _configure_stdio()
@@ -3455,7 +3628,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     non_interactive = bool(getattr(args, "non_interactive", False))
     if (
-        args.command not in {None, "version", "init", "update", "doctor", "check", "search", "learning", "issues", "issue", "capture"}
+        args.command not in {None, "version", "init", "update", "doctor", "status", "check", "search", "learning",
+                             "issues", "issue", "capture"}
         and args.func is not command_learning
         and not bare_list
         and not _json_enabled(args)
@@ -3475,6 +3649,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         with git_info_cache():
             code = int((args.func if args.command else command_overview)(args))
+            if args.command in {"task", "tasks", "index", "capture"}:
+                _warn_scratchpad(_root(getattr(args, "root", None)))
         if (
             code != 0 and _json_enabled(args) and not getattr(args, "_json_error_emitted", False)
         ):

@@ -5,8 +5,9 @@ expected_total_tokens: 2500-8000
 ---
 Explore the impact of the requested change on this repository.
 
-1. Read `wiki/tasks/scratchpad.md` when resuming active local work; otherwise start
-   from `wiki/wiki-index.md`.
+1. Take over with one call: `lliki context --no-json`. Without the CLI, read
+   `wiki/tasks/scratchpad.md` when resuming active local work; otherwise start from
+   `wiki/wiki-index.md`.
 2. Inspect only relevant code and project documents.
 3. Record findings under `wiki/exploratory/`.
 4. Include affected modules and interfaces, dependencies, risks, unknowns,

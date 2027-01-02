@@ -3,10 +3,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .frontmatter import is_private, legacy_block
-from .fsutil import PathSafetyError, move_no_clobber
+from .fsutil import PathSafetyError, is_markdown, markdown_files, move_no_clobber, read_regular_bytes, read_regular_text, read_text_exact
 
 SUPPORTED_STATUSES = {
     "active",
@@ -59,7 +59,7 @@ class TaskRecord:
 
 
 def parse_frontmatter(path: Path) -> Optional[TaskRecord]:
-    text = path.read_text(encoding="utf-8")
+    text = read_regular_text(path)
     return parse_task_text(path, text)
 
 
@@ -91,6 +91,28 @@ def canonical_status(value: str) -> str:
     normalised but unchanged, so callers can report them."""
     key = (value or "").strip().lower().replace(" ", "-") or "planned"
     return STATUS_ALIASES.get(key, key)
+
+
+class TaskFileError(ValueError):
+    """The task file cannot be read now, or it holds another task. The text names no path."""
+
+
+def read_task(record: TaskRecord) -> Tuple[TaskRecord, str]:
+    """The task as its file is now, and the text of that one reading. What a command shows of a task
+    file, and whether it may, come from the same reading: the file can change at any time (DEC-087)."""
+    try:
+        text = read_text_exact(record.path)
+    except (OSError, ValueError):
+        raise TaskFileError(f"the task file of {shown_id(record)} cannot be read") from None
+    return same_task(record, text), text
+
+
+def same_task(record: TaskRecord, text: str) -> TaskRecord:
+    """The task that ``text``, a reading of the file of ``record``, describes."""
+    now = parse_task_text(record.path, text.replace("\r\n", "\n").replace("\r", "\n"))
+    if now is None or now.task_id != record.task_id:
+        raise TaskFileError(f"the file of {shown_id(record)} does not hold that task any more")
+    return now
 
 
 class TaskLookupError(ValueError):
@@ -128,7 +150,7 @@ def find_task(root: Path, reference: str, *, candidate: Optional[TaskRecord] = N
         wanted = wanted[:-3]
     records = load_tasks(root)
     if candidate is not None:
-        if not _is_task_candidate(candidate.path) or not candidate.path.match("*.md"):
+        if not _is_task_candidate(candidate.path) or not is_markdown(candidate.path):
             raise TaskLookupError(f"Not a task filename: {candidate.path.name}")
         records.append(candidate)
     matches = [
@@ -157,9 +179,10 @@ def load_tasks(root: Path) -> List[TaskRecord]:
     if not task_dir.exists():
         return []
     records: List[TaskRecord] = []
-    for path in sorted(task_dir.glob("*.md")):
-        # A FIFO or device named *.md would block the read: only regular files are task records.
-        if not _is_task_candidate(path) or not path.is_file():
+    for path in markdown_files(task_dir):
+        # A folder or a dangling link is no task record. A FIFO or a device stops the command, like
+        # an unreadable file: its record would be missing from the result.
+        if not _is_task_candidate(path) or path.is_dir() or not path.exists():
             continue
         record = parse_frontmatter(path)
         if record:
@@ -251,7 +274,7 @@ def migrate_task_backups(task_dir: Path, *, dry_run: bool = False) -> list[str]:
             raise PathSafetyError(f"Refusing to migrate symlink: {path}")
         backup_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
-            if destination.read_bytes() == path.read_bytes():
+            if read_regular_bytes(destination) == read_regular_bytes(path):
                 path.unlink()
                 continue
             raise FileExistsError(f"Refusing to overwrite existing backup: {destination}")

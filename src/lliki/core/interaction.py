@@ -19,6 +19,37 @@ from .profile import AGENT_ENV, agent_profile_active, env_flag
 NO_INPUT_ENV = "LLIKI_NO_INPUT"
 
 
+def ended_line(line: str) -> str:
+    """One line read from a terminal, without its line break; the end of input cancels like Ctrl+C.
+
+    A line that does not end with its line break was ended by Ctrl+D, not by Enter, so it is
+    never an answer: not even the default of an empty line. The question helpers
+    (``cli.py``, ``bootstrap.py``) and the template questions use this one rule.
+    """
+    if not line.endswith("\n"):
+        raise KeyboardInterrupt
+    return line[:-1]
+
+
+def prompt(text: str) -> str:
+    """Read one line from the user at ``text``; the end of input (Ctrl+D) cancels like Ctrl+C.
+
+    Every question of lliki goes through here, so an empty read ends the command with the same
+    "Cancelled." line and exit code 130 as Ctrl+C, in one place: the ``KeyboardInterrupt``
+    handler of ``cli.main``. In a terminal the line is read with its line break, so text
+    followed by Ctrl+D (no Enter) cancels too and never counts as the default answer. A pipe
+    or a redirect keeps answering without a final line break. Text read to its end on purpose
+    (``notes new``, ``task new`` without a template, append) uses ``read_tty_text`` instead.
+    """
+    if not sys.stdin.isatty():
+        try:
+            return input(text)
+        except EOFError:
+            raise KeyboardInterrupt from None
+    print(text, end="", file=sys.stdout, flush=True)
+    return ended_line(sys.stdin.readline())
+
+
 def env_guard_active() -> bool:
     """True when ``LLIKI_NO_INPUT`` or the agent profile asks lliki never to prompt."""
     return env_flag(NO_INPUT_ENV) or agent_profile_active()

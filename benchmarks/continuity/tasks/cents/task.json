@@ -1,0 +1,19 @@
+{
+ "kind": "stopped before the note was written",
+ "history_matters": true,
+ "commits": [
+  "Add up an order",
+  "Convert the north to cents"
+ ],
+ "uncommitted": true,
+ "sources": [
+  "shop.py",
+  "north.py",
+  "south.py",
+  "west.py"
+ ],
+ "decision_checks": [
+  "test_south"
+ ],
+ "rejected_check": null
+}

@@ -10,7 +10,7 @@ maintained documentation.
 
 <!-- lliki:generated:start id=folder-index -->
 
-- [[exploratory/dashboard_to_resume|Resume]]
+- [[exploratory/dashboard_to_resume]]
 - [[exploratory/implementation_plan|Lliki Next Version Plan]]
 - [[exploratory/improve_lliki_for_spec|**1. Recommended decisions on open topics**]]
 

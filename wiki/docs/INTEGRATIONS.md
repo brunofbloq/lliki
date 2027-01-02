@@ -51,20 +51,21 @@ initialization never creates `.lliki/`, `state.json`, or runtime logs.
 The user does not need to run maintenance commands during normal development.
 Generated instructions teach the coding agent to:
 
-1. resume active local work from `wiki/tasks/scratchpad.md` and `wiki/tasks/tasks-index.md`;
-2. begin new work from `wiki/wiki-index.md`;
-3. load only relevant context;
-4. update durable project knowledge after meaningful events;
-5. use `lliki` internally for mechanical checks when efficient;
+1. take over work with one call, `lliki context --no-json`, and read the task and the
+   files it names (without the CLI: `wiki/tasks/scratchpad.md`, else `wiki/wiki-index.md`);
+2. update durable project knowledge after meaningful events;
+3. update the next action and what failed at each milestone and commit half-finished work;
+4. use `lliki` internally for mechanical checks when efficient;
+5. read only the `Finish a task` section of `wiki/wiki-rules.md` at the end of a task;
 6. avoid whole-wiki reads and whole-file rewrites.
 
 The managed contract also carries a concise maintenance loop: create/start a
 task (`lliki task -n` / `lliki task start`), export context
 (`lliki context --task ... --format json`), create docs (`lliki doc -n`),
 record decisions and lessons (`lliki decisions new` / `lliki lessons new`),
-append a result (`lliki append TASK-... --heading Result --file ...`), record
+append a result (`lliki task append TASK-... --heading Result --file ...`), record
 a check (`lliki task verify run`), summarise a change (`lliki task summary`), complete
-(`lliki task complete --json`, which writes the evidence), validate with `lliki check --strict --json`, and run non-interactively with
+(`lliki task complete <id> --no-json`, which writes the evidence and clears the scratchpad), validate with `lliki status --strict --json`, and run non-interactively with
 `LLIKI_NO_INPUT=1` or `--non-interactive` and compact `--json`; the
 `LLIKI_AGENT=1` profile enables those defaults together. Ordinary
 Markdown is edited directly under repository rules; the CLI is used for IDs,
@@ -143,7 +144,7 @@ source; there is no plugin loader and lliki never runs or downloads third-party
 code. Integrations are opt-in and repository-local.
 
 ```bash
-lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.1"}
+lliki version --contract --json     # {"schema_version": 1, "version": "...", "extension_contract": "1.2"}
 python wiki/docs/examples/extension-integration/wiki_health_report.py --root .
 ```
 

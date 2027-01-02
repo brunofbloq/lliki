@@ -301,12 +301,12 @@ class GenericAppendTests(AppendBase):
         for kind in ("managed", "generated"):
             text = f"# Doc\n\n<!-- lliki:{kind}:start id=part -->\nline\n"
             path = self.write(f"wiki/docs/{kind}.md", text)
-            self.refused("append", f"wiki/docs/{kind}.md", "x", expect=f"ends inside a lliki:{kind} region")
+            self.refused("append", f"wiki/docs/{kind}.md", "x", expect="has no end")
             self.assertEqual(path.read_text(encoding="utf-8"), text)
         self.write("wiki/docs/stray-end.md", "# Doc\n<!-- lliki:managed:end id=part -->\n")
-        self.refused("append", "wiki/docs/stray-end.md", "x", expect="unmatched")
+        self.refused("append", "wiki/docs/stray-end.md", "x", expect="has no start")
         self.write("wiki/docs/dup.md", "<!-- lliki:managed:start id=a -->\n<!-- lliki:managed:start id=a -->\n")
-        self.refused("append", "wiki/docs/dup.md", "x", expect="unbalanced")
+        self.refused("append", "wiki/docs/dup.md", "x", expect="a second time")
 
     def test_a_closed_region_is_fine_and_the_text_lands_after_it(self):
         text = "# Doc\n\n<!-- lliki:managed:start id=part -->\nmanaged\n<!-- lliki:managed:end id=part -->\n"

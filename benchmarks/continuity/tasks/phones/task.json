@@ -1,0 +1,16 @@
+{
+ "kind": "a check failed and the note does not say so",
+ "history_matters": true,
+ "commits": [
+  "Phone numbers for the provider",
+  "Take the other ways to write a number"
+ ],
+ "uncommitted": false,
+ "sources": [
+  "phones.py"
+ ],
+ "decision_checks": [
+  "test_zero_in_brackets"
+ ],
+ "rejected_check": null
+}

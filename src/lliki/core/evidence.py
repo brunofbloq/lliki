@@ -26,14 +26,14 @@ from urllib.parse import quote, unquote
 
 from . import localstate
 from .backups import safe_update
-from .fsutil import PathSafetyError, check_no_symlink_components, file_lock, read_text_exact, safe_join
+from .fsutil import PathSafetyError, check_no_symlink_components, file_lock, is_markdown, read_regular_bytes, read_text_exact, safe_join
 from .gitinfo import git_info, tracked_files
 from .indexing import is_private_document
-from .patching import append_block, extract_section, locate_section, remove_section, replace_section
+from .patching import TASK_EVIDENCE, append_block, locate_section, naming, read_section, remove_section, replace_section
 from .tasks import TaskRecord
 
 SCHEMA_VERSION = 1
-SECTION_ID = "task-evidence"
+SECTION_ID = TASK_EVIDENCE
 TYPES = ("validation", "implementation", "research", "session", "investigation", "general")
 DEFAULT_TYPE = "general"
 MAX_DESCRIPTION = 300
@@ -111,7 +111,7 @@ def read_text_for_context(root: Path, relative: str, limit: int) -> Optional[str
         check_no_symlink_components(root, target)
         if not target.is_file() or target.stat().st_size > limit:
             return None
-        data = target.read_bytes()
+        data = read_regular_bytes(target)
         if b"\x00" in data:
             return None
         return data.decode("utf-8").lstrip("\ufeff").replace("\r\n", "\n")
@@ -126,10 +126,7 @@ def _task_rel_dir(root: Path, record: TaskRecord) -> str:
 
 
 def _parse_shared(root: Path, record: TaskRecord, text: str) -> List[Dict[str, str]]:
-    try:
-        section = extract_section(text, SECTION_ID)
-    except ValueError:
-        return []
+    section = read_section(text, SECTION_ID)
     if not section:
         return []
     base = _task_rel_dir(root, record)
@@ -184,7 +181,11 @@ def _private_refs(root: Path, record: TaskRecord) -> List[Dict[str, str]]:
     if not data or data.get("task_id") != record.task_id:
         return []
     refs = []
-    for item in data.get("references", []):
+    stored = data.get("references", [])
+    if not isinstance(stored, list):
+        raise ValueError("Local state file has an unknown format: "
+                         f"{localstate.shown(root, localstate.EVIDENCE, localstate.task_key(record.task_id))}")
+    for item in stored:
         if isinstance(item, dict) and isinstance(item.get("path"), str):
             refs.append({
                 "path": item["path"],
@@ -306,13 +307,13 @@ def add(
     visibility = "shared" if shared else "private"
     if shared and record.private:
         raise EvidenceError(f"{record.task_id} is a private task: its evidence references stay private")
-    if shared and relative.startswith("wiki/") and relative.endswith(".md") and is_private_document(root / relative):
+    if shared and relative.startswith("wiki/") and is_markdown(relative) and is_private_document(root / relative):
         raise EvidenceError("That document is private, so a shared reference would publish its name; "
                             "leave out --shared to keep the reference private")
     ref = {"path": relative, "type": kind, "description": text_description, "visibility": visibility}
     result = _base_result(record, rel, "add", reference=ref, dry_run=dry_run)
 
-    with file_lock(record.path):
+    with file_lock(record.path), naming(record.path.relative_to(root).as_posix()):
         text = read_text_exact(record.path)
         shared_refs = _parse_shared(root, record, text)
         with localstate.lock_for(root, localstate.EVIDENCE, localstate.task_key(record.task_id)):
@@ -358,7 +359,7 @@ def remove(root: Path, record: TaskRecord, path: str, *, dry_run: bool = False) 
     rel = record.path.relative_to(root).as_posix()
     result = _base_result(record, rel, "remove", dry_run=dry_run, removed=False, visibility=None,
                           reference={"path": relative})
-    with file_lock(record.path):
+    with file_lock(record.path), naming(record.path.relative_to(root).as_posix()):
         text = read_text_exact(record.path)
         shared_refs = _parse_shared(root, record, text)
         with localstate.lock_for(root, localstate.EVIDENCE, localstate.task_key(record.task_id)):

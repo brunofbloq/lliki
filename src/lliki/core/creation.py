@@ -19,10 +19,12 @@ from . import config as cfg
 from . import doctemplates as dtpl
 from . import interaction, issues, lifecycle
 from . import taskids
+from .fences import outside
 from .frontmatter import is_private
 from .fsutil import PathSafetyError, atomic_write, file_lock, safe_join, safe_relative
 from .gitinfo import exclude_locally
-from .indexing import refresh_folder
+from .indexing import index_path, refresh_folder, wiki_base
+from .patching import check_files
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 
@@ -72,7 +74,9 @@ def read_tty_text(prompt: str, stream: Optional[TextIO] = None) -> str:
 
 def read_tty_line(prompt: str, stream: Optional[TextIO] = None) -> str:
     """One line of terminal input with the same prompt stream as ``read_tty_text``.
-    The answer is returned as typed, with only its line ending removed."""
+    The answer is returned as typed, with only its line ending removed.
+    The end of input (Ctrl+D) cancels like Ctrl+C, also after text without Enter, so a
+    template question never creates an empty document."""
     interaction.ensure_prompt_allowed(
         "terminal content", "Pass the content inline, with --file or with --stdin instead."
     )
@@ -84,10 +88,8 @@ def read_tty_line(prompt: str, stream: Optional[TextIO] = None) -> str:
         text = _decode(raw if isinstance(raw, bytes) else raw.encode("utf-8"), "terminal input")
     else:
         line = stream.readline()
-        if not line:
-            return ""
-        text = _decode(line.encode("utf-8"), "terminal input")
-    return text[:-1] if text.endswith("\n") else text
+        text = _decode(line.encode("utf-8"), "terminal input") if line else ""
+    return interaction.ended_line(text)
 
 
 # ====================================================================== engine
@@ -98,7 +100,6 @@ MAX_TITLE = 120
 MAX_SLUG = 60
 MAX_FILENAME = 140
 
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _H1 = re.compile(r"^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _MARKER = re.compile(r"^\s*(?:#{1,6}|[>\-*+]|\d+[.)])\s+")
@@ -213,26 +214,12 @@ def split_body_frontmatter(content: str) -> Tuple[Dict[str, str], str]:
     return data, content[match.end():]
 
 
-def iter_outside_fences(lines: List[str]):
-    """Yield ``(index, line)`` for lines that are not inside fenced code."""
-    fence: Optional[str] = None
-    for index, line in enumerate(lines):
-        match = _FENCE.match(line)
-        if fence is None:
-            if match:
-                fence = match.group(1)
-                continue
-            yield index, line
-        elif match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) and not line.strip().strip(fence[0]):
-            fence = None
-
-
 def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_title: Optional[str], kind: str, now: datetime) -> Title:
     """``--title`` > first H1 outside code > filename stem > first text line > generated."""
     if explicit and explicit.strip():
         return Title(_clean_title(explicit), "explicit")
     lines = body.split("\n")
-    for index, line in iter_outside_fences(lines):
+    for index, line in outside(lines):
         match = _H1.match(line)
         if match and match.group(1).strip():
             raw = match.group(1).strip()
@@ -244,7 +231,7 @@ def resolve_title(body: str, explicit: Optional[str], stem: Optional[str], fm_ti
         humanized = re.sub(r"[-_]+", " ", stem).strip()
         if humanized:
             return Title(_clean_title(humanized[:1].upper() + humanized[1:]), "filename")
-    for index, line in iter_outside_fences(lines):
+    for index, line in outside(lines):
         if not line.strip():
             continue
         marker = _MARKER.match(line)
@@ -269,7 +256,7 @@ def template_sections(template_text: str) -> List[Tuple[int, str]]:
     _, rest = dtpl.split_frontmatter(template_text)
     sections: List[Tuple[int, str]] = []
     ordinal = -1
-    for _, line in iter_outside_fences(rest.split("\n")):
+    for _, line in outside(rest.split("\n")):
         match = _HEADING.match(line)
         if not match:
             continue
@@ -308,11 +295,11 @@ def fill_template_sections(rendered: str, answers: Mapping[int, str]) -> str:
         return rendered.rstrip("\n") + "\n"
     front, rest = dtpl.split_frontmatter(rendered)
     lines = rest.split("\n")
-    outside = {index for index, _ in iter_outside_fences(lines)}
+    plain = {index for index, _ in outside(lines)}
     out: List[str] = []
     ordinal = -1
     for index, line in enumerate(lines):
-        match = _HEADING.match(line) if index in outside else None
+        match = _HEADING.match(line) if index in plain else None
         if not match:
             out.append(line)
             continue
@@ -579,6 +566,8 @@ def create(
             "(choose another --title or --filename)"
         )
 
+    check_files(root, ([index_path(folder, wiki_base(root))] if index or options.start else [])
+                + ([root / issues.ISSUE.path] if options.issue_id else []))
     with file_lock(folder / "create-document") if not options.dry_run else _null_lock():
         if kind == "task":
             with (taskids.peek(root) if options.dry_run else taskids.allocation(root)) as alloc:

@@ -1,6 +1,6 @@
 # Copy to .github/workflows/lliki-validate.yml in your repository.
 # Read-only validation of the Lliki wiki: the lliki command modifies no file.
-#   lliki check --strict   exits 2 on any wiki error or warning, including a
+#   lliki status --strict   exits 2 on any wiki error or warning, including a
 #                          missing, stale or broken-link index (exit 1 only
 #                          without --strict)
 name: Validate Lliki wiki
@@ -23,4 +23,4 @@ jobs:
       - run: python -m pip install lliki
       # The scratchpad is local and gitignored; its absence in a fresh checkout is
       # expected and the check does not report it.
-      - run: lliki check --strict
+      - run: lliki status --strict

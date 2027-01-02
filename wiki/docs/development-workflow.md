@@ -47,6 +47,10 @@ Git hook. A fixture repository sets its own identity.
 [FIRST_USE.md](FIRST_USE.md) and the 90-second demo, and compares the output they show. It uses
 PowerShell only where it is installed. Change those texts and the test together.
 
+The hosted checks run the same suite in four parts side by side on each system:
+`python tests/ci_parts.py 1` runs part 1, and without a number it lists the parts.
+A new test module is put in a part by itself.
+
 Syntax/package checks used by CI:
 
 ```bash
@@ -70,7 +74,33 @@ unittest discovery; reports `scandir`/`open` counts and in-process timings for
 PYTHONPATH=src python tests/bench_traversal.py --repeat 5
 ```
 
+Handover cost benchmark for the six fixed handover situations (also not
+collected by unittest discovery; reports asked and assumed calls, bytes and a
+`characters / 4` token estimate with the facts each output holds; no agent runs).
+`--calls` prints the characters of every call, `--sizes REF` prints the sizes
+`large-handover` fixes, and `--ref` measures another commit of lliki extracted
+with `git archive` using the call list for that commit's contract:
+
+```bash
+PYTHONPATH=src python tests/bench_handover.py
+PYTHONPATH=src python tests/bench_handover.py --calls
+PYTHONPATH=src python tests/bench_handover.py --sizes 8c7993e
+PYTHONPATH=src python tests/bench_handover.py --ref 8c7993e --json /tmp/handover.json
+```
+
 Recorded results and limitations: [BENCHMARKS.md](BENCHMARKS.md).
+
+Public evidence: one script writes the table for people and the file for the website. Never edit those two by hand.
+Measure on an idle machine, because the timings run first; `measure` needs `uv`.
+
+```bash
+python benchmarks/evidence.py measure --ref COMMIT
+python benchmarks/evidence.py render
+python benchmarks/evidence.py check
+python benchmarks/continuity/bench.py selftest
+python benchmarks/continuity/bench_scenarios.py check --out DIR      # DIR outside the repository; about 30 s
+python benchmarks/continuity/bench_compare.py rehearse --out DIR     # 120 sessions with a script as agent; about 6 min
+```
 
 Useful Lliki structural checks while working in this repository:
 
@@ -78,7 +108,7 @@ Useful Lliki structural checks while working in this repository:
 lliki doctor
 lliki context
 lliki context --task TASK-042 --format markdown
-lliki tasks                          # task list; read-only (refresh the index: lliki index tasks)
+lliki tasks                          # task list; read-only (refresh the index: lliki status --fix)
 lliki task list
 lliki decisions                      # decision list (also: lliki lessons)
 lliki task standby --reason "..."   # lifecycle, see wiki/docs/TASK_CONTINUITY.md

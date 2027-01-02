@@ -20,7 +20,7 @@ runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any othe
 from lliki.cli import main
 from lliki.core import capture
 
-from wp03_support import mark_private
+from wp03_support import mark_private, next_second
 
 SRC = str(Path(__file__).resolve().parents[1] / "src")
 
@@ -52,6 +52,10 @@ class CaptureCase(unittest.TestCase):
     def record(self, command: str, code: int, output: str = "", *extra: str):
         return self.data("capture", "record", "--command", command, "--exit-code", str(code), "--stdin", *extra, stdin=output)["capture"]
 
+    def passes(self, command: str, folder: str = "."):
+        """A run of lliki itself that passes: it knows when it began."""
+        return capture.record(self.root, command, 0, cwd=self.root / folder, known=capture.seen(self.root))
+
     def captures(self):
         return self.data("capture", "list")["captures"]
 
@@ -71,6 +75,7 @@ class RunTests(CaptureCase):
                    "print('x' * 70000); raise SystemExit(0 if os.path.exists('ok') else 1)")
         self.assertEqual(self.run_capture(*command).returncode, 1)
         (self.root / "ok").touch()
+        next_second()
         self.assertEqual(self.run_capture(*command).returncode, 0)
         self.assertEqual(self.captures()[0]["state"], "failing")
 
@@ -89,6 +94,7 @@ class RunTests(CaptureCase):
         self.run_capture(*command)
         self.assertEqual([e["count"] for e in self.captures()], [2])
         (self.root / "ok").touch()
+        next_second()
         done = self.run_capture(*command, options=("--json",))
         self.assertEqual(done.returncode, 0)
         self.assertEqual(json.loads(done.stdout)["capture"]["state"], "passed later")
@@ -124,20 +130,23 @@ class StoreTests(CaptureCase):
         (self.root / "web").mkdir()
         self.record("npm test", 1)
         self.record("npm test", 1, "", "--cwd", str(self.root / "web"))
-        self.record("npm test", 0, "", "--cwd", str(self.root / "web"))
+        self.passes("npm test", "web")
         self.assertEqual([(e["cwd"], e["state"]) for e in self.captures()], [(".", "failing"), ("web", "passed later")])
 
     def test_a_command_that_fails_again_is_failing_again(self):
         for code in (1, 0, 2):
             self.record("make", code)
+            next_second()
         self.assertEqual([(e["state"], e["exit_code"], e["count"]) for e in self.captures()], [("failing", 2, 2)])
 
     def test_the_list_is_bounded_and_drops_passed_ones_first(self):
         with mock.patch.object(capture, "LIMIT", 3):
             for name in "abc":
                 self.record(f"make {name}", 2)
+            next_second()
             self.record("make b", 0)
             self.record("make d", 2)
+            self.assertEqual([e["command"] for e in self.captures()], ["make a", "make c", "make d"])
             self.record("make e", 2)
         self.assertEqual([e["command"] for e in self.captures()], ["make c", "make d", "make e"])
 
@@ -145,7 +154,8 @@ class StoreTests(CaptureCase):
         entry = self.record("x" * 5000, 1, "y" * 200000)
         self.assertLess(len(entry["command"]), 2100)
         self.assertLessEqual(len(entry["output"]), 4000)
-        self.assertEqual(self.record("x" * 5000, 0)["state"], "passed later")
+        next_second()
+        self.assertEqual(self.passes("x" * 5000)["state"], "passed later")
 
     def test_recognizable_secrets_are_masked(self):
         private = "-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----"
@@ -220,7 +230,7 @@ class FollowUpTests(CaptureCase):
         self.record("make a", 2, "Error: password=x")
         self.record("echo `x`", 2)
         self.record("make b", 2)
-        self.record("make b", 0)
+        self.passes("make b")
         for number, extra in ((1, ("--include-error",)), (2, ()), (3, ())):
             self.assertEqual(self.lliki("issues", "new", "--title", "T", "--from-capture", str(number), *extra)[0], 2)
         self.assertEqual(self.lliki("issues", "new", "--title", "T", "--include-error", "--reproduce", "x")[0], 2)
@@ -237,6 +247,7 @@ class FollowUpTests(CaptureCase):
         self.start_task()
         self.record("make a", 2)
         self.record("make b", 2)
+        next_second()
         self.record("make b", 0)
         notes = " ".join(self.data("task", "complete", "TASK-001")["advisories"])
         self.assertIn("1 captured command(s)", notes)
@@ -255,8 +266,10 @@ class HookTests(CaptureCase):
         self.assertEqual(self.data("capture", "show", "1")["capture"]["output"], "boom")
         self.hook("claude-command-passed", tool_response={"backgroundTaskId": "b1"})
         self.assertEqual(self.captures()[0]["state"], "failing")
+        self.assertIsNone(self.captures()[0]["pass_reported"])
         self.hook("claude-command-passed", tool_response={"stdout": ""})
-        self.assertEqual(self.captures()[0]["state"], "passed later")
+        self.assertEqual(self.captures()[0]["state"], "failing")  # a hook does not know when the run began
+        self.assertIsNotNone(self.captures()[0]["pass_reported"])
 
     def test_what_is_not_a_result_is_skipped(self):
         self.hook("claude-command-failed", error="Exit code 1\nx", is_interrupt=True)
@@ -287,8 +300,38 @@ class HookTests(CaptureCase):
 
     def test_the_wrapper_and_the_hook_name_a_command_the_same_way(self):
         self.record("npm run 'a b'", 1)
+        next_second()
         self.hook("claude-command-passed", command=shlex.join(["npm", "run", "a b"]))
-        self.assertEqual(self.captures()[0]["state"], "passed later")
+        self.assertIsNotNone(self.captures()[0]["pass_reported"])
+
+    def test_reports_in_another_order_hide_no_failure(self):
+        """The run that passed was the first one; its report comes last (fifth review of TASK-152)."""
+        self.start_task()
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+        self.record("make a", 1)
+        self.record("make b", 1)
+        words = "a pass was reported after it, the order is not known"
+        said = self.lliki("capture", "record", "--command", "make a", "--exit-code", "0")[1]
+        self.assertIn(f"capture 1 stays failing: {words}. A pass of `lliki capture -- COMMAND`", said)
+        before = self.captures()
+        self.record("make a", 0)  # another report changes nothing
+        self.assertEqual(self.captures(), before)
+        self.assertEqual([(entry["command"], entry["state"], bool(entry["pass_reported"])) for entry in before], [("make b", "failing", False), ("make a", "failing", True)])
+        text = self.lliki("capture")[1]
+        self.assertRegex(text, rf"(?s)make b\n.*make a  \({words}\)\n2 failing \(1 with a reported pass, order not known\), 0 passed later")
+        self.assertIn("make b", self.lliki("context", "--no-json")[1].partition("Last failure")[2].partition("\n")[0])
+        summary = self.data("task", "summary", "TASK-001", "--base", "HEAD")["failures"]["never_passed"]
+        self.assertEqual([(item["command_text"], item["pass_reported"]) for item in summary], [("make b", False), ("make a", True)])
+        self.assertIn(f"; {words}", self.lliki("task", "summary", "TASK-001", "--base", "HEAD")[1])
+        self.passes("make b")
+        line = self.lliki("context", "--no-json")[1].partition("Last failure")[2].partition("\n")[0]  # now nothing else is open
+        self.assertIn(f"{words}): make a", line)
+        self.assertIn(words, " ".join(self.data("task", "complete", "TASK-001")["advisories"]))
+        self.record("make a", 1)  # a new failure: the report was about the one before
+        self.assertIsNone(self.captures()[-1]["pass_reported"])
+        self.record("make a", 0)
+        self.passes("make a")
+        self.assertEqual([(entry["state"], entry["pass_reported"]) for entry in self.captures()], [("passed later", None)] * 2)
 
 
 if __name__ == "__main__":

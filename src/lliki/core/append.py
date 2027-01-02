@@ -1,6 +1,9 @@
 """``lliki append``: add text to the end of an existing wiki document.
 
 * :func:`append_text` is the generic operation (``lliki append <target> [TEXT]``).
+* :func:`resolve_document_target` is the target rule of ``lliki doc append`` (TASK-149), the
+  documented form: it accepts every target of ``append`` and resolves a short name by the doc
+  rule; ``append`` keeps its own rule.
 * :func:`append_entry` is the backward-compatible ``lliki append decision|lesson``
   entry point; it goes through the record logic of ``core/records.py`` (automatic
   ids), see :func:`lliki.core.records.append_entry_text`.
@@ -16,14 +19,15 @@ from __future__ import annotations
 import os
 from datetime import date as _date
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, records
-from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact, safe_join, safe_relative
-from .indexing import is_examples_path, label_from_text, refresh_folder
+from .fsutil import atomic_write, file_lock, is_link_like, is_markdown, markdown_files, read_regular_bytes, safe_join, safe_relative
+from .indexing import index_path, is_examples_path, is_private_document, label_from_text, refresh_folder, wiki_base
+from .patching import check_files
 from .taskids import is_task_id
-from .tasks import load_tasks
+from .tasks import TaskRecord, _is_task_candidate, load_tasks, parse_frontmatter
 
 TARGETS = {
     "decision": records.DECISION.path,
@@ -47,7 +51,7 @@ def _today() -> _date:
 def _is_candidate(path: Path) -> bool:
     name = path.name
     return (
-        name.lower().endswith(".md")
+        is_markdown(name)
         and not name.startswith(".")
         and not name.endswith("-index.md")
         and ".bak." not in name.lower()
@@ -75,34 +79,183 @@ def _walk_markdown(wiki: Path, folder: Path) -> List[Path]:
     return found
 
 
+def _ambiguous(root: Path, name: str, matches: List[Path]) -> TargetError:
+    """The refusal of `lliki append` (unchanged output); `doc append` hides private notes."""
+    return TargetError(f"Ambiguous target {name!r}; candidates: " + ", ".join(_rel(root, p) for p in matches))
+
+
+def _is_private_note(root: Path, path: Path) -> bool:
+    parts = path.relative_to(root).parts
+    return len(parts) > 2 and parts[1] == "notes" and is_private_document(path)
+
+
+def _ambiguous_document(root: Path, name: str, matches: List[Path]) -> TargetError:
+    """The refusal of `lliki doc append` (DEC-081): a private note is counted, never named; its
+    path is how a user writes there on purpose."""
+    shown: List[str] = []
+    private = 0
+    for path in matches:
+        if _is_private_note(root, path):
+            private += 1
+        else:
+            shown.append(_rel(root, path))
+    text = ", ".join(shown)
+    if private:
+        if private == 1:
+            tail = "1 private note (give its path to write there)"
+        else:
+            tail = f"{private} private notes (give their paths to write there)"
+        text = f"{text} and {tail}" if text else tail
+    return TargetError(f"Ambiguous target {name!r}; candidates: {text}")
+
+
+def _no_match(root: Path, name: str) -> Exception:
+    if (root / name).is_file():  # e.g. README.md next to the wiki: say why it is not an option
+        return TargetError(f"Refusing to append outside wiki/: {name!r}")
+    return FileNotFoundError(
+        f"No wiki document matches {name!r}; use a note, task or exploratory name, a task id, or a path below wiki/"
+    )
+
+
+def _readable_tasks(root: Path) -> Tuple[List[TaskRecord], List[Path]]:
+    """Every task record that can be read, and the task files that cannot be read. The doc rule
+    of TASK-149 does not stop on an unreadable task file: an unrelated one must not block a clear
+    target, and an ID-like name names the file it could not check."""
+    folder = root / "wiki" / "tasks"
+    if not folder.is_dir() or folder.is_symlink():
+        return [], []
+    found: List[TaskRecord] = []
+    broken: List[Path] = []
+    for path in markdown_files(folder):
+        if not _is_task_candidate(path) or path.is_dir() or not path.exists():
+            continue
+        try:
+            record = parse_frontmatter(path)
+        except (OSError, ValueError):  # not UTF-8, unreadable, a FIFO or a device
+            broken.append(path)
+            continue
+        if record:
+            found.append(record)
+    return found, broken
+
+
+def _exact_names(root: Path, wanted: str, tasks: Sequence[TaskRecord],
+                 broken: Sequence[Path] = ()) -> List[Path]:
+    """Every candidate whose name is exactly ``wanted``: a task id or file name, a document in
+    wiki/notes, wiki/exploratory or wiki/docs and a file at the top of wiki/. A task file that
+    cannot be read still counts by its file name (its id is in its front matter)."""
+    wiki = root / "wiki"
+    exact: List[Path] = []
+    for record in tasks:  # a task id (TASK-001, LLIKI-070) or its file name
+        if record.task_id.casefold() == wanted or record.path.stem.casefold() == wanted:
+            exact.append(record.path)
+    exact.extend(p for p in broken if p.stem.casefold() == wanted)
+    for folder in SHORT_NAME_FOLDERS:
+        exact.extend(p for p in _walk_markdown(wiki, wiki / folder) if p.stem.casefold() == wanted)
+    exact.extend(p for p in markdown_files(wiki) if _is_candidate(p) and p.stem.casefold() == wanted)
+    return sorted(set(exact))
+
+
+def _partial_names(root: Path, wanted: str) -> List[Path]:
+    """Candidates whose name only contains ``wanted``, in wiki/notes, wiki/exploratory and wiki/docs."""
+    wiki = root / "wiki"
+    return sorted({p for folder in SHORT_NAME_FOLDERS for p in _walk_markdown(wiki, wiki / folder)
+                   if wanted in p.stem.casefold()})
+
+
+def _doc_links(root: Path, wanted: str) -> List[Path]:
+    """Symlinked Markdown names in wiki/docs that match ``wanted`` (the whole name or part of it).
+    Only one whose whole name matches blocks a target; a partial one is the reason to refuse only
+    when nothing else matches (`doc append` names the link, as it refused a symlinked document)."""
+    docs = root / "wiki" / "docs"
+    found: List[Path] = []
+    if not docs.is_dir() or docs.is_symlink():
+        return found
+    for current, dirs, files in os.walk(docs):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not (Path(current) / d).is_symlink())
+        for name in sorted(files):
+            path = Path(current) / name
+            if not path.is_symlink() or not is_markdown(name):
+                continue
+            if name.startswith(".") or name.endswith("-index.md") or ".bak." in name.lower():
+                continue
+            if wanted in path.stem.casefold():
+                found.append(path)
+    return sorted(found)
+
+
 def _short_name(root: Path, name: str) -> Path:
     stem = name[:-3] if name.lower().endswith(".md") else name
     wanted = stem.casefold()
-    wiki = root / "wiki"
-    exact: List[Path] = []
-    for record in load_tasks(root):  # a task id (TASK-001, LLIKI-070) or its file name
-        if record.task_id.casefold() == wanted or record.path.stem.casefold() == wanted:
-            exact.append(record.path)
-    for folder in SHORT_NAME_FOLDERS:
-        exact.extend(p for p in _walk_markdown(wiki, wiki / folder) if p.stem.casefold() == wanted)
-    exact.extend(p for p in sorted(wiki.glob("*.md")) if _is_candidate(p) and p.stem.casefold() == wanted)
-    exact = sorted(set(exact))
-    matches = exact
+    matches = _exact_names(root, wanted, load_tasks(root))
     if not matches and wanted and not is_task_id(stem):  # unique note or exploratory substring
-        matches = sorted({
-            p for folder in SUBSTRING_FOLDERS
-            for p in _walk_markdown(wiki, wiki / folder)
-            if wanted in p.stem.casefold()
-        })
+        wiki = root / "wiki"
+        matches = sorted({p for folder in SUBSTRING_FOLDERS
+                          for p in _walk_markdown(wiki, wiki / folder) if wanted in p.stem.casefold()})
     if len(matches) > 1:
-        raise TargetError(f"Ambiguous target {name!r}; candidates: " + ", ".join(_rel(root, p) for p in matches))
+        raise _ambiguous(root, name, matches)
     if not matches:
-        if (root / name).is_file():  # e.g. README.md next to the wiki: say why it is not an option
-            raise TargetError(f"Refusing to append outside wiki/: {name!r}")
-        raise FileNotFoundError(
-            f"No wiki document matches {name!r}; use a note, task or exploratory name, a task id, or a path below wiki/"
-        )
+        raise _no_match(root, name)
     return matches[0]
+
+
+def resolve_document_target(root: Path, target: str) -> Path:
+    """The target of ``lliki doc append``: a path resolved like `append`, or a short name resolved
+    by the doc rule (TASK-149). An exact name in ``wiki/docs`` wins over matches elsewhere that
+    are only part of a name; two exact matches are refused with the candidates, and so is an
+    exact match elsewhere when ``wiki/docs`` has only a partial match; without an exact match one
+    partial match resolves and several are refused with the candidates. An ID-like name only
+    matches inside ``wiki/docs`` by part of a name. The words `decision` and `lesson` (and their
+    aliases) count as exact names of the record logs, and any document whose name matches such a
+    word is refused with the log. A symlinked document in ``wiki/docs`` is refused and named; a
+    task file that cannot be read blocks only an ID-like name, which then names it."""
+    ref = (target or "").strip()
+    if not ref or "\x00" in ref or "/" in ref or "\\" in ref:
+        return resolve_target(root, ref)  # the path rule and its refusals
+    stem = ref[:-3] if ref.lower().endswith(".md") else ref
+    wanted = stem.casefold()
+    docs = root / "wiki" / "docs"
+    links = _doc_links(root, wanted)
+    blocking = [p for p in links if p.stem.casefold() == wanted]  # a link whose whole name matches
+    if blocking:
+        raise TargetError("Refusing to use symlinked document: " + ", ".join(_rel(root, p) for p in blocking))
+    tasks, broken = _readable_tasks(root)
+    exact = _exact_names(root, wanted, tasks, broken)
+    # An ID-like name: an unreadable task file matters only when its name is the id or starts with id-
+    related = [p for p in broken if p.stem.casefold() == wanted or p.stem.casefold().startswith(wanted + "-")] \
+        if is_task_id(stem) else []
+    if related and not any(record.task_id.casefold() == wanted for record in tasks):
+        # no readable task has this id, and the id in an unreadable task file is unknown: name the file
+        raise TargetError(
+            f"Cannot tell whether a task has the id {stem!r}: {len(related)} task file(s) cannot be read "
+            f"({', '.join(_rel(root, p) for p in related)}); give the path of the file you mean"
+        )
+    partial = _partial_names(root, wanted) if wanted else []
+    if is_task_id(stem):  # an ID-like name keeps the partial matches below wiki/docs (TASK-149)
+        partial = [p for p in partial if docs in p.parents]
+    kind = records.KIND_ALIASES.get(wanted)
+    if kind:
+        log = root / records.KINDS[kind].path
+        others = sorted({p for p in exact + partial if p != log})
+        if others:  # a word of the record logs: any document that matches it is refused, with the log
+            raise _ambiguous_document(root, ref, [log, *others])
+        return log
+    if len(exact) > 1:
+        raise _ambiguous_document(root, ref, exact)
+    if len(exact) == 1:
+        if docs in exact[0].parents:  # an exact name in wiki/docs wins over partial matches elsewhere
+            return exact[0]
+        partial_docs = [p for p in partial if docs in p.parents]
+        if partial_docs:  # wiki/docs has only a partial match while the exact one lies elsewhere
+            raise _ambiguous_document(root, ref, sorted(set(exact + partial_docs)))
+        return exact[0]
+    if not partial:
+        if links:  # only a symlinked document matches, in part: it is the reason, named
+            raise TargetError("Refusing to use symlinked document: " + ", ".join(_rel(root, p) for p in links))
+        raise _no_match(root, ref)
+    if len(partial) > 1:  # in the same folder or in different ones: never guessed
+        raise _ambiguous_document(root, ref, partial)
+    return partial[0]
 
 
 def resolve_target(root: Path, target: str) -> Path:
@@ -153,10 +306,17 @@ def check_appendable(root: Path, path: Path) -> str:
 
 
 def _read_checked(path: Path, rel: str) -> str:
-    data = path.read_bytes()
+    """The file's text; refusals name its repository path, never its absolute path."""
+    try:
+        data = read_regular_bytes(path)
+    except OSError as exc:
+        raise TargetError(f"{rel} cannot be read ({exc.strerror or 'unreadable'}); refusing to modify it") from None
     if b"\x00" in data:
         raise TargetError(f"{rel} looks binary (NUL bytes); refusing to modify it")
-    return read_text_exact(path)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise TargetError(f"{rel} is not valid UTF-8 text; refusing to modify it") from None
 
 
 # --------------------------------------------------------------------- append
@@ -213,9 +373,11 @@ def append_text(
         result["front_matter_updated"] = new_text != docappend.append_block(existing, block)
         if dry_run:
             return
+        labelled = label_from_text(existing) != label_from_text(new_text)
+        check_files(root, [path, index_path(path.parent, wiki_base(root))] if labelled else [path])
         atomic_write(path, new_text)
         result["changed"] = True
-        if label_from_text(existing) != label_from_text(new_text):
+        if labelled:
             refresh_folder(root, path.parent)
             result["index_refreshed"] = True
 

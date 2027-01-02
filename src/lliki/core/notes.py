@@ -11,8 +11,10 @@ from typing import List, Optional, Sequence
 from .. import JSON_SCHEMA_VERSION
 from . import docappend, frontmatter
 from .creation import CreateOptions, create as create_markdown
-from .indexing import refresh_folder
-from .fsutil import atomic_write, file_lock, read_text_exact, safe_join
+from .fences import outside
+from .indexing import index_path, refresh_folder, wiki_base
+from .patching import check_files
+from .fsutil import atomic_write, file_lock, is_markdown, markdown_files, read_regular_bytes, read_regular_text, read_text_exact, safe_join
 
 NOTES_DIR = "wiki/notes"
 
@@ -33,7 +35,7 @@ def is_note_file(path: Path) -> bool:
     a generated index, a hidden/temporary file or a backup copy."""
     name = path.name
     return (
-        name.lower().endswith(".md")
+        is_markdown(name)
         and not name.startswith(".")
         and not name.endswith("-index.md")
         and not _BACKUP.search(name)
@@ -43,21 +45,15 @@ def is_note_file(path: Path) -> bool:
 
 
 def _first_h1(body: str) -> str:
-    in_fence = False
-    for line in body.splitlines():
-        stripped = line.strip()
-        if stripped.startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
-            match = _H1.match(line)
-            if match:
-                return match.group(1).strip()
+    for _, line in outside(body.splitlines()):
+        match = _H1.match(line)
+        if match:
+            return match.group(1).strip()
     return ""
 
 
 def _describe_note(root: Path, path: Path) -> dict:
-    text = path.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
+    text = read_regular_bytes(path).decode("utf-8", errors="replace").lstrip("\ufeff")
     front, body = frontmatter.split(text)
     data = frontmatter.parse(text) if front is not None else {}
     title = _first_h1(body) or frontmatter.scalar(data, "title").strip() or path.stem
@@ -152,8 +148,8 @@ def find_document(root: Path, query: str, folder: str = NOTES_DIR) -> Path:
         return exact
     matches = sorted(
         path
-        for path in directory.glob(f"*{glob.escape(query)}*.md")
-        if not path.name.endswith("-index.md") and not path.is_symlink()
+        for path in directory.glob(f"*{glob.escape(query)}*")
+        if is_markdown(path) and not path.name.endswith("-index.md") and not path.is_symlink()
         and (folder == NOTES_DIR or is_note_file(path))
     )
     if not matches:
@@ -165,7 +161,7 @@ def find_document(root: Path, query: str, folder: str = NOTES_DIR) -> Path:
 
 
 def show_note(root: Path, query: str) -> str:
-    return find_document(root, query).read_text(encoding="utf-8")
+    return read_regular_text(find_document(root, query))
 
 
 def append_to_note(root: Path, query: str, content: str, *, heading: Optional[str] = None) -> str:
@@ -174,6 +170,7 @@ def append_to_note(root: Path, query: str, content: str, *, heading: Optional[st
         raise ValueError(f"Refusing to append to a generated index: {path.name}")
     content = content.strip()
     with file_lock(path):
+        check_files(root, [path, index_path(path.parent, wiki_base(root))])
         _append_locked(path, content, heading)
     refresh_folder(root, path.parent)
     return path.relative_to(root).as_posix()
@@ -197,13 +194,13 @@ def _append_locked(path: Path, content: str, heading: Optional[str]) -> None:
 def search_notes(root: Path, term: str) -> List[dict]:
     lowered = term.lower()
     results: List[dict] = []
-    for path in sorted(notes_dir(root).glob("*.md")):
+    for path in markdown_files(notes_dir(root)):
         if path.name.endswith("-index.md"):
             continue
         name_hit = lowered in path.stem.lower()
         lines = [
             f"{number}: {line.strip()}"
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            for number, line in enumerate(read_regular_text(path).splitlines(), 1)
             if lowered in line.lower()
         ]
         if name_hit or lines:

@@ -1,17 +1,37 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2027-01-02
 
-After the upgrade, run `lliki update` for the new agent instructions, `lliki index tasks` to remove
+After the upgrade from 1.3.0, run `lliki update` for the new agent instructions, `lliki index tasks` to remove
 private titles from the tasks index, and `lliki doctor` to find private files that need a decision.
 
+### What you notice first
+
+Details are in the sections below.
+
+- Agents take over work with one call, `lliki context --no-json`. It shows goal, open criteria, next action, blocker,
+  commits, failed checks and the files to read.
+- Plain `lliki` shows a short status and four commands instead of a command list.
+- `lliki status` is the new name of `lliki check`; `lliki status --fix` and `lliki doc append` are the new names of
+  `lliki index` and `lliki append`. The older names still work.
+- `lliki capture -- COMMAND` keeps a command that failed, so that the next agent sees it.
+- Only notes and `wiki/raw/` can be private.
+- `lliki task verify run` fails a check whose test summary reports failures, also with exit code 0.
+- `lliki task summary` shows only the work of its task, and `--since COMMIT` what changed after a review.
+- A Markdown file with damaged lliki markers is not changed: the message names the lines and the repair.
+- When a check that 1.3.0 shared as failed passes now, its old failed line stays in the task file: `verify run` says
+  that you can delete it.
+- Do not use 1.3.0 and this version in turn on the same task.
+
 ### Changed behaviour and privacy
+
+Private files:
 
 - Only notes and `wiki/raw/` can be private. `--private` for a task, a maintained document or an
   exploratory document now exits 2 and creates nothing. So does `private: true` in the
   configuration, the text or the template; `--public` overrides the first two. Use `lliki note -n`.
   Existing private files stay protected, and `lliki doctor` says how to share them or move them to
-  a note. The extension contract is now 1.1.
+  a note.
 - Every command reads the `private` key in the same way. Only `false`, `no`, `off` or `0` is shared,
   with or without quotes or a comment. Any other value is private, for example `true  # note`, `on`
   or an empty value. Some commands read these as shared before.
@@ -27,12 +47,21 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   `lliki doctor`. `lliki context --json` shows the ID, not the path, of a private active task.
   `task evidence add --shared` refuses a private wiki document. The list of uncommitted files after
   `task resume --from-worktree` counts private wiki files instead of naming them.
+
+Git:
+
 - Every command uses the repository that contains the project root, also when `GIT_DIR` or
   `GIT_COMMON_DIR` is set, as in a Git hook. Before, `lliki init --root B` wrote the `wiki/raw`
   exclusion to the repository they name, so private files in `B` could be committed, and the task
   counter and other local state went there too. To repair `B`, run `lliki update --root B`. A project
   that Git reaches only through variables needs `GIT_WORK_TREE` (or `core.worktree`) as well as `GIT_DIR`.
-- Recorded checks are stricter. `lliki task verify run` fails a check with exit code 0 when its last
+- When a Git repository is there and Git does not answer, for example because `git` is not installed,
+  commands that need the local records stop with exit 2. Before, they used an empty second record in
+  `.lliki-state/` and said that nothing was recorded. Projects without Git work as before.
+
+Recorded checks:
+
+- `lliki task verify run` fails a check with exit code 0 when its last
   `unittest` or `pytest` summary reports failures or collection errors, or says that no test ran, for
   example with `bash -c "python -m unittest | tail -3"`. `reason` says why, and the task file, completion
   evidence, `status`, `rerun` and `contrast` follow. A run with only skipped tests passes and says so.
@@ -41,31 +70,126 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   files unseen now watches every file, and `verify run` names it; `--watch PATH` narrows it. A SQLite
   database that the check connects to is watched too. Before, such a check could stay `valid` after the
   file had changed. Older records are not corrected: run those checks again. See `wiki/docs/VERIFY.md`.
-- The agent instructions validate with one call, `lliki check --strict`, instead of `lliki doctor --strict`
-  plus `lliki index --check`. The verdict is the same, but a missing or stale index exits 2, where
-  `index --check` exits 1. Both older commands are unchanged. The instructions also name `lliki capture`
-  and say to record the test command itself. Template pack 0.14.0.
-- Plain `lliki` shows the active task, the recorded checks that failed or are outdated, and the next
-  command, instead of a logo and a command list. It writes nothing, stays offline and works without a
-  wiki, Git or commits. Of a private task it shows only the ID and the state of its checks.
+- A passed check without such a summary whose output says that checks were skipped or none ran says so in fixed
+  words: `passed (the output says that checks were skipped or none ran)`. The result stays `passed` and the exit code 0;
+  JSON gains `skip_hint`. At most the first and last 64 KB are read, and other skip forms are not noticed.
+- Each shared line of a check in the task file ends with its folder and a random id, so the same command in another folder
+  is another check. Before, the second run replaced the line of the first and could hide its failure. A line that another
+  clone wrote or that somebody edited is always shown with its result, and no run changes other text in that section. A
+  failure that is recorded while the same check runs stays when that run passes: run it once more.
+- Records of 1.3.0 stay readable. A failed shared line of 1.3.0 has no folder and no id, so it stays when the check
+  passes: delete it by hand. 1.3.0 writes a line again without them, so do not use both versions in turn on one task.
+- Stored commands are printed with recognizable secrets masked and home folders as `~` in `task summary`,
+  the task file, known issues and exports. `task verify run`, `status` and `rerun` show them as they run.
+  A value is masked up to the end of its word, also with spaces, commas or quotes in it, and the whole name of
+  an option decides: `--tokenizer` and `--max-tokens` are no secrets. Short options in one word, as in
+  `curl -auNAME:PASSWORD`, are read too. The list is in `wiki/docs/VERIFY.md`.
+- A damaged file of recorded checks is never dropped silently: readers say that the checks cannot be read or stop with a
+  clean error, and no command overwrites it. Two checks with the same number, for example after a merge by hand, count as
+  damage too; before, `task verify forget` removed both.
+
+Agent instructions:
+
+- Agents take over work with one call, `lliki context --no-json` (the text view; with `LLIKI_AGENT=1`, plain
+  `lliki context` prints the larger JSON), then read the task and the files the view names with their estimated size.
+  The separate reads of scratchpad, indexes and rules are gone; `wiki/wiki-rules.md` has a new section `Finish a task`
+  that can be read alone. The prompts and the minimal example name the same call.
+- They validate with one call, `lliki status --strict --json`, instead of `lliki doctor --strict` plus `lliki index
+  --check`. The verdict is the same, but a missing or stale index exits 2, where `index --check` exits 1. Both older
+  commands are unchanged.
+- They name `lliki capture`, `lliki task append` and `lliki status --fix`, say to record the test command itself, and say
+  what to do when the user asks for other work or lliki is older than the instructions. Work ends with
+  `lliki task complete <id> --no-json`, which clears the scratchpad when it succeeds. Only a missing `wiki/` folder asks
+  before `lliki init`; a wiki that lacks only its index is repaired with `lliki update`.
+- `lliki update` writes the new managed text and keeps your own text outside the managed sections. Template pack 0.15.0.
+- Sizes: `CLAUDE.md` 6511 to 6330 bytes, `AGENTS.md` 2436 to 2611, `HERMES.md` 2399 to 2575. To take over
+  unfinished work, the instructions ask for 4 calls, before 7 or 8; two of them read files that the task names. Agents that
+  read `CLAUDE.md` read about 30 to 90 estimated tokens less than with 1.3.0. Agents that read `AGENTS.md` or `HERMES.md`
+  read about the same or up to 57 more. No agent ran for these figures; see `benchmarks/EVIDENCE.md`.
+
+Commands and output:
+
+- Plain `lliki` shows the logo in a terminal (large from 78 columns, compact below) and then a short
+  status: the version, the recorded checks that failed or are outdated, the next command and four
+  everyday commands: `lliki context`, `lliki search TEXT`, `lliki task` and `lliki notes`. A
+  pipe or agent gets the same status without the logo, and `LLIKI_NO_BANNER=1` turns the logo off in a
+  terminal too. Of a private task only the number and state of its checks are shown. It writes nothing, stays
+  offline and works without a wiki, Git or commits.
 - `lliki --help` lists the eight everyday commands: `init`, `update`, `integration`, `tasks`,
-  `context`, `capture`, `search` and `check`. `lliki --help --all` lists all of them, and every command
-  still works.
+  `context`, `capture`, `search` and `status`. `lliki --help --all` lists the others too, except the older names
+  `check`, `index` and `append`. Every command still works.
+- `lliki status` shows the current state in one call: the short status of plain `lliki`, then
+  the wiki and index validation of `lliki check`. Its exit code speaks about the wiki only: a failed
+  or outdated recorded check does not change it, and the text says so. A sound wiki takes one line; a cut list gives the
+  number left out and the command that shows all. `--fix` refreshes the folder indexes before the validation and exits 1 or 2
+  while other problems remain. `--json` has every key of the former `check --json` and adds `short_status`.
+  `lliki check` stays as the older name of the same command, without a warning, also with `--fix`.
+- With only `wiki/wiki-index.md` missing, `lliki status` and plain `lliki` say so and name `lliki update`, which restores
+  it without a question. A folder without a `wiki/` folder is told `lliki init`.
+- `lliki index` and `lliki append` keep their options, output, JSON and exit codes. `lliki doc append` accepts every target
+  of `lliki append` (a path, a note, exploratory, task or document name, a task id, `decision` or `lesson`) and is stricter
+  about short names: an exact name in `wiki/docs/` wins over partial matches elsewhere. It is refused, with the candidates
+  named and nothing written, when two matches are exact, when all matches are partial and lie in different folders, and when
+  `wiki/docs/` has only a partial match while the exact match lies elsewhere. A symlinked document is refused, and so is a
+  document that matches the word `decision` or `lesson`.
 - `lliki search`, `context`, `task list` and `task counter` warn when there is no wiki instead of
   looking like an empty one. Exit codes stay the same. With `--json` the notice is in `warnings`; the
   plain `context` view prints it on stderr. "No such task" also says when there is no wiki.
+- Plain `lliki context` shows what is needed to continue instead of a list of files: goal, open criteria,
+  next action, blocker, commits and changed files since the last checkpoint (the last handover save, or else the start of
+  the task), uncommitted files, failed and outdated checks, the last failed command, the decisions the task names, and files
+  to read with their estimated tokens. When the task is active in another worktree it shows the state from there and the
+  commands to take it over.
+  - Work that a merge, a rebase or a fast forward brought in, or that is on main, is counted only; a line says so when Git
+    cannot tell. A next action that is still the default text is "not written", and a note that is older than a later commit
+    or edit is marked. A clone without local records says that none are here.
+  - The last failed command comes from captures in every worktree of the clone and from failed checks, and goes away when
+    the same command passes in the same worktree or for the same task.
+  - The next action and the blocker are private local notes and are marked so; do not paste this text in public. Private
+    files, also deleted ones, are counted and not named. One line names the command that shows each `[cut]` text in full.
+  - `--json` keeps all its keys and values and gains `work`, without the text of these notes, and `warnings`.
+- The task export `lliki context --task` is shorter and names what it leaves out. `AGENTS.md` and
+  `CLAUDE.md` are named instead of copied (`--include-instructions` copies their text). A current
+  decision entry is its id, status, date, title and decision sentence, with the `lliki decisions show`
+  command for the full text (`--include-decision-text` exports the whole entry); a replaced decision
+  keeps its one-line "no longer in force" mark. A finished history-only section of the task, such as a repair or review
+  round, is skipped and named in one line and in `skipped_sections` (`--include-history` keeps it). Goal, acceptance criteria,
+  blocker, validation, result and a part with an open checkbox are never skipped. Every existing JSON key keeps its
+  meaning. The rule and the new keys are in `wiki/docs/TASK_CONTINUITY.md`.
+- `lliki task summary` shows only the work of its task. It compared the branch with `main`, so on a branch
+  with several tasks a reviewer saw the files of all of them. Work that a merge, a rebase or a fast forward
+  brought in is counted and not listed, a completed task ends where its completion evidence says, and a line
+  says so when Git cannot tell, for example in a clone. `--base REF` works as before. The completion evidence
+  and the notes of `task complete` about documents follow the same rule.
+- `lliki task summary` also lists the changed files, those that no valid check watched (such as a new test
+  file), the commands that repeat the checks, and the captured failures of the task that never passed. A
+  failed or outdated check is never cut from the page. `--json` keeps its keys and gains new ones. See
+  `wiki/docs/CHANGE_SUMMARY.md`.
+- `lliki task complete` ends with a short text to copy for the reviewer: commit range, open points and the
+  summary command. With `--json` it is in `review`.
 - Before the first commit or outside Git, `task complete --not-verified` completes with a warning that
   no evidence was written. An explicit `--base` still requires a commit.
+- The extension contract is now 1.2 (1.3.0 had 1.0). JSON documents gain keys; none is removed or changes its meaning.
+  See `EXTENSIONS.md`.
 
 ### New
 
-- `lliki task -n "Title" --start` creates and starts a task. `lliki task new "Title" --start` does the same.
 - `lliki capture -- COMMAND` runs a command and keeps it when it fails: command, exit code and the end
   of its output, on this machine only, with recognizable secrets masked. The entry says when the same
-  command passes later; exit code 0 does not count when the test summary reports failures.
-  `lliki issues new --from-capture N` turns one into a known issue, and `task complete` names what still
-  fails. `lliki integration install claude --capture-hooks` records failures in the background;
-  `lliki capture record` does it for other agents' hooks. See `wiki/docs/CAPTURE.md`.
+  command passes later through lliki; exit code 0 does not count when the test summary reports failures.
+  - `lliki capture` also lists the failures of the other worktrees, with their folder name; `show` and `drop` take
+    `--worktree NAME`.
+  - `lliki issues new --from-capture N` turns one into a known issue, and `task complete` names what still fails.
+  - `lliki integration install claude --capture-hooks` records failures in the background; `lliki capture record` does it for
+    other agents' hooks. A pass that a hook or `capture record` reports closes nothing, because nobody knows whether it ran
+    after the failure: the entry stays `failing` and says so. `lliki capture -- COMMAND`, `lliki task verify run` or
+    `lliki capture drop N` closes it. See `wiki/docs/CAPTURE.md`.
+- `lliki task summary --since COMMIT` shows only what changed after that commit, for a second look.
+- `lliki task verify run --for N` links a check to acceptance criterion `N` of the task. `task summary`
+  and plain `lliki context` then show each criterion with the state of its checks, and the criteria without
+  one. A link is your statement: lliki does not judge it, and it is gone with any edit of the criterion
+  except a tick. Links stay on this machine. See `wiki/docs/VERIFY.md`.
+- `lliki task -n "Title" --start` creates and starts a task. `lliki task new "Title" --start` does the same.
 - One lliki skill for every agent: `npx skills add brunofbloq/lliki`. `lliki integration install claude`
   installs the same text. `lliki update` refreshes the text of an older copy in `.claude/skills/lliki/`
   and keeps its description and other front matter.
@@ -75,14 +199,19 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   cancelled. A check number still needs the ID, and so does `task verify forget`.
 - `lliki context --task ID --include-private` shows the current state and next action in Markdown too. Markdown
   and JSON report their size separately from the item budget.
-- `lliki context` warns when a linked file is missing, and when notes match the task by title, tags or
+- The task export warns when a linked file is missing, and when notes match the task by title, tags or
   headings but were left out. That warning gives the commands to find and export the notes. Notes are
   still not exported automatically, and a private one is named only with `--include-private`.
 - `lliki search` marks a replaced decision or lesson as `SUPERSEDED`, and quotes the entry in force unless
   the replaced one matches more of your words. `decisions search` and `lessons search` name the entry that
   replaced it. An entry replaced only in part stays in force. `search --json` gains `entry`, `entry_status`,
   `superseded_by` and `superseded_target_replaced`. Scores and order are unchanged.
-- `lliki check --fix` refreshes folder indexes before validation. Plain `check` stays read-only.
+- `lliki doctor` and `lliki status` warn `doc-missing-link` for an ordinary relative Markdown link or
+  image in a shared wiki document whose target does not exist, such as `[the guide](missing-guide.md)`.
+  Names are compared by exact case on every system. Code, HTML comments, examples, placeholders, web and mail links, pure
+  anchors, reference-style links and destinations with parentheses are not checked, and a missing target that Git ignores,
+  in `wiki/raw` or under `wiki/notes/` is silent. `--strict` can fail on links that were silent before.
+- `lliki doctor` reports `unclosed-code-block` for the scratchpad and task files, and `damaged-managed-markers`.
 - `lliki doc` has `new`, `list` and `show`, and `lliki explore` has `show`, for example `lliki doc show api`.
 - `task append`, `explore append` and `doc append` take Markdown as text, `--stdin` or `--file PATH`, with
   the rules of `lliki append`. `task append` takes a task ID or full file name.
@@ -93,9 +222,39 @@ private titles from the tasks index, and `lliki doctor` to find private files th
 
 ### Fixed
 
+- `task standby` and `task block` no longer lose the note of a scratchpad without its `- **File:**` line: it
+  is saved by its ID line, or the command refuses and changes nothing. `task resume` names the file that
+  holds a text it replaced.
 - A saved task handover could be lost. After `task resume --from-worktree`, the advised `task standby` in
   the source worktree overwrote the newer text saved by the other one. Different texts are now both kept,
   `resume` restores the newer one, and the output names the file with the other.
+- `lliki task verify run --shared` and `rerun` write no line into the file of a private task, and say so. The
+  `shared` key of a check is true only when the task file has its line; the new key `share` says that `--shared` was
+  asked for.
+- One rule says where the sections are that lliki keeps in a file, for every command and every file. A marker counts
+  with up to three spaces before it, and comes back to the margin when its section is written. Inside code or a quote
+  it is an example. When a marker stands elsewhere, has no partner, is there twice, lies inside or across another
+  section, or is misspelled, no command changes any part of that Markdown file, and the message names the file, the lines and
+  the repair. A command that changes several files asks for all of them first. Before, some commands overwrote a section
+  that stood inside another one. Only `update` goes on without the README section, with a warning. A file that begins with a
+  BOM keeps it.
+- One rule decides what fenced code is, that of CommonMark, in every command that reads sections, headings,
+  criteria, links, records or markers. Before, `lliki search` could take a line in a block of four backticks for a heading.
+  A block that is never closed hides what follows; the messages name the line where it opens.
+- Acceptance criteria that are written but cannot be read, because they are a table, a quote or plain text or a code block
+  hides them, are named with their line.
+- In a shallow clone, the completion evidence and `task summary` leave out the commit at the cut and name
+  `git fetch --unshallow`.
+- A Markdown file that ends in `.MD` or `.Md` is found by every command. Before, `lliki doctor --strict`
+  passed with a tracked private one. It can now appear in an index: run `lliki index`.
+- No command waits forever when the scratchpad or a task file is a FIFO (named pipe). The
+  message names the file by its path in the repository and says to move it aside or delete it; a name
+  that may be private is cut to `TASK-002*.md`. Exit codes are those for a file without read permission.
+  Task commands that skipped such a task file without a word, such as `task list`, now exit 2.
+- Deeply nested JSON or a folder in place of a local record is "cannot be read", not a crash, and messages about such
+  records no longer contain the absolute path in `lliki context`, the exports, `task show` and `task complete`.
+- `lliki issues new` could give the number of a resolved issue again when the task file that names it could
+  not be read. It now stops with exit code 2.
 - `lliki task verify contrast` in a pre-commit hook could change the commit: it could empty it, and a check
   that runs `git add` put the old code in it. The check now runs without the hook's Git variables, so its
   Git commands use the temporary checkout of the old code.
@@ -109,8 +268,51 @@ private titles from the tasks index, and `lliki doctor` to find private files th
   a revert, squash or amend that leaves the same content, reads brackets in a path literally, and sees a
   difference when that commit is on another branch. A `backed-by` marker inside inline code is ignored.
 - Brackets in task titles no longer break links in the tasks index.
+- `decision-supersession-unmarked` misses fewer sentences that replace a decision and warns less
+  on ordinary prose. It knows `replaces` with the decision as its direct object, a target on the
+  next line of the same paragraph or list item, and sentences with an unrelated `no` or `not`, and
+  credits `DEC-003 supersedes DEC-001` to DEC-003. Conditions, questions, options and negated or limiting wording stay
+  quiet, as do code, comments and the `Options considered` field. Partial replacements still warn. It is
+  still a text heuristic and stays silent when in doubt.
 - `lliki init --agent claude` creates `CLAUDE.md` but not the Claude skill, and did not say so. It now names
   the command that adds it, `lliki integration install claude`. `--integrate claude` installs both.
+- Ctrl+D at a question of `lliki init`, `lliki templates sync`, at "Run them?" of `task verify rerun`
+  and `task verify contrast`, or at the `Title:` and section questions of `task new --template` printed
+  a Python traceback, or left the wiki half written, or created an empty task. Like Ctrl+C it now
+  prints "Cancelled." on standard error and exits 130, with nothing written. Text followed by Ctrl+D without Enter is a cancel
+  too, never the default answer, while a piped answer without a final line break still works. `notes
+  new` and the other readers of free text keep Ctrl+D as the end of the text; `wiki/docs/COMMANDS.md`
+  names them.
+
+### Known issues
+
+How to reproduce each one and what to do instead is in `wiki/tasks/known-issues.md`. New since 1.3.0:
+
+- KI-012, KI-013: a captured failure can be lost when the same command fails again while an issue is made from it, or
+  when more than 50 failures are captured.
+- KI-014: a count of more than 4300 digits in "Recorded checks", possible only after an edit by hand, stops `lliki context`.
+- KI-016: markers in `wiki/wiki-index.md` that are moved in by 2 or 3 spaces are refused. Move them to the margin.
+- KI-026: work committed on main is left out of `task summary` and the completion evidence when HEAD is then detached there or
+  a new branch starts there. The output says so; `--base COMMIT` counts it.
+
+Also in 1.3.0:
+
+- KI-015: when a second copy of a failed line arrives in the task file while that check runs and passes, both are removed.
+- KI-017, KI-019, KI-020: a completed standby or blocked task leaves its note in the scratchpad; `lliki task start`
+  drops an own section of an inactive scratchpad without a copy; Windows line ends there are changed.
+- KI-018: `lliki update` takes over a `wiki/` folder of another tool and renames its `index.md`.
+- KI-021, KI-022: two starts at the same moment can both succeed, and a killed command can leave a lock for an hour.
+- KI-023, KI-024: an issue number can be given twice across worktrees, and an ID with more than 4300 digits stops its list.
+- KI-025: a tasks index that was committed while a task was active is stale in a clone.
+- KI-027: after `lliki task append ID --heading Result`, `lliki task complete ID --result TEXT` stops and changes nothing.
+  Complete the task without `--result`.
+
+### If you used lliki from the main branch before this release
+
+- Its recorded checks, captures and handovers stay readable. Captures without a worktree label are listed as "recorded before
+  the release of 1.4.0".
+- A captured failure with a masked part is not closed by a later pass: use `lliki capture drop N`.
+- What is said above about 1.3.0 holds for it too: old failed lines stay, and the two are not used in turn on one task.
 
 ## 1.3.0 - 2026-12-28
 

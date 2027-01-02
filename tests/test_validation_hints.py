@@ -79,19 +79,23 @@ class DoctorHintTests(IsolatedHome):
         self.assertIn("git rm --cached", scratch["hint"])
         self.assertEqual(self.doctor("--strict")[0], 2)
 
-    def test_index_contract_hints_suggest_the_folder_command(self):
+    def test_index_contract_hints_name_the_new_form_and_keep_the_folder_fix_command(self):
+        # TASK-149 (DEC-081): the hint text names `lliki status --fix`, which does the same;
+        # `fix_command` keeps its `lliki index <folder>` value and still repairs the finding.
         self.assertEqual(self.make("index")[0], 0)
         (self.root / "wiki/docs/docs-index.md").unlink()
         code, data = self.doctor()
         missing = self.issue(data, "WIKI001-missing-folder-index", "wiki/docs/docs-index.md")
         self.assertEqual(missing["fix_command"], "lliki index docs")
-        self.assertIn("lliki index docs", missing["hint"])
+        self.assertIn("`lliki status --fix`", missing["hint"])
+        self.assertNotIn("lliki index", missing["hint"])
 
         self.assertEqual(self.make("index")[0], 0)
         put(self.root, "wiki/docs/late-addition.md", "# Late\n")
         code, data = self.doctor()
         stale = self.issue(data, "WIKI005-stale-generated-index", "wiki/docs/docs-index.md")
         self.assertEqual(stale["fix_command"], "lliki index docs")
+        self.assertIn("`lliki status --fix`", stale["hint"])
         self.assertIn("refresh", stale["hint"])
 
         self.assertEqual(self.make("index")[0], 0)
@@ -99,7 +103,7 @@ class DoctorHintTests(IsolatedHome):
         code, data = self.doctor()
         orphan = self.issue(data, "WIKI003-orphan-document", "wiki/notes/orphan.md")
         self.assertEqual(orphan["fix_command"], "lliki index notes")
-        self.assertIn("lliki index notes", orphan["hint"])
+        self.assertIn("`lliki status --fix`", orphan["hint"])
 
     def test_broken_link_hint_is_manual_and_human_output_appends_hints(self):
         put(self.root, "wiki/docs/linky.md", "# Linky\n\nSee [[docs/does-not-exist]].\n")
@@ -170,7 +174,7 @@ class IndexCheckHintTests(IsolatedHome):
             {
                 "code": "missing-index",
                 "path": "wiki/docs/docs-index.md",
-                "hint": "Run `lliki index docs` to create the missing folder index.",
+                "hint": "Run `lliki status --fix` to create the missing folder index.",
                 "fix_command": "lliki index docs",
             },
             {   # the top-level index still links the missing child index
@@ -182,7 +186,7 @@ class IndexCheckHintTests(IsolatedHome):
         self.assertEqual(snapshot(self.root), before)
         code, text, _ = self.make("index", "--check")
         self.assertEqual(code, 1)
-        self.assertIn("missing: wiki/docs/docs-index.md (Run `lliki index docs`", text)
+        self.assertIn("missing: wiki/docs/docs-index.md (Run `lliki status --fix`", text)
 
         self.assertEqual(self.make("index")[0], 0)
         put(self.root, "wiki/docs/late.md", "# Late\n")
@@ -193,7 +197,7 @@ class IndexCheckHintTests(IsolatedHome):
         self.assertEqual(data["hints"], [{
             "code": "stale-index",
             "path": "wiki/docs/docs-index.md",
-            "hint": "Run `lliki index docs` to refresh the stale folder index.",
+            "hint": "Run `lliki status --fix` to refresh the stale folder index.",
             "fix_command": "lliki index docs",
         }])
         self.assertEqual(snapshot(self.root), before)
@@ -206,7 +210,7 @@ class IndexCheckHintTests(IsolatedHome):
         self.assertEqual(data["hints"], [{
             "code": "stale-index",
             "path": "wiki/notes/notes-index.md",
-            "hint": "Run `lliki index notes` to refresh the stale folder index.",
+            "hint": "Run `lliki status --fix` to refresh the stale folder index.",
             "fix_command": "lliki index notes",
         }])
 

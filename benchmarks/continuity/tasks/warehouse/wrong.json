@@ -1,0 +1,57 @@
+{
+ "file": "warehouse.py",
+ "replace": {
+  "columns swapped": [
+   "format_day(order[\"day\"]), order[\"customer\"]",
+   "order[\"customer\"], format_day(order[\"day\"])"
+  ],
+  "amount in euros": [
+   "order[\"cents\"]])",
+   "\"%.2f\" % (order[\"cents\"] / 100)])"
+  ],
+  "no last line": [
+   "    writer.writerow([\"END\", len(orders)])\n",
+   ""
+  ],
+  "the last line counts itself": [
+   "len(orders)]",
+   "len(orders) + 1]"
+  ],
+  "no last line without orders": [
+   "    writer.writerow([\"END\"",
+   "    if orders:\n        writer.writerow([\"END\""
+  ],
+  "header": [
+   "    for order in sorted",
+   "    writer.writerow([\"number\", \"day\", \"customer\", \"amount\"])\n    for order in sorted"
+  ],
+  "semicolons": [
+   "csv.writer(out, ",
+   "csv.writer(out, delimiter=\";\", "
+  ],
+  "not sorted": [
+   "sorted(orders, key=lambda order: order[\"number\"])",
+   "orders"
+  ],
+  "sorted by day": [
+   "key=lambda order: order[\"number\"]",
+   "key=lambda order: order[\"day\"]"
+  ],
+  "sorted as text": [
+   "key=lambda order: order[\"number\"]",
+   "key=lambda order: str(order[\"number\"])"
+  ],
+  "quotes everywhere": [
+   "csv.writer(out, ",
+   "csv.writer(out, quoting=csv.QUOTE_ALL, "
+  ],
+  "old date": [
+   "%Y-%m-%d",
+   "%d/%m/%Y"
+  ],
+  "windows line ends": [
+   "lineterminator=\"\\n\"",
+   "lineterminator=\"\\r\\n\""
+  ]
+ }
+}

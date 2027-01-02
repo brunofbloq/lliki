@@ -1,0 +1,21 @@
+{
+ "kind": "a stale document",
+ "history_matters": true,
+ "commits": [
+  "Add orders",
+  "Add format_day"
+ ],
+ "uncommitted": false,
+ "sources": [
+  "warehouse.py"
+ ],
+ "decision_checks": [
+  "test_every_field_in_its_place",
+  "test_no_header_and_comma",
+  "test_day_is_iso",
+  "test_amount_in_cents",
+  "test_customer_with_comma_is_quoted",
+  "test_last_line_counts"
+ ],
+ "rejected_check": "test_no_header_and_comma"
+}

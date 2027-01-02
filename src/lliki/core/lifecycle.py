@@ -36,13 +36,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import docappend, docrefs, frontmatter, localstate, patching
+from . import criteria, docappend, docrefs, frontmatter, localstate, patching
 from .backups import safe_update
-from .change import hidden
-from .context import scratchpad_route
-from .fsutil import atomic_write, file_lock, is_link_like, read_text_exact
+from .change import RECORD_FILES, below, hidden
+from .context import not_regular_scratchpad, scratchpad_route
+from .fences import headings, level_two, never_closed, scan, unclosed, unread
+from .fsutil import atomic_write, file_lock, is_link_like, markdown_files, read_text_exact
 from .gitinfo import linked_worktrees, uncommitted_paths
-from .gitinfo import changed_paths, linked_worktrees
 from .indexing import refresh_folder
 from .paths import SCRATCHPAD_RELATIVE_PATH, index_path_for, scratchpad_path
 from .tasks import (
@@ -88,8 +88,8 @@ HINTS = {
     ("cancel", "completed"): "a completed task cannot be cancelled; reopen it first",
 }
 
-_SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _TASK_FILE_LINE = re.compile(r"^- \*\*File:\*\*\s*`([^`]+)`\s*$", re.MULTILINE)
+_TASK_ID_LINE = re.compile(r"^- \*\*ID:\*\*[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 MARKER = "<!-- lliki:handover task={id} -->"
 _MARKER_RE = re.compile(r"<!-- lliki:handover task=")
 _NONE = {"", "none", "none.", "- none", "- none."}
@@ -116,11 +116,11 @@ class Refused(Exception):
 # ------------------------------------------------------------ scratchpad text
 
 def _section_body(text: str, heading: str) -> str:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == heading.lower():
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            return text[match.end():end].strip()
+        if match.title.lower() == heading.lower():
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+            return text[match.end:end].strip()
     return ""
 
 
@@ -135,17 +135,44 @@ def _is_inert(text: str) -> bool:
         body = _section_body(text, heading).strip().lower()
         if body not in _NONE:
             return False
-    return True
+    # What a code block can hide is kept, never taken for an empty scratchpad.
+    found = scan(text, comments=True)
+    return not any(unread(found, heading) for heading in ("Task", "Current State", "Next Action", "Blocker"))
 
 
 def _read_scratchpad(root: Path) -> Optional[str]:
     path = scratchpad_path(root)
-    if not path.is_file():
+    if not path.exists() or path.is_dir():  # a folder is refused by _preflight_writes
         return None
     try:
         return read_text_exact(path).replace("\r\n", "\n")
     except ValueError:
         raise LifecycleError(f"{SCRATCHPAD_RELATIVE_PATH} is not valid UTF-8; fix or remove it first") from None
+
+
+def stray_note(root: Path) -> Optional[str]:
+    """What is wrong when the scratchpad holds working state without the line that names its task
+    (KI-001), else ``None``."""
+    if _active_rel(root) is not None:
+        return None
+    try:
+        text = _read_scratchpad(root)
+    except (OSError, LifecycleError):
+        return None
+    return None if text is None or _is_inert(text) else _unnamed(text)
+
+
+def _unnamed(text: str) -> str:
+    found = _TASK_ID_LINE.findall(_section_body(text, "Task"))
+    names = " and ".join("".join(char for char in ident[:60] if char.isprintable()) for ident in found[:3])
+    return f"{SCRATCHPAD_RELATIVE_PATH} holds notes " + (
+        f"and names {names} by the ID line only, without the - **File:** line" if names else "but names no task")
+
+
+def _names_by_id(text: str, record: TaskRecord) -> bool:
+    """Without a usable file line, the ID line below ``## Task`` still says whose note it is."""
+    found = _TASK_ID_LINE.findall(_section_body(text, "Task"))
+    return len(found) == 1 and found[0].lower() == record.task_id.lower()
 
 
 def _fresh_active(record: TaskRecord, rel: str, state: str) -> str:
@@ -178,15 +205,15 @@ def _pointer(record: TaskRecord, status: str, reason: Optional[str]) -> str:
 def _with_task_section(text: str, record: TaskRecord, rel: str) -> str:
     """Make sure restored text designates ``record`` as the active task."""
     body = f"## Task\n\n- **File:** `{rel}`\n- **ID:** {record.task_id}\n- **Title:** {record.title}\n\n"
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == "task":
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            current = _TASK_FILE_LINE.search(text[match.end():end])
+        if match.title.lower() == "task":
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+            current = _TASK_FILE_LINE.search(text[match.end:end])
             if current and current.group(1).replace("\\", "/") == rel:
                 return text
             rest = text[end:].lstrip("\n")
-            joined = text[:match.start()] + body + rest
+            joined = text[:match.start] + body + rest
             return joined if rest else joined.rstrip("\n") + "\n"
     heading = re.search(r"^# .*\n", text)
     insert_at = heading.end() if heading else 0
@@ -227,22 +254,10 @@ def _changes(text: str, command: str, target: str, reason: Optional[str], today:
 
 
 def _has_validation(text: str) -> bool:
-    block = frontmatter.locate(text)
-    body = text[block.end:] if block else text
-    match = re.search(r"^#{1,6}\s+Validation\s*$", body, re.MULTILINE)
-    if not match:
-        return False
-    rest = body[match.end():]
-    nxt = re.search(r"^#{1,6}\s+\S", rest, re.MULTILINE)
-    section = rest[: nxt.start()] if nxt else rest
-    return bool(re.sub(r"<!--.*?-->", "", section, flags=re.DOTALL).strip())
+    return bool(criteria.sections(text).get("validation"))
 
 
 # --------------------------------------------------------------- completion summaries
-
-_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
-
 
 class _SummaryConflict(Exception):
     """The target section already has different content; nothing was changed."""
@@ -266,33 +281,8 @@ def _headings(text: str) -> List[Tuple[int, int, int, str]]:
 
     Returns ``(line_start, after_line, level, title)`` tuples in file order."""
     block = frontmatter.locate(text)
-    body_start = block.end if block else 0
-    headings: List[Tuple[int, int, int, str]] = []
-    fence: Optional[Tuple[str, int]] = None
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        line_start = offset
-        offset += len(line)
-        if offset <= body_start:
-            continue
-        stripped = line.rstrip("\r\n")
-        fence_match = _FENCE.match(stripped)
-        if fence is not None:
-            if (
-                fence_match
-                and fence_match.group(1)[0] == fence[0]
-                and len(fence_match.group(1)) >= fence[1]
-                and stripped.strip().strip(fence[0]) == ""
-            ):
-                fence = None
-            continue
-        if fence_match:
-            fence = (fence_match.group(1)[0], len(fence_match.group(1)))
-            continue
-        match = _HEADING.match(stripped)
-        if match:
-            headings.append((line_start, offset, len(match.group(1)), match.group(2).strip()))
-    return headings
+    return [(item.start, text.find("\n", item.end) + 1 or len(text), item.level, item.title)
+            for item in headings(text, block.end if block else 0) if item.title]
 
 
 def _locate_section(text: str, title: str) -> Optional[Tuple[int, int]]:
@@ -367,10 +357,10 @@ def _summary_entries(
 
 def _fill_section(text: str, title: str, content: str, field: str, rel: str) -> Tuple[str, str]:
     """Write ``content`` to the ``title`` section, refusing to overwrite content."""
+    docappend.check_regions(text, rel)
     located = _locate_section(text, title)
     newline = patching.detect_newline(text)
     if located is None:
-        docappend.check_regions(text, rel)
         return patching.append_block(text, f"## {title}\n\n{content}"), "appended"
     after_line, section_end = located
     body = text[after_line:section_end]
@@ -418,7 +408,7 @@ def _result(record: TaskRecord, rel: str, command: str, before: str, after: str,
         "reason": None,
         "scratchpad": {"action": "unchanged", "active_task": None},
         "handover": {"saved": False, "restored": False, "orphan_saved": False, "location": None,
-                     "kept": None, "others": []},
+                     "kept": None, "others": [], "orphan": None},
         "index": None,
         "advisories": [],
         "dry_run": False,
@@ -442,7 +432,9 @@ def resolve_target(root: Path, ref: Optional[str], command: str) -> TaskRecord:
         raise LifecycleError(f"`lliki task {command}` needs an explicit task id")
     mode, active = scratchpad_route(root)
     if mode != "resume" or not active:
-        raise LifecycleError(f"No active task in the scratchpad: give a task id to `lliki task {command}`")
+        problem = not_regular_scratchpad(root)
+        raise LifecycleError(f"No active task in the scratchpad: give a task id to `lliki task {command}`"
+                             + (f". {problem}" if problem else ""))
     return find_task(root, Path(active).stem)
 
 
@@ -512,7 +504,11 @@ def _preflight_writes(
     root: Path, command: str, record: TaskRecord, rel: str, before: str, targets: List[Path]
 ) -> None:
     """Refuse before anything is written when a write target is a symlink or
-    another non-regular file. Nothing is changed by a refusal."""
+    another non-regular file, or has damaged markers. Nothing is changed by a refusal."""
+    try:
+        patching.check_files(root, targets)
+    except patching.DamagedMarkers as exc:
+        raise Refused(str(exc), _result(record, rel, command, before, before, ok=False, error="damaged-markers")) from None
     for path in targets:
         if not path.is_symlink() and not (path.exists() and not path.is_file()):
             continue
@@ -618,10 +614,10 @@ def takeover_banner(takeover: Takeover, today: str) -> str:
 
 
 def _with_banner_after_task(text: str, banner: str) -> str:
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == "task":
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        if match.title.lower() == "task":
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
             return text[:end].rstrip("\n") + f"\n\n> {banner}\n\n" + text[end:].lstrip("\n")
     return f"> {banner}\n\n" + text
 
@@ -634,11 +630,11 @@ _GENERATED_STATE = re.compile(r"(?:Started|Resumed|Reopened) on \d{4}-\d{2}-\d{2
 def _work_hash(text: str) -> str:
     """Hash of the working state: without the Task section, which lliki writes (with the
     takeover banner), and without trailing spaces."""
-    matches = list(_SECTION.finditer(text))
+    matches = level_two(text)
     for index, match in enumerate(matches):
-        if match.group(1).strip().lower() == "task":
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            text = text[:match.start()] + text[end:]
+        if match.title.lower() == "task":
+            end = matches[index + 1].start if index + 1 < len(matches) else len(text)
+            text = text[:match.start] + text[end:]
             break
     plain = "\n".join(line.rstrip() for line in text.splitlines()).strip()
     return hashlib.sha256(plain.encode("utf-8")).hexdigest()
@@ -711,6 +707,13 @@ def _scratch_version(worktree: Path, record: TaskRecord, rel: str, text: str) ->
     return _Version(max(edited, base.stamp + 1), work, [*base.ancestors, base.key])
 
 
+def note_time_ns(worktree: Path, record: TaskRecord, rel: str) -> int:
+    """When the text of ``worktree``'s scratchpad was last edited. A restore keeps the time of the
+    text it restores; 0 for text that lliki wrote."""
+    text = _read_scratchpad(worktree)
+    return _scratch_version(worktree, record, rel, text).stamp if text is not None else 0
+
+
 class _HandoverPlan:
     """What saving a task handover will write: ``main`` is the snapshot that `resume`
     restores (``None``: leave the saved one), ``kept`` the other text, if it differs, and
@@ -764,10 +767,13 @@ def _plan_snapshot(root: Path, record: TaskRecord, payload: Dict[str, Any]) -> _
 
 
 def _handover_payload(root: Path, record: TaskRecord, rel: str, status: str, reason: Optional[str], text: str) -> Dict[str, Any]:
+    from . import completion
+
     return {
         "kind": "task",
         "task_id": record.task_id,
         "path": rel,
+        "commit": completion.head(root),  # the last checkpoint, see checkpoint.py
         "saved_status": status,
         "reason": reason,
         "saved_on": date.today().isoformat(),
@@ -908,6 +914,17 @@ def transition(
     activating = final == "active" and command in {"start", "resume", "reopen"} and not (command == "reopen" and already)
     active_rel = _active_rel(root)
     owns = active_rel == rel
+    if active_rel is None and not activating and final in {"standby", "blocked", "completed", "cancelled"}:
+        loose = _read_scratchpad(root)
+        if loose is not None and not _is_inert(loose):
+            if _names_by_id(loose, record):
+                owns = True  # only its file line is missing, so the note is saved as usual
+            elif command in {"standby", "block"} and not already and before == "active":
+                raise Refused(
+                    f"{_unnamed(loose)}, so they would not be saved with "
+                    f"{record.task_id}. Add the line - **File:** `{rel}` below ## Task if they belong to it, or clear the "
+                    "notes, then run the command again. Nothing was changed",
+                    _result(record, rel, command, before, before, ok=False, error="scratchpad-names-no-task"))
     takeover: Optional[Takeover] = None
     if from_worktree is not None:
         if owns:
@@ -961,9 +978,11 @@ def transition(
         result["switched"] = {"standby": shown_id(other)}
         result["handover"]["saved"] = True
         result["handover"]["kept"] = switched["handover"]["kept"]
-        result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"])
+        result["warnings"].extend(w for w in switched["warnings"] if switched["handover"]["kept"] or "is never closed" in w)
         active_rel, owns = None, False  # the standby above cleared the designation
 
+    captured: Optional[completion.Captured] = None
+    given_base = base  # below, this name is used for the handover
     today = date.today().isoformat()
     claims = other_worktrees_active(root, rel) if activating and not owns else []
 
@@ -1041,8 +1060,10 @@ def transition(
                 if previous is not None and not _is_inert(previous) and not dry_run:
                     # Unsaved working state that belongs to no known task: keep it.
                     _save_orphan(root, record, rel, previous)
-                    result["handover"]["orphan_saved"] = True
-                    warnings.append("the previous scratchpad content was saved as a local handover snapshot before replacing it")
+                    key = _orphan_key(previous)
+                    result["handover"].update(orphan_saved=True, orphan=localstate.relative(root, localstate.HANDOVER, key))
+                    warnings.append("the previous scratchpad content was saved as a local handover snapshot before replacing it, "
+                                    f"in {localstate.shown(root, localstate.HANDOVER, key)}")
                 elif previous is not None and not _is_inert(previous):
                     result["handover"]["orphan_saved"] = True
                 snap = _snapshot(root, record)
@@ -1083,10 +1104,15 @@ def transition(
         elif owns and final in {"standby", "blocked", "completed", "cancelled"}:
             if scratch_text is not None:
                 payload = _handover_payload(root, record, rel, final if not already else snapshot_status, reason, scratch_text)
+                opened = unclosed(scratch_text)
+                if opened:
+                    warnings.append(f"{SCRATCHPAD_RELATIVE_PATH}: {never_closed(opened)}, so the notes below it were read as code. "
+                                    "They are in the saved handover as they stand")
                 saved = _plan_snapshot(root, record, payload) if dry_run else _save_handover(root, record, payload)
                 if saved.kept_key is not None:
-                    kept_path = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
-                    result["handover"]["kept"] = kept_path
+                    # The key holds the whole path; the messages can be shared.
+                    result["handover"]["kept"] = str(localstate.state_path(root, localstate.HANDOVER, saved.kept_key))
+                    kept_path = localstate.shown(root, localstate.HANDOVER, saved.kept_key)
                     if saved.relation == "older" and payload["edited_ns"]:  # generated text needs no warning
                         warnings.append(
                             f"the saved handover of {record.task_id} continues from this worktree's text, so "
@@ -1110,11 +1136,24 @@ def transition(
         if final == "completed" and not already:
             warnings.append("completing a task does not verify its acceptance criteria or validation: "
                             "run the checks and record the results in the task")
-            if not _has_validation(new_text):
+            unsure = criteria.problem(new_text)
+            if unsure:
+                warnings.append(f"{unsure}, so nobody can tell from {rel} whether they are met")
+            unseen = criteria.unread(new_text, "Validation")
+            if unseen:
+                warnings.append(f"the Validation section of {rel} cannot be read: {unseen.reason}")
+            elif not _has_validation(new_text):
                 warnings.append(f"{rel} has no recorded validation (empty or missing Validation section)")
-            elif not verify.has_records(root, record, new_text):
-                warnings.append(f"{rel} describes a validation but no check is recorded: run it with "
-                                f"`lliki task verify run {record.task_id} --shared -- COMMAND`")
+            else:
+                try:
+                    recorded: Optional[bool] = verify.has_records(root, record, new_text)
+                except (OSError, ValueError):
+                    recorded = None  # never say "no check is recorded" for a record that cannot be read
+                if recorded is None:
+                    warnings.append(f"{rel} describes a validation, but {verify.unreadable_checks(record.task_id)}")
+                elif not recorded:
+                    warnings.append(f"{rel} describes a validation but no check is recorded: run it with "
+                                    f"`lliki task verify run {record.task_id} --shared -- COMMAND`")
         result["scratchpad"]["action"] = action
 
         if not dry_run:
@@ -1143,16 +1182,12 @@ def transition(
     if already and not result["changed"] and switched is None:
         result["idempotent"] = True
     if final == "completed" and not already:
-        result["advisories"] = record_advisories(root, record) + completion_advisories(root)
+        result["advisories"] = record_advisories(root, record) + completion_advisories(root, captured)
+        if captured is not None and not dry_run:
+            from . import changesummary
+
+            result["review"] = changesummary.review(root, record, base=given_base, not_verified=not_verified)
     return result
-
-
-def _is_record(root: Path, path: Path) -> bool:
-    try:
-        rel = path.relative_to(root).as_posix()
-    except ValueError:
-        return False
-    return rel.startswith("wiki/tasks/") or rel in {"wiki/decisions.md", "wiki/lessons_learned.md"}
 
 
 def record_advisories(root: Path, record: TaskRecord) -> List[str]:
@@ -1162,8 +1197,8 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
     notes: List[str] = []
     try:
         counts = verify.status(root, record)["counts"]
-    except (OSError, ValueError) as exc:
-        return [f"the recorded checks could not be read: {exc}"]
+    except (OSError, ValueError):
+        return [verify.unreadable_checks(record.task_id)]  # fixed words: no path, no error text
     if counts["failed"] or counts["outdated"]:
         notes.append(f"recorded checks: {counts['failed']} failed, {counts['outdated']} outdated "
                      f"(`lliki task verify status {record.task_id}`)")
@@ -1173,26 +1208,31 @@ def record_advisories(root: Path, record: TaskRecord) -> List[str]:
         captured = f"the captured commands could not be read: {exc}"
     if captured:
         notes.append(captured)
+    if not issues.readable(root):
+        notes.append(issues.UNREADABLE)
     for entry in issues.owned_by(root, record):
         notes.append(f"{entry.id} is still listed: if this task fixed it, run "
                      f"`lliki issues resolve {entry.id} --task {record.task_id}`")
     return notes
 
 
-def completion_advisories(root: Path) -> List[str]:
+def completion_advisories(root: Path, captured: Optional[completion.Captured]) -> List[str]:
     """Advisory notes for maintained docs in ``wiki/docs/``: a document that names a
-    file changed on this branch or in the working tree, and documents with unticked
-    checkboxes. Nothing is edited; a repository without Git gets only the checkbox
-    notes."""
-    changed = changed_paths(root)
-    if changed:  # the records themselves change on every completion: not evidence of stale docs
-        changed = {path for path in changed if not _is_record(root, path)}
+    file of the completion evidence ``captured``, and documents with unticked
+    checkboxes. Without evidence, as before the first commit, the uncommitted files count.
+    Nothing is edited; a repository without Git gets only the checkbox notes."""
+    if captured is not None:
+        names = {path for path, _ in captured.files}
+    else:  # the records themselves change on every completion: not evidence of stale docs
+        names = {name for name in below(root, uncommitted_paths(root) or ()) if not name.startswith(RECORD_FILES) and not hidden(root, name)}
+    changed = {(root / name).resolve() for name in names}
+    verb = "may have changed" if captured is not None and captured.unsure else "changed"
     top_level = {entry.name for entry in root.iterdir()}
     notes: List[str] = []
     docs_dir = root / "wiki" / "docs"
     if not docs_dir.is_dir():
         return notes
-    for doc in sorted(docs_dir.glob("*.md")):
+    for doc in markdown_files(docs_dir):
         try:
             text = read_text_exact(doc)
         except (OSError, ValueError):
@@ -1206,7 +1246,7 @@ def completion_advisories(root: Path) -> List[str]:
                 if (root / ref).resolve() in changed or (is_link and (doc.parent / ref).resolve() in changed)
             })
             if named:
-                notes.append(f"{rel} names {', '.join(named)}, which this task changed: check that the text still "
+                notes.append(f"{rel} names {', '.join(named)}, which this task {verb}: check that the text still "
                              "describes it (nothing was edited)")
         boxes = docrefs.unticked_checkboxes(text)
         if boxes:
@@ -1275,6 +1315,13 @@ def show_task(root: Path, ref: str) -> Dict[str, Any]:
     return data
 
 
+def _saved_text(handover: Dict[str, Any], path: str) -> str:
+    """A saved text as :func:`localstate.shown` names it: this output is shared, the path holds the home folder."""
+    place = f"{localstate.HANDOVER}/{Path(path).name}"
+    return (f"lliki/{place} in the common Git directory" if str(handover["location"]).startswith("git ")
+            else f"{localstate.STATE_DIRNAME}/{place}")
+
+
 def format_result(result: Dict[str, Any]) -> str:
     task = result["task"]
     if result["idempotent"] and not result["changed"]:
@@ -1297,10 +1344,10 @@ def format_result(result: Dict[str, Any]) -> str:
         lines.append(labels[scratch["action"]])
     handover = result["handover"]
     if handover["kept"]:
-        lines.append(f"  other handover text {'would be kept' if result['dry_run'] else 'kept'} in: {handover['kept']}")
+        lines.append(f"  other handover text {'would be kept' if result['dry_run'] else 'kept'} in: {_saved_text(handover, handover['kept'])}")
     if handover["others"]:
         more = len(handover["others"]) - 1
-        lines.append(f"  restored the text with the latest edit time; other saved text: {handover['others'][0]}"
+        lines.append(f"  restored the text with the latest edit time; other saved text: {_saved_text(handover, handover['others'][0])}"
                      + (f" (and {more} more beside it)" if more else ""))
     if result.get("switched"):
         lines.append(f"  suspended {result['switched']['standby']} first (--standby-current)")
@@ -1335,4 +1382,8 @@ def format_result(result: Dict[str, Any]) -> str:
         lines.append(f"  WARNING: {warning}")
     for note in result.get("advisories") or []:
         lines.append(f"  NOTE: {note}")
+    if result.get("review"):
+        from . import changesummary
+
+        lines += ["", "For the reviewer, to copy:", "", changesummary.render_review(result["review"])]
     return "\n".join(lines)

@@ -13,12 +13,13 @@ excluded unless ``include_private`` is set.
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import frontmatter
+from .fences import headings
+from .fsutil import NotRegularFile, is_markdown, read_regular_bytes
 from .indexing import RAW_FOLDER, is_examples_path, is_index_file, is_private_document
 from .tasks import IGNORED_TASK_FILENAMES
 
@@ -33,7 +34,6 @@ REVISION_STATUSES = ("current", "stale", "revision-needed")
 UNSPECIFIED = "unspecified"
 MAX_BYTES = 2 * 1024 * 1024  # larger files are skipped with a warning
 
-_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 
 
 class KnowledgeError(ValueError):
@@ -172,11 +172,7 @@ def _title_of(front: Dict[str, frontmatter.Value], body: str, stem: str) -> str:
     title = frontmatter.scalar(front, "title").strip()
     if title:
         return title
-    for line in body.split("\n"):
-        match = _HEADING.match(line.rstrip("\r"))
-        if match:
-            return match.group(1).strip()
-    return stem
+    return next((heading.title for heading in headings(body) if heading.title), stem)
 
 
 def load_document(root: Path, path: Path, scope: str, text: str) -> KnowledgeDocument:
@@ -219,7 +215,7 @@ def iter_markdown(root: Path) -> List[Tuple[Path, str]]:
         )
         for name in sorted(files):
             path = here / name
-            if not name.endswith(".md") or ".bak." in name or path.is_symlink():
+            if not is_markdown(name) or ".bak." in name or path.is_symlink():
                 continue
             if top == ("tasks",) and here.name == "tasks" and name in IGNORED_TASK_FILENAMES and not name.endswith("-index.md"):
                 continue  # scratchpad and retired local task state
@@ -258,9 +254,12 @@ def discover(
             if path.stat().st_size > MAX_BYTES:
                 skip(path, rel, f"larger than {MAX_BYTES // 1024} KiB")
                 continue
-            text = path.read_bytes().decode("utf-8")
+            text = read_regular_bytes(path).decode("utf-8")
         except UnicodeDecodeError:
             skip(path, rel, "not valid UTF-8")
+            continue
+        except NotRegularFile as exc:  # also without name_private: `shown` hides a private name
+            warnings.append(f"skipped {exc.shown.relative_to(root).as_posix()}: {exc.advice}")
             continue
         except OSError as exc:
             skip(path, rel, str(exc.strerror or exc))

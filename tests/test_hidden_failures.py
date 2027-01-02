@@ -17,7 +17,7 @@ from lliki import hooks
 from lliki.core import capture, localstate, verify
 
 from test_verify import VerifyCase
-from wp03_support import git, run
+from wp03_support import git, next_second, run
 
 PY = sys.executable
 BASH = shutil.which("bash") if os.name != "nt" else None  # on Windows it can be the one of WSL
@@ -217,13 +217,14 @@ class EveryReaderTests(HiddenCase):
     def test_capture_does_not_close_a_failure(self):
         failed = RAN.format("1 test", "FAILED (failures=1)")
         self.assertEqual(capture.record(self.root, "run-tests", 1, failed)["state"], capture.FAILING)
+        next_second()  # a pass would count from here on
         self.assertIsNone(capture.record(self.root, "run-tests", 0, failed))
         event = {"tool_name": "Bash", "tool_input": {"command": "run-tests"}, "cwd": str(self.root),
                  "tool_response": {"stdout": failed, "stderr": ""}}
         with mock.patch("sys.stdin", io.StringIO(json.dumps(event))):
             hooks.run_hook("claude-command-passed", self.root)
-        self.assertEqual(capture.listing(self.root)["counts"], {"failing": 1, "passed_later": 0})
-        self.assertEqual(capture.record(self.root, "run-tests", 0, "done")["state"], capture.PASSED)
+        self.assertEqual(capture.listing(self.root)["counts"], {"failing": 1, "passed_later": 0, "pass_reported": 0})
+        self.assertEqual(capture.record(self.root, "run-tests", 0, "done", known=capture.seen(self.root))["state"], capture.PASSED)
 
 
 class ShellTextTests(unittest.TestCase):

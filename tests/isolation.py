@@ -30,16 +30,28 @@ TESTS = os.path.dirname(os.path.abspath(__file__))
 
 
 def clean_environment() -> None:
+    """Own Git, home, config and lliki state for every run, and none of the caller's LLIKI_*."""
     for name in list(os.environ):
-        if name.upper().startswith("GIT_") and name.upper() not in KEEP:
+        upper = name.upper()
+        if (upper.startswith("GIT_") and upper not in KEEP) or upper.startswith("LLIKI_"):
             del os.environ[name]
-    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME"):  # would win over HOME
+    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+                 "APPDATA", "LOCALAPPDATA"):  # would win over HOME
         os.environ.pop(name, None)
     home = os.environ.get("HOME", "")
     if not (os.path.basename(home).startswith(HOME_PREFIX) and os.path.isdir(home)):
         home = tempfile.mkdtemp(prefix=HOME_PREFIX)
         atexit.register(shutil.rmtree, home, ignore_errors=True)
-    os.environ.update(HOME=home, USERPROFILE=home,
+    folders = {
+        "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+        "XDG_CACHE_HOME": os.path.join(home, ".cache"),
+        "APPDATA": os.path.join(home, "AppData", "Roaming"),
+        "LOCALAPPDATA": os.path.join(home, "AppData", "Local"),
+        "LLIKI_HOME": os.path.join(home, "lliki-home"),
+    }
+    for folder in folders.values():
+        os.makedirs(folder, exist_ok=True)
+    os.environ.update(HOME=home, USERPROFILE=home, **folders,
                       GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
 
 

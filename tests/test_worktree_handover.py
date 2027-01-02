@@ -356,12 +356,14 @@ class TakeoverTests(IsolatedHome):
         kept = Path(data["handover"]["kept"])
         self.assertIn("OLD-TEXT-FROM-B", kept.read_text(encoding="utf-8"))
         self.assertNotIn("NEWER-TEXT-FROM-A", kept.read_text(encoding="utf-8"))
-        self.assertTrue(any(str(kept) in w for w in data["warnings"]), data["warnings"])
+        self.assertTrue(any(f"lliki/handover/{kept.name} in the common Git directory" in w for w in data["warnings"]), data["warnings"])
+        self.assertFalse(any(str(kept.parent) in w for w in data["warnings"]), data["warnings"])
 
         code, out, err = self.task(self.wt_a, "resume", self.task_id)
         self.assertEqual(code, 0, err)
         self.assertIn("NEWER-TEXT-FROM-A", self.scratch(self.wt_a).read_text(encoding="utf-8"))
-        self.assertIn(str(kept), out)
+        self.assertIn(f"lliki/handover/{kept.name}", out)
+        self.assertNotIn(str(kept.parent), out)
 
     def test_the_text_edited_last_is_restored_when_the_source_went_on_working(self):
         self.taken_over_and_edited_in_a()
@@ -819,8 +821,9 @@ class NonGitRepositoryTests(IsolatedHome):
         worker.start()
         worker.join(30)
         self.assertFalse(worker.is_alive(), "task show/start blocked on a FIFO task file")
-        self.assertEqual(outcome["show"][0], 0)
-        self.assertEqual(outcome["start"][0], 0, outcome["start"][2])
+        for name in ("show", "start"):  # not left out in silence: the codes of an unreadable task file (TASK-143)
+            self.assertEqual(outcome[name][0], 2)
+            self.assertIn("not a regular file but a FIFO", outcome[name][2])
 
     def test_show_reports_no_other_worktrees_outside_git(self):
         code, _, err = self.make("tasks", "-n", "# Solo\n\nBody.", "--title", "Solo")

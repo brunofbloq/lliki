@@ -1,0 +1,94 @@
+{
+ "about": "First-use and handover trial of 2026-12-31 with a local wheel, see TASK-125. Transcripts are not published: they hold account and machine details.",
+ "date": "2026-12-31",
+ "commit": "3627b8f",
+ "first_use": [
+  {
+   "agent": "Claude Code",
+   "version": "2.1.358",
+   "model": "claude-opus-5-6",
+   "success": true,
+   "agent_seconds": 14.5,
+   "process_seconds": 33.0,
+   "shell_calls": 7,
+   "nonzero_exits": 0,
+   "hidden_failures": 1,
+   "refused_by_own_guard": 0,
+   "task_files_created": 1
+  },
+  {
+   "agent": "Codex",
+   "version": "0.180.0",
+   "model": "gpt-6.3-astra",
+   "success": true,
+   "agent_seconds": 9.5,
+   "process_seconds": 32.2,
+   "shell_calls": 4,
+   "nonzero_exits": 0,
+   "hidden_failures": 0,
+   "refused_by_own_guard": 0,
+   "task_files_created": 1
+  },
+  {
+   "agent": "OpenCode",
+   "version": "2.6.7",
+   "model": "Qwen3.8 Flash",
+   "success": true,
+   "agent_seconds": 19.0,
+   "process_seconds": 110.0,
+   "shell_calls": 10,
+   "nonzero_exits": 0,
+   "hidden_failures": 1,
+   "refused_by_own_guard": 0,
+   "task_files_created": 1
+  },
+  {
+   "agent": "GitHub Copilot",
+   "version": "1.0.129",
+   "model": "mai-code-2-flash",
+   "success": true,
+   "agent_seconds": 35.2,
+   "process_seconds": 79.5,
+   "shell_calls": 23,
+   "nonzero_exits": 3,
+   "hidden_failures": 0,
+   "refused_by_own_guard": 3,
+   "task_files_created": 2
+  },
+  {
+   "agent": "Kilo Code",
+   "version": "7.11.3",
+   "model": "nvidia/nemotron-3.5-super-vl:free",
+   "success": true,
+   "agent_seconds": 23.5,
+   "process_seconds": 59.7,
+   "shell_calls": 12,
+   "nonzero_exits": 2,
+   "hidden_failures": 0,
+   "refused_by_own_guard": 0,
+   "task_files_created": 1
+  }
+ ],
+ "handover": {
+  "from": "Claude Code",
+  "to": "Codex",
+  "with_scratchpad": {
+   "completed": true,
+   "process_seconds": 29.0,
+   "input_tokens": 111429,
+   "cached_input_tokens": 102423,
+   "output_tokens": 802,
+   "shell_calls": 6,
+   "ran_lliki_context": false
+  },
+  "without_scratchpad": {
+   "completed": true,
+   "process_seconds": 39.2,
+   "input_tokens": 161304,
+   "cached_input_tokens": 151982,
+   "output_tokens": 1023,
+   "shell_calls": 9,
+   "ran_lliki_context": false
+  }
+ }
+}

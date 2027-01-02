@@ -53,7 +53,7 @@ New to lliki? [First use in five minutes](https://github.com/brunofbloq/lliki/bl
 
 | Without lliki | With lliki |
 | --- | --- |
-| After a context compaction or session reset, the agent rereads the repo to find its place. | The agent resumes from `wiki/tasks/scratchpad.md` and the task file. |
+| After a context compaction or session reset, the agent rereads the repo to find its place. | The next agent takes over with `lliki context --no-json`, which names the scratchpad state, the task and the files to read. |
 | Decisions and findings stay in chat and are lost. | Decisions and lessons are appended to `wiki/decisions.md` and `wiki/lessons_learned.md`. |
 | Every agent needs its own setup. | `AGENTS.md` is always created; Claude Code, Gemini CLI and Hermes get small adapters. |
 | The same investigation is repeated. | Notes, explorations and a lexical `lliki search` keep earlier work findable. |
@@ -83,7 +83,7 @@ sequenceDiagram
     L-->>B: task + linked decisions + lessons (ranked, within 4k tokens)
     B->>B: verify with git, open only the focused files
     B->>W: complete task, append lessons_learned.md
-    Note over L,W: CI runs lliki check --strict
+    Note over L,W: CI runs lliki status --strict
 ```
 
 The wiki is plain Markdown. This is this repository's own `wiki/` rendered with the companion `lliki-graph` viewer:
@@ -134,10 +134,10 @@ Optional, for humans. lliki never depends on them.
 ## Commands at a glance
 
 Try `lliki doc new "API"`, `lliki doc list` and `lliki doc show api`.
-Use `lliki search --scope docs TERM` to search documents and `lliki check --fix`
+Use `lliki search --scope docs TERM` to search documents and `lliki status --fix`
 to refresh indexes before validation. See the command reference for grouped appends and aliases.
 
-Run `lliki` to see the active task, the checks that need attention and the next command. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
+Run `lliki` to see the logo in a terminal, the checks that need attention and the next command, then four everyday commands. `lliki --help` lists the eight everyday commands and `lliki --help --all` lists every one. Full reference: [Commands](https://github.com/brunofbloq/lliki/blob/main/wiki/docs/COMMANDS.md).
 
 **Everyday**
 
@@ -145,10 +145,10 @@ Run `lliki` to see the active task, the checks that need attention and the next 
 - `update` brings an existing wiki up to date.
 - `integration` connects a coding agent to the repository.
 - `tasks` manages the task lifecycle and indexes.
-- `context` shows routing state or exports task context.
+- `context` shows what is needed to continue the active task, or exports task context.
 - `capture` keeps commands that failed until they pass or become a known issue.
 - `search` runs a deterministic lexical search.
-- `check` validates the wiki: health checks and indexes.
+- `status` shows the short status and validates the wiki: health checks and indexes.
 
 **Knowledge**
 
@@ -195,7 +195,7 @@ The same `lliki` command works in Bash, PowerShell, CMD, macOS, Linux and Window
 | `LLIKI_HOME` | Overrides the user configuration directory. |
 | `LLIKI_TEMPLATE_DIR` | Uses an exported template pack. |
 | `LLIKI_NO_UPDATE_CHECK=1` | Disables background update notices. |
-| `LLIKI_NO_BANNER=1` | Suppresses the interactive banner. |
+| `LLIKI_NO_BANNER=1` | Suppresses the logo of plain `lliki` in a terminal and the interactive init banner. |
 | `LLIKI_NO_INPUT=1` | Non-interactive guard: prompts fail fast instead of waiting for input. |
 | `LLIKI_AGENT=1` | Agent output profile: enables the guard and defaults commands that accept `--json` to compact JSON; explicit flags override (`--no-json` restores human output). |
 | `LLIKI_CONTEXT_MAX_TOKENS` | Default `lliki context` token budget (non-negative integer, `0` = unlimited); overrides `context.max_tokens`, while `--max-tokens` overrides it. |

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import frontmatter
+from .fences import outside
 from .knowledge import (
     KnowledgeDocument,
     KnowledgeError,
@@ -124,6 +125,16 @@ def is_replaced_status(status: str) -> bool:
     return _PARTIAL.search(plain) is None
 
 
+def says_superseded(status: str) -> bool:
+    """True when a Status marks the entry as superseded, fully or partly.
+    Only :func:`is_replaced_status` decides whether an entry is out of force
+    (DEC-057); the doctor's unmarked-supersession check also accepts a partial
+    mark, and never warns for a Status :func:`is_replaced_status` accepts.
+    It reads the same plain Status and accepts any Status ``is_replaced_status``
+    accepts, such as ``Superseded_by DEC-002``."""
+    return is_replaced_status(status) or "superseded" in _plain_status(status).casefold()
+
+
 def named_replacements(status: str, self_id: str = "") -> List[str]:
     """The replacement ids a superseding Status names, in the order written.
 
@@ -191,24 +202,17 @@ def _span_at(number: int, spans: Sequence[Tuple[int, int, str, str]]) -> Optiona
     return None
 
 
-def _is_fence(line: str) -> bool:
-    return line.lstrip().startswith(("```", "~~~"))
-
-
 def _body_lines(doc: KnowledgeDocument) -> List[Tuple[int, str]]:
     """``(1-based file line, text)`` for lines after the front matter."""
     return [(index + 1, line.rstrip("\r")) for index, line in enumerate(doc.lines) if index >= doc.body_offset]
 
 
 def _headings(lines: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
-    found, fenced = [], False
-    for number, line in lines:
-        if _is_fence(line):
-            fenced = not fenced
-            continue
-        match = None if fenced else _HEADING.match(line)
+    found = []
+    for index, line in outside(line for _, line in lines):
+        match = _HEADING.match(line)
         if match:
-            found.append((number, match.group(1).strip()))
+            found.append((lines[index][0], match.group(1).strip()))
     return found
 
 

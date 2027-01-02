@@ -8,21 +8,25 @@ backups (it carries its own ``.gitignore`` containing ``*``). Nothing here is
 ever written under ``wiki/`` or into a tracked file.
 
 Files are small JSON documents keyed by task id, written atomically while
-holding a per-file lock. Unreadable or unrecognised files are reported as
-``None``/errors, never overwritten silently.
+holding a per-file lock. Only a missing file means that nothing was recorded.
+Everything else that cannot be read is an error, and nothing overwrites it. When a
+repository is there and Git does not answer, its records cannot be reached: that is
+:class:`Unavailable`, never a second store in ``.lliki-state/`` (DEC-086).
 """
 from __future__ import annotations
 
 import contextlib
 import hashlib
 import json
+import os
 import re
+import stat
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from .backups import STATE_DIRNAME
-from .fsutil import atomic_write, file_lock
-from .gitinfo import git_info
+from .fsutil import atomic_write, file_lock, read_regular_bytes
+from .gitinfo import git_info, no_answer
 
 SCHEMA_VERSION = 1
 HANDOVER = "handover"
@@ -32,11 +36,19 @@ WORKTREE_HANDOVER = "worktree-handover"
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
+class Unavailable(ValueError):
+    """A Git repository is there and Git does not answer. The message has no path."""
+
+
 def state_base(root: Path) -> Path:
     """``<git-common-dir>/lliki`` or, without Git, ``<root>/.lliki-state``."""
     info = git_info(root)
     if info is not None:
         return info.common_dir / "lliki"
+    reason = no_answer(root)
+    if reason is not None:
+        raise Unavailable("the local records are in the Git repository of this folder, and Git does not answer "
+                          f"({reason}), so they cannot be read or written")
     return root / STATE_DIRNAME
 
 
@@ -74,16 +86,65 @@ def _ensure_fallback_ignore(root: Path) -> None:
                 atomic_write(marker, "*\n")
 
 
+def relative(root: Path, kind: str, key: str) -> str:
+    """The file below the Git directory, or below the root without Git. Never the absolute path,
+    which holds the name of the home folder."""
+    return f"{STATE_DIRNAME if git_info(root) is None else 'lliki'}/{kind if kind != WORKTREE_HANDOVER else HANDOVER}/{key}.json"
+
+
+def shown(root: Path, kind: str, key: str) -> str:
+    """:func:`relative` in a message, with the folder it starts from. Messages end up in shared output."""
+    place = "" if git_info(root) is None else f" in the {'Git directory of this worktree' if kind == WORKTREE_HANDOVER else 'common Git directory'}"
+    return relative(root, kind, key) + place
+
+
+def present(path: Path) -> bool:
+    """Something has this name, also a folder or a dangling link, or nobody can tell. Only a
+    missing file means that nothing was recorded. A file in the place of its folder is no such file."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return True
+    else:
+        return True
+    for folder in path.parents:  # Windows reports a file in the place of a folder as "not found" too
+        try:
+            return not stat.S_ISDIR(os.stat(folder).st_mode)
+        except FileNotFoundError:
+            if os.path.lexists(folder):
+                return True  # a dangling link
+        except OSError:
+            return True
+    return False
+
+
+def keys(root: Path, kind: str, pattern: str = r".+") -> List[str]:
+    """The keys of the stored files of this kind that fit ``pattern``, sorted. ``OSError`` when their
+    folder is there and cannot be listed."""
+    folder = _path(root, kind, "x").parent
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        if present(folder):
+            raise
+        return []
+    return sorted(name[:-len(".json")] for name in names if name.endswith(".json") and re.fullmatch(pattern, name[:-len(".json")]))
+
+
 def read(root: Path, kind: str, key: str) -> Optional[Dict[str, Any]]:
+    """The stored object, or ``None`` when there is no file. ``ValueError``, with a message that can
+    be shared, for everything that cannot be read, a folder in its place included."""
     path = _path(root, kind, key)
-    if not path.is_file():
+    if not present(path):
         return None
     try:
-        data = json.loads(path.read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
-        raise ValueError(f"Local state file is unreadable: {path} (move it aside to start fresh)") from None
+        data = json.loads(read_regular_bytes(path).decode("utf-8-sig"))
+    except (OSError, ValueError, RecursionError):  # the last one: deeply nested JSON
+        raise ValueError(f"Local state file is unreadable: {shown(root, kind, key)} (move it aside to start fresh)") from None
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION:
-        raise ValueError(f"Local state file has an unknown format: {path} (move it aside to start fresh)")
+        raise ValueError(f"Local state file has an unknown format: {shown(root, kind, key)} (move it aside to start fresh)")
     return data
 
 

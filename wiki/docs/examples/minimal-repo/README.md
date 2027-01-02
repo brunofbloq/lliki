@@ -7,8 +7,8 @@ filled in. Use it to try the validation commands, or as a reference layout.
 ```bash
 cp -r wiki/docs/examples/minimal-repo /tmp/minimal-repo && cd /tmp/minimal-repo
 lliki init --non-interactive      # no prompts; safe to repeat, preserves content
-lliki check --strict              # exit 0 = healthy, 2 = errors or warnings, also stale indexes
-lliki context                     # where an agent should start reading
+lliki status --strict             # exit 0 = healthy, 2 = errors or warnings, also stale indexes
+lliki context --no-json           # where an agent should start reading
 ```
 
 `lliki init --non-interactive` (like `--yes`) never prompts or reads stdin. It
@@ -17,7 +17,7 @@ refuses as unsafe.
 
 To start from scratch instead, copy only `app.py` into an empty directory and
 run `lliki init --non-interactive`. A fresh wiki reports `needs-context`
-warnings from `lliki check --strict` until its project documents
+warnings from `lliki status --strict` until its project documents
 (`wiki/docs/*.md`) are filled in; this example already has them filled in.
 
 To see how a task passes from one agent to the next, follow

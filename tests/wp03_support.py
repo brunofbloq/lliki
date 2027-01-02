@@ -5,6 +5,7 @@ import io
 import os
 import runpy
 import subprocess
+import time
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -88,3 +89,8 @@ class IsolatedHome(unittest.TestCase):
 
     def read(self, relative: str) -> str:
         return (self.root / relative).read_text(encoding="utf-8")
+
+
+def next_second():
+    """Wait until the clock shows another second. A pass counts for a failure only from then on (DEC-086)."""
+    time.sleep(1.01 - time.time() % 1)

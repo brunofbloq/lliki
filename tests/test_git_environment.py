@@ -13,7 +13,7 @@ from unittest import mock
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import gitinfo
+from lliki.core import change, gitinfo
 from lliki.core.cleanup import tracked_operation_files
 from lliki.core.doctor import _is_tracked
 from lliki.core.verify import Files, _ignored
@@ -111,7 +111,7 @@ class InheritedVariablesTests(GitEnvironmentCase):
         (root / ".gitignore").write_text("*.log\n", encoding="utf-8")
 
         def read():
-            return (gitinfo.git_info(root), gitinfo.tracked_files(root), gitinfo.changed_paths(root),
+            return (gitinfo.git_info(root), gitinfo.tracked_files(root), change.below(root, ["wiki/x.md"]),
                     gitinfo.uncommitted_paths(root), gitinfo.changed_since(root, "HEAD", root / "wiki/x.md"),
                     tracked_operation_files(root), _is_tracked(root, "wiki/x.md"), _ignored(root, ["a.log", "b.md"]),
                     Files(root).everything())

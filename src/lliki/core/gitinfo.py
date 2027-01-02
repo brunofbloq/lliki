@@ -14,7 +14,7 @@ import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Sequence, Set
+from typing import Dict, FrozenSet, Iterator, List, Optional, Sequence
 
 from .backups import find_git_dir
 from .fsutil import atomic_write, file_lock, read_text_exact
@@ -192,30 +192,6 @@ def changed_since(root: Path, ref: str, path: Path) -> Optional[str]:
     return {0: "unchanged", 1: "changed"}.get(completed.returncode) if completed is not None else None
 
 
-def changed_paths(root: Path) -> Optional[Set[Path]]:
-    """Absolute paths changed in the working tree (staged, unstaged or untracked)
-    or on this branch since it forked from ``main`` or ``master``. ``None``
-    outside Git. Read-only."""
-    info = git_info(root)
-    if info is None:
-        return None
-    top = info.toplevel
-    names: Set[str] = set()
-    for line in (_git(top, "status", "--porcelain=v1", "--untracked-files=all") or "").splitlines():
-        body = line[3:]
-        if " -> " in body:
-            body = body.split(" -> ", 1)[1]
-        if body.strip():
-            names.add(body.strip().strip('"'))
-    for ref in ("main", "master"):
-        base = _git(top, "merge-base", "HEAD", ref)
-        if base:
-            names.update(line.strip() for line in (_git(top, "diff", "--name-only", f"{base}...HEAD") or "").splitlines()
-                         if line.strip())
-            break
-    return {(top / name).resolve() for name in names}
-
-
 def _resolve(root: Path, value: str) -> Path:
     path = Path(value)
     return (path if path.is_absolute() else root / path).resolve()
@@ -293,6 +269,43 @@ def git_info(root: Path) -> Optional[GitInfo]:
         if info is not None:
             cache[os.path.realpath(str(info.toplevel))] = info
     return info
+
+
+def no_answer(root: Path) -> Optional[str]:
+    """Why Git does not answer for ``root`` although a repository is there. ``None`` when it answers and
+    when there is no repository: a folder without ``.git``, or one where Git itself says so."""
+    if git_info(root) is not None:
+        return None
+    here = Path(os.path.abspath(root))
+    place = next((folder for folder in (here, *here.parents) if os.path.lexists(folder / ".git")), None)
+    if place is None:
+        return None
+    try:
+        done = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-dir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.PIPE, timeout=15.0, check=False, env=dict(clean_environment(), LC_ALL="C"))
+    except OSError:
+        return "the program git cannot be started"
+    except (ValueError, subprocess.SubprocessError):
+        return "git does not end"
+    if b"not a git repository" in done.stderr:
+        git_dir = find_git_dir(place)
+        # An empty or foreign ``.git`` is no repository. With lliki's records in it, or as a worktree or
+        # submodule whose repository is somewhere else, it was one.
+        lost = git_dir is None and (place / ".git").is_file()
+        return "its .git is damaged or names a folder that is not here" if lost or git_dir is not None and os.path.lexists(git_dir / "lliki") else None
+    if b"dubious ownership" in done.stderr:
+        return "the folder belongs to another user, see git status"
+    return "see git status"
+
+
+def shallow_commits(root: Path) -> FrozenSet[str]:
+    """The commits where the history of a shallow clone is cut: their parents are not here, so Git shows
+    each of them as if it had created every file. Empty for a full clone."""
+    info = git_info(root)
+    try:
+        return frozenset(read_text_exact(info.common_dir / "shallow").split()) if info is not None else frozenset()
+    except FileNotFoundError:
+        return frozenset()
 
 
 def is_repository_root(root: Path, info: Optional[GitInfo]) -> bool:

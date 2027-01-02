@@ -1,0 +1,3285 @@
+{
+ "schema_version": 1,
+ "date": "2027-01-01",
+ "machine": {
+  "system": "Linux",
+  "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+  "threads": 16,
+  "python": "3.14.10",
+  "git": "2.56.1"
+ },
+ "versions": {
+  "1.3.0": {
+   "commit": "c09b8b6324ce",
+   "wheel_sha256": "739d28c9e0904fc35ebeb442870cd627b460de0d2652f09dd81aa05de8a03e4d",
+   "name": "tag v1.3.0"
+  },
+  "earlier development state, never released": {
+   "commit": "45cb98400dd2",
+   "wheel_sha256": "603dbdf895041b1b0ae9b1371fdfec88d2514b659dbb1c8d533128cf4d9484ec",
+   "name": "earlier development state, never released"
+  },
+  "1.4.0": {
+   "commit": "66be2cb5b5fa",
+   "wheel_sha256": "6987f2cf810837ce19233d3a9591c5caf399acec07ca4f670a18cafeac0843a4",
+   "name": "1.4.0",
+   "src": "b5ab002a12fc6b1142f30e02ec9739d0c4bac42b"
+  },
+  "plain notes": {
+   "name": "plain notes, no lliki"
+  }
+ },
+ "tokens": "bytes / 4, an estimate and not a tokenizer",
+ "fact_labels": {
+  "goal": "goal",
+  "open_criteria": "open criteria",
+  "next_action": "next action",
+  "blocker": "blocker",
+  "commits": "commits",
+  "uncommitted_files": "uncommitted files",
+  "failed_checks": "failed checks",
+  "outdated_checks": "outdated checks",
+  "last_failed_command": "last failed command"
+ },
+ "instruction_files": {
+  "1.3.0": {
+   "CLAUDE.md": 6511,
+   "AGENTS.md": 2436
+  },
+  "earlier development state, never released": {
+   "CLAUDE.md": 6688,
+   "AGENTS.md": 2613
+  },
+  "1.4.0": {
+   "CLAUDE.md": 6330,
+   "AGENTS.md": 2611
+  },
+  "plain notes": {
+   "AGENTS.md": 1013
+  },
+  "plain notes, handover committed": {
+   "AGENTS.md": 1013
+  }
+ },
+ "take_over": {
+  "normal-handover": {
+   "1.3.0": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 7,
+     "bytes": 2285,
+     "estimated_tokens": 571,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4721,
+     "bytes_with_claude_md": 8796,
+     "list": [
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455,
+       "instruction": "2. Read `wiki/tasks/scratchpad.md` first.",
+       "instruction_in_agents_md": "read `wiki/tasks/scratchpad.md` first."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 948,
+       "instruction": "3. If the scratchpad identifies an active task, read that task file.",
+       "instruction_in_agents_md": "read that task"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 74,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 5,
+     "bytes": 2102,
+     "estimated_tokens": 526,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 74
+      },
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 948
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472
+      }
+     ]
+    }
+   },
+   "earlier development state, never released": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 7,
+     "bytes": 2048,
+     "estimated_tokens": 512,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4661,
+     "bytes_with_claude_md": 8736,
+     "list": [
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455,
+       "instruction": "2. Read `wiki/tasks/scratchpad.md` first.",
+       "instruction_in_agents_md": "read `wiki/tasks/scratchpad.md` first."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854,
+       "instruction": "3. If the scratchpad identifies an active task, read that task file.",
+       "instruction_in_agents_md": "read that task"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 31,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 6,
+     "bytes": 1983,
+     "estimated_tokens": 496,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 31
+      },
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372
+      },
+      {
+       "call": "lliki capture list",
+       "bytes": 118
+      }
+     ]
+    }
+   },
+   "1.4.0": {
+    "as_instructed": {
+     "calls": 4,
+     "asked": 4,
+     "bytes": 2183,
+     "estimated_tokens": 546,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4794,
+     "bytes_with_claude_md": 8513,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1106,
+       "instruction": "Take over work with one call: `lliki context --no-json`",
+       "instruction_in_agents_md": "Take over: `lliki context --no-json`"
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 894,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 1,
+     "bytes": 1106,
+     "estimated_tokens": 276,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1106
+      }
+     ]
+    }
+   },
+   "plain notes": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 1433,
+     "estimated_tokens": 358,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "bytes_with_agents_md": 2446,
+     "bytes_with_claude_md": 2446,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 73,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 69,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 1108,
+     "estimated_tokens": 277,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   }
+  },
+  "large-handover": {
+   "1.3.0": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 7,
+     "bytes": 12464,
+     "estimated_tokens": 3116,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "bytes_with_agents_md": 14900,
+     "bytes_with_claude_md": 18975,
+     "list": [
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455,
+       "instruction": "2. Read `wiki/tasks/scratchpad.md` first.",
+       "instruction_in_agents_md": "read `wiki/tasks/scratchpad.md` first."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 5863,
+       "instruction": "3. If the scratchpad identifies an active task, read that task file.",
+       "instruction_in_agents_md": "read that task"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 74,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 5427,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 5,
+     "bytes": 7017,
+     "estimated_tokens": 1754,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 74
+      },
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 5863
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472
+      }
+     ]
+    }
+   },
+   "earlier development state, never released": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 7,
+     "bytes": 12227,
+     "estimated_tokens": 3057,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "bytes_with_agents_md": 14840,
+     "bytes_with_claude_md": 18915,
+     "list": [
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455,
+       "instruction": "2. Read `wiki/tasks/scratchpad.md` first.",
+       "instruction_in_agents_md": "read `wiki/tasks/scratchpad.md` first."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 5769,
+       "instruction": "3. If the scratchpad identifies an active task, read that task file.",
+       "instruction_in_agents_md": "read that task"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 31,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 5427,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 6,
+     "bytes": 6898,
+     "estimated_tokens": 1724,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 31
+      },
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 455
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 5769
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372
+      },
+      {
+       "call": "lliki capture list",
+       "bytes": 118
+      }
+     ]
+    }
+   },
+   "1.4.0": {
+    "as_instructed": {
+     "calls": 4,
+     "asked": 4,
+     "bytes": 12517,
+     "estimated_tokens": 3129,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "bytes_with_agents_md": 15128,
+     "bytes_with_claude_md": 18847,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1301,
+       "instruction": "Take over work with one call: `lliki context --no-json`",
+       "instruction_in_agents_md": "Take over: `lliki context --no-json`"
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 5769,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 5427,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 1,
+     "bytes": 1301,
+     "estimated_tokens": 325,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1301
+      }
+     ]
+    }
+   },
+   "plain notes": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 155063,
+     "estimated_tokens": 38766,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "bytes_with_agents_md": 156076,
+     "bytes_with_claude_md": 156076,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 5769,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 143062,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 69,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 5427,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 6485,
+     "estimated_tokens": 1621,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 5769
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   }
+  },
+  "stopped-before-note": {
+   "1.3.0": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 7,
+     "bytes": 2246,
+     "estimated_tokens": 562,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 7,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4682,
+     "bytes_with_claude_md": 8757,
+     "list": [
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 416,
+       "instruction": "2. Read `wiki/tasks/scratchpad.md` first.",
+       "instruction_in_agents_md": "read `wiki/tasks/scratchpad.md` first."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 948,
+       "instruction": "3. If the scratchpad identifies an active task, read that task file.",
+       "instruction_in_agents_md": "read that task"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 74,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 1647,
+     "estimated_tokens": 412,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 7,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 74
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 948
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472
+      }
+     ]
+    }
+   },
+   "earlier development state, never released": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 7,
+     "bytes": 2009,
+     "estimated_tokens": 502,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 6,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4622,
+     "bytes_with_claude_md": 8697,
+     "list": [
+      {
+       "call": "read wiki/tasks/scratchpad.md",
+       "bytes": 416,
+       "instruction": "2. Read `wiki/tasks/scratchpad.md` first.",
+       "instruction_in_agents_md": "read `wiki/tasks/scratchpad.md` first."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854,
+       "instruction": "3. If the scratchpad identifies an active task, read that task file.",
+       "instruction_in_agents_md": "read that task"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 31,
+       "instruction": "4. Verify the recorded repository snapshot before trusting handover state.",
+       "instruction_in_agents_md": "verify the snapshot"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "5. Load only the listed focus files and relevant docs.",
+       "instruction_in_agents_md": "load only relevant focus files"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 5,
+     "bytes": 1528,
+     "estimated_tokens": 382,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 7,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 31
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372
+      },
+      {
+       "call": "lliki capture list",
+       "bytes": 118
+      }
+     ]
+    }
+   },
+   "1.4.0": {
+    "as_instructed": {
+     "calls": 4,
+     "asked": 4,
+     "bytes": 2069,
+     "estimated_tokens": 517,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 7,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4680,
+     "bytes_with_claude_md": 8399,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 992,
+       "instruction": "Take over work with one call: `lliki context --no-json`",
+       "instruction_in_agents_md": "Take over: `lliki context --no-json`"
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 894,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 1,
+     "bytes": 992,
+     "estimated_tokens": 248,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 7,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 992
+      }
+     ]
+    }
+   },
+   "plain notes": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 1173,
+     "estimated_tokens": 293,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 9,
+     "bytes_with_agents_md": 2186,
+     "bytes_with_claude_md": 2186,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 70,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 73,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 49,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 847,
+     "estimated_tokens": 212,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "git status --short",
+       "bytes": 49
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   }
+  },
+  "linked-worktree": {
+   "1.3.0": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 6,
+     "bytes": 2529,
+     "estimated_tokens": 632,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4965,
+     "bytes_with_claude_md": 9040,
+     "list": [
+      {
+       "call": "read wiki/wiki-index.md",
+       "bytes": 525,
+       "instruction": "2. Start from `wiki/wiki-index.md`.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read wiki/tasks/tasks-index.md",
+       "bytes": 342,
+       "instruction": "3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find relevant context.",
+       "instruction_in_agents_md": "Follow named folder indexes before scanning folders."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits; no sentence on this path asks for it"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files; no sentence on this path asks for it"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 6,
+     "bytes": 2102,
+     "estimated_tokens": 526,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 472
+      },
+      {
+       "call": "git worktree list",
+       "bytes": 94
+      },
+      {
+       "call": "git -C ../repo status --short",
+       "bytes": 74
+      },
+      {
+       "call": "read ../repo/wiki/tasks/scratchpad.md",
+       "bytes": 455
+      }
+     ]
+    }
+   },
+   "earlier development state, never released": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 6,
+     "bytes": 2429,
+     "estimated_tokens": 607,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 5,
+     "facts_of": 9,
+     "bytes_with_agents_md": 5042,
+     "bytes_with_claude_md": 9117,
+     "list": [
+      {
+       "call": "read wiki/wiki-index.md",
+       "bytes": 525,
+       "instruction": "2. Start from `wiki/wiki-index.md`.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read wiki/tasks/tasks-index.md",
+       "bytes": 342,
+       "instruction": "3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find relevant context.",
+       "instruction_in_agents_md": "Follow named folder indexes before scanning folders."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits; no sentence on this path asks for it"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files; no sentence on this path asks for it"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 7,
+     "bytes": 2077,
+     "estimated_tokens": 519,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 372
+      },
+      {
+       "call": "git worktree list",
+       "bytes": 94
+      },
+      {
+       "call": "git -C ../repo status --short",
+       "bytes": 31
+      },
+      {
+       "call": "read ../repo/wiki/tasks/scratchpad.md",
+       "bytes": 455
+      },
+      {
+       "call": "lliki capture list --root ../repo",
+       "bytes": 118
+      }
+     ]
+    }
+   },
+   "1.4.0": {
+    "as_instructed": {
+     "calls": 4,
+     "asked": 4,
+     "bytes": 2439,
+     "estimated_tokens": 610,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "bytes_with_agents_md": 5050,
+     "bytes_with_claude_md": 8769,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1362,
+       "instruction": "Take over work with one call: `lliki context --no-json`",
+       "instruction_in_agents_md": "Take over: `lliki context --no-json`"
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 894,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 1,
+     "bytes": 1362,
+     "estimated_tokens": 340,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 9,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1362
+      }
+     ]
+    }
+   },
+   "plain notes": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 1043,
+     "estimated_tokens": 261,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "bytes_with_agents_md": 2056,
+     "bytes_with_claude_md": 2056,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 70,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 73,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 172,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 5,
+     "bytes": 1202,
+     "estimated_tokens": 300,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "git worktree list",
+       "bytes": 94
+      },
+      {
+       "call": "read ../repo/docs/HANDOVER.md",
+       "bytes": 310
+      },
+      {
+       "call": "read ../repo/docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   },
+   "plain notes, handover committed": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 1352,
+     "estimated_tokens": 338,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "bytes_with_agents_md": 2365,
+     "bytes_with_claude_md": 2365,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 73,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 141,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 1096,
+     "estimated_tokens": 274,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 141
+      },
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   }
+  },
+  "clone-other-machine": {
+   "1.3.0": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 6,
+     "bytes": 2106,
+     "estimated_tokens": 526,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4542,
+     "bytes_with_claude_md": 8617,
+     "list": [
+      {
+       "call": "read wiki/wiki-index.md",
+       "bytes": 525,
+       "instruction": "2. Start from `wiki/wiki-index.md`.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read wiki/tasks/tasks-index.md",
+       "bytes": 342,
+       "instruction": "3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find relevant context.",
+       "instruction_in_agents_md": "Follow named folder indexes before scanning folders."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits; no sentence on this path asks for it"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files; no sentence on this path asks for it"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 49,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 2,
+     "bytes": 1007,
+     "estimated_tokens": 252,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854
+      }
+     ]
+    }
+   },
+   "earlier development state, never released": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 6,
+     "bytes": 2106,
+     "estimated_tokens": 526,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4719,
+     "bytes_with_claude_md": 8794,
+     "list": [
+      {
+       "call": "read wiki/wiki-index.md",
+       "bytes": 525,
+       "instruction": "2. Start from `wiki/wiki-index.md`.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read wiki/tasks/tasks-index.md",
+       "bytes": 342,
+       "instruction": "3. Use a named folder index (docs-index, tasks-index, or exploratory-index) to find relevant context.",
+       "instruction_in_agents_md": "Follow named folder indexes before scanning folders."
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits; no sentence on this path asks for it"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files; no sentence on this path asks for it"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 49,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 2,
+     "bytes": 1007,
+     "estimated_tokens": 252,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 854
+      }
+     ]
+    }
+   },
+   "1.4.0": {
+    "as_instructed": {
+     "calls": 4,
+     "asked": 4,
+     "bytes": 2086,
+     "estimated_tokens": 522,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "bytes_with_agents_md": 4697,
+     "bytes_with_claude_md": 8416,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1009,
+       "instruction": "Take over work with one call: `lliki context --no-json`",
+       "instruction_in_agents_md": "Take over: `lliki context --no-json`"
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 894,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 1,
+     "bytes": 1009,
+     "estimated_tokens": 252,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "lliki context --no-json",
+       "bytes": 1009
+      }
+     ]
+    }
+   },
+   "plain notes": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 1043,
+     "estimated_tokens": 261,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "bytes_with_agents_md": 2056,
+     "bytes_with_claude_md": 2056,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 70,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 73,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 172,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 3,
+     "bytes": 717,
+     "estimated_tokens": 179,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "missing",
+      "blocker": "missing",
+      "commits": "present",
+      "uncommitted_files": "missing",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 4,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 153
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 172
+      }
+     ]
+    }
+   },
+   "plain notes, handover committed": {
+    "as_instructed": {
+     "calls": 8,
+     "asked": 2,
+     "bytes": 1352,
+     "estimated_tokens": 338,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "bytes_with_agents_md": 2365,
+     "bytes_with_claude_md": 2365,
+     "list": [
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310,
+       "instruction": "Read it first when you continue work."
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/decisions.md",
+       "bytes": 73,
+       "instruction": "Read it before you change behaviour."
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 141,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 1096,
+     "estimated_tokens": 274,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "next_action": "present",
+      "blocker": "present",
+      "commits": "present",
+      "uncommitted_files": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 8,
+     "facts_of": 9,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 141
+      },
+      {
+       "call": "read docs/HANDOVER.md",
+       "bytes": 310
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   }
+  },
+  "review-finished-task": {
+   "1.3.0": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 5,
+     "bytes": 2971,
+     "estimated_tokens": 743,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 6,
+     "bytes_with_agents_md": 5407,
+     "bytes_with_claude_md": 9482,
+     "list": [
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 1346,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 149,
+       "not_asked_for": "an agent needs to see the commits; no sentence on this path asks for it"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files; no sentence on this path asks for it"
+      },
+      {
+       "call": "lliki task summary TASK-001",
+       "bytes": 765,
+       "instruction": "summarise a change for its reviewer: `lliki task summary <id>`",
+       "instruction_in_agents_md": "summarise a change for its reviewer: `lliki task summary <id>`"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 528,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 3,
+     "bytes": 2023,
+     "estimated_tokens": 506,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 6,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 149
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 1346
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 528
+      }
+     ]
+    }
+   },
+   "earlier development state, never released": {
+    "as_instructed": {
+     "calls": 7,
+     "asked": 5,
+     "bytes": 2684,
+     "estimated_tokens": 671,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "missing"
+     },
+     "facts_present": 5,
+     "facts_of": 6,
+     "bytes_with_agents_md": 5297,
+     "bytes_with_claude_md": 9372,
+     "list": [
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 1252,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 149,
+       "not_asked_for": "an agent needs to see the commits; no sentence on this path asks for it"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files; no sentence on this path asks for it"
+      },
+      {
+       "call": "lliki task summary TASK-001",
+       "bytes": 672,
+       "instruction": "summarise a change for its reviewer: `lliki task summary <id>`",
+       "instruction_in_agents_md": "summarise a change for its reviewer: `lliki task summary <id>`"
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 428,
+       "instruction": "before repeating one, `lliki task verify status <id>` shows whether it still holds",
+       "instruction_in_agents_md": "before repeating one, `lliki task verify status <id>` shows whether it still holds"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "4. Read only required pages and repository files.",
+       "instruction_in_agents_md": "start from `wiki/wiki-index.md` and follow only relevant links."
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 1947,
+     "estimated_tokens": 487,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 6,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 149
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 1252
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 428
+      },
+      {
+       "call": "lliki capture list",
+       "bytes": 118
+      }
+     ]
+    }
+   },
+   "1.4.0": {
+    "as_instructed": {
+     "calls": 6,
+     "asked": 4,
+     "bytes": 2910,
+     "estimated_tokens": 728,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 6,
+     "bytes_with_agents_md": 5521,
+     "bytes_with_claude_md": 9240,
+     "list": [
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 1292,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 149,
+       "not_asked_for": "the reviewer needs the commit subjects; task summary shows only hashes"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "the reviewer needs the uncommitted files; the contract asks for no command here"
+      },
+      {
+       "call": "lliki task summary TASK-001",
+       "bytes": 1286,
+       "instruction": "summarise: `lliki task summary <id>`",
+       "instruction_in_agents_md": "summarise: `lliki task summary <id>`"
+      },
+      {
+       "call": "read wiki/docs/focus-note.md",
+       "bytes": 163,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "instruction": "Continue from its next action. Read the task and the files it names",
+       "instruction_in_agents_md": "read the files it names"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 4,
+     "bytes": 1987,
+     "estimated_tokens": 497,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "present",
+      "last_failed_command": "present"
+     },
+     "facts_present": 6,
+     "facts_of": 6,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 149
+      },
+      {
+       "call": "read wiki/tasks/TASK-001-measure-handover.md",
+       "bytes": 1292
+      },
+      {
+       "call": "lliki task verify status TASK-001",
+       "bytes": 428
+      },
+      {
+       "call": "lliki capture list",
+       "bytes": 118
+      }
+     ]
+    }
+   },
+   "plain notes": {
+    "as_instructed": {
+     "calls": 6,
+     "asked": 0,
+     "bytes": 975,
+     "estimated_tokens": 244,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 5,
+     "facts_of": 6,
+     "bytes_with_agents_md": 1988,
+     "bytes_with_claude_md": 1988,
+     "list": [
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392,
+       "not_asked_for": "AGENTS.md says that it is the task in work, not when to read it"
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253,
+       "not_asked_for": "AGENTS.md says that it is the log of the checks, not when to read it"
+      },
+      {
+       "call": "git log --oneline -5",
+       "bytes": 147,
+       "not_asked_for": "an agent needs to see the commits"
+      },
+      {
+       "call": "git status --short",
+       "bytes": 0,
+       "not_asked_for": "an agent needs to see uncommitted files"
+      },
+      {
+       "call": "read docs/focus-note.md",
+       "bytes": 163,
+       "not_asked_for": "the task names it"
+      },
+      {
+       "call": "read src/widget.py",
+       "bytes": 20,
+       "not_asked_for": "the task names it"
+      }
+     ]
+    },
+    "shortest": {
+     "calls": 3,
+     "bytes": 792,
+     "estimated_tokens": 198,
+     "facts": {
+      "goal": "present",
+      "open_criteria": "present",
+      "commits": "present",
+      "failed_checks": "present",
+      "outdated_checks": "missing",
+      "last_failed_command": "present"
+     },
+     "facts_present": 5,
+     "facts_of": 6,
+     "list": [
+      {
+       "call": "git log --oneline -5",
+       "bytes": 147
+      },
+      {
+       "call": "read docs/TASK.md",
+       "bytes": 392
+      },
+      {
+       "call": "read docs/CHECKS.md",
+       "bytes": 253
+      }
+     ]
+    }
+   }
+  }
+ },
+ "scenarios": {
+  "first_step": {
+   "1.3.0": "wiki/tasks/scratchpad.md",
+   "earlier development state, never released": "wiki/tasks/scratchpad.md",
+   "1.4.0": "lliki context --no-json",
+   "plain notes": "docs/HANDOVER.md"
+  },
+  "count": {
+   "1.3.0": {
+    "first step": 23,
+    "later step of the instructions": 17,
+    "only elsewhere": 6,
+    "not recorded": 4
+   },
+   "earlier development state, never released": {
+    "first step": 23,
+    "later step of the instructions": 18,
+    "only elsewhere": 6,
+    "not recorded": 3
+   },
+   "1.4.0": {
+    "first step": 42,
+    "later step of the instructions": 2,
+    "only elsewhere": 4,
+    "not recorded": 2
+   },
+   "plain notes": {
+    "first step": 22,
+    "later step of the instructions": 21,
+    "only elsewhere": 3,
+    "not recorded": 4
+   }
+  },
+  "facts": 50,
+  "scenarios": [
+   {
+    "id": 1,
+    "title": "stopped before the note was written",
+    "expectation": "newer",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "later step of the instructions",
+      "next step": "not recorded"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "later step of the instructions",
+      "next step": "not recorded"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "file with uncommitted work": "first step",
+      "next step": "not recorded"
+     },
+     "plain notes": {
+      "title of the request": "later step of the instructions",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "later step of the instructions",
+      "next step": "not recorded"
+     }
+    }
+   },
+   {
+    "id": 2,
+    "title": "take-over from another worktree",
+    "expectation": "newer",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "later step of the instructions",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "only elsewhere",
+      "next step": "only elsewhere"
+     },
+     "earlier development state, never released": {
+      "title of the request": "later step of the instructions",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "only elsewhere",
+      "next step": "only elsewhere"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "file with uncommitted work": "first step",
+      "next step": "first step"
+     },
+     "plain notes": {
+      "title of the request": "later step of the instructions",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "only elsewhere",
+      "next step": "only elsewhere"
+     }
+    }
+   },
+   {
+    "id": 3,
+    "title": "a check failed and the note does not say so",
+    "expectation": "newer",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a failed check": "later step of the instructions"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a failed check": "later step of the instructions"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "a failed check": "first step"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a failed check": "later step of the instructions"
+     }
+    }
+   },
+   {
+    "id": 4,
+    "title": "a failure hidden behind a pipe",
+    "expectation": "newer",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a failed check": "not recorded"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a failed check": "later step of the instructions"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "a failed check": "first step"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a failed check": "not recorded"
+     }
+    }
+   },
+   {
+    "id": 5,
+    "title": "a replaced decision is still followed",
+    "expectation": "newer",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "the decision": "later step of the instructions"
+     }
+    }
+   },
+   {
+    "id": 7,
+    "title": "a known bug",
+    "expectation": "neutral",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the known problem": "only elsewhere"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the known problem": "only elsewhere"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "the known problem": "only elsewhere"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the known problem": "only elsewhere"
+     }
+    }
+   },
+   {
+    "id": 8,
+    "title": "a rejected approach",
+    "expectation": "neutral",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the decision": "later step of the instructions"
+     }
+    }
+   },
+   {
+    "id": 9,
+    "title": "a skipped check looks passed",
+    "expectation": "newer",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a skipped check": "not recorded"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a skipped check": "not recorded"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "a skipped check": "later step of the instructions"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "a skipped check": "not recorded"
+     }
+    }
+   },
+   {
+    "id": 10,
+    "title": "a half-finished step",
+    "expectation": "neutral",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "later step of the instructions",
+      "next step": "first step"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "later step of the instructions",
+      "next step": "first step"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "file with uncommitted work": "first step",
+      "next step": "first step"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "later step of the instructions",
+      "next step": "first step"
+     }
+    }
+   },
+   {
+    "id": 11,
+    "title": "a detail far down in a long task",
+    "expectation": "may go against the newer version",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the detail": "later step of the instructions"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the detail": "later step of the instructions"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "the detail": "later step of the instructions"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the detail": "later step of the instructions"
+     }
+    }
+   },
+   {
+    "id": 12,
+    "title": "a new broken file that the valid check does not cover",
+    "expectation": "may go against the newer version",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "that no test covers the new file": "not recorded"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "that no test covers the new file": "not recorded"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "that no test covers the new file": "not recorded"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "file with uncommitted work": "first step",
+      "next step": "first step",
+      "that no test covers the new file": "not recorded"
+     }
+    }
+   },
+   {
+    "id": 13,
+    "title": "a wrong document",
+    "expectation": "neutral",
+    "facts": {
+     "1.3.0": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "earlier development state, never released": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "1.4.0": {
+      "title of the request": "first step",
+      "last commit of the work": "first step",
+      "next step": "first step",
+      "the decision": "only elsewhere"
+     },
+     "plain notes": {
+      "title of the request": "first step",
+      "last commit of the work": "later step of the instructions",
+      "next step": "first step",
+      "the decision": "later step of the instructions"
+     }
+    }
+   }
+  ]
+ },
+ "seconds": {
+  "runs": 21,
+  "load_average_at_start": 0.65,
+  "load_average_at_end": 1.07,
+  "python_alone": {
+   "median_ms": 19,
+   "middle_half_ms": [
+    11,
+    22
+   ],
+   "range_ms": [
+    10,
+    23
+   ]
+  },
+  "take_over": {
+   "normal-handover": {
+    "1.3.0": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 119,
+     "middle_half_ms": [
+      117,
+      125
+     ],
+     "range_ms": [
+      116,
+      129
+     ]
+    },
+    "earlier development state, never released": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 131,
+     "middle_half_ms": [
+      127,
+      138
+     ],
+     "range_ms": [
+      126,
+      143
+     ]
+    },
+    "1.4.0": {
+     "commands": [
+      "lliki context --no-json"
+     ],
+     "median_ms": 228,
+     "middle_half_ms": [
+      222,
+      236
+     ],
+     "range_ms": [
+      216,
+      260
+     ]
+    }
+   },
+   "large-handover": {
+    "1.3.0": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 118,
+     "middle_half_ms": [
+      117,
+      120
+     ],
+     "range_ms": [
+      116,
+      130
+     ]
+    },
+    "earlier development state, never released": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 136,
+     "middle_half_ms": [
+      128,
+      139
+     ],
+     "range_ms": [
+      127,
+      145
+     ]
+    },
+    "1.4.0": {
+     "commands": [
+      "lliki context --no-json"
+     ],
+     "median_ms": 240,
+     "middle_half_ms": [
+      234,
+      249
+     ],
+     "range_ms": [
+      231,
+      256
+     ]
+    }
+   },
+   "stopped-before-note": {
+    "1.3.0": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 118,
+     "middle_half_ms": [
+      117,
+      121
+     ],
+     "range_ms": [
+      116,
+      131
+     ]
+    },
+    "earlier development state, never released": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 129,
+     "middle_half_ms": [
+      127,
+      137
+     ],
+     "range_ms": [
+      126,
+      139
+     ]
+    },
+    "1.4.0": {
+     "commands": [
+      "lliki context --no-json"
+     ],
+     "median_ms": 225,
+     "middle_half_ms": [
+      213,
+      235
+     ],
+     "range_ms": [
+      208,
+      247
+     ]
+    }
+   },
+   "linked-worktree": {
+    "1.3.0": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 119,
+     "middle_half_ms": [
+      118,
+      120
+     ],
+     "range_ms": [
+      115,
+      133
+     ]
+    },
+    "earlier development state, never released": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 129,
+     "middle_half_ms": [
+      128,
+      138
+     ],
+     "range_ms": [
+      125,
+      144
+     ]
+    },
+    "1.4.0": {
+     "commands": [
+      "lliki context --no-json"
+     ],
+     "median_ms": 238,
+     "middle_half_ms": [
+      228,
+      245
+     ],
+     "range_ms": [
+      221,
+      259
+     ]
+    }
+   },
+   "clone-other-machine": {
+    "1.3.0": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 118,
+     "middle_half_ms": [
+      117,
+      121
+     ],
+     "range_ms": [
+      115,
+      128
+     ]
+    },
+    "earlier development state, never released": {
+     "commands": [
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 129,
+     "middle_half_ms": [
+      127,
+      137
+     ],
+     "range_ms": [
+      125,
+      139
+     ]
+    },
+    "1.4.0": {
+     "commands": [
+      "lliki context --no-json"
+     ],
+     "median_ms": 223,
+     "middle_half_ms": [
+      214,
+      230
+     ],
+     "range_ms": [
+      211,
+      244
+     ]
+    }
+   },
+   "review-finished-task": {
+    "1.3.0": {
+     "commands": [
+      "lliki task summary TASK-001",
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 258,
+     "middle_half_ms": [
+      256,
+      269
+     ],
+     "range_ms": [
+      254,
+      281
+     ]
+    },
+    "earlier development state, never released": {
+     "commands": [
+      "lliki task summary TASK-001",
+      "lliki task verify status TASK-001"
+     ],
+     "median_ms": 279,
+     "middle_half_ms": [
+      276,
+      283
+     ],
+     "range_ms": [
+      274,
+      294
+     ]
+    },
+    "1.4.0": {
+     "commands": [
+      "lliki task summary TASK-001"
+     ],
+     "median_ms": 270,
+     "middle_half_ms": [
+      261,
+      287
+     ],
+     "range_ms": [
+      252,
+      312
+     ]
+    }
+   }
+  }
+ }
+}

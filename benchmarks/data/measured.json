@@ -1,0 +1,2304 @@
+{
+ "status": "final",
+ "commit": "66be2cb5b5fa",
+ "public_version": "v1.3.0",
+ "date": "2027-01-01",
+ "machine": {
+  "system": "Linux",
+  "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+  "threads": 16,
+  "python": "3.14.10",
+  "git": "2.56.1",
+  "load_average_at_start": 0.92
+ },
+ "cli": {
+  "repeat": 15,
+  "commands": {
+   "tasks list --brief": {
+    "argv": [
+     "tasks",
+     "list",
+     "--brief"
+    ],
+    "baseline_ms": 118.59,
+    "current_ms": 147.64,
+    "delta_ms": 29.04,
+    "baseline_samples_ms": [
+     117.86,
+     119.28,
+     120.28,
+     118.59,
+     117.87,
+     117.92,
+     119.16,
+     128.48,
+     130.03,
+     129.88,
+     129.94,
+     116.83,
+     117.28,
+     118.08,
+     117.94
+    ],
+    "current_samples_ms": [
+     142.65,
+     142.51,
+     153.78,
+     141.91,
+     152.11,
+     140.41,
+     147.64,
+     143.37,
+     152.59,
+     154.97,
+     153.81,
+     152.84,
+     141.61,
+     153.41,
+     143.63
+    ],
+    "baseline_bytes": 239,
+    "current_bytes": 239,
+    "delta_bytes": 0,
+    "est_tokens": 59.8,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": true
+   },
+   "tasks list --json": {
+    "argv": [
+     "tasks",
+     "list",
+     "--json"
+    ],
+    "baseline_ms": 128.47,
+    "current_ms": 153.36,
+    "delta_ms": 24.88,
+    "baseline_samples_ms": [
+     128.21,
+     119.29,
+     116.26,
+     118.74,
+     119.46,
+     127.66,
+     131.0,
+     139.1,
+     130.84,
+     116.43,
+     128.47,
+     130.32,
+     130.23,
+     128.82,
+     130.04
+    ],
+    "current_samples_ms": [
+     147.23,
+     160.4,
+     163.19,
+     143.29,
+     140.22,
+     153.95,
+     158.34,
+     149.93,
+     150.73,
+     152.43,
+     153.36,
+     154.3,
+     152.72,
+     153.73,
+     154.12
+    ],
+    "baseline_bytes": 776,
+    "current_bytes": 776,
+    "delta_bytes": 0,
+    "est_tokens": 194.0,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": true
+   },
+   "context --task TASK-001 --format json": {
+    "argv": [
+     "context",
+     "--task",
+     "TASK-001",
+     "--format",
+     "json"
+    ],
+    "baseline_ms": 134.64,
+    "current_ms": 151.7,
+    "delta_ms": 17.06,
+    "baseline_samples_ms": [
+     134.64,
+     139.48,
+     134.71,
+     135.11,
+     137.18,
+     135.12,
+     123.36,
+     135.84,
+     124.69,
+     135.46,
+     125.67,
+     124.99,
+     125.46,
+     123.99,
+     124.5
+    ],
+    "current_samples_ms": [
+     171.52,
+     151.7,
+     163.75,
+     170.41,
+     160.67,
+     158.01,
+     159.41,
+     148.6,
+     160.57,
+     149.56,
+     148.78,
+     150.03,
+     150.46,
+     150.35,
+     150.09
+    ],
+    "baseline_bytes": 4186,
+    "current_bytes": 2130,
+    "delta_bytes": -2056,
+    "est_tokens": 532.5,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": false
+   },
+   "doctor --json": {
+    "argv": [
+     "doctor",
+     "--json"
+    ],
+    "baseline_ms": 143.24,
+    "current_ms": 180.03,
+    "delta_ms": 36.79,
+    "baseline_samples_ms": [
+     140.73,
+     165.54,
+     145.16,
+     143.12,
+     143.18,
+     163.0,
+     155.06,
+     142.3,
+     145.16,
+     144.19,
+     148.28,
+     143.24,
+     139.43,
+     141.21,
+     143.24
+    ],
+    "current_samples_ms": [
+     180.93,
+     197.39,
+     181.55,
+     187.24,
+     177.47,
+     177.58,
+     177.69,
+     178.63,
+     181.51,
+     177.16,
+     180.3,
+     180.03,
+     179.65,
+     178.62,
+     180.57
+    ],
+    "baseline_bytes": 868,
+    "current_bytes": 868,
+    "delta_bytes": 0,
+    "est_tokens": 217.0,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": true
+   },
+   "index --check --json": {
+    "argv": [
+     "index",
+     "--check",
+     "--json"
+    ],
+    "baseline_ms": 123.3,
+    "current_ms": 155.22,
+    "delta_ms": 31.92,
+    "baseline_samples_ms": [
+     123.18,
+     121.7,
+     121.61,
+     134.41,
+     133.53,
+     123.3,
+     139.13,
+     133.66,
+     135.72,
+     121.37,
+     122.46,
+     133.69,
+     122.76,
+     122.75,
+     142.08
+    ],
+    "current_samples_ms": [
+     152.77,
+     151.3,
+     158.57,
+     156.84,
+     168.56,
+     155.22,
+     161.31,
+     163.65,
+     150.81,
+     151.34,
+     151.72,
+     152.5,
+     160.25,
+     152.58,
+     164.5
+    ],
+    "baseline_bytes": 306,
+    "current_bytes": 306,
+    "delta_bytes": 0,
+    "est_tokens": 76.5,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": true
+   },
+   "search budget --json": {
+    "argv": [
+     "search",
+     "budget",
+     "--json"
+    ],
+    "baseline_ms": 126.27,
+    "current_ms": 157.8,
+    "delta_ms": 31.53,
+    "baseline_samples_ms": [
+     141.79,
+     118.95,
+     123.4,
+     121.34,
+     120.35,
+     132.69,
+     119.67,
+     121.1,
+     132.21,
+     133.41,
+     120.66,
+     140.21,
+     126.27,
+     141.59,
+     133.12
+    ],
+    "current_samples_ms": [
+     157.46,
+     164.62,
+     181.38,
+     150.89,
+     157.8,
+     160.21,
+     146.61,
+     144.93,
+     165.61,
+     168.98,
+     167.78,
+     160.58,
+     155.83,
+     156.29,
+     156.24
+    ],
+    "baseline_bytes": 2861,
+    "current_bytes": 2861,
+    "delta_bytes": 0,
+    "est_tokens": 715.2,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": true
+   },
+   "learning sync --json": {
+    "argv": [
+     "learning",
+     "sync",
+     "--json"
+    ],
+    "baseline_ms": 131.44,
+    "current_ms": 146.69,
+    "delta_ms": 15.26,
+    "baseline_samples_ms": [
+     146.87,
+     132.38,
+     122.28,
+     121.41,
+     121.22,
+     123.27,
+     131.44,
+     132.31,
+     121.92,
+     133.51,
+     133.49,
+     132.2,
+     132.4,
+     121.57,
+     122.68
+    ],
+    "current_samples_ms": [
+     144.92,
+     156.7,
+     146.46,
+     145.8,
+     150.6,
+     146.26,
+     146.69,
+     145.86,
+     147.0,
+     147.11,
+     159.33,
+     156.85,
+     143.92,
+     145.88,
+     148.64
+    ],
+    "baseline_bytes": 208,
+    "current_bytes": 208,
+    "delta_bytes": 0,
+    "est_tokens": 52.0,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": true
+   },
+   "version": {
+    "argv": [
+     "version"
+    ],
+    "baseline_ms": 128.31,
+    "current_ms": 143.0,
+    "delta_ms": 14.69,
+    "baseline_samples_ms": [
+     118.57,
+     129.51,
+     117.98,
+     128.31,
+     117.86,
+     129.01,
+     128.84,
+     118.58,
+     129.57,
+     129.41,
+     130.18,
+     119.45,
+     118.23,
+     118.29,
+     129.82
+    ],
+    "current_samples_ms": [
+     151.22,
+     141.3,
+     152.87,
+     152.48,
+     143.0,
+     141.5,
+     141.96,
+     152.95,
+     141.48,
+     153.07,
+     142.93,
+     155.07,
+     141.92,
+     152.67,
+     142.75
+    ],
+    "baseline_bytes": 12,
+    "current_bytes": 12,
+    "delta_bytes": 0,
+    "est_tokens": 3.0,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": false
+   },
+   "--help": {
+    "argv": [
+     "--help"
+    ],
+    "baseline_ms": 122.42,
+    "current_ms": 146.12,
+    "delta_ms": 23.69,
+    "baseline_samples_ms": [
+     122.87,
+     112.61,
+     124.5,
+     124.18,
+     111.86,
+     124.56,
+     125.7,
+     123.88,
+     111.81,
+     122.29,
+     112.5,
+     122.42,
+     111.85,
+     123.55,
+     113.0
+    ],
+    "current_samples_ms": [
+     146.43,
+     146.76,
+     135.36,
+     135.78,
+     135.25,
+     135.85,
+     147.1,
+     146.12,
+     134.99,
+     135.36,
+     147.04,
+     147.23,
+     146.34,
+     135.61,
+     146.78
+    ],
+    "baseline_bytes": 1626,
+    "current_bytes": 877,
+    "delta_bytes": -749,
+    "est_tokens": 219.2,
+    "baseline_rc": 0,
+    "current_rc": 0,
+    "baseline_stable": true,
+    "current_stable": true,
+    "output_identical": false
+   }
+  }
+ },
+ "first_use": {
+  "before": {
+   "wheel_bytes": 279691,
+   "runs": [
+    {
+     "install": 2.86,
+     "use": 0.6
+    },
+    {
+     "install": 2.63,
+     "use": 0.59
+    },
+    {
+     "install": 2.56,
+     "use": 0.59
+    },
+    {
+     "install": 2.56,
+     "use": 0.62
+    },
+    {
+     "install": 2.54,
+     "use": 0.6
+    }
+   ]
+  },
+  "now": {
+   "wheel_bytes": 418137,
+   "runs": [
+    {
+     "install": 2.65,
+     "use": 0.73
+    },
+    {
+     "install": 2.66,
+     "use": 0.7
+    },
+    {
+     "install": 2.66,
+     "use": 0.72
+    },
+    {
+     "install": 2.66,
+     "use": 0.72
+    },
+    {
+     "install": 2.62,
+     "use": 0.69
+    }
+   ]
+  }
+ },
+ "context": {
+  "wiki_tokens": 295623,
+  "tasks": [
+   {
+    "task": "LLIKI-004",
+    "export_tokens": 4019,
+    "task_file_tokens": 1020,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 0
+   },
+   {
+    "task": "LLIKI-005",
+    "export_tokens": 5877,
+    "task_file_tokens": 1113,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 5
+   },
+   {
+    "task": "LLIKI-006",
+    "export_tokens": 5909,
+    "task_file_tokens": 1043,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-040",
+    "export_tokens": 6071,
+    "task_file_tokens": 415,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "LLIKI-041",
+    "export_tokens": 5894,
+    "task_file_tokens": 454,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-042",
+    "export_tokens": 5822,
+    "task_file_tokens": 420,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-043",
+    "export_tokens": 5905,
+    "task_file_tokens": 365,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-044",
+    "export_tokens": 5884,
+    "task_file_tokens": 293,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-045",
+    "export_tokens": 5833,
+    "task_file_tokens": 348,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-046",
+    "export_tokens": 5814,
+    "task_file_tokens": 376,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   },
+   {
+    "task": "LLIKI-047",
+    "export_tokens": 5847,
+    "task_file_tokens": 311,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-049",
+    "export_tokens": 5723,
+    "task_file_tokens": 299,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 0
+   },
+   {
+    "task": "LLIKI-050",
+    "export_tokens": 5826,
+    "task_file_tokens": 722,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-051",
+    "export_tokens": 5815,
+    "task_file_tokens": 594,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   },
+   {
+    "task": "LLIKI-052",
+    "export_tokens": 5841,
+    "task_file_tokens": 454,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-053",
+    "export_tokens": 5870,
+    "task_file_tokens": 588,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-054",
+    "export_tokens": 5751,
+    "task_file_tokens": 1310,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 0
+   },
+   {
+    "task": "LLIKI-060",
+    "export_tokens": 5840,
+    "task_file_tokens": 840,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-065",
+    "export_tokens": 5812,
+    "task_file_tokens": 1073,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   },
+   {
+    "task": "LLIKI-066",
+    "export_tokens": 5824,
+    "task_file_tokens": 826,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   },
+   {
+    "task": "LLIKI-067",
+    "export_tokens": 5844,
+    "task_file_tokens": 1239,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-070",
+    "export_tokens": 6141,
+    "task_file_tokens": 4367,
+    "linked_files": 1,
+    "linked_tokens": 48617,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "LLIKI-071",
+    "export_tokens": 6001,
+    "task_file_tokens": 2396,
+    "linked_files": 2,
+    "linked_tokens": 50674,
+    "linked_tokens_without_logs": 2057,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-072",
+    "export_tokens": 6130,
+    "task_file_tokens": 2997,
+    "linked_files": 3,
+    "linked_tokens": 54002,
+    "linked_tokens_without_logs": 5385,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "LLIKI-073",
+    "export_tokens": 6118,
+    "task_file_tokens": 3621,
+    "linked_files": 1,
+    "linked_tokens": 9757,
+    "linked_tokens_without_logs": 9757,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "LLIKI-074",
+    "export_tokens": 6087,
+    "task_file_tokens": 2162,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "LLIKI-090",
+    "export_tokens": 5763,
+    "task_file_tokens": 606,
+    "linked_files": 1,
+    "linked_tokens": 48617,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-091",
+    "export_tokens": 5902,
+    "task_file_tokens": 535,
+    "linked_files": 1,
+    "linked_tokens": 48617,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-092",
+    "export_tokens": 5969,
+    "task_file_tokens": 657,
+    "linked_files": 1,
+    "linked_tokens": 48617,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "LLIKI-093",
+    "export_tokens": 5975,
+    "task_file_tokens": 1825,
+    "linked_files": 1,
+    "linked_tokens": 48617,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   },
+   {
+    "task": "LLIKI-094",
+    "export_tokens": 6049,
+    "task_file_tokens": 1708,
+    "linked_files": 4,
+    "linked_tokens": 52339,
+    "linked_tokens_without_logs": 3722,
+    "left_out_for_budget": 9
+   },
+   {
+    "task": "LLIKI-095",
+    "export_tokens": 6262,
+    "task_file_tokens": 1972,
+    "linked_files": 3,
+    "linked_tokens": 8354,
+    "linked_tokens_without_logs": 8354,
+    "left_out_for_budget": 12
+   },
+   {
+    "task": "LLIKI-096",
+    "export_tokens": 6183,
+    "task_file_tokens": 2531,
+    "linked_files": 4,
+    "linked_tokens": 55615,
+    "linked_tokens_without_logs": 6998,
+    "left_out_for_budget": 11
+   },
+   {
+    "task": "TASK-097",
+    "export_tokens": 6085,
+    "task_file_tokens": 965,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-098",
+    "export_tokens": 6131,
+    "task_file_tokens": 1010,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-099",
+    "export_tokens": 6030,
+    "task_file_tokens": 1382,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-100",
+    "export_tokens": 6117,
+    "task_file_tokens": 621,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 11
+   },
+   {
+    "task": "TASK-101",
+    "export_tokens": 5896,
+    "task_file_tokens": 420,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-102",
+    "export_tokens": 6087,
+    "task_file_tokens": 588,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-103",
+    "export_tokens": 5915,
+    "task_file_tokens": 852,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-104",
+    "export_tokens": 6081,
+    "task_file_tokens": 1099,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-105",
+    "export_tokens": 5865,
+    "task_file_tokens": 921,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-106",
+    "export_tokens": 5854,
+    "task_file_tokens": 1017,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-107",
+    "export_tokens": 5815,
+    "task_file_tokens": 611,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   },
+   {
+    "task": "TASK-108",
+    "export_tokens": 6063,
+    "task_file_tokens": 666,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-109",
+    "export_tokens": 5888,
+    "task_file_tokens": 620,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-110",
+    "export_tokens": 5890,
+    "task_file_tokens": 817,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-111",
+    "export_tokens": 6063,
+    "task_file_tokens": 615,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-112",
+    "export_tokens": 4273,
+    "task_file_tokens": 2640,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 0
+   },
+   {
+    "task": "TASK-113",
+    "export_tokens": 5830,
+    "task_file_tokens": 514,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-114",
+    "export_tokens": 6272,
+    "task_file_tokens": 6230,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 12
+   },
+   {
+    "task": "TASK-115",
+    "export_tokens": 5898,
+    "task_file_tokens": 1078,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-116",
+    "export_tokens": 5841,
+    "task_file_tokens": 469,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-117",
+    "export_tokens": 5831,
+    "task_file_tokens": 398,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-118",
+    "export_tokens": 5838,
+    "task_file_tokens": 382,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-120",
+    "export_tokens": 5872,
+    "task_file_tokens": 1476,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-121",
+    "export_tokens": 6153,
+    "task_file_tokens": 1443,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 12
+   },
+   {
+    "task": "TASK-122",
+    "export_tokens": 5878,
+    "task_file_tokens": 1242,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-123",
+    "export_tokens": 5886,
+    "task_file_tokens": 689,
+    "linked_files": 1,
+    "linked_tokens": 48617,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-124",
+    "export_tokens": 6118,
+    "task_file_tokens": 2657,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 7
+   },
+   {
+    "task": "TASK-125",
+    "export_tokens": 5831,
+    "task_file_tokens": 3601,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-126",
+    "export_tokens": 5805,
+    "task_file_tokens": 603,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-127",
+    "export_tokens": 5863,
+    "task_file_tokens": 861,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-128",
+    "export_tokens": 6267,
+    "task_file_tokens": 4906,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 11
+   },
+   {
+    "task": "TASK-129",
+    "export_tokens": 5836,
+    "task_file_tokens": 444,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-130",
+    "export_tokens": 5875,
+    "task_file_tokens": 2073,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-132",
+    "export_tokens": 6057,
+    "task_file_tokens": 1693,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-133",
+    "export_tokens": 5911,
+    "task_file_tokens": 658,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 8
+   },
+   {
+    "task": "TASK-134",
+    "export_tokens": 5869,
+    "task_file_tokens": 610,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-135",
+    "export_tokens": 6219,
+    "task_file_tokens": 1924,
+    "linked_files": 1,
+    "linked_tokens": 2085,
+    "linked_tokens_without_logs": 2085,
+    "left_out_for_budget": 12
+   },
+   {
+    "task": "TASK-136",
+    "export_tokens": 6292,
+    "task_file_tokens": 2091,
+    "linked_files": 3,
+    "linked_tokens": 7168,
+    "linked_tokens_without_logs": 7168,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-137",
+    "export_tokens": 6316,
+    "task_file_tokens": 2832,
+    "linked_files": 3,
+    "linked_tokens": 6612,
+    "linked_tokens_without_logs": 6612,
+    "left_out_for_budget": 11
+   },
+   {
+    "task": "TASK-138",
+    "export_tokens": 6489,
+    "task_file_tokens": 3169,
+    "linked_files": 6,
+    "linked_tokens": 15583,
+    "linked_tokens_without_logs": 15583,
+    "left_out_for_budget": 17
+   },
+   {
+    "task": "TASK-139",
+    "export_tokens": 6266,
+    "task_file_tokens": 2597,
+    "linked_files": 2,
+    "linked_tokens": 4756,
+    "linked_tokens_without_logs": 4756,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-140",
+    "export_tokens": 6284,
+    "task_file_tokens": 2536,
+    "linked_files": 2,
+    "linked_tokens": 4015,
+    "linked_tokens_without_logs": 4015,
+    "left_out_for_budget": 14
+   },
+   {
+    "task": "TASK-141",
+    "export_tokens": 5930,
+    "task_file_tokens": 1311,
+    "linked_files": 1,
+    "linked_tokens": 2597,
+    "linked_tokens_without_logs": 2597,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-142",
+    "export_tokens": 6832,
+    "task_file_tokens": 2085,
+    "linked_files": 15,
+    "linked_tokens": 33642,
+    "linked_tokens_without_logs": 33642,
+    "left_out_for_budget": 23
+   },
+   {
+    "task": "TASK-143",
+    "export_tokens": 6079,
+    "task_file_tokens": 2412,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-144",
+    "export_tokens": 6155,
+    "task_file_tokens": 1926,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 9
+   },
+   {
+    "task": "TASK-145",
+    "export_tokens": 6168,
+    "task_file_tokens": 2060,
+    "linked_files": 1,
+    "linked_tokens": 1926,
+    "linked_tokens_without_logs": 1926,
+    "left_out_for_budget": 11
+   },
+   {
+    "task": "TASK-146",
+    "export_tokens": 6066,
+    "task_file_tokens": 1246,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-147",
+    "export_tokens": 6133,
+    "task_file_tokens": 1810,
+    "linked_files": 3,
+    "linked_tokens": 6550,
+    "linked_tokens_without_logs": 6550,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-148",
+    "export_tokens": 5848,
+    "task_file_tokens": 1589,
+    "linked_files": 1,
+    "linked_tokens": 1810,
+    "linked_tokens_without_logs": 1810,
+    "left_out_for_budget": 1
+   },
+   {
+    "task": "TASK-149",
+    "export_tokens": 6380,
+    "task_file_tokens": 3269,
+    "linked_files": 4,
+    "linked_tokens": 9438,
+    "linked_tokens_without_logs": 9438,
+    "left_out_for_budget": 13
+   },
+   {
+    "task": "TASK-150",
+    "export_tokens": 6381,
+    "task_file_tokens": 2870,
+    "linked_files": 4,
+    "linked_tokens": 9837,
+    "linked_tokens_without_logs": 9837,
+    "left_out_for_budget": 13
+   },
+   {
+    "task": "TASK-151",
+    "export_tokens": 6166,
+    "task_file_tokens": 2973,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 10
+   },
+   {
+    "task": "TASK-152",
+    "export_tokens": 6279,
+    "task_file_tokens": 3886,
+    "linked_files": 2,
+    "linked_tokens": 5429,
+    "linked_tokens_without_logs": 5429,
+    "left_out_for_budget": 12
+   },
+   {
+    "task": "TASK-153",
+    "export_tokens": 5886,
+    "task_file_tokens": 2552,
+    "linked_files": 1,
+    "linked_tokens": 1311,
+    "linked_tokens_without_logs": 1311,
+    "left_out_for_budget": 3
+   },
+   {
+    "task": "TASK-154",
+    "export_tokens": 6218,
+    "task_file_tokens": 1881,
+    "linked_files": 3,
+    "linked_tokens": 6404,
+    "linked_tokens_without_logs": 6404,
+    "left_out_for_budget": 13
+   },
+   {
+    "task": "TASK-156",
+    "export_tokens": 5786,
+    "task_file_tokens": 1227,
+    "linked_files": 0,
+    "linked_tokens": 0,
+    "linked_tokens_without_logs": 0,
+    "left_out_for_budget": 2
+   }
+  ]
+ },
+ "records": {
+  "completed_tasks": [
+   {
+    "task": "LLIKI-004",
+    "completed": "2026-08-01",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-005",
+    "completed": "2026-08-01",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-006",
+    "completed": "2026-08-01",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-040",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-041",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-042",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-043",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-044",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-045",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-046",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-047",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-049",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-050",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-051",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-052",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-053",
+    "completed": "2026-09-29",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-054",
+    "completed": "2026-12-18",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-060",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-065",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-066",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-067",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-070",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-071",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-072",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-073",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-074",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-090",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-091",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-092",
+    "completed": "2026-12-19",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-093",
+    "completed": "2026-12-20",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-094",
+    "completed": "2026-12-20",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-095",
+    "completed": "2026-12-20",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "LLIKI-096",
+    "completed": "2026-12-20",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-097",
+    "completed": "2026-12-25",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-098",
+    "completed": "2026-12-25",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-099",
+    "completed": "2026-12-25",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-100",
+    "completed": "2026-12-26",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-101",
+    "completed": "2026-12-26",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-102",
+    "completed": "2026-12-26",
+    "recorded_checks": 0,
+    "completion_evidence": false,
+    "names_not_verified": false
+   },
+   {
+    "task": "TASK-103",
+    "completed": "2026-12-27",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-104",
+    "completed": "2026-12-27",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-105",
+    "completed": "2026-12-27",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-106",
+    "completed": "2026-12-27",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-107",
+    "completed": "2026-12-27",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-108",
+    "completed": "2026-12-28",
+    "recorded_checks": 0,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-109",
+    "completed": "2026-12-28",
+    "recorded_checks": 0,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-110",
+    "completed": "2026-12-28",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-111",
+    "completed": "2026-12-31",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-112",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-113",
+    "completed": "2026-12-31",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-114",
+    "completed": "2026-12-31",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-115",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-116",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-117",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-118",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-120",
+    "completed": "2026-12-31",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-121",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-122",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-123",
+    "completed": "2026-12-31",
+    "recorded_checks": 6,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-124",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-125",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-126",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-127",
+    "completed": "2026-12-31",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-128",
+    "completed": "2026-12-31",
+    "recorded_checks": 0,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-129",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-130",
+    "completed": "2026-12-31",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-132",
+    "completed": "2026-12-31",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-133",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-134",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-135",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-136",
+    "completed": "2026-12-31",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-137",
+    "completed": "2027-01-01",
+    "recorded_checks": 7,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-138",
+    "completed": "2027-01-01",
+    "recorded_checks": 7,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-139",
+    "completed": "2027-01-01",
+    "recorded_checks": 5,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-140",
+    "completed": "2026-12-31",
+    "recorded_checks": 6,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-141",
+    "completed": "2027-01-01",
+    "recorded_checks": 4,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-142",
+    "completed": "2027-01-01",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-143",
+    "completed": "2026-12-31",
+    "recorded_checks": 1,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-144",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-145",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-146",
+    "completed": "2026-12-31",
+    "recorded_checks": 2,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-147",
+    "completed": "2026-12-31",
+    "recorded_checks": 5,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-148",
+    "completed": "2026-12-31",
+    "recorded_checks": 5,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-149",
+    "completed": "2027-01-01",
+    "recorded_checks": 12,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-150",
+    "completed": "2026-12-31",
+    "recorded_checks": 9,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-151",
+    "completed": "2026-12-31",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-152",
+    "completed": "2027-01-01",
+    "recorded_checks": 6,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-153",
+    "completed": "2027-01-01",
+    "recorded_checks": 7,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-154",
+    "completed": "2027-01-01",
+    "recorded_checks": 7,
+    "completion_evidence": true,
+    "names_not_verified": true
+   },
+   {
+    "task": "TASK-156",
+    "completed": "2027-01-01",
+    "recorded_checks": 3,
+    "completion_evidence": true,
+    "names_not_verified": true
+   }
+  ],
+  "decisions": 87,
+  "decisions_with_reasons_for_rejected_options": [
+   "DEC-050",
+   "DEC-051",
+   "DEC-052",
+   "DEC-053",
+   "DEC-054",
+   "DEC-055",
+   "DEC-056",
+   "DEC-057",
+   "DEC-058",
+   "DEC-059",
+   "DEC-060",
+   "DEC-061",
+   "DEC-062",
+   "DEC-063",
+   "DEC-064",
+   "DEC-065",
+   "DEC-066",
+   "DEC-067",
+   "DEC-068",
+   "DEC-069",
+   "DEC-070",
+   "DEC-071",
+   "DEC-072",
+   "DEC-074",
+   "DEC-075",
+   "DEC-076",
+   "DEC-077",
+   "DEC-078",
+   "DEC-079",
+   "DEC-080",
+   "DEC-081",
+   "DEC-082",
+   "DEC-083",
+   "DEC-084",
+   "DEC-085",
+   "DEC-086",
+   "DEC-087",
+   "DEC-092"
+  ],
+  "replacements": [
+   [
+    "DEC-004",
+    "DEC-005"
+   ],
+   [
+    "DEC-005",
+    "DEC-007"
+   ],
+   [
+    "DEC-008",
+    "DEC-069"
+   ],
+   [
+    "DEC-009",
+    "DEC-044"
+   ],
+   [
+    "DEC-014",
+    "DEC-074"
+   ],
+   [
+    "DEC-017",
+    "DEC-037"
+   ],
+   [
+    "DEC-035",
+    "DEC-049"
+   ],
+   [
+    "DEC-042",
+    "DEC-044"
+   ],
+   [
+    "DEC-042",
+    "DEC-069"
+   ],
+   [
+    "DEC-046",
+    "DEC-070"
+   ],
+   [
+    "DEC-047",
+    "DEC-048"
+   ],
+   [
+    "DEC-052",
+    "DEC-059"
+   ],
+   [
+    "DEC-069",
+    "DEC-078"
+   ]
+  ],
+  "replacements_not_marked": [],
+  "open_known_issues": 14,
+  "wiki_check_ok": true
+ },
+ "retrieval": {
+  "before": {
+   "repeatable": true,
+   "digest": "8791163321636920a1fd3a940a616142311ca3f5321b95c20777dd9b6fefbc42",
+   "cases": [
+    {
+     "id": "superseded-decision",
+     "outcome": "fail",
+     "commands": {
+      "context": "pass",
+      "search": "fail",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "conflicting-decisions",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "search": "fail",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "renamed-file",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "search": "pass",
+      "check": "fail"
+     }
+    },
+    {
+     "id": "reverted-commit",
+     "outcome": "pass",
+     "commands": {
+      "context": "pass",
+      "search": "pass",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "stale-note",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "context_explicit": "pass",
+      "search": "pass",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "no-wiki",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "context_task": "fail",
+      "search": "fail",
+      "check": "pass"
+     }
+    }
+   ]
+  },
+  "now": {
+   "repeatable": true,
+   "digest": "56e1ff4bec369b279eb25714d8df5ea1772ff195421fc1a13c3701b71c911404",
+   "cases": [
+    {
+     "id": "superseded-decision",
+     "outcome": "pass",
+     "commands": {
+      "context": "pass",
+      "search": "pass",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "conflicting-decisions",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "search": "fail",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "renamed-file",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "search": "pass",
+      "check": "fail"
+     }
+    },
+    {
+     "id": "reverted-commit",
+     "outcome": "pass",
+     "commands": {
+      "context": "pass",
+      "search": "pass",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "stale-note",
+     "outcome": "fail",
+     "commands": {
+      "context": "fail",
+      "context_explicit": "pass",
+      "search": "pass",
+      "check": "n/a"
+     }
+    },
+    {
+     "id": "no-wiki",
+     "outcome": "pass",
+     "commands": {
+      "context": "pass",
+      "context_task": "pass",
+      "search": "pass",
+      "check": "pass"
+     }
+    }
+   ]
+  }
+ },
+ "suite": {
+  "tests": 2014,
+  "skipped": 4,
+  "expected_failures": 5,
+  "failures": 0,
+  "safety": {
+   "private files": {
+    "tests": 22,
+    "skipped": 0,
+    "failed_modules": []
+   },
+   "Git hooks": {
+    "tests": 16,
+    "skipped": 0,
+    "failed_modules": []
+   },
+   "damaged files, an index among them": {
+    "tests": 45,
+    "skipped": 0,
+    "failed_modules": []
+   }
+  },
+  "ok": true,
+  "failed_modules": [],
+  "modules": 91,
+  "python": "3.14.10"
+ },
+ "everyday": {
+  "before": {
+   "steps": {
+    "find out what to do next": {
+     "calls": 2,
+     "bytes": 557,
+     "errors": 0
+    },
+    "validate the wiki": {
+     "calls": 2,
+     "bytes": 1319,
+     "errors": 1
+    },
+    "create and start a task": {
+     "calls": 2,
+     "bytes": 796,
+     "errors": 0
+    }
+   },
+   "hidden_failures": {
+    "failed test, piped to tail": "passed",
+    "failed test, then echo": "passed",
+    "failed test, || true": "passed",
+    "no test ran": "passed",
+    "silent failure, piped to tail": "passed",
+    "silent failure, then echo": "passed",
+    "silent failure, || true": "passed"
+   }
+  },
+  "now": {
+   "steps": {
+    "find out what to do next": {
+     "calls": 1,
+     "bytes": 715,
+     "errors": 0
+    },
+    "validate the wiki": {
+     "calls": 1,
+     "bytes": 1323,
+     "errors": 1
+    },
+    "create and start a task": {
+     "calls": 2,
+     "bytes": 840,
+     "errors": 0
+    }
+   },
+   "hidden_failures": {
+    "failed test, piped to tail": "failed",
+    "failed test, then echo": "failed",
+    "failed test, || true": "failed",
+    "no test ran": "failed",
+    "silent failure, piped to tail": "passed",
+    "silent failure, then echo": "passed",
+    "silent failure, || true": "passed"
+   }
+  }
+ },
+ "dependencies": 0
+}

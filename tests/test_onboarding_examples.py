@@ -134,7 +134,7 @@ class GitHubActionsExampleTests(unittest.TestCase):
         self.assertNotIn(".github", WORKFLOW.relative_to(REPO).parts)
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("contents: read", text)
-        self.assertEqual(workflow_commands(), [["check", "--strict"]])
+        self.assertEqual(workflow_commands(), [["status", "--strict"]])
 
     def test_workflow_commands_match_supported_cli(self):
         parser = build_parser()

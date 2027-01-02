@@ -6,7 +6,7 @@ from unittest import mock
 
 runpy.run_path(str(Path(__file__).with_name("isolation.py")))  # before any other module of this folder
 
-from lliki.core import records
+from lliki.core import doctor, records
 from wp03_support import IsolatedHome, snapshot
 
 
@@ -67,14 +67,14 @@ class RecordIntegrityTests(IsolatedHome):
 
     def test_unreadable_logs_are_reported(self):
         path = self.root / records.LESSON.path
-        original = Path.read_text
+        original = doctor.read_regular_text
 
-        def denied(target, *args, **kwargs):
+        def denied(target):
             if target == path:
                 raise PermissionError("cannot read")
-            return original(target, *args, **kwargs)
+            return original(target)
 
-        with mock.patch.object(Path, "read_text", denied):
+        with mock.patch.object(doctor, "read_regular_text", denied):
             issue, = self.doctor()
         self.assertEqual((issue["code"], issue["path"]), ("inaccessible-location", records.LESSON.path))
         path.write_bytes(b"\xff")

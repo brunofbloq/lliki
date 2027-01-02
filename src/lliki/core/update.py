@@ -3,15 +3,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict
 
-from lliki.integrations.install import refresh_installed_integrations
+from lliki.integrations.install import refresh_installed_integrations, written_files
 
-from .bootstrap import apply_template_pack
+from .bootstrap import apply_template_pack, check_targets
+from .agents import resolve_agents
 from .doctor import run_doctor
 from .gitignore import ensure_scratchpad_ignored
 from .indexing import refresh_indexes
 from .inspection import find_legacy_locations, repository_signals
 from .migration import migrate_legacy_layout
 from .paths import LEGACY_SCRATCHPAD_RELATIVE_PATH, SCRATCHPAD_RELATIVE_PATH, legacy_scratchpad_path
+from .fsutil import read_regular_text
 from .prompts import format_prompt, load_prompts
 from .readme import update_readme
 
@@ -30,7 +32,7 @@ def _legacy_index_sections(root: Path) -> list[str]:
         if not path.exists():
             continue
         try:
-            text = path.read_text(encoding="utf-8")
+            text = read_regular_text(path)
         except (UnicodeDecodeError, OSError):
             return []
         return [section for section in _LEGACY_INDEX_SECTIONS if section in text]
@@ -46,6 +48,7 @@ def run_update(root: Path, *, dry_run: bool = False, max_depth: int = 6) -> Dict
     signals = repository_signals(root)
     legacy_index_sections = _legacy_index_sections(root)
 
+    check_targets(root, resolve_agents(root, ("auto",)), written_files(root, ["claude"]))
     migration_actions = migrate_legacy_layout(root, dry_run=dry_run)
 
     result = apply_template_pack(
@@ -63,7 +66,8 @@ def run_update(root: Path, *, dry_run: bool = False, max_depth: int = 6) -> Dict
     try:  # only an already-established README section is maintained
         readme = update_readme(root, dry_run=dry_run)
     except (ValueError, OSError) as exc:  # optional integration: never fail the whole update
-        result.warnings.append(f"README section left untouched: {exc}")
+        reason = str(exc).replace("; nothing was changed", "")  # the other files were
+        result.warnings.append(f"README section left untouched: {reason}")
     else:
         if readme["action"] == "updated":
             result.updated.append(str(readme["path"]))

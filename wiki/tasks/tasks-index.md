@@ -8,6 +8,10 @@
 - [[tasks/LLIKI-076-final-functional-test|LLIKI-076 - Final functional test of roadmap features v0.5-v0.9]] — priority: high
 - [[tasks/RELEASE-001-public-release|RELEASE-001 - Publish Lliki as a public GitHub, PyPI, and Homebrew project]] — priority: high
 
+## Standby
+
+- [[tasks/TASK-131-public-evidence-and-continuity-benchmark-for-1-4-0|TASK-131 - Public evidence and continuity benchmark for 1.4.0]]
+
 ## Blocked
 
 - None.
@@ -42,6 +46,8 @@
 - [[tasks/LLIKI-094-cleanup-legacy-backups|LLIKI-094]]
 - [[tasks/LLIKI-095-bare-lists-and-records|LLIKI-095]]
 - [[tasks/LLIKI-096-release-1-0-0-preparation|LLIKI-096]]
+- [[tasks/TASK-152-fix-the-faults-where-the-tasks-of-1-5-0-meet|TASK-152]]
+- [[tasks/TASK-153-keep-criteria-links-true-when-the-task-file-changes|TASK-153]]
 - [[tasks/LLIKI-051-cocoindex-pilot|LLIKI-051]]
 - [[tasks/LLIKI-052-landing-overview|LLIKI-052]]
 - [[tasks/LLIKI-053-command-surface|LLIKI-053]]
@@ -87,6 +93,25 @@
 - [[tasks/TASK-132-recorded-checks-do-not-pass-when-the-test-summary-says|TASK-132]]
 - [[tasks/TASK-133-release-documentation-for-1-4-0|TASK-133]]
 - [[tasks/TASK-134-name-the-missing-claude-skill-after-init-and-keep-tests-off|TASK-134]]
+- [[tasks/TASK-135-measure-what-an-agent-needs-to-take-over-work|TASK-135]]
+- [[tasks/TASK-136-show-what-is-needed-to-continue-in-plain-lliki-context|TASK-136]]
+- [[tasks/TASK-137-derive-the-state-of-a-task-from-git-since-its-last|TASK-137]]
+- [[tasks/TASK-138-name-lliki-context-as-the-first-call-in-the-agent|TASK-138]]
+- [[tasks/TASK-139-show-a-reviewer-only-the-work-of-the-task-and-what-no-check|TASK-139]]
+- [[tasks/TASK-140-shorten-the-task-export-and-say-what-it-leaves-out|TASK-140]]
+- [[tasks/TASK-141-link-acceptance-criteria-to-recorded-checks|TASK-141]]
+- [[tasks/TASK-142-check-the-whole-of-1-5-0-before-the-release|TASK-142]]
+- [[tasks/TASK-143-refuse-files-that-are-not-regular-instead-of-waiting-for|TASK-143]]
+- [[tasks/TASK-144-recognise-supersession-sentences-and-credit-the-right|TASK-144]]
+- [[tasks/TASK-145-report-relative-markdown-links-whose-target-does-not-exist|TASK-145]]
+- [[tasks/TASK-146-replace-personal-names-in-example-paths|TASK-146]]
+- [[tasks/TASK-147-show-the-logo-and-a-short-status-on-plain-lliki|TASK-147]]
+- [[tasks/TASK-148-treat-ctrl-d-at-a-question-like-ctrl-c|TASK-148]]
+- [[tasks/TASK-149-fold-index-into-status-and-append-into-doc|TASK-149]]
+- [[tasks/TASK-150-rename-check-to-status-and-show-the-short-status-in-it|TASK-150]]
+- [[tasks/TASK-151-warn-when-a-passed-check-says-that-it-was-skipped|TASK-151]]
+- [[tasks/TASK-154-instructions-agree-with-what-the-commands-do|TASK-154]]
+- [[tasks/TASK-156-release-the-work-of-1-5-0-as-1-4-0|TASK-156]]
 
 ## Current Task
 
