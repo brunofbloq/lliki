@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2027-01-02
 
 After the upgrade from 1.3.0, run `lliki update` for the new agent instructions, `lliki index tasks` to remove
 private titles from the tasks index, and `lliki doctor` to find private files that need a decision.
